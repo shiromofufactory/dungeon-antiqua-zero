@@ -221,14 +221,14 @@ from tools.screen_mocks.battle import (
     WindowText,
     ascii_to_fullwidth,
     identify_detail_texts,
-    member_attack_reach,
-    selectable_attack_target_indexes,
     throwing_projectile_frame_count,
     throwing_projectile_position,
 )
 from monster_ai import MonsterAction
-from battle_commands import BattleCommand, BattleCommandOption
-from attack_pose import AttackPoseDefinition, AttackWeaponSprite
+from battle_commands import (
+    BattleCommand, BattleCommandOption, member_attack_reach, selectable_attack_target_indexes,
+)
+from attack_pose import AttackPoseDefinition, AttackWeaponSprite, load_attack_poses
 from battle_timeline import (
     TimelineEntry,
     TimelineOrder,
@@ -2332,6 +2332,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._record_equipped_weapon_action.assert_called_once_with(
             0,
             (1,),
+            weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=("monster",),
             critical=False,
         )
@@ -2371,6 +2372,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._record_equipped_weapon_action.assert_called_once_with(
             0,
             (1,),
+            weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=("damage-monster-0",),
             critical=True,
         )
@@ -2407,6 +2409,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._record_equipped_weapon_action.assert_called_once_with(
             0,
             (1,),
+            weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=(),
             critical=False,
         )
@@ -2437,6 +2440,9 @@ class BattleScreenMockTest(unittest.TestCase):
                             target_index=index,
                             damage_applied=True,
                             is_critical=order == 0,
+                            weapon_slot=(
+                                EquipmentSlot.RIGHT if is_iai or order == 0 else EquipmentSlot.LEFT
+                            ),
                         )
                         for order, index in enumerate(targets)
                     ),
@@ -2452,9 +2458,11 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock._record_equipped_weapon_action.assert_called_once_with(
                     0,
                     levels,
+                    weapon_slots=(
+                        (EquipmentSlot.RIGHT,) if is_iai else (EquipmentSlot.RIGHT, EquipmentSlot.LEFT)
+                    ),
                     defeated_enemy_keys=tuple(f"damage-monster-{index}" for index in defeated),
                     critical=True,
-                    **({"right_hand_only": True} if is_iai else {}),
                 )
 
     def test_cancelled_spell_caster_walks_back_to_the_original_position(self) -> None:
@@ -2770,7 +2778,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_attack_starts_at_last_selectable_target_and_keeps_command_open(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
-        mock.party = (SimpleNamespace(is_front_row=True),)
+        mock.party = load_mock_party(load_mock_items(), load_mock_skills(), character_keys=("Fiora",))
         mock.active_party_index = 0
         mock.monsters = tuple(
             SimpleNamespace(is_front_row=is_front_row, is_alive=True)
@@ -2785,11 +2793,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.selected_target_index = None
         mock._refresh_monster_name_colors = Mock()
 
-        with (
-            patch("scenes.battle.member_can_attack", return_value=True),
-            patch("scenes.battle.member_attack_reach", return_value=1),
-        ):
-            self.assertTrue(mock._begin_attack_target_selection())
+        self.assertTrue(mock._begin_attack_target_selection())
 
         self.assertEqual(mock.selectable_target_indexes, (3, 4))
         self.assertEqual(mock.selected_target_index, 4)
@@ -2806,7 +2810,8 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_reach_one_back_row_member_cannot_start_target_selection(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
-        mock.party = (SimpleNamespace(is_front_row=False),)
+        mock.party = load_mock_party(load_mock_items(), load_mock_skills(), character_keys=("Fiora",))
+        mock.party[0].formation_row = FormationRow.BACK
         mock.active_party_index = 0
         mock.monsters = tuple(
             SimpleNamespace(is_front_row=is_front_row, is_alive=True)
@@ -2819,11 +2824,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.selectable_target_indexes = ()
         mock.selected_target_index = None
 
-        with (
-            patch("scenes.battle.member_can_attack", return_value=True),
-            patch("scenes.battle.member_attack_reach", return_value=1),
-        ):
-            self.assertFalse(mock._begin_attack_target_selection())
+        self.assertFalse(mock._begin_attack_target_selection())
 
         self.assertIs(mock.phase, BattleMockPhase.COMMAND)
         self.assertTrue(mock.command_cursor.active)
@@ -2831,7 +2832,8 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_ambush_ignores_weapon_reach_and_targets_every_monster_row(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
-        mock.party = (SimpleNamespace(is_front_row=False),)
+        mock.party = load_mock_party(load_mock_items(), load_mock_skills(), character_keys=("Fiora",))
+        mock.party[0].formation_row = FormationRow.BACK
         mock.active_party_index = 0
         mock.monsters = tuple(
             SimpleNamespace(is_front_row=is_front_row, is_alive=True)
@@ -2846,13 +2848,9 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.selected_target_index = None
         mock._refresh_monster_name_colors = Mock()
 
-        with (
-            patch("scenes.battle.member_can_attack", return_value=True),
-            patch("scenes.battle.member_attack_reach", return_value=1),
-        ):
-            self.assertTrue(
-                mock._begin_attack_target_selection(command=BattleCommand.AMBUSH)
-            )
+        self.assertTrue(
+            mock._begin_attack_target_selection(command=BattleCommand.AMBUSH)
+        )
 
         self.assertEqual(mock.selectable_target_indexes, (0, 1, 2, 3, 4))
         self.assertEqual(mock.selected_target_index, 4)
@@ -3274,6 +3272,70 @@ class BattleScreenMockTest(unittest.TestCase):
                 self.assertEqual(monster.state.hp, starting_hp - 10)
                 play_se.assert_called_once_with(ATTACK_SLASH_SE_ID)
 
+    def test_back_row_throws_only_the_left_kunai_in_manual_and_auto(self) -> None:
+        items = load_mock_items()
+        right, left = items["ROD of SILENCE"], items["IRON KUNAI"]
+        poses = load_attack_poses(APP_ROOT / "effects" / "attack_poses.json")
+        for auto in (False, True):
+            with self.subTest(auto=auto):
+                party = load_mock_party(
+                    items, load_mock_skills(), character_keys=("Kagetora", "Cerion"),
+                )
+                member = party[0]
+                member.formation_row = FormationRow.BACK
+                member.equipment = member.equipment.replaced({
+                    EquipmentSlot.RIGHT: right, EquipmentSlot.LEFT: left,
+                })
+                scene = BattleScreenMock.__new__(BattleScreenMock)
+                scene.party = party
+                scene.active_party_index = 0
+                scene.phase = BattleMockPhase.COMMAND
+                scene.auto_battle_active = auto
+                scene.monsters = (_damage_test_monster(), _damage_test_monster(1))
+                target = scene.monsters[1]
+                target.is_front_row = False
+                scene.command_cursor = Mock(active=True)
+                scene.target_cursor = Mock(active=False)
+                scene.command_window = Mock()
+                scene.attack_poses = poses
+                scene.progression = Mock()
+                scene._refresh_monster_name_colors = Mock()
+                scene._queue_monster_counter = Mock()
+
+                self.assertTrue(scene._begin_attack_target_selection())
+                self.assertEqual(scene.selectable_target_indexes, (0, 1))
+                scene.action_offset_x = ACTION_MOVE_DISTANCE
+                with patch("scenes.battle.resolve_physical_attack", return_value=SimpleNamespace(
+                    hit=True, damage=10, critical=False,
+                )) as resolve:
+                    scene._update_target_selection(InputState(
+                        confirm=InputButton(triggered=not auto),
+                    ))
+                resolve.assert_called_once()
+                stats = member.battle_stats
+                self.assertEqual(resolve.call_args.kwargs["hit"], stats.hit_left.total)
+                self.assertEqual(resolve.call_args.kwargs["attack"], scene._member_weapon_attack(
+                    member, left, stats.attack_left,
+                ))
+                strike, = scene.attack_presentation.strikes
+                self.assertIs(strike.weapon_slot, EquipmentSlot.LEFT)
+                self.assertTrue(strike.effect_flip_x)
+                self.assertEqual(strike.motion_start_frame, 0)
+                self.assertEqual(tuple(pose.branch for pose in strike.poses), ("4", "5"))
+                self.assertGreater(strike.projectile_frame_count, 0)
+                self.assertEqual(strike.hit_start_frame, strike.projectile_end_frame - 1)
+                starting_hp = target.state.hp
+                with patch("scenes.battle.play_se") as sound:
+                    for _ in range(strike.hit_start_frame - 1):
+                        scene._update_attack_presentation()
+                    sound.assert_not_called()
+                    self.assertEqual(target.state.hp, starting_hp)
+                    scene._update_attack_presentation()
+                    sound.assert_called_once_with(ATTACK_SLASH_SE_ID)
+                self.assertEqual(target.state.hp, starting_hp - 10)
+                scene._queue_monster_counter.assert_not_called()
+                self.assertEqual(scene.progression.record_weapon_action.call_args.args[1], (left,))
+
     def test_dual_wield_throwing_uses_left_branches_and_waits_for_arrival(self) -> None:
         items = load_mock_items()
         for right_key in ("KATANA", "IRON KUNAI"):
@@ -3693,7 +3755,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_focus_records_target_and_holds_guard_pose_for_36_frames(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
-        mock.party = (SimpleNamespace(hp=30),)
+        mock.party = load_mock_party(load_mock_items(), load_mock_skills(), character_keys=("Fiora",))
         mock.party_visuals = ()
         mock.monsters = (_damage_test_monster(),)
         mock.active_party_index = 0
@@ -8845,7 +8907,8 @@ class BattleScreenMockTest(unittest.TestCase):
     ) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.bgm = Mock()
-        mock.monsters = (SimpleNamespace(is_boss=False),)
+        mock.monsters = (SimpleNamespace(key="Giant Spider"),)
+        mock.monster_records_by_key = {"Giant Spider": {"is_boss": 0}}
 
         mock._restart_battle_bgm()
 

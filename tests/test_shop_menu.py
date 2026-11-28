@@ -199,6 +199,35 @@ class ShopMenuTest(unittest.TestCase):
         self.assertIsNone(self.screen.completion_message_window)
         self.assertIs(self.screen.windows[-1], self.screen.party_window)
 
+    def test_buy_and_sell_quantity_steps_respect_trade_limits(self) -> None:
+        potion = self.items["POTION"]
+        self.assertTrue(self.inventory.add(potion, 15))
+        self.save_data.gold = potion.price * 16
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        for mode in (ShopMode.BUY, ShopMode.SELL):
+            with self.subTest(mode=mode):
+                if mode is ShopMode.SELL:
+                    self.screen.update(InputState(navigation=Direction.RIGHT))
+                self.screen.update(confirm)
+                self.assertIs(self.screen.mode, mode)
+                self.assertEqual(self.screen.selected_item, potion)
+                self.screen.update(confirm)
+                self.assertIs(self.screen.phase, ShopPhase.QUANTITY)
+                for direction, expected in (
+                    (Direction.UP, 11),
+                    (Direction.UP, 16),
+                    (Direction.DOWN, 6),
+                    (Direction.RIGHT, 7),
+                    (Direction.LEFT, 6),
+                    (Direction.DOWN, 1),
+                ):
+                    self.screen.update(InputState(navigation=direction))
+                    self.assertEqual(self.screen.trade_quantity, expected)
+                self.screen.update(cancel)
+                self.screen.update(cancel)
+
     def test_sell_shows_da2_completion_message(self) -> None:
         self.screen.update(InputState(navigation=Direction.RIGHT))
         self.screen.update(InputState(confirm=InputButton(triggered=True)))

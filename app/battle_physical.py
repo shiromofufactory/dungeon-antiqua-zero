@@ -456,6 +456,16 @@ def resolve_earthquake_attack(
     return replace(result, damage=result.damage // 2 if target_defending else result.damage)
 
 
+def counter_roll_succeeds(*, attacker_stat: int, defender_stat: int, roll: int) -> bool:
+    """Compare both combatants' relevant stats on DA2's twenty-step roll."""
+
+    if not 0 <= roll <= 19:
+        raise ValueError("counter roll must be from 0 to 19")
+    attacker_stat = max(1, attacker_stat)
+    defender_stat = max(1, defender_stat)
+    return 10 * defender_stat // (attacker_stat + defender_stat) > roll
+
+
 def counter_attack_succeeds(
     *, attacker_agility: int, defender_agility: int,
     attacker_front: bool, defender_front: bool, defender_actionable: bool,
@@ -463,15 +473,9 @@ def counter_attack_succeeds(
 ) -> bool:
     """DA2's twenty-step speed-ratio check; misses can also provoke a counter."""
 
-    if not 0 <= roll <= 19:
-        raise ValueError("counter roll must be from 0 to 19")
-    if not defender_actionable or (
-        defender_reach < 2 and not (attacker_front and defender_front)
-    ):
-        return False
-    attacker_agility = max(1, attacker_agility)
-    defender_agility = max(1, defender_agility)
-    return int(10 * defender_agility / (attacker_agility + defender_agility)) > roll
+    return counter_roll_succeeds(
+        attacker_stat=attacker_agility, defender_stat=defender_agility, roll=roll,
+    ) and defender_actionable and (defender_reach >= 2 or (attacker_front and defender_front))
 
 
 __all__ = [
@@ -490,6 +494,7 @@ __all__ = [
     "PhysicalAttackResult",
     "drain_healing_amount",
     "counter_attack_succeeds",
+    "counter_roll_succeeds",
     "resolve_earthquake_attack",
     "resolve_monster_attack_effects",
     "member_physical_attack",

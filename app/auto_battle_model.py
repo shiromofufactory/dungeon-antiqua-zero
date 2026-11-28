@@ -9,7 +9,7 @@ from math import floor
 
 if __package__:
     from .battle_breath import member_breath_attack
-    from .battle_commands import BattleCommand
+    from .battle_commands import BattleCommand, member_attack_weapons
     from .battle_layout import MonsterPlacement
     from .battle_physical import member_physical_attack
     from .item import AdditionalEffect, Item, ItemSpecial
@@ -28,7 +28,7 @@ if __package__:
     from .state import AutoBattleConfig
 else:
     from battle_breath import member_breath_attack
-    from battle_commands import BattleCommand
+    from battle_commands import BattleCommand, member_attack_weapons
     from battle_layout import MonsterPlacement
     from battle_physical import member_physical_attack
     from item import AdditionalEffect, Item, ItemSpecial
@@ -78,6 +78,7 @@ class AutoWeapon:
     effect: AdditionalEffect | None = None
     iai_attack: int | None = None
     effective_tribe: MonsterTribe | None = None
+    reach: int = 1
 
 
 @dataclass(frozen=True)
@@ -145,6 +146,7 @@ class AutoCombatant:
     monster_placement: MonsterPlacement | None = None
     is_boss: bool = False
     breath_attack: float = 0.0
+    tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
 
     @classmethod
     def from_member(
@@ -161,12 +163,9 @@ class AutoCombatant:
     ) -> AutoCombatant:
         stats = member.battle_stats
         weapons = []
-        for slot in (EquipmentSlot.RIGHT, EquipmentSlot.LEFT):
-            weapon = member.equipment.weapon_at(slot)
-            if weapon is None:
-                continue
-            if slot is EquipmentSlot.LEFT and not member.has_skill("Dual-Wield"):
-                continue
+        for slot, weapon in member_attack_weapons(
+            member, attacker_is_front_row=front, unrestricted_range=True,
+        ):
             attack = (
                 stats.attack_right if slot is EquipmentSlot.RIGHT else stats.attack_left
             )
@@ -193,6 +192,7 @@ class AutoCombatant:
                     ),
                     effect=weapon.additional_effect,
                     effective_tribe=weapon.effective_tribe,
+                    reach=weapon.reach,
                     iai_attack=(
                         member_physical_attack(
                             attack * 60 // 100,

@@ -18,9 +18,10 @@ if __package__:
         BattleCommand,
         BattleCommandContext,
         member_attack_reach,
+        member_attack_target_indexes,
         member_can_attack,
         resolve_battle_commands,
-        selectable_attack_target_indexes,
+        weapon_usable_from_row,
     )
     from .battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
     from .battle_magic import (
@@ -60,6 +61,7 @@ if __package__:
         resolve_physical_additional_effect,
         resolve_physical_attack,
         counter_attack_succeeds,
+        counter_roll_succeeds,
         resolve_earthquake_attack,
         weapon_can_drain,
     )
@@ -79,8 +81,8 @@ if __package__:
     from .monster_ai import (
         MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
-        is_monster_area_attack_spell,
-        monster_action_candidates, monster_attack_targets, monster_mp_drain_targets,
+        is_monster_area_attack_spell, known_party_resistances,
+        monster_action_candidates, monster_attack_targets,
         monster_spell_evaluation_order,
         prefer_monster_targets, rotate_monster_action,
     )
@@ -100,9 +102,10 @@ else:
         BattleCommand,
         BattleCommandContext,
         member_attack_reach,
+        member_attack_target_indexes,
         member_can_attack,
         resolve_battle_commands,
-        selectable_attack_target_indexes,
+        weapon_usable_from_row,
     )
     from battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
     from battle_magic import (
@@ -142,6 +145,7 @@ else:
         resolve_physical_additional_effect,
         resolve_physical_attack,
         counter_attack_succeeds,
+        counter_roll_succeeds,
         resolve_earthquake_attack,
         weapon_can_drain,
     )
@@ -161,8 +165,8 @@ else:
     from monster_ai import (
         MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
-        is_monster_area_attack_spell,
-        monster_action_candidates, monster_attack_targets, monster_mp_drain_targets,
+        is_monster_area_attack_spell, known_party_resistances,
+        monster_action_candidates, monster_attack_targets,
         monster_spell_evaluation_order,
         prefer_monster_targets, rotate_monster_action,
     )
@@ -177,6 +181,7 @@ ALLY_SPELL_ACTIONS = frozenset(
         SpellAction.MANA,
         SpellAction.DAMAGE,
         SpellAction.BLOOD_SUCK,
+        SpellAction.CURSE,
         SpellAction.SLEEP,
         SpellAction.CONFUSE,
         SpellAction.SLOW,
@@ -233,6 +238,7 @@ class ForecastActor:
     slow_turns: int = 0
     defense_down_turns: int = 0
     action_rotation_index: int | None = None
+    tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
 
     @classmethod
     def create(cls, spec: AutoCombatant) -> ForecastActor:
@@ -258,6 +264,7 @@ class ForecastActor:
             slow_turns=spec.slow_turns,
             defense_down_turns=spec.defense_down_turns,
             action_rotation_index=spec.action_rotation_index,
+            tested_party_affinities=spec.tested_party_affinities,
         )
 
     @property
@@ -298,6 +305,12 @@ class ForecastActor:
     @property
     def spell_resistances(self) -> frozenset[ResistanceType]:
         return spell_resistances(self.spec.resistances, self.magic_shield)
+
+    def known_target_resistances(self, target: ForecastActor) -> frozenset[ResistanceType]:
+        return known_party_resistances(
+            self.spec.intelligence, target.spec.key, target.spell_resistances,
+            self.tested_party_affinities,
+        )
 
     @property
     def evasion(self) -> int:
@@ -485,9 +498,9 @@ class BattleForecast:
         enemies = self.enemies()
         if command is BattleCommand.IAI:
             return tuple(enemy.spec.number for enemy in enemies)
-        indexes = selectable_attack_target_indexes(
+        indexes = member_attack_target_indexes(
+            actor,
             attacker_is_front_row=actor.front,
-            weapon_reach=member_attack_reach(actor),
             monsters=enemies,
             unrestricted_range=command is BattleCommand.AMBUSH,
         )
@@ -712,6 +725,7 @@ class BattleForecast:
             reject(spell.key, "no_change")
             return ()
         if spell.action in (
+            SpellAction.CURSE,
             SpellAction.SLEEP,
             SpellAction.CONFUSE,
             SpellAction.SLOW,
@@ -990,6 +1004,7 @@ class BattleForecast:
             target.spec.tribe,
             target.spec.weaknesses,
             target.spec.resistances,
+            actor.front,
             actor.hidden,
             action.command,
             self.turns[actor.spec.number],
@@ -1009,15 +1024,31 @@ class BattleForecast:
         return target.spec.number
 
     def physical_results(self, actor, target, action, case=None, *, roll_target=None):
-        results = []
+        return [
+            result for _, _, result in self._physical_strikes(
+                actor, target, action, case, roll_target=roll_target,
+            )
+        ]
+
+    def _physical_strikes(
+        self, actor, target, action, case=None, *, roll_target=None, is_counter=False,
+    ):
         if roll_target is None:
             roll_target = self._physical_roll_target(action, target)
+        unrestricted_range = (
+            is_counter or not target.spec.enemy
+            or action.command in (BattleCommand.AMBUSH, BattleCommand.IAI)
+        )
         weapons = (
             actor.spec.weapons[:1]
             if action.command is BattleCommand.IAI
             else actor.spec.weapons
         )
         for hand, weapon in enumerate(weapons):
+            if not unrestricted_range and not weapon_usable_from_row(
+                weapon.reach, attacker_is_front_row=actor.front,
+            ):
+                continue
             attack = weapon.attack
             if action.command is BattleCommand.IAI:
                 if weapon.iai_attack is None:
@@ -1033,29 +1064,22 @@ class BattleForecast:
                 target_weaknesses=target.spec.weaknesses,
                 target_resistances=target.spec.resistances,
             )
-            results.append(
-                resolve_physical_attack(
-                    attack=attack,
-                    hit=weapon.hit,
-                    target_defense=target.defense,
-                    target_evasion=target.evasion,
-                    target_defending=target.is_defending,
-                    hit_roll=int(
-                        self.roll(actor, roll_target, 2 + hand * 3, case) * 100
-                    ),
-                    target_incapacitated=target.incapacitated_for_physical_hit,
-                    attacker_hidden=actor.hidden,
-                    hit_value_bonus=100 if action.command is BattleCommand.AIM else 0,
-                    attacker_has_power_hit=actor.has_skill("Power Hit"),
-                    weapon_has_power_hit=weapon.power_hit,
-                    weapon_effective=effective,
-                    critical_rate_scale=weapon.critical_scale,
-                    critical_roll=int(
-                        self.roll(actor, roll_target, 3 + hand * 3, case) * 100
-                    ),
-                )
+            yield hand, weapon, resolve_physical_attack(
+                attack=attack,
+                hit=weapon.hit,
+                target_defense=target.defense,
+                target_evasion=target.evasion,
+                target_defending=target.is_defending,
+                hit_roll=int(self.roll(actor, roll_target, 2 + hand * 3, case) * 100),
+                target_incapacitated=target.incapacitated_for_physical_hit,
+                attacker_hidden=actor.hidden,
+                hit_value_bonus=100 if action.command is BattleCommand.AIM else 0,
+                attacker_has_power_hit=actor.has_skill("Power Hit"),
+                weapon_has_power_hit=weapon.power_hit,
+                weapon_effective=effective,
+                critical_rate_scale=weapon.critical_scale,
+                critical_roll=int(self.roll(actor, roll_target, 3 + hand * 3, case) * 100),
             )
-        return results
 
     def physical(self, actor, action):
         counters = []
@@ -1079,11 +1103,13 @@ class BattleForecast:
         roll_target = (
             target.spec.number if is_counter else self._physical_roll_target(action, target)
         )
-        results = self.physical_results(actor, target, action, roll_target=roll_target)
+        strikes = tuple(self._physical_strikes(
+            actor, target, action, roll_target=roll_target, is_counter=is_counter,
+        ))
         hidden = actor.hidden
         defending = target.is_defending
         counter = False
-        for hand, (weapon, result) in enumerate(zip(actor.spec.weapons, results)):
+        for hand, weapon, result in strikes:
             self.reveal(target, "profile")
             if weapon.attribute is not None:
                 self.reveal(target, weapon.attribute.value)
@@ -1235,6 +1261,7 @@ class BattleForecast:
     def cast(self, actor, action):
         spell = self.spells[action.spell_key]
         reflected_damage = 0
+        mp_drain_counters = []
         for n in action.targets:
             target = self.actors[n]
             roll_target = (
@@ -1246,6 +1273,12 @@ class BattleForecast:
                     self.reveal(target, spell.attribute.value)
             if spell.to_enemy and spell.action is not SpellAction.IDENTIFY:
                 target = self.spell_recipient(actor, target)
+            if (
+                action.command is BattleCommand.SPELL and spell.can_provoke_mp_drain
+                and target.spec.enemy and target is not actor
+                and MonsterSpecialAction.MP_DRAIN in target.spec.special_actions
+            ):
+                mp_drain_counters.append(target)
             u = self.roll(actor, roll_target, 8)
             if spell.action is SpellAction.HEAL:
                 self.apply_spell_healing(actor, target, spell, u)
@@ -1282,7 +1315,7 @@ class BattleForecast:
                     spell_level=level,
                     internal_level=actor.spec.internal_level,
                 )
-                if spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK):
+                if spell.deals_damage:
                     result = resolve_attack_spell(
                         spell,
                         spell_modifier=modifier,
@@ -1353,6 +1386,25 @@ class BattleForecast:
             drained = actor.damage(reflected_damage)
             if spell.action is SpellAction.BLOOD_SUCK:
                 actor.drain(drained)
+        if actor.is_alive:
+            for counter in mp_drain_counters:
+                if not counter.actionable or (counter.spec.intelligence > 0 and not actor.mp):
+                    continue
+                if counter_roll_succeeds(
+                    attacker_stat=actor.spec.magic,
+                    defender_stat=counter.spec.magic,
+                    roll=int(self.roll(counter, actor.spec.number, 19) * 20),
+                ):
+                    transfer = resolve_mp_drain(
+                        magic=counter.spec.magic,
+                        target_spell_defense=actor.spec.spell_defense,
+                        target_mp=actor.mp,
+                        caster_mp=counter.mp,
+                        caster_max_mp=counter.spec.max_mp,
+                        random_factor=self.roll(counter, actor.spec.number, 20),
+                    )
+                    actor.mp -= transfer.lost_mp
+                    counter.mp += transfer.restored_mp
         actor.hidden = False
 
     def debuff_turns(
@@ -1515,10 +1567,6 @@ class BattleForecast:
         temptation_targets = tuple(a for a in allies if a.spec.gender is Gender.MALE)
         attack_targets = self._enemy_attack_targets(actor, allies)
         intelligence = actor.spec.intelligence
-        mp_drain_targets = (
-            monster_mp_drain_targets(available, intelligence=intelligence, target_mp=lambda ally: ally.mp)
-            if MonsterSpecialAction.MP_DRAIN in actor.spec.special_actions else ()
-        )
         allow_area_attacks = self.monster_area_attack_cooldown.permits(intelligence)
         escape = False
         if (
@@ -1552,7 +1600,7 @@ class BattleForecast:
                              or self.actors[n].confused),
                         bool(self.actors[n].spec.spells), self.actors[n].silenced,
                         self.actors[n].speed, self.actors[n].protection,
-                        self.actors[n].spell_resistances,
+                        actor.known_target_resistances(self.actors[n]),
                         magic_shield=self.actors[n].magic_shield,
                     )
                     for n in indexes
@@ -1588,14 +1636,17 @@ class BattleForecast:
             can_breathe=bool(available),
             can_earthquake=bool(allies),
             can_tempt=bool(temptation_targets),
-            can_drain_mp=bool(mp_drain_targets),
             black_wind_has_targets=(
                 MonsterSpecialAction.BLACK_WIND in actor.spec.special_actions
                 and any(enemy.can_recover_with_black_wind for enemy in enemies)
             ),
             intelligence=intelligence,
-            fire_breath_effective=any(
-                ResistanceType.FIRE not in target.spell_resistances
+            fire_breath_effective=intelligence not in (4, 7) or any(
+                ResistanceType.FIRE not in actor.known_target_resistances(target)
+                for target in available
+            ),
+            poison_breath_effective=intelligence != 4 or any(
+                ResistanceType.POISON not in actor.known_target_resistances(target)
                 for target in available
             ),
             spell_keys=spell_keys,
@@ -1640,18 +1691,6 @@ class BattleForecast:
             for target in enemies:
                 if target.can_recover_with_black_wind:
                     target.recover_with_black_wind()
-        elif action is MonsterAction.MP_DRAIN:
-            target = mp_drain_targets[int(self.roll(actor, 0, 1) * len(mp_drain_targets))]
-            transfer = resolve_mp_drain(
-                magic=actor.spec.magic,
-                target_spell_defense=target.spec.spell_defense,
-                target_mp=target.mp,
-                caster_mp=actor.mp,
-                caster_max_mp=actor.spec.max_mp,
-                random_factor=self.roll(actor, target.spec.number, 5),
-            )
-            target.mp -= transfer.lost_mp
-            actor.mp += transfer.restored_mp
         elif action is MonsterAction.EARTHQUAKE:
             self.record_monster_area_attack(actor)
             for target in allies:
@@ -1692,6 +1731,14 @@ class BattleForecast:
                     self.apply_extra(actor, target, AdditionalEffect.CONFUSE)
         elif action in (MonsterAction.POISON_BREATH, MonsterAction.FIRE_BREATH):
             self.record_monster_area_attack(actor)
+            if intelligence == 4:
+                attribute = (
+                    ResistanceType.POISON if action is MonsterAction.POISON_BREATH
+                    else ResistanceType.FIRE
+                )
+                actor.tested_party_affinities |= frozenset(
+                    (target.spec.key, attribute) for target in available
+                )
             number = actor.spec.number
             hp = actor.hp
             if self.fixed_breath_hp:
@@ -1750,10 +1797,16 @@ class BattleForecast:
                     recipients = tuple(
                         (n, self.spell_recipient(actor, self.actors[n])) for n in targets
                     )
+                    attribute = spell.attribute
+                    if intelligence == 4 and attribute is not None:
+                        actor.tested_party_affinities |= frozenset(
+                            (target.spec.key, attribute)
+                            for _, target in recipients if target is not actor
+                        )
                 if spell.to_enemy and spell.action is SpellAction.PURGE:
                     for _, target in recipients:
                         target.purge_buffs()
-                if spell.to_enemy and spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK):
+                if spell.to_enemy and spell.deals_damage:
                     reflected_damage = 0
                     for n, target in recipients:
                         result = resolve_attack_spell(
@@ -1888,6 +1941,7 @@ class BattleForecast:
             poisoned=False, sleeping=0, silenced=0, paralyzed=False, defending=False,
             confused=0, stunned=False, protection=0, speed=0,
             slow_turns=0, defense_down_turns=0, action_rotation_index=None,
+            tested_party_affinities=frozenset(),
             monster_placement=placement,
         )
         newcomer = ForecastActor.create(spec)
@@ -2057,14 +2111,15 @@ class BattleForecast:
                 self.enemy_physical(actor, target)
             return
 
-        results = self.physical_results(
+        strikes = tuple(self._physical_strikes(
             actor,
             target,
             AutoAction(BattleCommand.ATTACK, (target.spec.number,)),
             roll_target=target.spec.number,
-        )
-        effect_sources = []
-        for weapon in actor.spec.weapons:
+        ))
+        for hand, weapon, result in strikes:
+            if not target.is_alive or not result.hit:
+                continue
             candidates = []
             if weapon.effect in PHYSICAL_STATUS_EFFECTS:
                 candidates.append(
@@ -2076,12 +2131,6 @@ class BattleForecast:
                 )
             if actor.has_skill("Lethal") and weapon.effect is not AdditionalEffect.DEATH:
                 candidates.append((AdditionalEffect.DEATH, False))
-            effect_sources.append(tuple(candidates))
-
-        for hand, (result, candidates) in enumerate(zip(results, effect_sources)):
-            if not target.is_alive or not result.hit:
-                continue
-            weapon = actor.spec.weapons[hand]
             target.damage(result.damage)
             if weapon_can_drain(weapon.effect, target.spec.resistances):
                 actor.drain(result.damage)

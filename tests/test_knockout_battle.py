@@ -57,9 +57,10 @@ SOURCES = {"events": {"format_version": 1, "events": [
 ]}}
 
 
-def catalog_document():
+def catalog_document(monster_keys=ENEMIES):
     return compile_event_sources(
-        SOURCES, battles=[REGISTRATION], monster_keys=set(ENEMIES),
+        SOURCES, battles=[{**REGISTRATION, "monster_keys": monster_keys}],
+        monster_keys=set(monster_keys),
         flag_ids=["sample.won", "sample.lost"],
     )
 
@@ -287,13 +288,16 @@ class KnockoutBattleTest(unittest.TestCase):
         game = self.game
         px = FakePyxel()
         game.bgm = BgmPlayer(APP_ROOT / "audio", pyxel_api=px)
+        game.event_catalog = EventCatalog.from_document(
+            catalog_document([*ENEMIES[:2], "Abaddon", *ENEMIES[3:]])
+        )
         game.pending_battle_bgm_start_sec = 12.5
         scene = self._start_challenge()
         self.assertEqual(game.bgm.current_id, BATTLE_BGM_ID)
         fighter, = scene.party
         fighter.hp = fighter.max_hp = 1
         successors = (
-            BATTLE_BOSS_BGM_ID, BATTLE_BGM_ID, BATTLE_BGM_ID, BATTLE_BGM_ID, "da3-field",
+            BATTLE_BOSS_BGM_ID, "da3-battle3", BATTLE_BGM_ID, BATTLE_BGM_ID, "da3-field",
         )
         for index, successor in enumerate(successors):
             self._show_current_round_result()

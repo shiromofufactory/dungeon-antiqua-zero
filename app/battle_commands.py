@@ -8,8 +8,10 @@ from enum import StrEnum
 from typing import Protocol
 
 if __package__ == "":
+    from item import Item
     from member import EquipmentSlot, Member, SPELL_PROFICIENCY_KINDS
 else:
+    from .item import Item
     from .member import EquipmentSlot, Member, SPELL_PROFICIENCY_KINDS
 
 
@@ -101,6 +103,55 @@ def member_can_attack(member: Member) -> bool:
     """Return whether the member has a main-hand weapon for a normal attack."""
 
     return member.equipment.weapon_at(EquipmentSlot.RIGHT) is not None
+
+
+def weapon_usable_from_row(reach: int, *, attacker_is_front_row: bool) -> bool:
+    """Short-range weapons cannot strike with a normal attack from the back row."""
+
+    return attacker_is_front_row or reach >= 2
+
+
+def member_attack_weapons(
+    member: Member, *, attacker_is_front_row: bool, unrestricted_range: bool = False,
+) -> tuple[tuple[EquipmentSlot, Item], ...]:
+    """Return the armed member's usable weapons in right-to-left order."""
+
+    right = member.equipment.weapon_at(EquipmentSlot.RIGHT)
+    if right is None:
+        return ()
+    weapons = [(EquipmentSlot.RIGHT, right)]
+    left = member.equipment.weapon_at(EquipmentSlot.LEFT)
+    if left is not None and member.has_skill("Dual-Wield"):
+        weapons.append((EquipmentSlot.LEFT, left))
+    return tuple(
+        (slot, weapon) for slot, weapon in weapons
+        if unrestricted_range or weapon_usable_from_row(
+            weapon.reach, attacker_is_front_row=attacker_is_front_row,
+        )
+    )
+
+
+def member_attack_target_indexes(
+    member: Member,
+    *,
+    attacker_is_front_row: bool,
+    monsters: Sequence[BattleTarget],
+    unrestricted_range: bool = False,
+) -> tuple[int, ...]:
+    """Choose targets using the shortest reach among the hands that can strike."""
+
+    weapons = member_attack_weapons(
+        member, attacker_is_front_row=attacker_is_front_row,
+        unrestricted_range=unrestricted_range,
+    )
+    if not weapons:
+        return ()
+    return selectable_attack_target_indexes(
+        attacker_is_front_row=attacker_is_front_row,
+        weapon_reach=min(weapon.reach for _, weapon in weapons),
+        monsters=monsters,
+        unrestricted_range=unrestricted_range,
+    )
 
 
 def member_can_iai(member: Member, *, attacker_is_front_row: bool) -> bool:
@@ -208,28 +259,20 @@ def resolve_battle_commands(
     if not isinstance(current, BattleCommandContext):
         raise TypeError("context must be a BattleCommandContext")
     left_commands: list[BattleCommandOption] = []
-    normal_attack_targets = (
-        selectable_attack_target_indexes(
-            attacker_is_front_row=member_is_front_row,
-            weapon_reach=member_attack_reach(member),
-            monsters=monsters,
-        )
-        if member_can_attack(member)
-        else ()
+    normal_attack_targets = member_attack_target_indexes(
+        member, attacker_is_front_row=member_is_front_row, monsters=monsters,
     )
     attack_targets = (
-        selectable_attack_target_indexes(
+        member_attack_target_indexes(
+            member,
             attacker_is_front_row=member_is_front_row,
-            weapon_reach=member_attack_reach(member),
             monsters=monsters,
             unrestricted_range=True,
         )
-        if current.actor_hidden and member_can_attack(member)
+        if current.actor_hidden
         else normal_attack_targets
     )
-    # Keep normal attack visible even when it cannot currently reach a target.
-    # A member without a main-hand weapon and a back-row member with a
-    # short-range weapon cannot attack, so the option is disabled.
+    # Keep normal attack visible even when neither hand can reach a target.
     attack_command = (
         BattleCommand.AMBUSH if current.actor_hidden else BattleCommand.ATTACK
     )
@@ -291,7 +334,10 @@ __all__ = [
     "member_can_attack",
     "member_can_iai",
     "member_attack_reach",
+    "member_attack_target_indexes",
+    "member_attack_weapons",
     "member_has_spell_aptitude",
     "resolve_battle_commands",
     "selectable_attack_target_indexes",
+    "weapon_usable_from_row",
 ]

@@ -1086,17 +1086,22 @@ class BattleSceneIntegrationTest(unittest.TestCase):
                         )
                         self.assertEqual(scene._party_sprite_source_x(0), expected)
 
-    def test_battle_bgm_depends_only_on_first_monster_boss_flag(self) -> None:
-        for boss_flags, expected_bgm in (
-            ((False, False), BATTLE_BGM_ID),
-            ((True, False), BATTLE_BOSS_BGM_ID),
-            ((False, True), BATTLE_BGM_ID),
+    def test_battle_bgm_depends_only_on_first_monster_boss_type(self) -> None:
+        for boss_types, expected_bgm in (
+            ((0, 0), BATTLE_BGM_ID),
+            ((1, 2), BATTLE_BOSS_BGM_ID),
+            ((2, 0), "da3-battle3"),
+            ((0, 2), BATTLE_BGM_ID),
         ):
-            with self.subTest(boss_flags=boss_flags):
+            with self.subTest(boss_types=boss_types):
                 scene = BattleScene.__new__(BattleScene)
                 scene.monsters = tuple(
-                    SimpleNamespace(is_boss=is_boss) for is_boss in boss_flags
+                    SimpleNamespace(key=f"enemy{index}") for index in range(len(boss_types))
                 )
+                scene.monster_records_by_key = {
+                    monster.key: {"is_boss": boss_type}
+                    for monster, boss_type in zip(scene.monsters, boss_types)
+                }
                 scene.bgm = Mock()
 
                 scene._restart_battle_bgm()

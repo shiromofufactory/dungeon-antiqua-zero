@@ -11,6 +11,8 @@ from battle_commands import (
     BattleCommandContext,
     BattleCommandOption,
     formation_change_enabled,
+    member_attack_target_indexes,
+    member_attack_weapons,
     member_has_spell_aptitude,
     resolve_battle_commands,
     selectable_attack_target_indexes,
@@ -66,7 +68,6 @@ class BattleCommandRulesTest(unittest.TestCase):
             SimpleNamespace(is_front_row=True, is_alive=index == 1)
             for index in range(2)
         )
-
         self.assertEqual(
             selectable_attack_target_indexes(
                 attacker_is_front_row=True,
@@ -75,6 +76,36 @@ class BattleCommandRulesTest(unittest.TestCase):
             ),
             (1,),
         )
+
+    def test_dual_wield_back_row_skips_short_weapon_in_either_hand(self) -> None:
+        items, skills = load_mock_items(), load_mock_skills()
+        member = self.party[0]
+        member.skills.extend((skills["Dual-Wield"], skills["Aim"]))
+        short = items["ROD of SILENCE"]
+        ranged = items["IRON KUNAI"]
+        rows = (False, True, True)
+        for ranged_slot, short_slot in (
+            (EquipmentSlot.LEFT, EquipmentSlot.RIGHT),
+            (EquipmentSlot.RIGHT, EquipmentSlot.LEFT),
+        ):
+            for reach, targets in ((1, ()), (2, (3, 4)), (3, (0, 1, 2, 3, 4))):
+                with self.subTest(ranged_slot=ranged_slot, reach=reach):
+                    weapon = replace(ranged, reach=reach)
+                    member.equipment = member.equipment.replaced({
+                        short_slot: short, ranged_slot: weapon,
+                    })
+                    self.assertEqual(member_attack_weapons(
+                        member, attacker_is_front_row=False,
+                    ), ((ranged_slot, weapon),) if targets else ())
+                    for front, expected in ((False, targets), (True, (3, 4))):
+                        self.assertEqual(member_attack_target_indexes(
+                            member, attacker_is_front_row=front, monsters=self.monsters,
+                        ), expected)
+                    commands = resolve_battle_commands(
+                        member, self.party, self.monsters, party_front_rows=rows,
+                    )
+                    for command in (BattleCommand.ATTACK, BattleCommand.AIM):
+                        self.assertIn(BattleCommandOption(command, bool(targets)), commands)
 
     def test_unrestricted_attack_range_targets_every_living_row(self) -> None:
         self.assertEqual(

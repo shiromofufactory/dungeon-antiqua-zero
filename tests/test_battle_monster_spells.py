@@ -85,6 +85,57 @@ def spell_scene(actor: BattleMockMonster) -> BattleScreenMock:
     return mock
 
 
+class AbaddonSpellLearningTest(unittest.TestCase):
+    def setUp(self) -> None:
+        record = next(
+            record for record in load_record_array("monsters.json") if record["name_en"] == "Abaddon"
+        )
+        self.actor = BattleMonster.from_record(record, is_front_row=True)
+        self.scene = spell_scene(self.actor)
+        for member in self.scene.party:
+            member.magic_shield = True
+
+    def test_curse_tests_one_member_and_does_not_reveal_other_attributes(self) -> None:
+        scene, actor = self.scene, self.actor
+        curse = scene.spells["CURSE"]
+        freeze = scene.spells["FREEZE2"]
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0, 1))
+        with patch("scenes.battle.random.choice", return_value=0):
+            self.assertTrue(scene._begin_monster_spell(actor, curse))
+        self.assertTrue(scene.action_presentation.party_damage_results[0].is_miss)
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (1,))
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
+
+        scene._targetable_monster_spell_keys(actor)
+        self.assertTrue(scene._begin_monster_spell(actor, curse))
+        self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 1)
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, ())
+        scene.party[0].magic_shield = False
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0,))
+
+        scene.party[0].magic_shield = True
+        actor.restore()
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0, 1))
+
+    def test_all_target_spell_still_hits_every_member_if_any_resistance_is_unknown(self) -> None:
+        scene, actor = self.scene, self.actor
+        freeze = scene.spells["FREEZE2"]
+        with patch.object(scene, "_reflects_spell", side_effect=lambda side, index: index == 1):
+            self.assertTrue(scene._begin_monster_spell(actor, freeze))
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
+        self.assertNotIn(
+            (scene.party[1].definition.key, ResistanceType.FREEZE),
+            actor.state.tested_party_affinities,
+        )
+
+        self.assertTrue(scene._begin_monster_spell(actor, freeze))
+        self.assertEqual(
+            tuple(result.target_index for result in scene.action_presentation.party_damage_results),
+            (0, 1),
+        )
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, ())
+
+
 class MonsterSpellTest(unittest.TestCase):
     def test_screen_flash_from_spell_catalog_runs_once_for_all_targets(self):
         actor = spellcaster(magic=40, spell_key="SLEEP")

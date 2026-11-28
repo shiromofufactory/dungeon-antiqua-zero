@@ -686,8 +686,9 @@ class ShopOverlay:
             if input_state.confirm.triggered:
                 self._finish_transaction()
                 return False
-            if input_state.navigation is not None and input_state.navigation.dx:
-                self._change_quantity(-1 if input_state.navigation.dx < 0 else 1)
+            navigation = input_state.navigation
+            if navigation is not None:
+                self._change_quantity(navigation.dx - navigation.dy * 10)
             return False
 
         if self.phase is ShopPhase.COMMAND:

@@ -215,6 +215,22 @@ class Spell:
         )
 
     @property
+    def deals_damage(self) -> bool:
+        return self.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK, SpellAction.CURSE)
+
+    @property
+    def reduces_hp_to_one(self) -> bool:
+        return self.action is SpellAction.CURSE
+
+    @property
+    def can_provoke_mp_drain(self) -> bool:
+        return (
+            self.to_enemy
+            and self.type is not SpellType.ITEM
+            and self.action is not SpellAction.IDENTIFY
+        )
+
+    @property
     def can_inflict_instant_death(self) -> bool:
         return (
             self.action is SpellAction.DAMAGE

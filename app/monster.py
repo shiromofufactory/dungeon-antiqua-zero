@@ -362,6 +362,9 @@ class MonsterBattleState:
     slow_turns: int = 0
     defense_down_turns: int = 0
     action_rotation_index: int | None = field(default=None, init=False)
+    tested_party_affinities: frozenset[tuple[str, ResistanceType]] = field(
+        default_factory=frozenset, init=False,
+    )
     defending: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:

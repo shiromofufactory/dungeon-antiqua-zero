@@ -1608,6 +1608,33 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast.identify(forecast.actors[6])
         self.assertEqual(forecast.info, first + 2)
 
+    def test_back_row_dual_wield_forecasts_only_the_left_weapons_damage_and_effect(self):
+        skills = load_mock_skills()
+        member = load_mock_party(self.items, skills, character_keys=("Kagetora",))[0]
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.RIGHT: self.items["ROD of SILENCE"],
+            EquipmentSlot.LEFT: self.items["POISON KUNAI"],
+        })
+        spec = AutoCombatant.from_member(member, 0, front=False, spells=())
+        forecast = BattleForecast(self.snapshot(
+            spec, self.specs[1], self.enemy(front=True), self.enemy(6, front=False),
+        ), 0)
+        actor, target = forecast.actors[0], forecast.actors[6]
+        action = AutoAction(BattleCommand.ATTACK, (6,))
+        self.assertIn(action, forecast.candidates(0))
+        forecast.roll = Mock(return_value=0.0)
+        rear_damage = forecast.expected_damage(actor, target, action)
+        actor.front = True
+        self.assertGreater(forecast.expected_damage(actor, target, action), rear_damage)
+        actor.front = False
+        forecast.roll.reset_mock()
+        forecast.physical(actor, action)
+
+        self.assertEqual(target.hp, target.max_hp - rear_damage)
+        self.assertTrue(target.poisoned)
+        # The left hand retains its own hit, critical and effect roll slots.
+        self.assertEqual([c.args[2] for c in forecast.roll.call_args_list], [5, 6, 7])
+
     def test_dual_wield_resolves_together_but_does_not_apply_after_right_kill(self):
         actor = replace(
             self.specs[0], weapons=(AutoWeapon(100, 100), AutoWeapon(100, 100))
@@ -2056,6 +2083,44 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertEqual(target.hp, max(0, hp - expected.damage))
                 self.assertLess(target.hp, hp)
 
+    def test_int_four_forecast_inherits_and_learns_resistances_per_case(self):
+        curse = self.spells["CURSE"]
+        targets = tuple(
+            replace(spec, resistances=frozenset({ResistanceType.DARK}))
+            for spec in self.specs[:2]
+        )
+        known = frozenset({(targets[0].key, ResistanceType.DARK)})
+        enemy = self.enemy(
+            front=False, intelligence=4, spells=(curse,), mp=20, max_mp=20,
+            tested_party_affinities=known,
+        )
+        snapshot = self.snapshot(enemy, *targets, self.enemy(6), active=5)
+        forecast = BattleForecast(snapshot, 0)
+        forecast.roll = Mock(return_value=0.0)
+        actor = forecast.actors[5]
+        forecast.enemy_turn(actor)
+        self.assertEqual(actor.mp, 20 - curse.mp)
+        self.assertEqual(actor.tested_party_affinities, known | {(targets[1].key, ResistanceType.DARK)})
+        forecast.enemy_turn(actor)
+        self.assertEqual(actor.mp, 20 - curse.mp)
+        self.assertEqual(BattleForecast(snapshot, 1).actors[5].tested_party_affinities, known)
+
+    def test_int_four_forecast_uses_fire_breath_once_against_resistant_targets(self):
+        target = replace(self.specs[0], resistances=frozenset({ResistanceType.FIRE}))
+        enemy = self.enemy(
+            front=False, intelligence=4, attack=100,
+            special_actions=(MonsterSpecialAction.FIRE_BREATH,),
+        )
+        forecast = BattleForecast(self.snapshot(enemy, target, self.enemy(6), active=5), 0)
+        forecast.roll = Mock(return_value=0.5)
+        actor = forecast.actors[5]
+        forecast.enemy_turn(actor)
+        hp = forecast.actors[0].hp
+        self.assertLess(hp, target.hp)
+        forecast.monster_area_attack_cooldown = forecast.monster_area_attack_cooldown.release(5)
+        forecast.enemy_turn(actor)
+        self.assertEqual(forecast.actors[0].hp, hp)
+
     def test_enemy_poison_spell_forecast_applies_poison_only_to_unresisted_survivors(self):
         spell = self.spells["POISON2"]
         unresisted = replace(self.specs[0], resistances=frozenset())
@@ -2459,10 +2524,16 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual((initial.hp, initial.max_hp, initial.mp, initial.max_mp),
                          (state.max_hp, state.max_hp, 12, 12))
         scene._record_monster_area_attack(scene.monsters[0])
+        state.tested_party_affinities = frozenset({
+            (scene.party[0].definition.key, ResistanceType.FIRE)
+        })
         snapshot = scene._auto_battle_snapshot()
         forecast = BattleForecast(snapshot, 0)
         self.assertEqual(snapshot.monster_area_attack_attacker, 5)
         self.assertEqual(forecast.monster_area_attack_cooldown.attacker, 5)
+        self.assertEqual(forecast.actors[5].tested_party_affinities, frozenset({
+            (forecast.actors[0].spec.key, ResistanceType.FIRE)
+        }))
         state.take_damage(state.max_hp - 1)
         state.spend_mp(9)
         state.apply_confusion(2)

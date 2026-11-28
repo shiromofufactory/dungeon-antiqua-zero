@@ -50,8 +50,9 @@ from battle_commands import (
     member_can_attack,
     member_can_iai,
     member_attack_reach,
+    member_attack_target_indexes,
+    member_attack_weapons,
     resolve_battle_commands,
-    selectable_attack_target_indexes,
 )
 from battle_magic import (
     DA2_DEFAULT_ITEM_SPELL_ABILITY,
@@ -85,8 +86,8 @@ from monster_ai import (
     evaluate_monster_spell,
     evaluate_monster_support_spell,
     is_monster_area_attack_spell,
+    known_party_resistances,
     monster_attack_targets,
-    monster_mp_drain_targets,
     monster_spell_evaluation_order,
     prefer_monster_targets,
     reinforcement_arrives,
@@ -106,6 +107,7 @@ from battle_physical import (
     PHYSICAL_HIT_ROLL_COUNT,
     PHYSICAL_STATUS_EFFECTS,
     counter_attack_succeeds,
+    counter_roll_succeeds,
     resolve_earthquake_attack,
     PhysicalAttackResult,
     drain_healing_amount,
@@ -262,6 +264,7 @@ MONSTER_FLOATING_PATTERN_FRAME_COUNT = 12  # DA2's six frames at twice its FPS.
 CH_BATTLE_IMAGE_ID = "characters/ch_battle"
 BATTLE_BGM_ID = "da3-battle1"
 BATTLE_BOSS_BGM_ID = "da3-battle2"
+BATTLE_BOSS_TYPE_2_BGM_ID = "da3-battle3"
 BATTLE_WIN_BGM_ID = "da3-win"
 BATTLE_LEVEL_UP_BGM_ID = "da3-lvup"
 BATTLE_HIT_SE_ID = "battle_hit"
@@ -936,6 +939,13 @@ class BattleMpDrainResult:
     transfer: MpDrainResult
 
 
+@dataclass(frozen=True)
+class BattleMonsterCounter:
+    actor_index: int
+    target_index: int
+    drains_mp: bool = False
+
+
 @dataclass
 class BattleHealingPopup:
     """One non-blocking recovery number animated with DA2's offsets."""
@@ -1203,6 +1213,7 @@ class BattleActionPresentation:
     healing_results: tuple[BattleHealingResult, ...] = ()
     mana_results: tuple[BattleManaResult, ...] = ()
     mp_drain_result: BattleMpDrainResult | None = None
+    mp_drain_counter_indexes: tuple[int, ...] = ()
     damage_results: tuple[BattleSpellDamageResult, ...] = ()
     sleep_results: tuple[BattleSleepResult, ...] = ()
     confuse_results: tuple[BattleConfuseResult, ...] = ()
@@ -1373,6 +1384,7 @@ class BattleAttackStrike:
     damage_applied: bool = False
     affinity_popup_started: bool = False
     drains_hp: bool = False
+    weapon_slot: EquipmentSlot = EquipmentSlot.RIGHT
 
     def pose_at(self, elapsed_frame: int) -> AttackPoseDefinition | None:
         if (
@@ -1904,6 +1916,7 @@ class BattleMonster:
         """Restore mutable battle values to this encounter's initial state."""
 
         self.state.restore()
+        self.state.tested_party_affinities = frozenset()
         self.is_front_row = self.initial_is_front_row
 
 
@@ -2029,8 +2042,13 @@ def _battle_start_front_monster_indexes(
     return frozenset(range(len(slot_indexes)))
 
 
-def _battle_bgm_id(is_boss: bool) -> str:
-    return BATTLE_BOSS_BGM_ID if is_boss else BATTLE_BGM_ID
+def _battle_bgm_id(monster_record: Mapping[str, object]) -> str:
+    """Select the track using the boss type from a validated monster record."""
+
+    boss_type = monster_record["is_boss"]
+    if boss_type == 2:
+        return BATTLE_BOSS_TYPE_2_BGM_ID
+    return BATTLE_BOSS_BGM_ID if boss_type == 1 else BATTLE_BGM_ID
 
 
 def monster_slot_indexes(monsters: Sequence[object]) -> tuple[int, ...]:
@@ -2287,10 +2305,10 @@ class BattleScene:
         }
         if next_knockout_enemy_key is not None:
             next_enemy = _record_for_key(
-                self.monster_definitions_by_key, next_knockout_enemy_key,
+                monsters_by_key, next_knockout_enemy_key,
                 label="monster definition",
             )
-            self.next_knockout_bgm_id = _battle_bgm_id(next_enemy.is_boss)
+            self.next_knockout_bgm_id = _battle_bgm_id(next_enemy)
         encounter_definitions = tuple(
             _record_for_key(
                 self.monster_definitions_by_key,
@@ -2516,10 +2534,9 @@ class BattleScene:
         self.monster_attack_damage_applied = False
         self.monster_previous_attack_popup: BattleMonsterAttackPopup | None = None
         self.monster_drain_presentation: BattleMonsterDrainPresentation | None = None
-        self.pending_monster_counters: list[tuple[int, int]] = []
+        self.pending_monster_counters: list[BattleMonsterCounter] = []
         self.pending_party_counter_index: int | None = None
-        self.monster_counter_actor_index: int | None = None
-        self.monster_counter_target_index: int | None = None
+        self.monster_counter: BattleMonsterCounter | None = None
         self.counter_defeated_turn_actor = False
         self.monster_action: MonsterActionChoice | None = None
         self.monster_charge_presentation: BattleMonsterChargePresentation | None = None
@@ -3148,10 +3165,9 @@ class BattleScene:
         self.monster_attack_damage_applied = False
         self.monster_previous_attack_popup = None
         self.monster_drain_presentation = None
-        self.pending_monster_counters: list[tuple[int, int]] = []
+        self.pending_monster_counters = []
         self.pending_party_counter_index = None
-        self.monster_counter_actor_index: int | None = None
-        self.monster_counter_target_index: int | None = None
+        self.monster_counter = None
         self.counter_defeated_turn_actor = False
         self.monster_action = None
         self.monster_charge_presentation = None
@@ -3379,7 +3395,7 @@ class BattleScene:
     def _restart_battle_bgm(self) -> None:
         """Start a battle track or keep the one carried over from the result."""
 
-        bgm_id = _battle_bgm_id(self.monsters[0].is_boss)
+        bgm_id = _battle_bgm_id(self.monster_records_by_key[self.monsters[0].key])
         if getattr(self, "knockout_battle", False):
             self.bgm.set_fade_rate(1.0)
             self.bgm.transition_to(bgm_id)
@@ -3638,6 +3654,9 @@ class BattleScene:
                     defense_down_turns=monster.state.defense_down_turns,
                     defending=monster.state.is_defending,
                     action_rotation_index=monster.state.action_rotation_index,
+                    tested_party_affinities=frozenset(
+                        (f"pc:{key}", attribute) for key, attribute in state.tested_party_affinities
+                    ),
                     monster_placement=self._monster_placement(index),
                     known_fields=fields,
                     hp_displayed=index in self.identified_monster_indexes,
@@ -4577,6 +4596,10 @@ class BattleScene:
         self._record_equipped_weapon_action(
             party_index,
             (getattr(self.monsters[target_index], "level", 1),),
+            weapon_slots=tuple(slot for slot, _ in member_attack_weapons(
+                self.party[party_index],
+                attacker_is_front_row=self._party_member_is_front_row(party_index),
+            )),
         )
         self.focus_presentation_elapsed_frame = 0
         self.phase = BattlePhase.FOCUS_PRESENTATION
@@ -5662,6 +5685,7 @@ class BattleScene:
 
         attributes: tuple[ResistanceType, ...] = ()
         flying_effective = False
+        reduces_hp_to_one = False
         is_breath = self.phase is BattlePhase.TARGET and self.selected_command is BattleCommand.BREATH
         if is_breath:
             attributes = (ResistanceType.FIRE,)
@@ -5699,6 +5723,7 @@ class BattleScene:
                 attributes = (spell.attribute,)
             if spell is not None:
                 flying_effective = getattr(spell, "effective_race", "") == "FLYING"
+                reduces_hp_to_one = getattr(spell, "reduces_hp_to_one", False)
         else:
             return ()
 
@@ -5706,7 +5731,9 @@ class BattleScene:
         monster = self.monsters[index]
         if records is None:
             return ()
-        resistances = monster.spell_resistances if is_breath else monster.resistances
+        resistances = (
+            monster.spell_resistances if is_breath or reduces_hp_to_one else monster.resistances
+        )
         affinities: list[SpellAffinity] = []
         if (
             flying_effective
@@ -5720,7 +5747,7 @@ class BattleScene:
             affinity = SpellAffinity.NORMAL
             if attribute in resistances:
                 affinity = SpellAffinity.RESIST
-            elif attribute in monster.weaknesses:
+            elif not reduces_hp_to_one and attribute in monster.weaknesses:
                 affinity = SpellAffinity.WEAK
             if affinity is not SpellAffinity.NORMAL and affinity not in affinities:
                 affinities.append(affinity)
@@ -5757,9 +5784,9 @@ class BattleScene:
         party_index: int,
         enemy_levels: tuple[int, ...],
         *,
+        weapon_slots: tuple[EquipmentSlot, ...],
         defeated_enemy_keys: tuple[str, ...] = (),
         critical: bool = False,
-        right_hand_only: bool = False,
     ) -> None:
         """Record the physical command's equipped attacking hands."""
 
@@ -5770,11 +5797,7 @@ class BattleScene:
             return
         weapons = tuple(
             weapon
-            for slot in (
-                (EquipmentSlot.RIGHT,)
-                if right_hand_only
-                else (EquipmentSlot.LEFT, EquipmentSlot.RIGHT)
-            )
+            for slot in weapon_slots
             if (weapon := member.equipment.weapon_at(slot)) is not None
         )
         if weapons:
@@ -5977,6 +6000,16 @@ class BattleScene:
         )
         mirror_duration = mirror_effects[0].player.definition.total_frames if mirror_effects else 0
         direct = tuple(index for index in indexes if index not in reflected)
+        if (
+            not caster_is_monster and spell.can_provoke_mp_drain
+            and getattr(self, "pending_item_candidate", None) is None
+        ):
+            presentation.mp_drain_counter_indexes = tuple(
+                index for index in direct
+                if MonsterSpecialAction.MP_DRAIN in self.monsters[index].special_actions
+            )
+        if monster_caster is not None and spell.to_enemy and spell.attribute is not None:
+            self._record_monster_affinity_tests(monster_caster, direct, spell.attribute)
         target_groups = [(target_side, direct)]
         if reflected:
             target_groups.append((caster_side, (caster_index,) * len(reflected)))
@@ -6373,12 +6406,12 @@ class BattleScene:
         *,
         modifier: int | None = None,
     ) -> tuple[BattleSpellDamageResult, ...]:
-        """Resolve each DAMAGE target without mutating monster state yet."""
+        """Resolve damage for each target without mutating monster state yet."""
 
-        if spell.action not in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK):
+        if not spell.deals_damage:
             return ()
         if not spell.to_enemy:
-            raise BattleDataError("DAMAGE spells must target enemies")
+            raise BattleDataError("Damaging spells must target enemies")
         if modifier is None:
             modifier = self._member_cast_modifier(spell)
         results: list[BattleSpellDamageResult] = []
@@ -6968,7 +7001,9 @@ class BattleScene:
             align_left=actor_is_enemy,
         )
 
-    def _show_monster_action_message(self, text_key: str) -> None:
+    def _show_monster_action_message(
+        self, text_key: str, frame_count: int = BATTLE_POPUP_FRAME_COUNT,
+    ) -> None:
         """Show one content-sized monster action popup at the upper left."""
 
         if (
@@ -6978,7 +7013,7 @@ class BattleScene:
             return
         self._show_battle_popup(
             self.texts.text(text_key, self.localizer),
-            BATTLE_POPUP_FRAME_COUNT,
+            frame_count,
             align_left=True,
         )
 
@@ -7281,6 +7316,11 @@ class BattleScene:
                 return
             if party_caster_defeated:
                 self._clear_action_motion_state()
+            elif active_index is not None and presentation.mp_drain_counter_indexes:
+                self.pending_monster_counters = [
+                    BattleMonsterCounter(index, active_index, drains_mp=True)
+                    for index in presentation.mp_drain_counter_indexes
+                ]
             if defeated_indexes:
                 if getattr(self, "action_party_index", None) is not None:
                     self._begin_action_return()
@@ -7783,8 +7823,12 @@ class BattleScene:
         if not monster.is_alive:
             return False
         member = self.party[party_index]
-        right_weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
-        if right_weapon is None:
+        equipped_attacks = member_attack_weapons(
+            member,
+            attacker_is_front_row=self._party_member_is_front_row(party_index),
+            unrestricted_range=is_counter or self.selected_command is BattleCommand.AMBUSH,
+        )
+        if not equipped_attacks:
             return False
         is_aimed = not is_counter and self.selected_command == BattleCommand.AIM
         is_focused = not is_counter and self.selected_command == BattleCommand.FOCUS
@@ -7797,34 +7841,20 @@ class BattleScene:
         monster_stats = monster.combat_stats
         target_incapacitated = bool(monster.state.sleeping or monster.state.confused)
         attacker_has_power_hit = member.has_skill("Power Hit")
-        left_weapon = member.equipment.weapon_at(EquipmentSlot.LEFT)
-        equipped_attacks: list[tuple[Item, int, int, tuple[str, str]]] = [
-            (
-                right_weapon,
-                member_stats.attack_right,
-                member_stats.hit_right.total,
-                ("1", "2"),
-            )
-        ]
-        if (
-            left_weapon is not None
-            and member.has_skill("Dual-Wield")
-            and member_stats.attack_left is not None
-            and member_stats.hit_left is not None
-        ):
-            equipped_attacks.append(
-                (
-                    left_weapon,
-                    member_stats.attack_left,
-                    member_stats.hit_left.total,
-                    ("4", "5") if left_weapon.subtype == "THROWING" else ("3", "4"),
-                )
-            )
-
         strikes: list[BattleAttackStrike] = []
         records = getattr(self, "monster_record_system", None)
         motion_start_frame = AIM_RETICLE_END_FRAME if is_aimed else 0
-        for weapon, weapon_attack, weapon_hit, pose_branches in equipped_attacks:
+        for slot, weapon in equipped_attacks:
+            left_hand = slot is EquipmentSlot.LEFT
+            if left_hand:
+                weapon_attack = member_stats.attack_left
+                hand_hit = member_stats.hit_left
+                assert weapon_attack is not None and hand_hit is not None
+                pose_branches = ("4", "5") if weapon.subtype == "THROWING" else ("3", "4")
+            else:
+                weapon_attack = member_stats.attack_right
+                hand_hit = member_stats.hit_right
+                pose_branches = ("1", "2")
             pose_change_frame = (
                 AIM_ATTACK_HIT_START_FRAME
                 if not strikes and is_aimed
@@ -7835,7 +7865,7 @@ class BattleScene:
                     getattr(self, "attack_poses", {}),
                     weapon.weapon_img,
                     race=member.definition.race,
-                    branches=("5", "6") if pose_branches == ("4", "5") else ("2", "3"),
+                    branches=("5", "6") if left_hand else ("2", "3"),
                 )
                 if weapon.subtype == "THROWING"
                 else ()
@@ -7868,7 +7898,7 @@ class BattleScene:
             )
             result = resolve_physical_attack(
                 attack=attack,
-                hit=weapon_hit,
+                hit=hand_hit.total,
                 target_defense=monster.effective_defense,
                 target_evasion=monster_stats.evasion,
                 target_defending=getattr(monster.state, "is_defending", False),
@@ -7910,7 +7940,8 @@ class BattleScene:
                     ),
                     projectile_sprites=projectile_sprites,
                     projectile_frame_count=projectile_frame_count,
-                    effect_flip_x=bool(strikes),
+                    effect_flip_x=left_hand,
+                    weapon_slot=slot,
                     is_hit=result.hit,
                     is_critical=getattr(result, "critical", False),
                     is_weak=weapon_effective,
@@ -8215,7 +8246,8 @@ class BattleScene:
             if targets_enemy:
                 monster = self.monsters[strike_target_index]
             provokes_counter = targets_enemy and not presentation.is_counter and (
-                presentation.is_iai or strike is presentation.strikes[0]
+                strike.weapon_slot is EquipmentSlot.RIGHT
+                and (presentation.is_iai or strike is presentation.strikes[0])
             )
             if (
                 not strike.damage_applied
@@ -8296,13 +8328,15 @@ class BattleScene:
                         getattr(self.monsters[index], "level", 1)
                         for index in target_indexes
                     ),
+                    weapon_slots=tuple(dict.fromkeys(
+                        strike.weapon_slot for strike in presentation.strikes
+                    )),
                     defeated_enemy_keys=tuple(
                         self.monsters[index].key
                         for index in target_indexes
                         if not self.monsters[index].is_alive
                     ),
                     critical=any(strike.is_critical for strike in presentation.strikes),
-                    **({"right_hand_only": True} if presentation.is_iai else {}),
                 )
             presentation.progression_recorded = True
         return_wait_frames = (
@@ -9905,8 +9939,6 @@ class BattleScene:
             return True
         if MonsterSpecialAction.TEMPTATION in actor.special_actions and self._temptation_target_indexes():
             return True
-        if MonsterSpecialAction.MP_DRAIN in actor.special_actions and self._monster_mp_drain_target_indexes(actor):
-            return True
         if MonsterSpecialAction.BLACK_WIND in actor.special_actions and (
             actor.intelligence <= 0 or self._black_wind_target_indexes()
         ):
@@ -9953,13 +9985,11 @@ class BattleScene:
             return tuple(
                 index for index, monster in enumerate(self.monsters) if monster.is_alive
             )
-        if not member_can_attack(actor):
-            return ()
-        return selectable_attack_target_indexes(
+        return member_attack_target_indexes(
+            actor,
             attacker_is_front_row=self._party_member_is_front_row(
                 self.active_party_index
             ),
-            weapon_reach=member_attack_reach(actor),
             monsters=self.monsters,
             unrestricted_range=command is BattleCommand.AMBUSH,
         )
@@ -10251,7 +10281,7 @@ class BattleScene:
 
     def _update_monster_action(self) -> None:
         self.command_window.update(None)
-        if getattr(self, "monster_counter_actor_index", None) is not None:
+        if getattr(self, "monster_counter", None) is not None:
             self._update_monster_counter()
             return
         if getattr(self, "monster_charge_presentation", None) is not None:
@@ -10374,10 +10404,6 @@ class BattleScene:
             return
         if action is MonsterAction.BLACK_WIND:
             self._begin_monster_black_wind(actor)
-            return
-        if action is MonsterAction.MP_DRAIN:
-            if not self._begin_monster_mp_drain(actor):
-                self._start_timeline_animation()
             return
         if isinstance(action, MonsterSpellAction):
             spell = self.spells[action.spell_key]
@@ -10555,12 +10581,13 @@ class BattleScene:
             (key for key in spell_keys if self._monster_spell_candidates[key].priority),
             None,
         )
+        breath_targets = self._monster_charge_target_indexes()
         return select_monster_action(
             special_actions=actor.special_actions,
             is_front_row=actor.is_front_row,
             can_attack=bool(self._monster_attack_target_indexes(actor)),
-            can_charge=bool(self._monster_charge_target_indexes()),
-            can_breathe=bool(self._monster_charge_target_indexes()),
+            can_charge=bool(breath_targets),
+            can_breathe=bool(breath_targets),
             can_earthquake=bool(self._active_party_indexes()),
             can_tempt=(
                 MonsterSpecialAction.TEMPTATION in actor.special_actions
@@ -10570,15 +10597,13 @@ class BattleScene:
                 MonsterSpecialAction.BLACK_WIND in actor.special_actions
                 and bool(self._black_wind_target_indexes())
             ),
-            can_drain_mp=(
-                MonsterSpecialAction.MP_DRAIN in actor.special_actions
-                and bool(self._monster_mp_drain_target_indexes(actor))
+            fire_breath_effective=actor.intelligence not in (4, 7) or any(
+                ResistanceType.FIRE not in self._known_party_resistances(actor, index)
+                for index in breath_targets
             ),
-            fire_breath_effective=actor.intelligence != 7 or (
-                MonsterSpecialAction.FIRE_BREATH not in actor.special_actions
-            ) or any(
-                ResistanceType.FIRE not in self.party[index].spell_resistances
-                for index in self._monster_charge_target_indexes()
+            poison_breath_effective=actor.intelligence != 4 or any(
+                ResistanceType.POISON not in self._known_party_resistances(actor, index)
+                for index in breath_targets
             ),
             party_actual_attacks=party_attacks,
             monster_attack=actor.combat_stats.attack,
@@ -10619,6 +10644,23 @@ class BattleScene:
             self._monster_index(actor), actor.intelligence,
         )
 
+    def _known_party_resistances(
+        self, actor: BattleMonster, index: int,
+    ) -> frozenset[ResistanceType]:
+        member = self.party[index]
+        return known_party_resistances(
+            actor.intelligence, member.definition.key, member.spell_resistances,
+            actor.state.tested_party_affinities,
+        )
+
+    def _record_monster_affinity_tests(
+        self, actor: BattleMonster, indexes: tuple[int, ...], attribute: ResistanceType,
+    ) -> None:
+        if actor.intelligence == 4:
+            actor.state.tested_party_affinities |= frozenset(
+                (self.party[index].definition.key, attribute) for index in indexes
+            )
+
     def _member_can_cast_spells(self, member: Member) -> bool:
         event_spell_keys = unlocked_event_spell_keys(self.save_data.event_flags)
         return any(
@@ -10654,7 +10696,7 @@ class BattleScene:
                 silenced=self.party[index].silenced,
                 speed=self.party[index].speed_modifier,
                 protection=self.party[index].protection_level,
-                resistances=self.party[index].spell_resistances,
+                resistances=self._known_party_resistances(actor, index),
                 magic_shield=self.party[index].magic_shield,
             )
             for index in indexes
@@ -10697,13 +10739,6 @@ class BattleScene:
         if spell.action is SpellAction.HEAL:
             return tuple(i for i in living if self.monsters[i].state.hp < self.monsters[i].state.max_hp)
         return living
-
-    def _monster_mp_drain_target_indexes(self, actor: BattleMonster) -> tuple[int, ...]:
-        return monster_mp_drain_targets(
-            self._monster_charge_target_indexes(),
-            intelligence=actor.intelligence,
-            target_mp=lambda index: self.party[index].mp,
-        )
 
     def _monster_placement(self, index: int) -> MonsterPlacement:
         monster = self.monsters[index]
@@ -10814,12 +10849,8 @@ class BattleScene:
         self._start_target_spell_effects(effects)
         return True
 
-    def _begin_monster_mp_drain(self, actor: BattleMonster) -> bool:
-        indexes = self._monster_mp_drain_target_indexes(actor)
-        if not indexes:
-            return False
-        target_index = random.choice(indexes)
-        caster_index = self._monster_index(actor)
+    def _begin_monster_mp_drain(self, caster_index: int, target_index: int) -> None:
+        actor = self.monsters[caster_index]
         target = self.party[target_index]
         transfer = resolve_mp_drain(
             magic=actor.magic,
@@ -10840,7 +10871,6 @@ class BattleScene:
         self.phase = BattlePhase.ACTION_PRESENTATION
         self._show_monster_action_message("battle.monster.mp_drain")
         self._start_target_spell_effects(effects)
-        return True
 
     def _begin_monster_black_wind(self, actor: BattleMonster) -> None:
         targets = self._black_wind_target_indexes()
@@ -10859,17 +10889,7 @@ class BattleScene:
         self.phase = BattlePhase.ACTION_PRESENTATION
         self._sync_action_background(self.action_presentation)
         self._start_target_spell_effects(effects)
-        if getattr(self, "action_popup_window", None) is not None and getattr(
-            self, "battle_popup", None,
-        ) is not None:
-            self._show_battle_popup(
-                self.texts.formatted_text(
-                    "battle.monster.black_wind", self.localizer,
-                    {"MONSTER": actor.display_name(self.localizer)},
-                ),
-                BLACK_WIND_RESULT_FRAME,
-                align_left=True,
-            )
+        self._show_monster_action_message("battle.monster.black_wind", BLACK_WIND_RESULT_FRAME)
 
     def _begin_monster_poison_breath(self, actor: BattleMonster) -> bool:
         return self._begin_monster_breath(actor, poisonous=True)
@@ -10916,6 +10936,10 @@ class BattleScene:
             ))
             if poisonous:
                 poisons.append(BattlePoisonResult(index, result.poisoned))
+        self._record_monster_affinity_tests(
+            actor, tuple(result.target_index for result in damages),
+            ResistanceType.POISON if poisonous else ResistanceType.FIRE,
+        )
         presentation = BattleActionPresentation(
             (),
             party_damage_results=tuple(damages),
@@ -11015,9 +11039,9 @@ class BattleScene:
         spell: Spell,
         indexes: tuple[int, ...],
     ) -> tuple[BattleSpellDamageResult, ...]:
-        """Resolve enemy DAMAGE with the same rule as player offensive magic."""
+        """Resolve enemy spell damage with the same rules as player spell damage."""
 
-        if spell.action not in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK) or not spell.to_enemy:
+        if not spell.deals_damage or not spell.to_enemy:
             return ()
         results: list[BattleSpellDamageResult] = []
         for index in indexes:
@@ -11432,7 +11456,7 @@ class BattleScene:
             pending = getattr(self, "pending_monster_counters", None)
             if pending is None:
                 pending = self.pending_monster_counters = []
-            pending.append((monster_index, party_index))
+            pending.append(BattleMonsterCounter(monster_index, party_index))
 
     def _queue_party_counter(self, party_index: int) -> None:
         """Test the actual recipient of the enemy's first normal strike."""
@@ -11488,16 +11512,24 @@ class BattleScene:
     def _begin_pending_monster_counter(self) -> bool:
         pending = getattr(self, "pending_monster_counters", [])
         while pending:
-            actor_index, party_index = pending.pop(0)
-            if not self._monster_can_counter(self.monsters[actor_index]):
+            counter = pending.pop(0)
+            actor = self.monsters[counter.actor_index]
+            member = self.party[counter.target_index]
+            if not self._monster_can_counter(actor) or self._member_is_dead(member):
                 continue
-            if self._member_is_dead(self.party[party_index]):
+            if counter.drains_mp and (
+                (actor.intelligence > 0 and not member.mp)
+                or not counter_roll_succeeds(
+                    attacker_stat=member.adjusted_abilities.magic,
+                    defender_stat=actor.magic,
+                    roll=random.randint(0, 19),
+                )
+            ):
                 continue
-            self.monster_counter_actor_index = actor_index
-            self.monster_counter_target_index = party_index
+            self.monster_counter = counter
             self.monster_attack_target_index = None
             self.monster_blink_frames_remaining = MONSTER_BLINK_FRAME_COUNT
-            self.blinking_monster_index = actor_index
+            self.blinking_monster_index = counter.actor_index
             self.phase = BattlePhase.MONSTER_ACTION
             return True
         return False
@@ -11512,12 +11544,16 @@ class BattleScene:
         if self.monster_blink_frames_remaining:
             return
         self.blinking_monster_index = None
-        actor = self.monsters[self.monster_counter_actor_index]
-        self._show_monster_action_message("battle.monster.counter")
+        counter = self.monster_counter
         if hasattr(self, "progression"):
-            self.progression.record_enemy_action(self.monster_counter_actor_index)
+            self.progression.record_enemy_action(counter.actor_index)
+        if counter.drains_mp:
+            self.monster_counter = None
+            self._begin_monster_mp_drain(counter.actor_index, counter.target_index)
+            return
+        self._show_monster_action_message("battle.monster.counter")
         self._begin_standard_monster_attack(
-            actor, target_indexes=(self.monster_counter_target_index,),
+            self.monsters[counter.actor_index], target_indexes=(counter.target_index,),
         )
 
     def _begin_standard_monster_attack(
@@ -11762,7 +11798,7 @@ class BattleScene:
             raise RuntimeError("monster attack requires a target and result")
         double_attack_pending = self._monster_double_attack_pending()
         is_normal_attack = (
-            getattr(self, "monster_counter_actor_index", None) is None
+            getattr(self, "monster_counter", None) is None
             and getattr(self, "monster_charge_presentation", None) is None
         )
         if not getattr(self, "monster_attack_damage_applied", False):
@@ -11825,9 +11861,8 @@ class BattleScene:
         self.protected_party_index = None
         self.covering_party_index = None
         self._reveal_hidden_party_if_all_unavailable()
-        if getattr(self, "monster_counter_actor_index", None) is not None:
-            self.monster_counter_actor_index = None
-            self.monster_counter_target_index = None
+        if getattr(self, "monster_counter", None) is not None:
+            self.monster_counter = None
             self.monster_drain_presentation = None
             head = self.timeline[0]
             if isinstance(head, BattleCharacter) and self._member_is_dead(head.member):
@@ -13136,7 +13171,13 @@ class BattleScene:
         if (
             self.phase is BattlePhase.ACTION_PRESENTATION
             and presentation is not None
-            and presentation.party_damage_motion_visible(index)
+            and (
+                presentation.party_damage_motion_visible(index)
+                or (
+                    index == getattr(self, "action_party_index", None)
+                    and getattr(self, "selected_command", None) is BattleCommand.BREATH
+                )
+            )
         ):
             return MONSTER_DAMAGE_SPRITE_SOURCE_X
         if (

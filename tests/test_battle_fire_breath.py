@@ -20,7 +20,7 @@ from resources import load_record_array
 from scenes.battle import (
     ACTION_MOVE_DISTANCE, BattleActionPresentation, BattleMonster, BattlePhase,
     BattleSpellDamageResult, BATTLE_BACKGROUND_TINT_FRAME_COUNT, DAMAGE_POPUP_FRAME_COUNT,
-    FIRE_BREATH_TINT_COLOR, SPELL_EFFECT_FLASH_PALETTE,
+    FIRE_BREATH_TINT_COLOR, MONSTER_DAMAGE_SPRITE_SOURCE_X, SPELL_EFFECT_FLASH_PALETTE,
 )
 from ui import CursorTarget, Window, WindowCursor
 from tests.test_auto_battle import AutoBattleFixtures
@@ -96,6 +96,17 @@ class FireBreathSelectionTest(unittest.TestCase):
 
 class FireBreathSceneTest(unittest.TestCase):
     scene = poison_tests.PoisonBreathSceneTest.scene
+
+    def test_intelligence_four_learns_fire_resistance_from_breath(self):
+        scene, actor = self.scene()
+        actor.intelligence = 4
+        actor.special_actions = (MonsterSpecialAction.FIRE_BREATH,)
+        for member in scene.party:
+            member.magic_shield = True
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
+        self.begin(scene, actor)
+        scene._monster_area_attack_cooldown = scene._monster_area_attack_cooldown.release(0)
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
 
     def begin(self, scene, actor):
         actor.state.silenced = 4
@@ -245,11 +256,13 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                 defeated = replace(front, state=MonsterBattleState(max_hp=20, hp=0))
                 member = self.vald()
                 member.apply_silence(2)
-                scene.party = (member,)
+                scene.party = (member, scene.party[1])
+                scene.party_visuals[0].member = member
                 scene.active_party_index = 0
                 scene.monsters = (front, rear, defeated)
                 scene.auto_battle_active = auto
                 scene.action_offset_x = 0
+                scene.action_motion_frame = 0
                 scene.command_window = Mock()
                 scene.command_cursor = Mock()
                 scene.target_window = Window(0, 0, 64, 60, transparent=True)
@@ -284,10 +297,12 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertIs(scene.phase, BattlePhase.TARGET)
                 self.assertEqual(scene.selectable_target_indexes, (0, 1))
                 self.assertEqual(len(scene.all_target_cursors), 2)
+                self.assertEqual(scene._party_sprite_source_x(0), 0)
                 scene.action_offset_x = ACTION_MOVE_DISTANCE
                 scene._update_target_selection(InputState(confirm=InputButton(triggered=True)))
                 self.assertEqual(member.hp, 99)
                 self.assertEqual(scene.all_target_cursors, ())
+                self.assertEqual(scene._party_sprite_source_x(0), 0)
 
                 with (
                     patch("scenes.battle.random.random", return_value=0.5),
@@ -300,6 +315,8 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                     presentation = scene.action_presentation
                     self.assertEqual(presentation.background_tint_color, FIRE_BREATH_TINT_COLOR)
                     self.assertTrue(presentation.wave_enemy_sprites)
+                    self.assertEqual(scene._party_sprite_source_x(0), MONSTER_DAMAGE_SPRITE_SOURCE_X)
+                    self.assertEqual(scene._party_sprite_source_x(1), 0)
                     self.assertEqual(tuple(hit.damage for hit in presentation.damage_results), (902, 75))
                     self.assertEqual(
                         tuple(popup.affinity for popup in scene.affinity_popups),
@@ -310,11 +327,13 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                     self.assertEqual((front.state.hp, rear.state.hp), (100, 200))
                     scene._update_action_presentation()
                     self.assertEqual((front.state.hp, rear.state.hp), (0, 125))
+                    self.assertEqual(scene._party_sprite_source_x(0), MONSTER_DAMAGE_SPRITE_SOURCE_X)
                     for _ in range(BATTLE_BACKGROUND_TINT_FRAME_COUNT):
                         scene._update_action_presentation()
 
                 sound.assert_called_once_with("battle_fire_breath")
                 self.assertEqual(member.hp, 80)
+                self.assertEqual(scene._party_sprite_source_x(0), 0)
                 scene._begin_monster_deaths.assert_called_once_with([0])
                 scene.progression.record_weapon_action.assert_not_called()
                 scene.progression.record_spell_use.assert_not_called()

@@ -124,7 +124,7 @@ class BlackWindSceneTest(unittest.TestCase):
                 [BLACK_WIND_EFFECT_DELAY] * 3,
             )
             scene._show_battle_popup.assert_called_once_with(
-                "ニーズヘッグは　くろいかぜを　まきおこした",
+                "くろいかぜ",
                 BLACK_WIND_RESULT_FRAME, align_left=True,
             )
             for _ in range(BLACK_WIND_EFFECT_DELAY - 1):

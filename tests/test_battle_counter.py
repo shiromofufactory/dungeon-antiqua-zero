@@ -13,7 +13,7 @@ from localization import Localizer
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, monster_action_candidates
 from scenes.battle import (
-    BattleAttackPresentation, BattleAttackStrike, BattleCharacter,
+    BattleAttackPresentation, BattleAttackStrike, BattleCharacter, BattleMonsterCounter,
     BattlePhase, BattleScene, MONSTER_BLINK_FRAME_COUNT,
 )
 from state import Language
@@ -86,7 +86,7 @@ class CounterSceneTest(unittest.TestCase):
             with patch("scenes.battle.random.randint", return_value=0), patch("scenes.battle.play_se"):
                 scene._update_attack_presentation()
                 scene._update_attack_presentation()
-            self.assertEqual(scene.pending_monster_counters, [(0, 0)])
+            self.assertEqual(scene.pending_monster_counters, [BattleMonsterCounter(0, 0)])
         scene, _ = self.scene()
         scene.action_party_index = 0
         scene._action_forward_jump_in_progress = Mock(return_value=False)
@@ -115,7 +115,7 @@ class CounterSceneTest(unittest.TestCase):
     def test_new_status_or_left_hand_kill_cancels_queued_reaction(self):
         for condition in ("sleeping", "confused", "stunned", "dead"):
             scene, actor = self.scene()
-            scene.pending_monster_counters = [(0, 0)]
+            scene.pending_monster_counters = [BattleMonsterCounter(0, 0)]
             if condition == "dead":
                 actor.state.defeat()
             else:
@@ -124,7 +124,7 @@ class CounterSceneTest(unittest.TestCase):
 
     def test_counter_blinks_then_attacks_original_attacker_without_turn_cost(self):
         scene, actor = self.scene()
-        scene.pending_monster_counters = [(0, 0)]
+        scene.pending_monster_counters = [BattleMonsterCounter(0, 0)]
         before = scene._timeline_order
         actor.state.poisoned = True
         actor.state.silenced = 3
@@ -145,8 +145,7 @@ class CounterSceneTest(unittest.TestCase):
     def test_lethal_counter_removes_original_actor_without_spending_next_turn(self):
         scene, actor = self.scene()
         scene.party[0].hp = 1
-        scene.monster_counter_actor_index = 0
-        scene.monster_counter_target_index = 0
+        scene.monster_counter = BattleMonsterCounter(0, 0)
         scene.monster_attack_target_index = 0
         scene.monster_attack_damage = 999
         scene.monster_attack_damage_applied = False
@@ -178,7 +177,7 @@ class CounterSceneTest(unittest.TestCase):
         actor.state.take_damage(1)
         with patch("scenes.battle.random.randint", return_value=0):
             scene._queue_monster_counter(0)
-        self.assertEqual(scene.pending_monster_counters, [(0, 0)])
+        self.assertEqual(scene.pending_monster_counters, [BattleMonsterCounter(0, 0)])
         actor.state.apply_stun()
         self.assertFalse(scene._begin_pending_monster_counter())
 

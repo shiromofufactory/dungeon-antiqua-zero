@@ -34,7 +34,6 @@ class MonsterAction(StrEnum):
     TEMPTATION = "temptation"
     DEFEND = "defend"
     BLACK_WIND = "black_wind"
-    MP_DRAIN = "mp_drain"
     IDLE = "idle"
 
 
@@ -96,6 +95,19 @@ class MonsterSpellCandidate:
     priority: bool = False
 
 
+def known_party_resistances(
+    intelligence: int, target_key: str, resistances: frozenset[ResistanceType],
+    tested_affinities: frozenset[tuple[str, ResistanceType]],
+) -> frozenset[ResistanceType]:
+    """Expose only tested attributes to an intelligence 4 monster."""
+
+    if intelligence == 4:
+        return frozenset(
+            attribute for attribute in resistances if (target_key, attribute) in tested_affinities
+        )
+    return resistances
+
+
 def monster_spell_evaluation_order(spells: Sequence[Spell], intelligence: int) -> Sequence[Spell]:
     """Check usable revival spells before other priority spells at intelligence 2."""
 
@@ -123,6 +135,12 @@ def evaluate_monster_spell(
     indexes = tuple(target.index for target in targets)
     if not indexes or intelligence <= 0:
         return MonsterSpellCandidate(indexes)
+    if intelligence == 4 and spell.attribute is not None:
+        targets = tuple(target for target in targets if spell.attribute not in target.resistances)
+        if not targets:
+            return MonsterSpellCandidate(())
+        if not spell.to_all:
+            indexes = tuple(target.index for target in targets)
     if (
         spell.action is SpellAction.BREAK
         or (spell.action is SpellAction.SLOW and not spell.to_all)
@@ -170,15 +188,6 @@ def prefer_monster_targets(
 
 
 AttackTarget = TypeVar("AttackTarget")
-
-
-def monster_mp_drain_targets(
-    visible_targets: Iterable[AttackTarget], *, intelligence: int,
-    target_mp: Callable[[AttackTarget], int],
-) -> tuple[AttackTarget, ...]:
-    """Exclude targets without MP for monsters that evaluate the special."""
-
-    return tuple(target for target in visible_targets if intelligence == 0 or target_mp(target) > 0)
 
 
 def monster_attack_targets(
@@ -230,10 +239,10 @@ def monster_action_candidates(
     escape_eligible: bool, call_eligible: bool = False,
     can_breathe: bool = False,
     intelligence: int = 0, fire_breath_effective: bool = True,
+    poison_breath_effective: bool = True,
     can_earthquake: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
-    can_drain_mp: bool = False,
     priority_spell_key: str | None = None,
     allow_area_attacks: bool = True,
 ) -> tuple[MonsterActionChoice, ...]:
@@ -257,10 +266,12 @@ def monster_action_candidates(
         candidates.append(MonsterAction.CALL)
     if allow_area_attacks:
         if can_breathe:
-            if MonsterSpecialAction.POISON_BREATH in special_actions:
+            if MonsterSpecialAction.POISON_BREATH in special_actions and (
+                intelligence != 4 or poison_breath_effective
+            ):
                 candidates.append(MonsterAction.POISON_BREATH)
             if MonsterSpecialAction.FIRE_BREATH in special_actions and (
-                intelligence != 7 or fire_breath_effective
+                intelligence not in (4, 7) or fire_breath_effective
             ):
                 candidates.append(MonsterAction.FIRE_BREATH)
         if MonsterSpecialAction.EARTHQUAKE in special_actions and can_earthquake:
@@ -273,8 +284,6 @@ def monster_action_candidates(
         intelligence <= 0 or black_wind_has_targets
     ):
         candidates.append(MonsterAction.BLACK_WIND)
-    if can_drain_mp and MonsterSpecialAction.MP_DRAIN in special_actions:
-        candidates.append(MonsterAction.MP_DRAIN)
     candidates.extend(MonsterSpellAction(key) for key in spell_keys)
     if attack_available:
         candidates.append(MonsterAction.ATTACK)
@@ -295,7 +304,6 @@ def rotate_monster_action(
         is_front_row=True, can_attack=True, can_charge=True,
         escape_eligible=True, call_eligible=True, can_breathe=True,
         can_earthquake=True, can_tempt=True, black_wind_has_targets=True,
-        can_drain_mp=True,
     )
     count = len(rotation)
     start = choose_start(count) if next_index is None else next_index
@@ -324,10 +332,10 @@ def select_monster_action(
     intelligence: int = 0,
     can_breathe: bool = False,
     fire_breath_effective: bool = True,
+    poison_breath_effective: bool = True,
     can_earthquake: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
-    can_drain_mp: bool = False,
     priority_spell_key: str | None = None,
     rotation_state: MonsterBattleState | None = None,
     learned_spell_keys: Sequence[str] = (),
@@ -393,10 +401,10 @@ def select_monster_action(
         escape_eligible=escape_eligible, call_eligible=call_eligible,
         can_breathe=can_breathe,
         intelligence=intelligence, fire_breath_effective=fire_breath_effective,
+        poison_breath_effective=poison_breath_effective,
         can_earthquake=can_earthquake,
         can_tempt=can_tempt,
         black_wind_has_targets=black_wind_has_targets,
-        can_drain_mp=can_drain_mp,
         priority_spell_key=priority_spell_key,
         allow_area_attacks=allow_area_attacks,
     )
@@ -426,10 +434,10 @@ __all__ = [
     "MonsterSpellCandidate",
     "evaluate_monster_spell",
     "is_monster_area_attack_spell",
+    "known_party_resistances",
     "evaluate_monster_support_spell",
     "monster_spell_evaluation_order",
     "monster_attack_targets",
-    "monster_mp_drain_targets",
     "prefer_monster_targets",
     "reinforcement_arrives",
     "reinforcement_target",

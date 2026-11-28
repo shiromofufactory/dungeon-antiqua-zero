@@ -353,7 +353,12 @@ def resolve_attack_spell(
     roll_status: Callable[[], int], target_is_shadow: bool = False,
     dark_resistance_causes_miss: bool = False,
 ) -> SpellDamageResult:
-    """Try instant death before rolling damage for an offensive spell."""
+    """Resolve fixed HP loss, instant death, or damage for an offensive spell."""
+
+    if spell.reduces_hp_to_one:
+        if spell.attribute in target_resistances:
+            return SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)
+        return SpellDamageResult(max(1, target_hp - 1))
 
     if spell.can_inflict_instant_death and ResistanceType.DEATH not in target_resistances:
         result = resolve_status_spell(
