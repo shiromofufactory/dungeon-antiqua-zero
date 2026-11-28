@@ -109,7 +109,7 @@ class SpellMenuTest(unittest.TestCase):
         placements = {(text.x, text.y): text.text for text in mock.party_window.texts}
 
         self.assertEqual(len(mock.party), 6)
-        self.assertEqual(len(mock.party_panel.party), 5)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[:5])
         self.assertEqual(
             [target.key for target in mock.member_cursor.targets],
             list(range(5)),
@@ -124,7 +124,7 @@ class SpellMenuTest(unittest.TestCase):
         mock.windows = tuple(Mock() for _ in mock.windows)
         mock.caster_cursor = Mock()
         mock.spell_cursor = Mock()
-        mock.member_cursor = Mock()
+        mock.party_panel.cursor = Mock()
         with patch("ui.spell_menu.pyxel.blt") as blt:
             mock.draw()
 
@@ -151,7 +151,7 @@ class SpellMenuTest(unittest.TestCase):
                 FACE_SIZE,
                 TRANSPARENT_INDEX,
             )
-            for index, member in enumerate(mock.party_panel.party)
+            for index, member in enumerate(mock.party_panel.visible_party)
         )
         self.assertEqual(blt.call_args_list, expected_faces)
         mock.caster_cursor.draw.assert_called_once_with()
@@ -274,7 +274,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertFalse(mock.update(InputState(confirm=InputButton(True, True))))
 
         self.assertEqual(target.hp, target.max_hp)
-        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(5)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(6)))
         self.assertTrue(
             all(text.color == DEFAULT_TEXT_COLOR for text in mock.party_window.texts)
         )
@@ -483,7 +483,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertIs(mock.phase, SpellSelectionPhase.TARGET)
         self.assertEqual(mock.member_cursor.selected_key, 0)
         self.assertEqual(mock._usable_target_indexes(mock.spells["CURE"]), (0,))
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((1, 2, 3, 4)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((1, 2, 3, 4, 5)))
         self.assertEqual(
             [text.color for text in mock.party_window.texts],
             [DEFAULT_TEXT_COLOR] * 10,
@@ -530,7 +530,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(mock.member.mp, remaining_mp)
         self.assertTrue(target.stunned)
         invalid_action.assert_called_once_with()
-        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(5)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(6)))
         self.assertTrue(
             all(text.color == DEFAULT_TEXT_COLOR for text in mock.party_window.texts)
         )
@@ -681,14 +681,14 @@ class SpellMenuTest(unittest.TestCase):
 
     @patch("ui.spell_menu.play_se")
     @patch("ui.spell_menu.random.random", return_value=0.5)
-    def test_healing_keeps_target_selection_on_next_injured_member(
+    def test_healing_scrolls_to_reserve_as_next_injured_member(
         self,
         _random_value: Mock,
         _play_se: Mock,
     ) -> None:
         mock = SpellMenuHarness(member_index=1)
         mock.party[0].hp = 1
-        mock.party[1].hp = 1
+        mock.party[5].hp = 1
 
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.update(InputState(confirm=InputButton(True, True)))
@@ -699,15 +699,47 @@ class SpellMenuTest(unittest.TestCase):
 
         self.assertIs(mock.phase, SpellSelectionPhase.TARGET)
         self.assertEqual(mock.selected_spell.key, "HEALING1")
-        self.assertEqual(mock.member_cursor.selected_key, 1)
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 2, 3, 4)))
+        self.assertEqual(mock.member_cursor.selected_key, 5)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[1:])
+        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(5)))
+
+    @patch("ui.spell_menu.play_se")
+    @patch("ui.spell_menu.random.random", return_value=0.5)
+    def test_spell_target_opens_on_reserve_and_keeps_it_visible_through_growth(
+        self, _random_value: Mock, _play_se: Mock
+    ) -> None:
+        mock = SpellMenuHarness(member_index=1)
+        reserve = mock.party[5]
+        reserve.hp -= 1
+        initial_mp = mock.member.mp
+        confirm = InputState(confirm=InputButton(True, True))
+
+        mock.update(confirm)
+        mock.update(confirm)
+        self.assertIs(mock.phase, SpellSelectionPhase.TARGET)
+        self.assertEqual(mock.member_cursor.selected_key, 5)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[1:])
+        self.assertEqual(mock.dimmed_member_indexes, frozenset(range(5)))
+
+        mock.update(confirm)
+        self.assertEqual(reserve.hp, reserve.max_hp)
+        self.assertEqual(mock.member.mp, initial_mp - mock.spells["HEALING1"].mp)
+        for _ in range(PROFICIENCY_ANIMATION_FRAME_COUNT + 1):
+            mock.update(InputState())
+            self.assertEqual(mock.member_cursor.selected_key, 5)
+            self.assertEqual(mock.party_panel.visible_party, mock.party[1:])
+
+        mock.update(InputState(cancel=InputButton(True, True)))
+        self.assertIs(mock.phase, SpellSelectionPhase.SPELL)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[:5])
+        self.assertFalse(mock.party_window.active)
 
     def test_spell_cursor_draws_only_after_caster_confirmation(self) -> None:
         mock = SpellMenuHarness()
         mock.windows = tuple(Mock() for _ in mock.windows)
         mock.caster_cursor = Mock(active=True)
         mock.spell_cursor = Mock(selected_key="FIRE1", active=False)
-        mock.member_cursor = Mock(active=False)
+        mock.party_panel.cursor = Mock(active=False)
 
         with patch("ui.spell_menu.pyxel.blt"):
             mock.draw()

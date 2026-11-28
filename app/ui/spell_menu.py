@@ -192,7 +192,27 @@ class SpellMenuOverlay:
             if member_index is None
             else member_index
         )
+        self.localizer = Localizer(self.settings.language)
+        self.localized_texts = LocalizedWindowTextFactory.from_language(
+            self.fonts,
+            self.settings.language,
+        )
+        self.labels = self._localized_labels(self.localizer)
+        self._window_factory = WindowFactory(self.fonts.font_for(Language.JAPANESE))
+        self.party_panel = PartyStatusPanel(
+            party=self.party,
+            localizer=self.localizer,
+            texts=self.texts,
+            text_factory=self.localized_texts,
+            faces=self.faces,
+            palette_shifter=self.palette_shifter,
+        )
+        self.party_window = self.party_panel.window
         self._build_windows()
+
+    @property
+    def member_cursor(self) -> WindowCursor:
+        return self.party_panel.cursor
 
     @property
     def member(self) -> Member:
@@ -215,7 +235,7 @@ class SpellMenuOverlay:
             return frozenset()
         spell = self.selected_spell
         usable = self._usable_target_indexes(spell) if spell is not None else ()
-        return frozenset(range(len(self.party_panel.party))).difference(usable)
+        return frozenset(range(len(self.party))).difference(usable)
 
     def _index_spells(self) -> dict[tuple[SpellType, int], Spell]:
         indexed: dict[tuple[SpellType, int], Spell] = {}
@@ -268,20 +288,13 @@ class SpellMenuOverlay:
         )
 
     def _build_windows(self) -> None:
-        localizer = Localizer(self.settings.language)
-        self.localizer = localizer
-        self.localized_texts = LocalizedWindowTextFactory.from_language(
-            self.fonts,
-            self.settings.language,
-        )
-        self.labels = self._localized_labels(localizer)
-        windows = WindowFactory(self.fonts.font_for(Language.JAPANESE))
+        windows = self._window_factory
 
         self.member_window = windows.create(
             *MEMBER_WINDOW_GRID,
             (
                 self.localized_texts.create(
-                    self.member.definition.localized_name(localizer),
+                    self.member.definition.localized_name(self.localizer),
                     MEMBER_TEXT_X,
                     MEMBER_NAME_Y,
                 ),
@@ -340,18 +353,8 @@ class SpellMenuOverlay:
             *GUIDE_WINDOW_GRID,
             self._guide_texts(),
         )
-        self.party_panel = PartyStatusPanel(
-            party=self.party,
-            localizer=self.localizer,
-            texts=self.texts,
-            text_factory=self.localized_texts,
-            window_factory=windows,
-            faces=self.faces,
-            palette_shifter=self.palette_shifter,
-            cursor_active=self.phase is SpellSelectionPhase.TARGET,
-        )
-        self.party_window = self.party_panel.window
-        self.member_cursor = self.party_panel.cursor
+        self.party_panel.set_target_active(self.phase is SpellSelectionPhase.TARGET)
+        self.party_panel.refresh_points()
         self._refresh_proficiency_window()
         self._refresh_visible_windows()
 
@@ -519,15 +522,16 @@ class SpellMenuOverlay:
             return
         self.phase = SpellSelectionPhase.TARGET
         self.spell_cursor.active = False
-        self.member_cursor.active = True
-        self.member_cursor.select_key(target_indexes[0])
+        self.party_panel.set_target_active(True)
+        self.party_panel.select_target(target_indexes[0])
         self._refresh_proficiency_window()
         self._refresh_visible_windows()
 
     def _return_to_spell_selection(self) -> None:
         self.phase = SpellSelectionPhase.SPELL
         self.spell_cursor.active = True
-        self.member_cursor.active = False
+        self.party_panel.set_target_active(False)
+        self.party_panel.select_target(0)
         self._refresh_visible_windows()
 
     def _is_supported_menu_spell(self, spell: Spell) -> bool:
@@ -567,7 +571,7 @@ class SpellMenuOverlay:
             return ()
         return tuple(
             index
-            for index, target in enumerate(self.party_panel.party)
+            for index, target in enumerate(self.party)
             if self._can_use_spell_on_target(spell, target)
         )
 
@@ -583,7 +587,7 @@ class SpellMenuOverlay:
         usable = frozenset(self._usable_target_indexes(spell))
         if not usable:
             return None
-        member_count = len(self.party_panel.party)
+        member_count = len(self.party)
         return next(
             (
                 (preferred_index + distance) % member_count
@@ -604,7 +608,7 @@ class SpellMenuOverlay:
         self.spell_cursor.select_key(spell.key)
         self._refresh_guide()
         self._refresh_proficiency_window()
-        self.member_cursor.select_key(
+        self.party_panel.select_target(
             preferred_target_index if next_target is None else next_target
         )
 
@@ -626,7 +630,7 @@ class SpellMenuOverlay:
         self._build_windows()
         self.spell_cursor.select_key(spell.key)
         if preferred_target_index is not None:
-            self.member_cursor.select_key(preferred_target_index)
+            self.party_panel.select_target(preferred_target_index)
         self._refresh_guide()
         self._refresh_proficiency_window()
 
@@ -755,7 +759,7 @@ class SpellMenuOverlay:
                 internal_level=self.member.internal_level,
             )
             for index in target_indexes:
-                target = self.party_panel.party[index]
+                target = self.party[index]
                 result = resolve_healing(
                     intensity=spell.intensity,
                     ability=ability,
@@ -769,10 +773,10 @@ class SpellMenuOverlay:
                 )
         elif spell.action is SpellAction.CURE:
             for index in target_indexes:
-                self.party_panel.party[index].cure_ailments()
+                self.party[index].cure_ailments()
         else:
             for index in target_indexes:
-                self.party_panel.party[index].revive(spell.intensity)
+                self.party[index].revive(spell.intensity)
         self.member.mp -= spell.mp
         play_se(HEALING_SE_ID)
         kind = SPELL_PROFICIENCY_BY_TYPE[spell.type]
@@ -839,7 +843,7 @@ class SpellMenuOverlay:
         if input_state.cancel.triggered:
             self._return_to_spell_selection()
             return False
-        self.member_cursor.update(input_state.navigation)
+        self.party_panel.update_target_cursor(input_state.navigation)
         if input_state.confirm.triggered:
             self._use_selected_spell()
         return False

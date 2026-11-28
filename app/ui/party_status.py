@@ -16,10 +16,10 @@ from ui import (
     LocalizedWindowTextFactory,
     WindowCursor,
     WindowFactory,
-    WindowText,
     pad,
 )
 from ui.tagged_text import ICON_BANK, ICON_COLKEY, ICON_SIZE, TEXT_ICONS
+from ui.window import NavigationDirection
 
 PARTY_WINDOW_GRID = (0, 44, 64, 16)
 PARTY_COLUMN_WIDTH = 12
@@ -85,7 +85,6 @@ class PartyStatusPanel:
         localizer: Localizer,
         texts: TextCatalog,
         text_factory: LocalizedWindowTextFactory,
-        window_factory: WindowFactory,
         faces: object,
         palette_shifter: PaletteShifter | None = None,
         cursor_active: bool = False,
@@ -93,57 +92,84 @@ class PartyStatusPanel:
     ) -> None:
         if not party:
             raise ValueError("party must contain at least one member")
-        if not isinstance(show_mp, bool):
-            raise TypeError("show_mp must be a boolean")
-        self.party = party[:BATTLE_PARTY_MEMBER_COUNT]
+        self.party = party
         self.faces = faces
         self.palette_shifter = palette_shifter
-        self.show_mp = show_mp
-        self.window = window_factory.create(
+        self._localizer = localizer
+        self._texts = texts
+        self._scroll_offset = 0
+        windows = WindowFactory(text_factory.font, text_style=text_factory.apply)
+        self.window = windows.create(
             *PARTY_WINDOW_GRID,
-            self._party_texts(localizer, texts, text_factory),
+            horizontal_navigation=len(party) > BATTLE_PARTY_MEMBER_COUNT,
+            active=cursor_active,
         )
-        self.cursor = WindowCursor(
+        self.cursor = self._visible_cursor()
+        self.refresh_points(show_mp=show_mp)
+
+    @property
+    def visible_party(self) -> tuple[Member, ...]:
+        return self.party[
+            self._scroll_offset : self._scroll_offset + BATTLE_PARTY_MEMBER_COUNT
+        ]
+
+    def _visible_cursor(self) -> WindowCursor:
+        return WindowCursor(
             self.window,
             tuple(
                 CursorTarget(
                     PARTY_TEXT_X + index * PARTY_COLUMN_WIDTH,
                     PARTY_CURSOR_Y,
-                    key=index,
+                    key=self._scroll_offset + index,
                 )
-                for index in range(len(self.party))
+                for index in range(len(self.visible_party))
             ),
-            active=cursor_active,
+            active=self.window.active,
         )
 
-    def _party_texts(
-        self,
-        localizer: Localizer,
-        texts: TextCatalog,
-        text_factory: LocalizedWindowTextFactory,
-    ) -> tuple[WindowText, ...]:
+    def set_target_active(self, active: bool) -> None:
+        self.window.active = active
+        self.cursor.active = active
+
+    def select_target(self, index: int) -> None:
+        """Scroll just far enough to reveal the selected party position."""
+
+        if not 0 <= index < len(self.party):
+            raise ValueError("target index is outside the party")
+        offset = max(
+            index - BATTLE_PARTY_MEMBER_COUNT + 1,
+            min(self._scroll_offset, index),
+        )
+        if offset != self._scroll_offset:
+            self._scroll_offset = offset
+            self.cursor = self._visible_cursor()
+            self.refresh_points(show_mp=self.show_mp)
+        self.cursor.select_key(index)
+
+    def update_target_cursor(self, navigation: NavigationDirection | None) -> None:
+        if self.cursor.active and navigation is not None and navigation.dx:
+            index = (self.cursor.selected_key + navigation.dx) % len(self.party)
+            self.select_target(index)
+        self.cursor.update()
+
+    def refresh_points(self, *, show_mp: bool = False) -> None:
+        if not isinstance(show_mp, bool):
+            raise TypeError("show_mp must be a boolean")
+        self.show_mp = show_mp
         label_key = "menu.member.mp" if self.show_mp else "menu.member.hp"
-        label = texts.text(label_key, localizer)
+        label = self._texts.text(label_key, self._localizer)
         if not label:
             raise ValueError(f"{label_key} must not be empty")
-        placements: list[WindowText] = []
-        for index, member in enumerate(self.party):
+        self.window.clear_texts()
+        for index, member in enumerate(self.visible_party):
             x = PARTY_TEXT_X + index * PARTY_COLUMN_WIDTH
-            placements.extend(
-                (
-                    text_factory.create(
-                        f"{label}{pad(member.mp if self.show_mp else member.hp, 3)}",
-                        x,
-                        PARTY_HP_Y,
-                    ),
-                    text_factory.create(
-                        f"／{pad(member.max_mp if self.show_mp else member.max_hp, 3)}",
-                        x + 2,
-                        PARTY_MAX_HP_Y,
-                    ),
-                )
+            current, maximum = (
+                (member.mp, member.max_mp) if self.show_mp else (member.hp, member.max_hp)
             )
-        return tuple(placements)
+            self.window.add_text(f"{label}{pad(current, 3)}", x, PARTY_HP_Y)
+            self.window.add_text(
+                f"／{pad(maximum, 3)}", x + 2, PARTY_MAX_HP_Y
+            )
 
     def draw_faces(self, dimmed_member_indexes: Iterable[int] = ()) -> None:
         """Draw faces with death taking priority over optional dimming."""
@@ -160,14 +186,14 @@ class PartyStatusPanel:
         ):
             raise ValueError("dimmed member index is outside the party")
 
-        for index, member in enumerate(self.party):
+        for index, member in enumerate(self.visible_party):
             draw_member_face_at(
                 member,
                 x=PARTY_FACE_X + index * PARTY_COLUMN_WIDTH * 4,
                 y=PARTY_FACE_Y,
                 faces=self.faces,
                 palette_shifter=self.palette_shifter,
-                dimmed=index in dimmed,
+                dimmed=self._scroll_offset + index in dimmed,
             )
 
 __all__ = [

@@ -455,7 +455,7 @@ class ItemMenuTest(unittest.TestCase):
                     PARTY_FACE_SIZE,
                     TRANSPARENT_INDEX,
                 )
-            for index, member in enumerate(mock.party_panel.party)
+                for index, member in enumerate(mock.party_panel.visible_party)
             ],
         )
 
@@ -543,12 +543,12 @@ class ItemMenuTest(unittest.TestCase):
 
         self.assertEqual(mock.dimmed_member_indexes, frozenset())
         self.select_item(mock, "ELIKA")
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1, 2, 3)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1, 2, 3, 5)))
 
         with patch("ui.party_status.pyxel.blt") as blt:
             mock.party_panel.draw_faces(mock.dimmed_member_indexes)
 
-        self.assertEqual(blt.call_count, len(mock.party_panel.party))
+        self.assertEqual(blt.call_count, len(mock.party_panel.visible_party))
         self.assertEqual(
             palette_shifter.shifted.call_args_list,
             [call(DIMMED_PALETTE)] * 4,
@@ -910,7 +910,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertIs(mock.phase, ItemSelectionPhase.TARGET)
         self.assertEqual(mock.member_cursor.selected_key, 1)
         self.assertEqual(inventory.quantity(potion), 2)
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 2, 3, 4)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 2, 3, 4, 5)))
         self.assertEqual(
             [text.color for text in mock.party_window.texts],
             [DEFAULT_TEXT_COLOR] * 10,
@@ -931,6 +931,49 @@ class ItemMenuTest(unittest.TestCase):
             "ＨＰ　８２",
         )
         play_se.assert_called_once_with(HEALING_SE_ID)
+
+    @patch("ui.item_menu.play_se")
+    @patch("ui.item_menu.random.random", return_value=0.5)
+    def test_item_target_scrolls_to_reserve_and_displays_recovery(
+        self, _random_value: Mock, _play_se: Mock
+    ) -> None:
+        mock = ItemMenuHarness()
+        potion = mock.items["POTION"]
+        first, reserve = mock.party[0], mock.party[5]
+        first.hp -= 1
+        reserve.hp -= 1
+        self.select_item(mock, potion.key)
+        confirm = InputState(confirm=InputButton(True, True))
+        left = InputState(navigation=Direction.LEFT)
+        right = InputState(navigation=Direction.RIGHT)
+
+        mock.update(confirm)
+        self.assertTrue(mock.party_window.active)
+        self.assertTrue(mock.party_window.horizontal_navigation)
+        for _ in range(4):
+            mock.update(right)
+        self.assertEqual(mock.member_cursor.selected_key, 4)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[:5])
+        mock.update(right)
+        self.assertEqual(mock.member_cursor.selected_key, 5)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[1:])
+        self.assertEqual(mock.party_window.texts[-2].text, f"ＨＰ{pad(reserve.hp, 3)}")
+
+        for _ in range(5):
+            mock.update(left)
+        self.assertEqual(mock.member_cursor.selected_key, 0)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[:5])
+        mock.update(left)
+        mock.update(confirm)
+
+        self.assertEqual(reserve.hp, reserve.max_hp)
+        self.assertEqual(first.hp, first.max_hp - 1)
+        self.assertEqual(mock.inventory_system.quantity(potion), 0)
+        self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+        self.assertFalse(mock.party_window.active)
+        self.assertEqual(mock.party_window.texts[-2].text, f"ＨＰ{pad(reserve.hp, 3)}")
+        mock.update(left)
+        self.assertEqual(mock.party_panel.visible_party, mock.party[:5])
 
     def test_canceling_potion_target_selection_does_not_consume_it(self) -> None:
         mock = ItemMenuHarness()
@@ -970,7 +1013,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(mock.member_cursor.selected_key, 2)
         self.assertEqual(mock.party_window.texts[4].text, "ＭＰ　　２")
         self.assertEqual(mock.party_window.texts[5].text, "／　３０")
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1, 3, 4)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1, 3, 4, 5)))
         self.assertEqual(inventory.quantity(item), 2)
         mock.member_cursor.select_key(3)
         mock.update(InputState(confirm=InputButton(True, True)))
@@ -1092,7 +1135,7 @@ class ItemMenuTest(unittest.TestCase):
 
         self.assertIs(mock.phase, ItemSelectionPhase.TARGET)
         self.assertEqual(mock.member_cursor.selected_key, 1)
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 2, 3, 4)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 2, 3, 4, 5)))
         with (
             patch("ui.item_menu.random.random") as random_value,
             patch("ui.item_menu.play_se") as play_se,

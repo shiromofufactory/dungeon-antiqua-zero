@@ -231,7 +231,7 @@ class ItemMenuOverlay:
         if self.phase is ItemSelectionPhase.TARGET:
             spell = self._field_use_spell(self.selected_item)
             usable = self._usable_target_indexes(spell) if spell is not None else ()
-            return frozenset(range(len(self.party_panel.party))).difference(usable)
+            return frozenset(range(len(self.party))).difference(usable)
         if self.phase is not ItemSelectionPhase.ITEM:
             return frozenset()
         item = self.selected_item
@@ -239,7 +239,7 @@ class ItemMenuOverlay:
             return frozenset()
         return frozenset(
             index
-            for index, member in enumerate(self.party_panel.party)
+            for index, member in enumerate(self.party)
             if not member.can_equip(item)
         )
 
@@ -288,27 +288,20 @@ class ItemMenuOverlay:
             ),
         )
         self._window_factory = windows
-        self._build_party_panel()
-        self._build_item_windows()
-
-    def _build_party_panel(self, *, selected_target_index: int | None = None) -> None:
         self.party_panel = PartyStatusPanel(
             party=self.party,
             localizer=self.localizer,
             texts=self.texts,
             text_factory=self.localized_texts,
-            window_factory=self._window_factory,
             faces=self.faces,
             palette_shifter=self.palette_shifter,
-            cursor_active=self.phase is ItemSelectionPhase.TARGET,
-            show_mp=self._should_show_mp(),
         )
         self.party_window = self.party_panel.window
-        self.member_cursor = self.party_panel.cursor
-        if selected_target_index is not None:
-            self.member_cursor.select_key(selected_target_index)
-        if hasattr(self, "item_info_window"):
-            self._refresh_windows()
+        self._build_item_windows()
+
+    @property
+    def member_cursor(self) -> WindowCursor:
+        return self.party_panel.cursor
 
     def _refresh_windows(self) -> None:
         self.windows = (
@@ -393,8 +386,9 @@ class ItemMenuOverlay:
             info_texts,
         )
         self._refresh_windows()
-        if self.party_panel.show_mp != self._should_show_mp():
-            self._build_party_panel()
+        show_mp = self._should_show_mp()
+        if self.party_panel.show_mp != show_mp:
+            self.party_panel.refresh_points(show_mp=show_mp)
 
     def _should_show_mp(self) -> bool:
         return self._show_mana_recovery_result or (
@@ -564,7 +558,7 @@ class ItemMenuOverlay:
         ability = GROWTH_ABILITY_BY_ACTION.get(spell.action)
         return tuple(
             index
-            for index, target in enumerate(self.party_panel.party)
+            for index, target in enumerate(self.party)
             if (
                 target.hp > 0 and target.can_increase_ability(ability)
                 if ability is not None
@@ -594,14 +588,15 @@ class ItemMenuOverlay:
         self.phase = ItemSelectionPhase.TARGET
         self.item_cursor.active = False
         self.item_list_window.active = False
-        self.member_cursor.active = True
-        self.member_cursor.select_key(target_indexes[0])
+        self.party_panel.set_target_active(True)
+        self.party_panel.select_target(target_indexes[0])
 
     def _return_to_item_selection(self) -> None:
         self.phase = ItemSelectionPhase.ITEM
         self.item_cursor.active = True
         self.item_list_window.active = True
-        self.member_cursor.active = False
+        self.party_panel.set_target_active(False)
+        self.party_panel.select_target(0)
 
     def _refresh_after_target_item(
         self,
@@ -629,25 +624,23 @@ class ItemMenuOverlay:
         self.phase = (
             ItemSelectionPhase.TARGET
             if can_reuse and (
-                len(self.party_panel.party) > 1
+                len(self.party) > 1
                 or spell.action in GROWTH_ABILITY_BY_ACTION
             )
             else ItemSelectionPhase.ITEM
         )
         self._build_item_windows()
-        next_target_index = None
+        self.party_panel.set_target_active(self.phase is ItemSelectionPhase.TARGET)
         if self.phase is ItemSelectionPhase.TARGET:
             usable = frozenset(self._usable_target_indexes(spell))
-            member_count = len(self.party_panel.party)
+            member_count = len(self.party)
             next_target_index = next(
-                (
-                    (preferred_target_index + distance) % member_count
-                    for distance in range(member_count)
-                    if (preferred_target_index + distance) % member_count in usable
-                ),
-                None,
+                (preferred_target_index + distance) % member_count
+                for distance in range(member_count)
+                if (preferred_target_index + distance) % member_count in usable
             )
-        self._build_party_panel(selected_target_index=next_target_index)
+            self.party_panel.select_target(next_target_index)
+        self.party_panel.refresh_points(show_mp=self._should_show_mp())
 
     def _use_selected_target_item(self) -> bool:
         item = self.selected_item
@@ -673,7 +666,7 @@ class ItemMenuOverlay:
             return self._use_growth_item(item, spell, ability, selected_target)
 
         for index in target_indexes:
-            target = self.party_panel.party[index]
+            target = self.party[index]
             if spell.action is SpellAction.REVIVE:
                 target.revive(spell.intensity)
             elif spell.action is SpellAction.MANA:
@@ -707,7 +700,7 @@ class ItemMenuOverlay:
     ) -> bool:
         """Apply one permanent point and consume only an accepted use."""
 
-        target = self.party_panel.party[target_index]
+        target = self.party[target_index]
         value = getattr(target.permanent_abilities, ability.value) + 1
         notice = self.texts.formatted_text(
             "item.ability_increased", self.localizer,
@@ -768,7 +761,6 @@ class ItemMenuOverlay:
         )
         self.phase = ItemSelectionPhase.ITEM
         self._build_item_windows()
-        self._build_party_panel()
         return True
 
     def _open_teleport_item_menu(self) -> None:
@@ -933,7 +925,7 @@ class ItemMenuOverlay:
             if input_state.cancel.triggered:
                 self._return_to_item_selection()
                 return False
-            self.member_cursor.update(input_state.navigation)
+            self.party_panel.update_target_cursor(input_state.navigation)
             if input_state.confirm.triggered:
                 self._use_selected_target_item()
             return False
@@ -957,16 +949,18 @@ class ItemMenuOverlay:
             return False
 
         self.item_cursor.update()
-        if self._show_mana_recovery_result and (
+        if (
             input_state.navigation is not None
             or input_state.previous_page.triggered
             or input_state.next_page.triggered
             or input_state.confirm.triggered
             or input_state.cancel.triggered
         ):
+            self.party_panel.select_target(0)
             self._show_mana_recovery_result = False
-            if self.party_panel.show_mp != self._should_show_mp():
-                self._build_party_panel()
+            show_mp = self._should_show_mp()
+            if self.party_panel.show_mp != show_mp:
+                self.party_panel.refresh_points(show_mp=show_mp)
         if input_state.cancel.triggered:
             self._return_to_category_selection()
             return False
