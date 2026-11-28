@@ -945,7 +945,17 @@ class BattleForecast:
             target = self.actors[action.targets[0]]
             samples = self.physical_damage_samples(actor, target, action)
             weight = weights.get(target.spec.number, 1)
+            risks_restoring_normal_action = False
+            if (target.sleeping or target.confused > 1) and not (
+                target.stunned or target.paralyzed
+            ):
+                # Confusion expires before action selection on its final turn.
+                hp_at_next_turn = target.hp + min(0, self._turn_start_hp_delta(target))
+                risks_restoring_normal_action = any(
+                    0 < damage < hp_at_next_turn for damage in samples
+                )
             return (
+                risks_restoring_normal_action,
                 -weight * sum(damage >= target.hp for damage in samples) / CASE_COUNT,
                 -weight * min(self.expected_damage(actor, target, action), target.hp)
                 / target.max_hp,
@@ -2113,18 +2123,7 @@ class BattleForecast:
                     self.apply_extra(actor, target, effect)
         target.interrupt_focus()
 
-    def prepare_turn(self, actor) -> bool:
-        if actor.spec.enemy:
-            self.monster_area_attack_cooldown = self.monster_area_attack_cooldown.release(
-                actor.spec.number,
-            )
-        actor.defending = False
-        if not actor.spec.enemy:
-            actor.cover = None
-            if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):
-                actor.sleeping = actor.confused = actor.silenced = 0
-            if not self.surprise:
-                self.restore_surprise_rows((actor,), after_confusion_tick=True)
+    def _turn_start_hp_delta(self, actor: ForecastActor) -> int:
         poison = (
             poison_tick_damage(
                 max_hp=actor.max_hp,
@@ -2139,7 +2138,21 @@ class BattleForecast:
             healing=actor.spec.healing,
             is_boss=actor.spec.is_boss,
         )
-        delta = recovery - poison
+        return recovery - poison
+
+    def prepare_turn(self, actor) -> bool:
+        if actor.spec.enemy:
+            self.monster_area_attack_cooldown = self.monster_area_attack_cooldown.release(
+                actor.spec.number,
+            )
+        actor.defending = False
+        if not actor.spec.enemy:
+            actor.cover = None
+            if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):
+                actor.sleeping = actor.confused = actor.silenced = 0
+            if not self.surprise:
+                self.restore_surprise_rows((actor,), after_confusion_tick=True)
+        delta = self._turn_start_hp_delta(actor)
         if delta < 0:
             actor.damage(-delta, poison=True)
         elif delta > 0:

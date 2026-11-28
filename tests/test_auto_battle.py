@@ -1239,6 +1239,51 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertTrue(evaluations[(5,)].stops_next_enemy_turn)
         self.assertFalse(evaluations[(5,)].exclusion)
 
+    def test_continuation_preserves_sleep_and_confusion_until_the_enemy_turn(self):
+        normal = self.enemy(6, species_key="Imp", evasion=50)
+        for command in (BattleCommand.ATTACK, BattleCommand.AMBUSH):
+            for status, turns in (("sleeping", 1), ("confused", 2)):
+                with self.subTest(command=command, status=status):
+                    ally = replace(
+                        self.specs[0], spells=(), skills=frozenset(),
+                        weapons=(AutoWeapon(30, 80),), hidden=command is BattleCommand.AMBUSH,
+                    )
+                    disabled = replace(normal, number=5, key="enemy:5", **{status: turns})
+                    forecast = BattleForecast(self.snapshot(ally, disabled, normal), 0)
+                    weights = {5: 1.0, 6: 1.0}
+
+                    self.assertEqual(forecast.continuation(0, weights), AutoAction(command, (6,)))
+                    forecast.step(weights)
+                    enemy = forecast.actors[5]
+                    self.assertEqual((enemy.hp, getattr(enemy, status)), (disabled.hp, turns))
+                    self.assertEqual(forecast.order.actors[0], 5)
+                    with patch.object(forecast, "enemy_turn", wraps=forecast.enemy_turn) as enemy_turn:
+                        forecast.step(weights)
+                    enemy_turn.assert_not_called()
+                    self.assertEqual(getattr(enemy, status), turns - 1)
+
+    def test_continuation_only_avoids_damage_that_restores_enemy_actions(self):
+        ally = replace(
+            self.specs[0], spells=(), skills=frozenset(), weapons=(AutoWeapon(30, 80),),
+        )
+        normal = self.enemy(6, species_key="Imp", evasion=50)
+        for changes, expected in (
+            ({"hp": 34, "sleeping": 1}, 5),  # All eight samples defeat it.
+            ({"hp": 35, "sleeping": 1}, 6),  # The weakest sample leaves it alive.
+            ({"confused": 1}, 5),
+            ({"confused": 2, "stunned": True}, 5),
+            ({"hp": 40, "sleeping": 1, "poisoned": True}, 5),
+        ):
+            with self.subTest(changes=changes):
+                disabled = replace(normal, number=5, key="enemy:5", **changes)
+                forecast = BattleForecast(self.snapshot(ally, disabled, normal), 0)
+                self.assertEqual(forecast.continuation(0, {5: 1, 6: 1}).targets, (expected,))
+
+        disabled = replace(normal, number=5, key="enemy:5", sleeping=2)
+        rear = replace(normal, front=False)
+        forecast = BattleForecast(self.snapshot(ally, disabled, rear), 0)
+        self.assertEqual(forecast.continuation(0, {5: 1, 6: 1}).targets, (5,))
+
     def test_snapshot_is_detached_from_member_status_and_proficiencies(self):
         member = load_mock_party(
             self.items, load_mock_skills(), character_keys=("Cerion",)
