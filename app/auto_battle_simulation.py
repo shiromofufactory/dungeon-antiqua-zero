@@ -37,10 +37,11 @@ if __package__:
         member_spell_modifier,
         modified_defense,
         poison_tick_damage,
+        resolve_attack_spell,
         resolve_healing,
+        resolve_mp_drain,
         resolve_pray_recovery,
         resolve_recovery_amount,
-        resolve_spell_damage,
         resolve_status_spell,
         spell_cast_delay,
         spell_reflection_chance,
@@ -79,7 +80,8 @@ if __package__:
         MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell,
-        monster_action_candidates, monster_attack_targets, monster_spell_evaluation_order,
+        monster_action_candidates, monster_attack_targets, monster_mp_drain_targets,
+        monster_spell_evaluation_order,
         prefer_monster_targets, rotate_monster_action,
     )
     from .resistance import ResistanceType
@@ -117,10 +119,11 @@ else:
         member_spell_modifier,
         modified_defense,
         poison_tick_damage,
+        resolve_attack_spell,
         resolve_healing,
+        resolve_mp_drain,
         resolve_pray_recovery,
         resolve_recovery_amount,
-        resolve_spell_damage,
         resolve_status_spell,
         spell_cast_delay,
         spell_reflection_chance,
@@ -159,7 +162,8 @@ else:
         MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell,
-        monster_action_candidates, monster_attack_targets, monster_spell_evaluation_order,
+        monster_action_candidates, monster_attack_targets, monster_mp_drain_targets,
+        monster_spell_evaluation_order,
         prefer_monster_targets, rotate_monster_action,
     )
     from resistance import ResistanceType
@@ -1269,17 +1273,17 @@ class BattleForecast:
                     internal_level=actor.spec.internal_level,
                 )
                 if spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK):
-                    result = resolve_spell_damage(
-                        intensity=spell.intensity,
+                    result = resolve_attack_spell(
+                        spell,
                         spell_modifier=modifier,
+                        target_hp=target.hp,
                         target_spell_defense=target.spec.spell_defense,
-                        attribute=spell.attribute,
                         target_weaknesses=target.spec.weaknesses,
                         target_resistances=target.spell_resistances,
                         target_is_shadow=target.spec.shadow,
-                        flying_effective=spell.effective_race == "FLYING",
                         dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
-                        random_factor=u,
+                        roll_damage=lambda: u,
+                        roll_status=lambda: int(self.roll(actor, roll_target, 10) * 20),
                     )
                     if result.is_miss:
                         continue
@@ -1501,6 +1505,10 @@ class BattleForecast:
         temptation_targets = tuple(a for a in allies if a.spec.gender is Gender.MALE)
         attack_targets = self._enemy_attack_targets(actor, allies)
         intelligence = actor.spec.intelligence
+        mp_drain_targets = (
+            monster_mp_drain_targets(available, intelligence=intelligence, target_mp=lambda ally: ally.mp)
+            if MonsterSpecialAction.MP_DRAIN in actor.spec.special_actions else ()
+        )
         allow_area_attacks = self.monster_area_attack_cooldown.permits(intelligence)
         escape = False
         if (
@@ -1570,6 +1578,7 @@ class BattleForecast:
             can_breathe=bool(available),
             can_earthquake=bool(allies),
             can_tempt=bool(temptation_targets),
+            can_drain_mp=bool(mp_drain_targets),
             black_wind_has_targets=(
                 MonsterSpecialAction.BLACK_WIND in actor.spec.special_actions
                 and any(enemy.can_recover_with_black_wind for enemy in enemies)
@@ -1621,6 +1630,18 @@ class BattleForecast:
             for target in enemies:
                 if target.can_recover_with_black_wind:
                     target.recover_with_black_wind()
+        elif action is MonsterAction.MP_DRAIN:
+            target = mp_drain_targets[int(self.roll(actor, 0, 1) * len(mp_drain_targets))]
+            transfer = resolve_mp_drain(
+                magic=actor.spec.magic,
+                target_spell_defense=target.spec.spell_defense,
+                target_mp=target.mp,
+                caster_mp=actor.mp,
+                caster_max_mp=actor.spec.max_mp,
+                random_factor=self.roll(actor, target.spec.number, 5),
+            )
+            target.mp -= transfer.lost_mp
+            actor.mp += transfer.restored_mp
         elif action is MonsterAction.EARTHQUAKE:
             self.record_monster_area_attack(actor)
             for target in allies:
@@ -1725,17 +1746,17 @@ class BattleForecast:
                 if spell.to_enemy and spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK):
                     reflected_damage = 0
                     for n, target in recipients:
-                        result = resolve_spell_damage(
-                            intensity=spell.intensity,
+                        result = resolve_attack_spell(
+                            spell,
                             spell_modifier=actor.spec.magic,
+                            target_hp=target.hp,
                             target_spell_defense=target.spec.spell_defense,
-                            attribute=spell.attribute,
                             target_weaknesses=target.spec.weaknesses,
                             target_resistances=target.spell_resistances,
                             dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                             target_is_shadow=target.spec.shadow,
-                            flying_effective=spell.effective_race == "FLYING",
-                            random_factor=self.roll(actor, n, 5),
+                            roll_damage=lambda: self.roll(actor, n, 5),
+                            roll_status=lambda: int(self.roll(actor, n, 10) * 20),
                         )
                         if result.is_miss:
                             continue

@@ -34,6 +34,7 @@ class MonsterAction(StrEnum):
     TEMPTATION = "temptation"
     DEFEND = "defend"
     BLACK_WIND = "black_wind"
+    MP_DRAIN = "mp_drain"
     IDLE = "idle"
 
 
@@ -171,6 +172,15 @@ def prefer_monster_targets(
 AttackTarget = TypeVar("AttackTarget")
 
 
+def monster_mp_drain_targets(
+    visible_targets: Iterable[AttackTarget], *, intelligence: int,
+    target_mp: Callable[[AttackTarget], int],
+) -> tuple[AttackTarget, ...]:
+    """Exclude targets without MP for monsters that evaluate the special."""
+
+    return tuple(target for target in visible_targets if intelligence == 0 or target_mp(target) > 0)
+
+
 def monster_attack_targets(
     visible_targets: Iterable[AttackTarget], *,
     special_actions: Sequence[MonsterSpecialAction], is_front_row: bool,
@@ -223,6 +233,7 @@ def monster_action_candidates(
     can_earthquake: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
+    can_drain_mp: bool = False,
     priority_spell_key: str | None = None,
     allow_area_attacks: bool = True,
 ) -> tuple[MonsterActionChoice, ...]:
@@ -262,6 +273,8 @@ def monster_action_candidates(
         intelligence <= 0 or black_wind_has_targets
     ):
         candidates.append(MonsterAction.BLACK_WIND)
+    if can_drain_mp and MonsterSpecialAction.MP_DRAIN in special_actions:
+        candidates.append(MonsterAction.MP_DRAIN)
     candidates.extend(MonsterSpellAction(key) for key in spell_keys)
     if attack_available:
         candidates.append(MonsterAction.ATTACK)
@@ -282,6 +295,7 @@ def rotate_monster_action(
         is_front_row=True, can_attack=True, can_charge=True,
         escape_eligible=True, call_eligible=True, can_breathe=True,
         can_earthquake=True, can_tempt=True, black_wind_has_targets=True,
+        can_drain_mp=True,
     )
     count = len(rotation)
     start = choose_start(count) if next_index is None else next_index
@@ -313,6 +327,7 @@ def select_monster_action(
     can_earthquake: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
+    can_drain_mp: bool = False,
     priority_spell_key: str | None = None,
     rotation_state: MonsterBattleState | None = None,
     learned_spell_keys: Sequence[str] = (),
@@ -381,6 +396,7 @@ def select_monster_action(
         can_earthquake=can_earthquake,
         can_tempt=can_tempt,
         black_wind_has_targets=black_wind_has_targets,
+        can_drain_mp=can_drain_mp,
         priority_spell_key=priority_spell_key,
         allow_area_attacks=allow_area_attacks,
     )
@@ -413,6 +429,7 @@ __all__ = [
     "evaluate_monster_support_spell",
     "monster_spell_evaluation_order",
     "monster_attack_targets",
+    "monster_mp_drain_targets",
     "prefer_monster_targets",
     "reinforcement_arrives",
     "reinforcement_target",

@@ -54,6 +54,15 @@ def monster_shadow_from_record(record: Mapping[str, object]) -> int:
     return value
 
 
+def monster_is_boss_from_record(record: Mapping[str, object]) -> bool:
+    """Read both authored boss types as bosses in ZERO."""
+
+    value = record.get("is_boss")
+    if isinstance(value, bool) or not isinstance(value, int) or value not in (0, 1, 2):
+        raise MonsterDataError("monster.is_boss must be 0, 1 or 2")
+    return bool(value)
+
+
 class MonsterFormationTarget(Protocol):
     """Mutable formation state required when an enemy front row collapses."""
 
@@ -93,6 +102,7 @@ class MonsterSpecialAction(StrEnum):
     TEMPTATION = "誘"
     MIRROR = "鏡"
     BLACK_WIND = "黒"
+    MP_DRAIN = "奪"
     DOUBLE_ATTACK = "連"
     RANGED_ATTACK = "遠"
 
@@ -238,7 +248,7 @@ class MonsterDefinition:
             raise MonsterDataError("monster.treasure_rate must be from 0 to 16")
 
         flags: dict[str, bool] = {}
-        for field_name in ("is_boss", "early_appear", "large_animal"):
+        for field_name in ("early_appear", "large_animal"):
             value = record.get(field_name)
             if (
                 isinstance(value, bool)
@@ -254,7 +264,7 @@ class MonsterDefinition:
             image_id=image_id_text,
             width=_required_monster_integer(record, "width", positive=True),
             height=_required_monster_integer(record, "height", positive=True),
-            is_boss=flags["is_boss"],
+            is_boss=monster_is_boss_from_record(record),
             tribe=tribe,
             max_hp=_required_monster_integer(record, "mhp", positive=True),
             max_mp=_required_monster_integer(record, "mmp"),

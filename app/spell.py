@@ -214,6 +214,14 @@ class Spell:
             effective_race=effective_race,
         )
 
+    @property
+    def can_inflict_instant_death(self) -> bool:
+        return (
+            self.action is SpellAction.DAMAGE
+            and self.attribute is ResistanceType.DEATH
+            and self.rate > 0
+        )
+
     def localized_name(self, localizer: Localizer) -> str:
         """Return the spell name normalized for the selected language."""
 

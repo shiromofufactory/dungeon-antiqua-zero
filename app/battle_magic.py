@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 if __package__ == "":
     from resistance import ResistanceType
+    if TYPE_CHECKING:
+        from spell import Spell
 else:
     from .resistance import ResistanceType
+    if TYPE_CHECKING:
+        from .spell import Spell
 
 
 SPELL_REFLECTION_ROLL_COUNT = 4
@@ -259,6 +264,31 @@ def resolve_spell_damage(
     return SpellDamageResult(damage, affinity)
 
 
+@dataclass(frozen=True)
+class MpDrainResult:
+    lost_mp: int
+    restored_mp: int
+
+
+def resolve_mp_drain(
+    *, magic: int, target_spell_defense: int, target_mp: int,
+    caster_mp: int, caster_max_mp: int, random_factor: float,
+) -> MpDrainResult:
+    """Resolve the monster special as a neutral spell against MP."""
+
+    amount = resolve_spell_damage(
+        intensity=10,
+        spell_modifier=magic,
+        target_spell_defense=target_spell_defense,
+        attribute=None,
+        target_weaknesses=frozenset(),
+        target_resistances=frozenset(),
+        random_factor=random_factor,
+    ).damage
+    lost = min(target_mp, amount)
+    return MpDrainResult(lost, min(lost, caster_max_mp - caster_mp))
+
+
 def resolve_status_spell(
     *,
     spell_modifier: float,
@@ -314,6 +344,42 @@ def resolve_status_spell(
         affinity = SpellAffinity.WEAK
         success_rate += 10
     return StatusSpellResult(success_rate > success_roll, success_rate, affinity)
+
+
+def resolve_attack_spell(
+    spell: Spell, *, spell_modifier: float, target_hp: int,
+    target_spell_defense: int, target_weaknesses: frozenset[ResistanceType],
+    target_resistances: frozenset[ResistanceType], roll_damage: Callable[[], float],
+    roll_status: Callable[[], int], target_is_shadow: bool = False,
+    dark_resistance_causes_miss: bool = False,
+) -> SpellDamageResult:
+    """Try instant death before rolling damage for an offensive spell."""
+
+    if spell.can_inflict_instant_death and ResistanceType.DEATH not in target_resistances:
+        result = resolve_status_spell(
+            spell_modifier=spell_modifier,
+            rate=spell.rate,
+            target_spell_defense=target_spell_defense,
+            attribute=spell.attribute,
+            target_weaknesses=target_weaknesses,
+            target_resistances=target_resistances,
+            success_roll=roll_status(),
+        )
+        if result.success:
+            return SpellDamageResult(target_hp, result.affinity)
+
+    return resolve_spell_damage(
+        intensity=spell.intensity,
+        spell_modifier=spell_modifier,
+        target_spell_defense=target_spell_defense,
+        attribute=spell.attribute,
+        target_weaknesses=target_weaknesses,
+        target_resistances=target_resistances,
+        target_is_shadow=target_is_shadow,
+        flying_effective=spell.effective_race == "FLYING",
+        dark_resistance_causes_miss=dark_resistance_causes_miss,
+        random_factor=roll_damage(),
+    )
 
 
 def poison_tick_damage(*, max_hp: int, weak_to_poison: bool = False) -> int:
@@ -413,6 +479,7 @@ __all__ = [
     "DA2_MINIMUM_HEAL_RATE",
     "DA2_POISON_DAMAGE_DENOMINATOR",
     "HealingResult",
+    "MpDrainResult",
     "PRAY_SUCCESS_ROLL_COUNT",
     "SPELL_DAMAGE_MINIMUM_RATE",
     "SPELL_DAMAGE_RATE_RANGE",
@@ -423,7 +490,9 @@ __all__ = [
     "member_spell_ability",
     "member_spell_modifier",
     "poison_tick_damage",
+    "resolve_attack_spell",
     "resolve_healing",
+    "resolve_mp_drain",
     "resolve_pray_recovery",
     "resolve_recovery_amount",
     "resolve_spell_damage",

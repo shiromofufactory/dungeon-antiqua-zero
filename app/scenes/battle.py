@@ -58,16 +58,18 @@ from battle_magic import (
     PRAY_SUCCESS_ROLL_COUNT,
     SPELL_REFLECTION_ROLL_COUNT,
     TEMPTATION_RATE,
+    MpDrainResult,
     SpellAffinity,
     battle_healing_amount,
     debuff_turn_range,
     member_spell_ability,
     member_spell_modifier,
     poison_tick_damage,
+    resolve_attack_spell,
     resolve_healing,
+    resolve_mp_drain,
     resolve_pray_recovery,
     resolve_recovery_amount,
-    resolve_spell_damage,
     resolve_status_spell,
     spell_cast_delay,
     spell_reflection_chance,
@@ -84,6 +86,7 @@ from monster_ai import (
     evaluate_monster_support_spell,
     is_monster_area_attack_spell,
     monster_attack_targets,
+    monster_mp_drain_targets,
     monster_spell_evaluation_order,
     prefer_monster_targets,
     reinforcement_arrives,
@@ -158,6 +161,7 @@ from monster import (
     MonsterCombatStats,
     MonsterSpecialAction,
     MonsterTribe,
+    monster_is_boss_from_record,
     monster_shadow_from_record,
     monster_spell_keys_from_record,
     monster_special_actions_from_record,
@@ -921,6 +925,13 @@ class BattleManaResult:
     show_rolled_amount: bool = False
 
 
+@dataclass(frozen=True)
+class BattleMpDrainResult:
+    target_index: int
+    caster_index: int
+    transfer: MpDrainResult
+
+
 @dataclass
 class BattleHealingPopup:
     """One non-blocking recovery number animated with DA2's offsets."""
@@ -1187,6 +1198,7 @@ class BattleActionPresentation:
     spell_effects: tuple[BattleTargetSpellEffect, ...]
     healing_results: tuple[BattleHealingResult, ...] = ()
     mana_results: tuple[BattleManaResult, ...] = ()
+    mp_drain_result: BattleMpDrainResult | None = None
     damage_results: tuple[BattleSpellDamageResult, ...] = ()
     sleep_results: tuple[BattleSleepResult, ...] = ()
     confuse_results: tuple[BattleConfuseResult, ...] = ()
@@ -1260,6 +1272,12 @@ class BattleActionPresentation:
             if self.background_tint_color is not None
             else self.results_applied or ("ally", index) in self.applied_spell_targets
         )
+        mp_drain = self.mp_drain_result
+        if (
+            visible and mp_drain is not None
+            and mp_drain.target_index == index and mp_drain.transfer.lost_mp
+        ):
+            return True
         return visible and any(
             result.target_index == index
             and not result.is_miss
@@ -1792,13 +1810,10 @@ class BattleMonster:
             shadow = monster_shadow_from_record(record)
         except MonsterDataError as error:
             raise BattleDataError(f"{key}.shadow must be 0, 1 or 2") from error
-        is_boss = record.get("is_boss")
-        if (
-            isinstance(is_boss, bool)
-            or not isinstance(is_boss, int)
-            or is_boss not in (0, 1)
-        ):
-            raise BattleDataError(f"{key}.is_boss must be 0 or 1")
+        try:
+            is_boss = monster_is_boss_from_record(record)
+        except MonsterDataError as error:
+            raise BattleDataError(f"{key}.is_boss must be 0, 1 or 2") from error
         try:
             additional_effects = monster_additional_effects_from_codes(record.get("extra"))
         except ItemDataError as error:
@@ -1819,7 +1834,7 @@ class BattleMonster:
             state=MonsterBattleState.from_record(record),
             combat_stats=MonsterCombatStats.from_record(record),
             agility=_required_nonnegative_integer(record, "agi", key),
-            is_boss=bool(is_boss),
+            is_boss=is_boss,
             additional_effects=additional_effects,
             special_actions=monster_special_actions_from_record(record),
             level=_required_nonnegative_integer(record, "lv", key),
@@ -6351,17 +6366,17 @@ class BattleScene:
         results: list[BattleSpellDamageResult] = []
         for index in indexes:
             monster = self.monsters[index]
-            resolution = resolve_spell_damage(
-                intensity=spell.intensity,
+            resolution = resolve_attack_spell(
+                spell,
                 spell_modifier=modifier,
+                target_hp=monster.state.hp,
                 target_spell_defense=monster.combat_stats.spell_resistance,
-                attribute=spell.attribute,
                 target_weaknesses=monster.weaknesses,
                 target_resistances=monster.spell_resistances,
                 target_is_shadow=monster.is_shadow,
-                flying_effective=spell.effective_race == "FLYING",
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
-                random_factor=random.random(),
+                roll_damage=random.random,
+                roll_status=lambda: random.randint(0, 19),
             )
             _base_x, base_y = self._monster_base_position(index)
             center_x = self._monster_draw_x(index) + monster.width // 2
@@ -6546,6 +6561,24 @@ class BattleScene:
         if damage_popups is None:
             damage_popups = []
             self.spell_damage_popups = damage_popups
+        mp_drain = presentation.mp_drain_result
+        if mp_drain is not None and (
+            ready_targets is None or ("ally", mp_drain.target_index) in ready_targets
+        ):
+            target_index = mp_drain.target_index
+            caster = self.monsters[mp_drain.caster_index]
+            transfer = mp_drain.transfer
+            self.party[target_index].mp -= transfer.lost_mp
+            caster.state.mp += transfer.restored_mp
+            if getattr(self, "party_status_shows_mp", False):
+                self._refresh_party_hp_text(target_index)
+            x, y = self._party_effect_position(target_index)
+            damage_popups.append(BattleSpellDamagePopup(x + 6, y + 16, transfer.lost_mp))
+            if transfer.restored_mp:
+                x, y = self._monster_base_position(mp_drain.caster_index)
+                popups.append(BattleHealingPopup(
+                    x + caster.width // 2, y + caster.height - 8, transfer.restored_mp,
+                ))
         for result in ready(presentation.mana_results, "ally"):
             if result.amount is None:
                 damage_popups.append(
@@ -9847,6 +9880,8 @@ class BattleScene:
             return True
         if MonsterSpecialAction.TEMPTATION in actor.special_actions and self._temptation_target_indexes():
             return True
+        if MonsterSpecialAction.MP_DRAIN in actor.special_actions and self._monster_mp_drain_target_indexes(actor):
+            return True
         if MonsterSpecialAction.BLACK_WIND in actor.special_actions and (
             actor.intelligence <= 0 or self._black_wind_target_indexes()
         ):
@@ -10315,6 +10350,10 @@ class BattleScene:
         if action is MonsterAction.BLACK_WIND:
             self._begin_monster_black_wind(actor)
             return
+        if action is MonsterAction.MP_DRAIN:
+            if not self._begin_monster_mp_drain(actor):
+                self._start_timeline_animation()
+            return
         if isinstance(action, MonsterSpellAction):
             spell = self.spells[action.spell_key]
             if not self._begin_monster_spell(
@@ -10506,6 +10545,10 @@ class BattleScene:
                 MonsterSpecialAction.BLACK_WIND in actor.special_actions
                 and bool(self._black_wind_target_indexes())
             ),
+            can_drain_mp=(
+                MonsterSpecialAction.MP_DRAIN in actor.special_actions
+                and bool(self._monster_mp_drain_target_indexes(actor))
+            ),
             fire_breath_effective=actor.intelligence != 7 or (
                 MonsterSpecialAction.FIRE_BREATH not in actor.special_actions
             ) or any(
@@ -10630,6 +10673,13 @@ class BattleScene:
             return tuple(i for i in living if self.monsters[i].state.hp < self.monsters[i].state.max_hp)
         return living
 
+    def _monster_mp_drain_target_indexes(self, actor: BattleMonster) -> tuple[int, ...]:
+        return monster_mp_drain_targets(
+            self._monster_charge_target_indexes(),
+            intelligence=actor.intelligence,
+            target_mp=lambda index: self.party[index].mp,
+        )
+
     def _monster_placement(self, index: int) -> MonsterPlacement:
         monster = self.monsters[index]
         return MonsterPlacement(
@@ -10736,6 +10786,34 @@ class BattleScene:
         )
         self.phase = BattlePhase.ACTION_PRESENTATION
         self._show_monster_action_message("battle.monster.temptation")
+        self._start_target_spell_effects(effects)
+        return True
+
+    def _begin_monster_mp_drain(self, actor: BattleMonster) -> bool:
+        indexes = self._monster_mp_drain_target_indexes(actor)
+        if not indexes:
+            return False
+        target_index = random.choice(indexes)
+        caster_index = self._monster_index(actor)
+        target = self.party[target_index]
+        transfer = resolve_mp_drain(
+            magic=actor.magic,
+            target_spell_defense=target.battle_stats.spell_resistance,
+            target_mp=target.mp,
+            caster_mp=actor.state.mp,
+            caster_max_mp=actor.state.max_mp,
+            random_factor=random.random(),
+        )
+        effects = self._build_target_spell_effects(
+            "BLOOD SUCK", "ally", (target_index,), caster=("enemy", caster_index),
+        )
+        presentation = BattleActionPresentation(
+            effects, mp_drain_result=BattleMpDrainResult(target_index, caster_index, transfer),
+        )
+        presentation.schedule_spell_results({("ally", target_index): 0})
+        self.action_presentation = presentation
+        self.phase = BattlePhase.ACTION_PRESENTATION
+        self._show_monster_action_message("battle.monster.mp_drain")
         self._start_target_spell_effects(effects)
         return True
 
@@ -10919,15 +10997,16 @@ class BattleScene:
         results: list[BattleSpellDamageResult] = []
         for index in indexes:
             member = self.party[index]
-            resolution = resolve_spell_damage(
-                intensity=spell.intensity,
+            resolution = resolve_attack_spell(
+                spell,
                 spell_modifier=modifier,
+                target_hp=member.hp,
                 target_spell_defense=member.battle_stats.spell_resistance,
-                attribute=spell.attribute,
                 target_weaknesses=frozenset(),
                 target_resistances=member.spell_resistances,
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
-                random_factor=random.random(),
+                roll_damage=random.random,
+                roll_status=lambda: random.randint(0, 19),
             )
             position = self._party_draw_position(index)
             if position is None:

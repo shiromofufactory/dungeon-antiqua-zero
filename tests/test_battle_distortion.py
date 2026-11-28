@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import unittest
+from dataclasses import replace
+from unittest.mock import Mock, PropertyMock, patch
+
+from tools._bootstrap import APP_ROOT
+from auto_battle_simulation import BattleForecast
+from battle_magic import SpellAffinity, SpellDamageResult, resolve_attack_spell, resolve_spell_damage
+from member import Member
+from resistance import ResistanceType
+from spell_effect import load_spell_effects
+from tests.test_auto_battle import AutoBattleFixtures
+from tests.test_battle_monster_spells import spell_scene, spellcaster
+from tools.screen_mocks._fixtures import load_mock_spells
+
+
+class DistortionRuleTest(unittest.TestCase):
+    def test_instant_death_uses_status_formula_then_falls_back_to_damage(self):
+        spell = load_mock_spells()["DISTORTION"]
+        death = frozenset({ResistanceType.DEATH})
+        for status_roll, weaknesses, resistances, expected, rolls_damage in (
+            (11, frozenset(), frozenset(), SpellDamageResult(800), False),
+            (12, frozenset(), frozenset(), SpellDamageResult(288), True),
+            (19, death, frozenset(), SpellDamageResult(800, SpellAffinity.WEAK), False),
+            (0, death, death, SpellDamageResult(96, SpellAffinity.RESIST), True),
+        ):
+            with self.subTest(roll=status_roll, weaknesses=weaknesses, resistances=resistances):
+                roll_damage = Mock(return_value=0.0)
+                roll_status = Mock(return_value=status_roll)
+                self.assertEqual(resolve_attack_spell(
+                    spell, spell_modifier=12, target_hp=800, target_spell_defense=0,
+                    target_weaknesses=weaknesses, target_resistances=resistances,
+                    roll_damage=roll_damage, roll_status=roll_status,
+                ), expected)
+                self.assertEqual(roll_damage.call_count, int(rolls_damage))
+                self.assertEqual(roll_status.call_count, int(not resistances))
+
+
+class DistortionSceneTest(unittest.TestCase):
+    def test_enemy_spell_applies_a_lethal_hit_or_ordinary_damage_at_impact(self):
+        for status_roll, resists_death in ((0, False), (19, False), (0, True)):
+            with self.subTest(roll=status_roll, resists_death=resists_death):
+                actor = spellcaster(magic=1, spell_key="DISTORTION")
+                scene = spell_scene(actor)
+                scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+                scene.spell_effect_renderer = Mock()
+                target = scene.party[0]
+                spell = scene.spells["DISTORTION"]
+                hp = target.hp
+                resistances = frozenset({ResistanceType.DEATH}) if resists_death else frozenset()
+                expected_damage = resolve_spell_damage(
+                    intensity=spell.intensity, spell_modifier=actor.magic,
+                    target_spell_defense=target.battle_stats.spell_resistance,
+                    attribute=spell.attribute, target_weaknesses=frozenset(),
+                    target_resistances=resistances, random_factor=0.0,
+                ).damage
+                instant_death = status_roll == 0 and not resists_death
+                with (
+                    patch.object(Member, "resistances", new_callable=PropertyMock, return_value=resistances),
+                    patch("scenes.battle.random.choice", return_value=0),
+                    patch("scenes.battle.random.randint", return_value=status_roll),
+                    patch("scenes.battle.random.random", return_value=0.0),
+                    patch("scenes.battle.play_se") as sound,
+                ):
+                    self.assertTrue(scene._begin_monster_spell(actor, spell))
+                    presentation = scene.action_presentation
+                    self.assertEqual(hp, target.hp)
+                    for _ in range(presentation.result_start_frame):
+                        scene._update_action_presentation()
+                    self.assertEqual(target.hp, 0 if instant_death else hp - expected_damage)
+                    sound.assert_called_once_with("spell_distortion")
+
+    def test_reflection_checks_the_actual_recipient_and_defeats_the_caster(self):
+        actor = spellcaster(magic=1, spell_key="DISTORTION")
+        scene = spell_scene(actor)
+        scene._reflects_spell = Mock(return_value=True)
+        hp = scene.party[0].hp
+        with (
+            patch("scenes.battle.random.choice", return_value=0),
+            patch("scenes.battle.random.randint", return_value=0),
+            patch("scenes.battle.random.random", side_effect=AssertionError("instant death succeeded")),
+        ):
+            self.assertTrue(scene._begin_monster_spell(actor, scene.spells["DISTORTION"]))
+            presentation = scene.action_presentation
+            presentation.elapsed_frame = presentation.result_start_frame
+            scene._apply_action_results(presentation)
+        self.assertFalse(actor.is_alive)
+        self.assertEqual(scene.party[0].hp, hp)
+
+
+class DistortionForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_applies_instant_death_or_fallback_for_both_sides(self):
+        spell = self.spells["DISTORTION"]
+        caster = self.enemy(front=False, intelligence=1, magic=1, spells=(spell,), mp=12, max_mp=12)
+        member = replace(self.specs[0], hp=250, max_hp=250, spell_defense=10, magic=1, resistances=frozenset())
+        for roll, instant_death in ((0.0, True), (0.95, False)):
+            with self.subTest(roll=roll):
+                forecast = BattleForecast(self.snapshot(caster, member, active=5), 0)
+                forecast.roll = Mock(side_effect=lambda actor, target, purpose: roll if purpose == 10 else 0.0)
+                forecast.enemy_turn(forecast.actors[5])
+                hp = forecast.actors[0].hp
+                self.assertTrue(hp == 0 if instant_death else 0 < hp < member.hp)
+
+                target = self.enemy(hp=250, max_hp=250, spell_defense=10)
+                forecast = BattleForecast(self.snapshot(member, target), 0)
+                forecast.roll = Mock(side_effect=lambda actor, target, purpose: roll if purpose == 10 else 0.0)
+                forecast.cast(forecast.actors[0], Mock(spell_key=spell.key, targets=(5,)))
+                hp = forecast.actors[5].hp
+                self.assertTrue(hp == 0 if instant_death else 0 < hp < target.hp)
