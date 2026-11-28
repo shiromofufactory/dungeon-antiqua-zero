@@ -460,6 +460,8 @@ DAMAGE_POPUP_FRAME_COUNT = (
 )
 MONSTER_DAMAGE_FRAME_COUNT = DAMAGE_POPUP_FRAME_COUNT
 MONSTER_MISS_FRAME_COUNT = len(DA2_MISS_VERTICAL_OFFSETS) * FPS // DA2_REFERENCE_FPS
+MISS_POPUP_HIDDEN_FRAME_COUNT = FPS // DA2_REFERENCE_FPS
+NORMAL_ATTACK_MISS_FRAME_COUNT = MISS_POPUP_HIDDEN_FRAME_COUNT + DAMAGE_POPUP_FRAME_COUNT
 MONSTER_DAMAGE_SPRITE_SOURCE_X = 16 * 5
 MONSTER_DAMAGE_SHAKE_X = (8, 9)
 COVER_POSITION_OFFSET_X = 26
@@ -655,6 +657,8 @@ ATTACK_FORWARD_JUMP_HEIGHT = 8
 JUMP_ATTACK_RETURN_WAIT_FRAME_COUNT = 6
 FOCUSED_ATTACK_RETURN_WAIT_FRAME_COUNT = 18
 ATTACK_LANDING_GUARD_FRAME_COUNT = 6
+NORMAL_ATTACK_MISS_JUMP_RETURN_WAIT_FRAME_COUNT = 16
+NORMAL_ATTACK_MISS_WALK_RETURN_WAIT_FRAME_COUNT = 15
 AIM_HIT_VALUE_BONUS = 100
 AIM_GAUGE_ADJUSTMENT = -16.0
 IAI_GAUGE_ADJUSTMENT = -32.0
@@ -1433,10 +1437,8 @@ class BattleAttackStrike:
         delay = ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT if self.is_hit else 0
         return self.hit_elapsed_frame(elapsed_frame) - delay
 
-    def result_complete(self, elapsed_frame: int) -> bool:
-        frame_count = (
-            ATTACK_DAMAGE_FRAME_COUNT if self.is_hit else MONSTER_MISS_FRAME_COUNT
-        )
+    def result_complete(self, elapsed_frame: int, *, miss_frame_count: int) -> bool:
+        frame_count = ATTACK_DAMAGE_FRAME_COUNT if self.is_hit else miss_frame_count
         return self.damage_popup_elapsed_frame(elapsed_frame) >= frame_count
 
 
@@ -1520,9 +1522,25 @@ class BattleAttackPresentation:
         return self.strikes[0].damage_popup_elapsed_frame(self.elapsed_frame)
 
     @property
+    def uses_normal_attack_timing(self) -> bool:
+        return (
+            self.target_side == "enemy"
+            and len(self.strikes) == 1
+            and not (self.is_aimed or self.is_focused or self.is_iai or self.is_counter)
+        )
+
+    @property
+    def miss_frame_count(self) -> int:
+        return (
+            NORMAL_ATTACK_MISS_FRAME_COUNT
+            if self.uses_normal_attack_timing else MONSTER_MISS_FRAME_COUNT
+        )
+
+    @property
     def result_complete(self) -> bool:
         return all(
-            strike.result_complete(self.elapsed_frame) for strike in self.strikes
+            strike.result_complete(self.elapsed_frame, miss_frame_count=self.miss_frame_count)
+            for strike in self.strikes
         )
 
     def latest_result_strike(self) -> BattleAttackStrike | None:
@@ -4681,7 +4699,7 @@ class BattleScene:
             targets = self._monster_attack_target_indexes(actor)
             if targets:
                 self.phase = BattlePhase.MONSTER_ACTION
-                self._begin_standard_monster_attack(actor, target_indexes=targets)
+                self._begin_standard_monster_attack(actor, target_indexes=targets, second_strike=True)
             else:
                 self.monster_previous_attack_popup = None
                 self._continue_after_formation(FormationAnimationCompletion.START_TIMELINE)
@@ -8302,7 +8320,14 @@ class BattleScene:
         )
         all_strikes_missed = not any(strike.is_hit for strike in presentation.strikes)
         if all_strikes_missed:
-            return_wait_frames += MISSED_ACTION_RETURN_WAIT_FRAME_COUNT
+            if presentation.uses_normal_attack_timing:
+                return_wait_frames += (
+                    NORMAL_ATTACK_MISS_WALK_RETURN_WAIT_FRAME_COUNT
+                    if getattr(self, "action_forward_jump", False)
+                    else NORMAL_ATTACK_MISS_JUMP_RETURN_WAIT_FRAME_COUNT
+                )
+            else:
+                return_wait_frames += MISSED_ACTION_RETURN_WAIT_FRAME_COUNT
         if (
             not presentation.return_started
             and presentation.elapsed_frame
@@ -11497,7 +11522,7 @@ class BattleScene:
 
     def _begin_standard_monster_attack(
         self, actor: BattleMonster, *, target_indexes: tuple[int, ...] | None = None,
-        constricting: bool = False,
+        constricting: bool = False, second_strike: bool = False,
     ) -> None:
         target_index, result = self._resolve_monster_attack(
             actor,
@@ -11528,9 +11553,10 @@ class BattleScene:
                 not constricting and not tribe_resisted
                 and AdditionalEffect.DRAIN in actor.additional_effects
             ):
-                position = self._party_draw_position(target_index)
-                if position is not None and self._begin_monster_drain(
-                    actor, result.damage, position[0] + 14, position[1] + 16
+                x, y = self._party_effect_position(target_index)
+                if self._begin_monster_drain(
+                    actor, result.damage, x + 14, y + 16,
+                    show_when_full=second_strike or self._monster_double_attack_pending(),
                 ):
                     hit_se = BATTLE_DRAIN_SE_ID
             play_se(hit_se)
@@ -11714,11 +11740,14 @@ class BattleScene:
         )
 
     def _monster_attack_animation_frame_count(self) -> int:
-        return (
-            MONSTER_MISS_FRAME_COUNT
-            if self.monster_attack_damage == 0
-            else MONSTER_DAMAGE_FRAME_COUNT
-        )
+        if self.monster_attack_damage != 0:
+            return MONSTER_DAMAGE_FRAME_COUNT
+        if (
+            getattr(self, "monster_action", None) is MonsterAction.ATTACK
+            and not self._monster_double_attack_pending()
+        ):
+            return NORMAL_ATTACK_MISS_FRAME_COUNT
+        return MONSTER_MISS_FRAME_COUNT
 
     def _monster_double_attack_pending(self) -> bool:
         return (
@@ -11850,13 +11879,14 @@ class BattleScene:
 
     def _begin_monster_drain(
         self, actor: BattleMonster, damage: int, source_x: int, source_y: int,
+        *, show_when_full: bool = False,
     ) -> bool:
-        """Start the drain presentation when there is HP to restore."""
+        """Start the drain presentation for this hit and store its recovery."""
 
         amount = drain_healing_amount(
             damage=damage, hp=actor.state.hp, max_hp=actor.state.max_hp
         )
-        if amount == 0:
+        if amount == 0 and not (show_when_full and actor.state.hp == actor.state.max_hp):
             return False
         actor_index = self._monster_index(actor)
         x, y = self._monster_base_position(actor_index)
@@ -11871,9 +11901,8 @@ class BattleScene:
         if presentation is None or presentation.healing_applied:
             return
         presentation.healing_applied = True
-        self.monsters[presentation.actor_index].state.apply_healing(
-            presentation.amount
-        )
+        if presentation.amount:
+            self.monsters[presentation.actor_index].state.apply_healing(presentation.amount)
 
     def _update_monster_drain(self) -> None:
         presentation = getattr(self, "monster_drain_presentation", None)
@@ -11881,7 +11910,8 @@ class BattleScene:
             return
         presentation.elapsed_frame += 1
         if (
-            presentation.elapsed_frame >= MONSTER_DRAIN_HEAL_DELAY
+            presentation.amount > 0
+            and presentation.elapsed_frame >= MONSTER_DRAIN_HEAL_DELAY
             and not presentation.popup_started
         ):
             presentation.popup_started = True
@@ -13446,7 +13476,7 @@ class BattleScene:
                 else DA2_MISS_VERTICAL_OFFSETS
             )
             frame_count = (
-                ATTACK_DAMAGE_FRAME_COUNT if strike.is_hit else MONSTER_MISS_FRAME_COUNT
+                ATTACK_DAMAGE_FRAME_COUNT if strike.is_hit else presentation.miss_frame_count
             )
             popup_elapsed_frame = strike.damage_popup_elapsed_frame(
                 presentation.elapsed_frame

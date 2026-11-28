@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 from dataclasses import replace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401
 from tools.screen_mocks._fixtures import load_mock_items
@@ -14,12 +14,13 @@ from battle_physical import PhysicalAttackResult, drain_healing_amount, resolve_
 from item import AdditionalEffect
 from member import EquipmentSlot
 from monster import MonsterSpecialAction, MonsterTribe
-from monster_ai import MonsterSpellAction
+from monster_ai import MonsterAction, MonsterSpellAction
 from resistance import ResistanceType
 from resources import load_record_array
 from resources.audio import sound_effect_definition
 from scenes.battle import (
-    BATTLE_DRAIN_SE_ID, BATTLE_HIT_SE_ID, BattleDataError, BattleMonster, MONSTER_DRAIN_HEAL_DELAY,
+    BATTLE_DRAIN_SE_ID, BATTLE_HIT_SE_ID, BattleDataError, BattleMonster,
+    MONSTER_DOUBLE_ATTACK_HIT_INTERVAL, MONSTER_DRAIN_HEAL_DELAY,
 )
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene
@@ -90,6 +91,52 @@ class MonsterDrainTest(unittest.TestCase):
                 self.assertEqual(scene.party[0].hp, max(0, hp - damage))
                 self.assertEqual(actor.state.hp, 1 + amount)
                 self.assertTrue(presentation.healing_applied)
+
+    def test_undead_dragon_applies_drain_and_poison_on_each_hit(self):
+        for missing_hp in (1000, 25, 0):
+            with self.subTest(missing_hp=missing_hp):
+                scene, actor = self.scene(monster_key="Undead Dragon")
+                actor.state.hp = actor.state.max_hp - missing_hp
+                actor.additional_effects += (AdditionalEffect.POISON,)
+                scene._monster_attack_target_indexes.return_value = (0, 1)
+                scene._covering_member_index.side_effect = lambda index: index
+                scene._select_monster_action = Mock(return_value=MonsterAction.ATTACK)
+                scene.command_window = Mock()
+                scene.timeline = (actor,)
+                scene.monster_attack_target_index = None
+                scene.monster_blink_frames_remaining = 0
+
+                with (
+                    patch("scenes.battle.random.randint", return_value=0),
+                    patch("scenes.battle.random.choice", side_effect=(0, 1)),
+                    patch("scenes.battle.play_se") as sound,
+                ):
+                    scene._update_monster_action()
+                    first_damage = scene.monster_attack_damage
+                    for _ in range(MONSTER_DOUBLE_ATTACK_HIT_INTERVAL):
+                        scene._update_monster_drain()
+                        scene._update_monster_action()
+                    self.assertTrue(scene.party[0].poisoned)
+                    self.assertFalse(scene.party[1].poisoned)
+                    self.assertEqual(scene.monster_attack_target_index, 1)
+                    second_damage = scene.monster_attack_damage
+                    second_drain = scene.monster_drain_presentation
+                    self.assertEqual(second_drain.start_y, 108)
+                    self.assertEqual(second_drain.elapsed_frame, 0)
+                    for _ in range(scene._monster_attack_animation_frame_count()):
+                        scene._update_monster_drain()
+                        scene._update_monster_action()
+
+                self.assertTrue(scene.party[1].poisoned)
+                self.assertEqual(sound.call_args_list, [call(BATTLE_DRAIN_SE_ID)] * 2)
+                first_heal = min(missing_hp, first_damage)
+                second_heal = min(missing_hp - first_heal, second_damage)
+                self.assertEqual(actor.state.hp, actor.state.max_hp - missing_hp + first_heal + second_heal)
+                self.assertEqual(
+                    [popup.amount for popup in scene.healing_popups],
+                    [amount for amount in (first_heal, second_heal) if amount],
+                )
+                scene._start_timeline_animation.assert_called_once_with()
 
     def test_critical_hits_keep_hit_or_drain_sound_for_every_monster_attack_path(self):
         for mode in ("attack", "charge", "confused"):
@@ -297,6 +344,25 @@ class MonsterDrainTest(unittest.TestCase):
 
 
 class DrainForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_both_hits_drain_and_apply_poison_in_the_forecast(self):
+        dragon = self.enemy(
+            hp=30, max_hp=250, attack=40,
+            special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,),
+            additional_effects=(AdditionalEffect.DRAIN, AdditionalEffect.POISON),
+        )
+        members = tuple(
+            replace(spec, hp=100, max_hp=100, resistances=frozenset())
+            for spec in self.specs[:2]
+        )
+        forecast = BattleForecast(self.snapshot(dragon, *members, active=5), 0)
+        forecast.roll = Mock(side_effect=lambda actor, target, purpose: 0.99 if purpose == 6 else 0.0)
+        forecast.enemy_turn(forecast.actors[5])
+
+        targets = tuple(forecast.actors[member.number] for member in members)
+        self.assertTrue(all(target.poisoned and 0 < target.hp < 100 for target in targets))
+        healed = sum(100 - target.hp for target in targets)
+        self.assertEqual(forecast.actors[5].hp, 30 + healed)
+
     def test_party_forecast_dark_resistance_blocks_spell_hit_and_weapon_drain(self):
         spell = self.spells["BLOOD SUCK"]
         member = replace(self.specs[0], hp=1, magic=20, weapons=(AutoWeapon(

@@ -1996,7 +1996,8 @@ class BattleScreenMockTest(unittest.TestCase):
                     if is_focused else JUMP_ATTACK_RETURN_WAIT_FRAME_COUNT,
                     base_wait_frames,
                 )
-                wait_frames = base_wait_frames + MISSED_ACTION_RETURN_WAIT_FRAME_COUNT
+                miss_wait = 15 if strike_count == 1 and not is_focused else 18
+                wait_frames = base_wait_frames + miss_wait
                 for _frame in range(wait_frames):
                     mock._update_attack_presentation()
                     mock._begin_action_return.assert_not_called()
@@ -2028,7 +2029,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 presentation.progression_recorded = True
                 mock.attack_presentation = presentation
 
-                for _frame in range(24 if auto else 18):
+                for _frame in range(21 if auto else 16):
                     mock.update()
                     self.assertEqual(mock.action_offset_x, ACTION_MOVE_DISTANCE)
                     self.assertFalse(mock.action_returning)
@@ -2047,6 +2048,71 @@ class BattleScreenMockTest(unittest.TestCase):
                 self.assertTrue(presentation.result_complete)
                 self.assertIsNone(mock.action_party_index)
                 mock._complete_current_turn.assert_called_once_with()
+
+    def test_single_normal_attacks_start_the_next_turn_53_frames_after_display(self) -> None:
+        for attacker in ("enemy", "manual", "auto"):
+            for hit in (True, False):
+                with self.subTest(attacker=attacker, hit=hit):
+                    scene = BattleScreenMock.__new__(BattleScreenMock)
+                    scene.command_window = Mock()
+                    scene.command_cursor = Mock()
+                    scene.input_reader = Mock()
+                    scene.input_reader.poll.return_value = InputState()
+                    scene._refresh_input_guide = Mock()
+                    scene._refresh_party_text_colors = Mock()
+                    scene._activate_timeline_head = Mock()
+                    damage = 5 if hit else 0
+                    monster = _damage_test_monster()
+                    scene.monsters = (monster,)
+                    if attacker == "enemy":
+                        scene.phase = BattleMockPhase.MONSTER_ACTION
+                        scene.party = (SimpleNamespace(hp=20, max_hp=20),)
+                        scene._party_draw_position = Mock(return_value=(170, 64))
+                        scene._refresh_party_hp_text = Mock()
+                        scene.monster_action = MonsterAction.ATTACK
+                        scene.monster_attack_target_index = 0
+                        scene.monster_attack_damage = damage
+                        scene.monster_attack_animation_frame = 0
+                        actor = monster
+                        draw_result = scene._draw_monster_attack_result
+                    else:
+                        scene.phase = BattleMockPhase.ATTACK_PRESENTATION
+                        scene.active_party_index = 0
+                        scene.auto_battle_active = attacker == "auto"
+                        scene.action_offset_x = ACTION_MOVE_DISTANCE
+                        scene.action_motion_frame = 0
+                        scene._begin_action_motion(use_cast_pose=False, jump=scene.auto_battle_active)
+                        scene.attack_presentation = _attack_presentation(
+                            0, damage, (), None, is_hit=hit, damage_applied=True,
+                        )
+                        scene.attack_presentation.progression_recorded = True
+                        scene._complete_current_turn = scene._start_timeline_animation
+                        actor = SimpleNamespace(agility=12)
+                        draw_result = scene._draw_party_attack_damage
+                    next_actor = SimpleNamespace(agility=12)
+                    scene._timeline_order = TimelineOrder((
+                        TimelineEntry(actor, actor.agility, 64),
+                        TimelineEntry(next_actor, next_actor.agility, 62),
+                    ))
+                    scene.timeline = scene._timeline_order.actors
+
+                    displayed_frames = []
+                    with patch("scenes.battle.pyxel.blt") as blt:
+                        for frame in range(80):
+                            blt.reset_mock()
+                            draw_result()
+                            if blt.called:
+                                displayed_frames.append(frame)
+                            if scene._activate_timeline_head.called:
+                                break
+                            scene.update()
+                        else:
+                            self.fail("the next turn did not start")
+
+                    first_display = displayed_frames[0]
+                    self.assertEqual(displayed_frames, list(range(first_display, first_display + 35)))
+                    self.assertEqual(frame - first_display, 53)
+                    self.assertIs(scene.timeline[0], next_actor)
 
     def test_attack_damage_popup_starts_ten_frames_after_hit_effect(self) -> None:
         monster = BattleMockMonster(
