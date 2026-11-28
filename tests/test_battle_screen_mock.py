@@ -45,10 +45,8 @@ from tools.screen_mocks.battle import (
     BATTLE_CONFIRM_REPEAT_DELAY_FRAME_COUNT,
     BATTLE_BGM_ID,
     BATTLE_ESCAPE_SE_ID,
-    BATTLE_FOCUS_SE_ID,
     BATTLE_HIDE_SE_ID,
     BATTLE_HIT_SE_ID,
-    BATTLE_IDENTIFY_SE_ID,
     BATTLE_MONSTER_DEATH_SE_ID,
     BOSS_MONSTER_DEATH_DELAY_FRAME_COUNT,
     BATTLE_MOCK_MONSTER_KEYS,
@@ -3658,8 +3656,7 @@ class BattleScreenMockTest(unittest.TestCase):
             "ためる",
             FOCUS_PRESENTATION_FRAME_COUNT,
         )
-        self.assertEqual(BATTLE_FOCUS_SE_ID, "spell_haste")
-        play_se.assert_called_once_with("spell_haste")
+        play_se.assert_called_once_with("battle_focus")
 
         for _frame in range(FOCUS_PRESENTATION_FRAME_COUNT - 1):
             mock._update_focus_presentation()
@@ -4818,7 +4815,7 @@ class BattleScreenMockTest(unittest.TestCase):
             IDENTIFY_EFFECT_TRANSPARENT_INDEX,
         )
 
-    def test_identify_confirmation_starts_the_effect_and_da2_sound(self) -> None:
+    def test_identify_confirmation_starts_the_effect_and_plays_identify_se(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.active_party_index = 0
         mock.selected_target_index = 2
@@ -4835,7 +4832,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.identify_effect_elapsed_frame, 0)
         self.assertFalse(mock.target_cursor.active)
         self.assertEqual(mock.hidden_party_indexes, set())
-        play_se.assert_called_once_with(BATTLE_IDENTIFY_SE_ID)
+        play_se.assert_called_once_with("battle_identify")
 
     def test_identify_reveals_the_record_after_its_effect_and_opens_da2_detail(
         self,

@@ -35,13 +35,13 @@
       "sound": 26
     },
     "battle_focus": {
-      "sound": 37
+      "wav": "battle_focus.wav"
     },
     "battle_hide": {
       "sound": 30
     },
     "battle_identify": {
-      "sound": 20
+      "wav": "battle_identify.wav"
     },
     "battle_weapon_slash": {
       "wav": "battle_weapon_slash.wav"
@@ -135,6 +135,12 @@
     },
     "spell_poison2": {
       "sound": 21
+    },
+    "spell_curse": {
+      "sound": 41
+    },
+    "spell_distortion": {
+      "sound": 40
     }
   }
 }

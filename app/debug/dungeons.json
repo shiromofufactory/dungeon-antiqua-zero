@@ -1161,6 +1161,148 @@
           }
         }
       ]
+    },
+    {
+      "id": "dungeon_d94501c6c961496c8d5755361f681920",
+      "name": "パンデモニウム",
+      "bgm_id": "da2-dungeon5",
+      "steps": [
+        {
+          "id": "random_encounter_939cd106a93944a89b11cd8febfda283",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "low",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_9dd8b0518e0b43b08919a0c0964a0a97",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "WAND of DARK"
+          }
+        },
+        {
+          "id": "treasure_c058dd901274436fae98d64c8ffe23fa",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BLESSED SHIELD"
+          }
+        },
+        {
+          "id": "random_encounter_0ab458b18bfa404b86f4c4780c895ad6",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_34dad8e7c7824758a6de838145df8074",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "ROBE of ANGELS"
+          }
+        },
+        {
+          "id": "treasure_8800fd79bcf342f3a0b24723ee6b8876",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "PRO-MAGIC CAP"
+          }
+        },
+        {
+          "id": "random_encounter_ee69f263392a4c37b76c577fcb8d93ee",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_852eb45c27484780869a05aa622d7f04",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BRAGI’S HELM"
+          }
+        },
+        {
+          "id": "treasure_5ae18beca89045a1a6e50f2ee09ca975",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "FORTRESS PLATE"
+          }
+        },
+        {
+          "id": "random_encounter_fd57348b4e7f4944b775f944d7b5f767",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_8fa370ef665c42308fdbed417f67a357",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "HANZO KUNAI"
+          }
+        },
+        {
+          "id": "healing_spring_8e759d8ade7e45bd96dbd57fe06fb3d7",
+          "type": "healing_spring"
+        },
+        {
+          "id": "random_encounter_6ecec2cd22484bf8a2585b3271b8cacf",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "event_battle_df0782e74f204ebeba64883d6de210a8",
+          "type": "event_battle",
+          "battle_id": "battle_30"
+        }
+      ]
     }
   ]
 }
