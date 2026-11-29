@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
@@ -24,7 +26,6 @@ from battle_magic import resolve_healing, resolve_spell_damage, SpellAffinity
 from battle_layout import MONSTER_POSITIONS
 from member import EquipmentSlot, Member, FormationRow
 from battle_timeline import TimelineEntry, TimelineOrder
-from resources import load_record_array
 from resistance import ResistanceType
 from scenes.battle import (
     MISSED_ACTION_RETURN_WAIT_FRAME_COUNT,
@@ -88,7 +89,7 @@ def spell_scene(actor: BattleMockMonster) -> BattleScreenMock:
 class AbaddonSpellLearningTest(unittest.TestCase):
     def setUp(self) -> None:
         record = next(
-            record for record in load_record_array("monsters.json") if record["name_en"] == "Abaddon"
+            record for record in load_fixture_records("monsters.json") if record["name_en"] == "Abaddon"
         )
         self.actor = BattleMonster.from_record(record, is_front_row=True)
         self.scene = spell_scene(self.actor)
@@ -163,7 +164,7 @@ class MonsterSpellTest(unittest.TestCase):
     def test_screen_flash_from_spell_catalog_runs_once_for_all_targets(self):
         actor = spellcaster(magic=40, spell_key="SLEEP")
         scene = spell_scene(actor)
-        definition = load_spell_effects(APP_ROOT / "effects" / "spells.json")["SLEEP"]
+        definition = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")["SLEEP"]
         scene.spell_effects = {
             "SLEEP": replace(definition, flash_scope="screen", flash_color=57, se_id=None)
         }
@@ -183,7 +184,7 @@ class MonsterSpellTest(unittest.TestCase):
     def test_freeze_two_staggers_damage_on_living_party_targets(self):
         actor = spellcaster(magic=3, spell_key="FREEZE2")
         scene = spell_scene(actor)
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         second_target = scene.party[1]
         second_target.equipment = second_target.equipment.replaced({
@@ -219,7 +220,7 @@ class MonsterSpellTest(unittest.TestCase):
         self.assertEqual(play_se.call_count, 2)
 
     def test_priest_protection_cancels_defense_down_and_gives_effective_defense(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Priest")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Priest")
         actor = BattleMonster.from_record(record, is_front_row=True)
         actor.state.apply_defense_down(5)
         scene = spell_scene(actor)
@@ -266,7 +267,7 @@ class MonsterSpellTest(unittest.TestCase):
         self.assertFalse(scene._begin_monster_spell(actor, spell))
 
     def test_poltergeist_haste_uses_speed_stages_without_moving_waiting_target(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Poltergeist")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Poltergeist")
         actor = BattleMonster.from_record(record, is_front_row=True)
         target = spellcaster(magic=0, spell_key="HASTE")
         target.state.apply_slow()
@@ -647,7 +648,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
         scene.party_target_cursor = None
         scene._refresh_monster_name_colors = Mock()
         spell = scene.spells["BLOOD SUCK"]
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
 
         with (
@@ -681,7 +682,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
         actor = spellcaster(magic=20, spell_key=spell_key)
         actor.state.take_damage(10)
         scene = spell_scene(actor)
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         target = scene.party[0]
         target.equipment = target.equipment.replaced({
@@ -714,12 +715,12 @@ class MonsterDamageSpellTest(unittest.TestCase):
         play_se.assert_not_called()
 
     def test_mage_dwarf_blood_suck_heals_only_actual_hp_lost_once(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "メイジドワーフ")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "メイジドワーフ")
         actor = BattleMonster.from_record(record, is_front_row=True)
         actor.state.take_damage(30)
         actor.state.apply_poison()
         scene = spell_scene(actor)
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         target = scene.party[0]
         target.hp = 2
@@ -949,7 +950,7 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
                 self.assertEqual(scene._monster_spell_candidates[key].targets, (0, 1))
 
     def test_frau_rotates_from_each_starting_action_and_wraps(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Frau")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Frau")
         rotation = (
             MonsterSpellAction("FREEZE2"), MonsterSpellAction("CONFUSION"), MonsterAction.ATTACK,
         )
@@ -970,7 +971,7 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
                 self.assertIsNone(actor.state.action_rotation_index)
 
     def test_greater_demon_can_call_when_only_the_last_front_slot_fits(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Greater Demon")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Greater Demon")
         actor = BattleMonster.from_record(record, is_front_row=True)
         scene = spell_scene(actor)
         scene.monsters = tuple(
@@ -996,7 +997,7 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
         self.assertIs(scene._select_monster_action(actor), MonsterAction.ATTACK)
 
     def test_frau_skips_silenced_unaffordable_and_ineffective_spells(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Frau")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Frau")
         actor = BattleMonster.from_record(record, is_front_row=True)
         scene = spell_scene(actor)
         actor.state.action_rotation_index = 0
@@ -1019,7 +1020,7 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
         self.assertIsNone(scene._select_monster_action(actor))
 
     def test_rear_frau_waits_on_attack_turn_even_with_usable_spells(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Frau")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Frau")
         actor = BattleMonster.from_record(record, is_front_row=False)
         actor.state.action_rotation_index = 2
         scene = spell_scene(actor)

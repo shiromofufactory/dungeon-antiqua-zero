@@ -1,0 +1,277 @@
+{
+  "format_version": 1,
+  "poses": [
+    {
+      "id": "KATANA-1_1",
+      "weapon_img": "KATANA-1",
+      "branch": "1",
+      "character_pose": 3,
+      "weapons": [
+        {
+          "image": 13,
+          "position": [
+            4,
+            -7
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "ELF": 2,
+        "DWARF": 8
+      }
+    },
+    {
+      "id": "KATANA-1_2",
+      "weapon_img": "KATANA-1",
+      "branch": "2",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 2,
+          "position": [
+            -14,
+            -1
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "ELF": 2,
+        "DWARF": 8
+      }
+    },
+    {
+      "id": "KATANA-1_3",
+      "weapon_img": "KATANA-1",
+      "branch": "3",
+      "character_pose": 4,
+      "weapons": [
+        {
+          "image": 13,
+          "position": [
+            11,
+            -6
+          ],
+          "layer": "front",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "KATANA-1_4",
+      "weapon_img": "KATANA-1",
+      "branch": "4",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 2,
+          "position": [
+            -13,
+            -1
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "ELF": 2,
+        "DWARF": 8
+      }
+    },
+    {
+      "id": "KATANA-1_5",
+      "weapon_img": "KATANA-1",
+      "branch": "5",
+      "character_pose": 7,
+      "weapons": [
+        {
+          "image": 13,
+          "position": [
+            1,
+            11
+          ],
+          "layer": "front",
+          "flip_x": false,
+          "flip_y": true
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "KATANA-1_6",
+      "weapon_img": "KATANA-1",
+      "branch": "6",
+      "character_pose": 7,
+      "weapons": [
+        {
+          "image": 2,
+          "position": [
+            -14,
+            -4
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "THROWING-1_1",
+      "weapon_img": "THROWING-1",
+      "branch": "1",
+      "character_pose": 3,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -12,
+            2
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "ELF": 2,
+        "DWARF": 8
+      }
+    },
+    {
+      "id": "THROWING-1_2",
+      "weapon_img": "THROWING-1",
+      "branch": "2",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -14,
+            5
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "THROWING-1_3",
+      "weapon_img": "THROWING-1",
+      "branch": "3",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -13,
+            5
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "THROWING-1_4",
+      "weapon_img": "THROWING-1",
+      "branch": "4",
+      "character_pose": 4,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -1,
+            -2
+          ],
+          "layer": "front",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4,
+        "DWARF": 8,
+        "ELF": 2
+      }
+    },
+    {
+      "id": "THROWING-1_5",
+      "weapon_img": "THROWING-1",
+      "branch": "5",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -13,
+            5
+          ],
+          "layer": "front",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4
+      }
+    },
+    {
+      "id": "THROWING-1_6",
+      "weapon_img": "THROWING-1",
+      "branch": "6",
+      "character_pose": 2,
+      "weapons": [
+        {
+          "image": 7,
+          "position": [
+            -13,
+            5
+          ],
+          "layer": "back",
+          "flip_x": false,
+          "flip_y": false
+        }
+      ],
+      "race_y_offsets": {
+        "HUMAN": 4
+      }
+    }
+  ]
+}

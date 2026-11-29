@@ -4,15 +4,15 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from tests.game_data_fixtures import load_fixture_records
 from tools._bootstrap import APP_ROOT  # noqa: F401
-from resources import load_record_array
 from scenes.battle import BattleMonster, BattlePhase, BattleScene
 from state import Settings
 
 
 class MonsterCriticalPresentationTest(unittest.TestCase):
     def scene(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Behemoth")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Behemoth")
         actor = BattleMonster.from_record(record, is_front_row=True)
         scene = BattleScene.__new__(BattleScene)
         scene.monsters = (actor,)

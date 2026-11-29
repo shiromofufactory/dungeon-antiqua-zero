@@ -4,8 +4,12 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_items, load_mock_party, load_mock_skills
+from tests.game_data_fixtures import (
+    load_mock_items,
+    load_mock_party,
+    load_fixture_records,
+    load_mock_skills,
+)
 
 from battle_commands import BattleCommand
 from battle_magic import SpellAffinity
@@ -14,7 +18,6 @@ from item import AdditionalEffect, AttackAttribute
 from member import EquipmentSlot, FormationRow
 from monster import MonsterTribe
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import BattleMonster, BattleScene
 
 
@@ -23,9 +26,9 @@ class BattleTribeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.items = load_mock_items()
         cls.skills = load_mock_skills()
-        cls.goblin = next(r for r in load_record_array("monsters.json", APP_ROOT / "data")
+        cls.goblin = next(r for r in load_fixture_records("monsters.json")
                           if r["name_en"] == "Goblin Shaman")
-        cls.fafnir = next(r for r in load_record_array("monsters.json")
+        cls.fafnir = next(r for r in load_fixture_records("monsters.json")
                           if r["name_en"] == "ファーヴニル")
 
     def scene(self, weapon=None, *, command=BattleCommand.ATTACK):

@@ -5,14 +5,18 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_items, load_mock_party, load_mock_skills
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+)
 from auto_battle_simulation import BattleForecast
 from member import EquipmentSlot, Gender
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import BattleMonster
 from spell_effect import load_spell_effects
 from state import Settings
@@ -22,7 +26,7 @@ from tests.test_battle_monster_spells import spell_scene
 
 class TemptationSceneTest(unittest.TestCase):
     def setUp(self):
-        self.record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Lamia")
+        self.record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Lamia")
         self.actor = BattleMonster.from_record(self.record, is_front_row=False)
         self.scene = spell_scene(self.actor)
 
@@ -44,7 +48,7 @@ class TemptationSceneTest(unittest.TestCase):
         scene.hidden_party_indexes = {1}
         scene._party_draw_position = Mock(return_value=None)
         scene._party_sprite_x = Mock(return_value=188)
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         scene._show_monster_action_message = Mock()
         scene._complete_current_turn = Mock()

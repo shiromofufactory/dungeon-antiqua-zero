@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR
 from input import Direction, InputButton, InputDevice, InputState
 from resources import FontResources
 from state import Language, Settings
@@ -20,7 +20,7 @@ class ControlGuideTest(unittest.TestCase):
     ) -> ControlGuideOverlay:
         return ControlGuideOverlay(
             device=device, settings=Settings(language=language),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             fonts=FontResources(), on_confirm=Mock(return_value=True),
         )
 

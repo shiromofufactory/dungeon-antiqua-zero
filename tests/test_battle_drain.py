@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401
-from tools.screen_mocks._fixtures import load_mock_items
+from tests.game_data_fixtures import load_mock_items, load_fixture_records
 from auto_battle_model import AutoAction, AutoWeapon
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
@@ -16,7 +16,6 @@ from member import EquipmentSlot
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, MonsterSpellAction
 from resistance import ResistanceType
-from resources import load_record_array
 from resources.audio import sound_effect_definition
 from scenes.battle import (
     BATTLE_DRAIN_SE_ID, BATTLE_HIT_SE_ID, BattleDataError, BattleMonster,
@@ -48,7 +47,7 @@ class DrainRuleTest(unittest.TestCase):
 
 class MonsterDrainTest(unittest.TestCase):
     def scene(self, *, hp=1, monster_key="ヴァンパイアバット"):
-        record = next(r for r in load_record_array("monsters.json")
+        record = next(r for r in load_fixture_records("monsters.json")
                       if r["name_en"] == monster_key)
         actor = BattleMonster.from_record(record, is_front_row=True)
         self.assertEqual(actor.additional_effects, (AdditionalEffect.DRAIN,))
@@ -323,7 +322,7 @@ class MonsterDrainTest(unittest.TestCase):
 
     def test_sheet_effect_codes_apply_poison_and_confusion_after_an_attack(self):
         scene, _ = self.scene()
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Ean Si")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Ean Si")
         with self.assertRaisesRegex(BattleDataError, "extra"):
             BattleMonster.from_record({**record, "extra": "毒眠幻"}, is_front_row=True)
         actor = BattleMonster.from_record({**record, "extra": "毒眠乱"}, is_front_row=True)

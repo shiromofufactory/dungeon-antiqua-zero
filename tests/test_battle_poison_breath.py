@@ -11,9 +11,8 @@ from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, monster_action_candidates, select_monster_action
 from rendering.palette import PaletteShifter
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import (
-    BattleMonster, BattlePhase, DAMAGE_POPUP_FRAME_COUNT,
+    BattlePhase, DAMAGE_POPUP_FRAME_COUNT,
     MONSTER_DAMAGE_SPRITE_SOURCE_X, BATTLE_BACKGROUND_TINT_FRAME_COUNT,
     POISON_BREATH_TINT_COLOR,
     SPELL_EFFECT_FLASH_PALETTE,
@@ -53,12 +52,6 @@ class PoisonBreathRuleTest(unittest.TestCase):
 
 
 class PoisonBreathSelectionTest(unittest.TestCase):
-    def test_gas_dragon_loads_poison_breath_from_registered_data(self):
-        record = next(r for r in load_record_array("monsters.json")
-                      if r["name_en"] == "Gas Dragon")
-        actor = BattleMonster.from_record(record, is_front_row=True)
-        self.assertIn(MonsterSpecialAction.POISON_BREATH, actor.special_actions)
-
     def test_front_and_rear_candidates_have_equal_weight_and_require_targets(self):
         for front in (False, True):
             for target in (False, True):

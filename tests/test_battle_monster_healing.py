@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
+from tests.game_data_fixtures import load_fixture_records
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
 from monster import MonsterBattleState, MonsterCombatStats
 from resistance import ResistanceType
@@ -99,8 +100,7 @@ class MonsterTurnHealingTest(unittest.TestCase):
                 scene._start_timeline_animation.assert_called_once_with()
 
     def test_record_healing_reaches_battle_combat_stats(self):
-        from resources import load_record_array
 
-        record = {**load_record_array("monsters.json")[0], "healing": 2}
+        record = {**load_fixture_records("monsters.json")[0], "healing": 2}
         monster = BattleMonster.from_record(record, is_front_row=True)
         self.assertEqual(monster.combat_stats.healing, 2)

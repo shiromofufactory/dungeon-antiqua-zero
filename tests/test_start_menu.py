@@ -5,7 +5,7 @@ from dataclasses import replace
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR
 from app.input import Direction, InputButton, InputState
 from app.member import FacePosition
 from app.rendering import MONOCHROME_PALETTE
@@ -62,7 +62,7 @@ class StartMenuOverlayTest(unittest.TestCase):
             summaries=summaries() if slot_summaries is None else slot_summaries,
             autosave_summary=autosave_summary,
             settings=Settings(language=language),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             fonts=fonts,
             faces=object(),
             face_positions={

@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import unittest
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
     load_mock_items,
     load_mock_party,
+    load_fixture_records,
     load_mock_skills,
 )
 from member import FormationRow, ProficiencyKind, required_experience_for_level
 from state import SaveData
-from resources import load_record_array
 from systems import (
     DebugPartyEditor,
     DebugPartyError,
@@ -30,7 +29,7 @@ class DebugPartyEditorTest(unittest.TestCase):
         self.items = load_mock_items()
         self.skills = load_mock_skills()
         self.party = load_mock_party(self.items, self.skills)
-        self.records = load_record_array("characters.json", APP_ROOT / "data")
+        self.records = load_fixture_records("characters.json")
         self.editor = DebugPartyEditor(
             self.records,
             items=self.items,
@@ -39,11 +38,10 @@ class DebugPartyEditorTest(unittest.TestCase):
             shared_experience=0,
         )
 
-    def test_exposes_all_twenty_character_candidates(self) -> None:
-        self.assertEqual(len(self.editor.candidate_definitions), 20)
+    def test_exposes_every_supplied_character_candidate_in_order(self) -> None:
         self.assertEqual(
-            self.editor.candidate_definitions[0].key,
-            "Fiora",
+            [definition.key for definition in self.editor.candidate_definitions],
+            [record["name_en"] for record in self.records],
         )
         self.assertEqual(self.editor.baseline_level, 1)
 

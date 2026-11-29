@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR
 from input import InputButton, InputState
 from localization import Localizer
 from resources import FontResources, FontRole
@@ -23,7 +23,7 @@ class HintOverlayTest(unittest.TestCase):
         fonts.baseline_offset_for.return_value = 0
         return HintOverlay(
             text_key=text_key, settings=Settings(language=language),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"), fonts=fonts,
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"), fonts=fonts,
         )
 
     def test_japanese_hint_has_heading_requested_lines_and_message_font(self) -> None:
@@ -63,7 +63,7 @@ class HintOverlayTest(unittest.TestCase):
         )
 
     def test_progression_hints_have_displayable_text(self) -> None:
-        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         for text_key in (
             "hint.first_battle",
             "hint.first_result",
@@ -78,7 +78,7 @@ class HintOverlayTest(unittest.TestCase):
         fonts = FontResources()
         overlay = HintOverlay(
             text_key="hint.first_world_map", settings=Settings(),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             fonts=fonts,
         )
         self.assertEqual([line.text for line in overlay.window.texts], [
@@ -118,7 +118,7 @@ class HintOverlayTest(unittest.TestCase):
         for language in Language:
             overlay = HintOverlay(
                 text_key="hint.load.mission", settings=Settings(language=language),
-                texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"), fonts=fonts,
+                texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"), fonts=fonts,
             )
             row_height = 3 if language is Language.ENGLISH else 4
             self.assertEqual(

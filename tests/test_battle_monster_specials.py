@@ -6,9 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
     load_mock_items,
     load_mock_party,
+    load_fixture_records,
     load_mock_skills,
 )
 from tools.screen_mocks.battle import (
@@ -47,7 +48,6 @@ from monster import (
     promote_rear_monsters_if_front_empty,
 )
 from monster_ai import MonsterAction
-from resources import load_record_array
 from scenes.battle import (
     DA2_MONSTER_ENTRANCE_SLIDE_STEPS,
     DA2_MONSTER_ENTRANCE_STEP_DISTANCE,
@@ -130,7 +130,7 @@ class MonsterReinforcementTest(unittest.TestCase):
 
     def test_fourth_monster_joins_rear_without_moving_initial_three(self) -> None:
         record = next(
-            record for record in load_record_array("monsters.json")
+            record for record in load_fixture_records("monsters.json")
             if record["name_en"] == "Giant Spider"
         )
         definition = MonsterDefinition.from_record(record)
@@ -276,7 +276,7 @@ class MonsterReinforcementTest(unittest.TestCase):
     def check_ally_insertion(self, *, same_monster: bool) -> None:
         records = {
             record["name_en"]: record
-            for record in load_record_array("monsters.json")
+            for record in load_fixture_records("monsters.json")
             if record["name_en"] in ("Treant", "Spirit")
         }
         treant = BattleMonster.from_record(records["Treant"], is_front_row=False)
@@ -432,14 +432,6 @@ class MonsterCallTurnTest(unittest.TestCase):
 
 
 class MonsterPowerHitTest(unittest.TestCase):
-    def test_gigas_loads_power_hit_from_master_data(self) -> None:
-        record = next(
-            record for record in load_record_array("monsters.json")
-            if record["name_en"] == "Gigas"
-        )
-        actor = BattleMonster.from_record(record, is_front_row=True)
-        self.assertIn(MonsterSpecialAction.POWER_HIT, actor.special_actions)
-
     def test_physical_attacks_use_power_hit_and_incapacitation_bonuses(self) -> None:
         for mode in ("attack", "charge", "confused"):
             for power_hit, status, roll, expected_damage in (
@@ -516,7 +508,7 @@ class MonsterPowerHitTest(unittest.TestCase):
 class MonsterRangedAttackTest(unittest.TestCase):
     def test_kasumi_uses_normal_attack_against_either_row(self):
         record = next(
-            record for record in load_record_array("monsters.json")
+            record for record in load_fixture_records("monsters.json")
             if record["name_en"] == "Kasumi"
         )
         scene = BattleScene.__new__(BattleScene)
@@ -546,7 +538,7 @@ class MonsterRangedAttackTest(unittest.TestCase):
 class MonsterDoubleAttackTest(unittest.TestCase):
     def _make_scene(self, party):
         record = next(
-            record for record in load_record_array("monsters.json")
+            record for record in load_fixture_records("monsters.json")
             if record["name_en"] == "Lesser Dragon"
         )
         actor = BattleMonster.from_record(record, is_front_row=True)

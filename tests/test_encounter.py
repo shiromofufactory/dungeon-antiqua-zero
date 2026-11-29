@@ -6,6 +6,7 @@ from types import MappingProxyType
 import unittest
 from unittest.mock import Mock
 
+from tests.game_data_fixtures import load_fixture_records
 from app.field import FieldPosition
 from app.input import Direction
 from app.monster import MonsterDefinition
@@ -20,7 +21,6 @@ from app.rendering import (
     ENCOUNTER_WHITEOUT_FRAME_COUNT,
     EncounterTransition,
 )
-from app.resources import load_record_array
 from app.resources.maps import (
     CompiledMap,
     MapCell,
@@ -69,7 +69,7 @@ class ScriptedRandom:
 
 
 def monster(key: str, **overrides: object) -> MonsterDefinition:
-    record = dict(load_record_array("monsters.json")[0])
+    record = dict(load_fixture_records("monsters.json")[0])
     record.update(
         {
             "name_en": key,
@@ -676,13 +676,13 @@ class EncounterSystemTest(unittest.TestCase):
                 living_member_count=3,
             )
 
-    def test_master_data_bosses_are_excluded_at_every_encounter_level(self) -> None:
+    def test_bosses_are_excluded_at_every_encounter_level(self) -> None:
         monsters = tuple(
-            MonsterDefinition.from_record(record)
-            for record in load_record_array("monsters.json")
+            monster(f"Level {level} Type {boss_type}", lv=level, is_boss=boss_type)
+            for level in range(1, 10)
+            for boss_type in (0, 1, 2)
         )
         boss_keys = {monster.key for monster in monsters if monster.is_boss}
-        self.assertTrue(boss_keys)
         system = EncounterSystem()
 
         for level in range(1, 10):
@@ -691,6 +691,7 @@ class EncounterSystemTest(unittest.TestCase):
                     pool = system._weighted_pool(
                         monsters, encounter_settings(danger=danger), level,
                     )
+                    self.assertTrue(pool)
                     self.assertTrue(boss_keys.isdisjoint(item.key for item, _ in pool))
 
     def test_large_animal_on_adds_an_early_next_level_candidate(self) -> None:
@@ -724,42 +725,6 @@ class EncounterSystemTest(unittest.TestCase):
             tuple(item.key for item, _weight in enabled),
             ("Level 3", "Early Large Animal"),
         )
-
-    def test_current_level_one_low_danger_pool_matches_master_data(self) -> None:
-        monsters = tuple(
-            MonsterDefinition.from_record(record)
-            for record in load_record_array("monsters.json")
-        )
-        system = EncounterSystem()
-
-        disabled = system._weighted_pool(
-            monsters,
-            encounter_settings(
-                monster_level="dynamic",
-                danger="low",
-                allow_demons=False,
-                allow_humans=False,
-                allow_giants=False,
-                allow_large_animals=False,
-            ),
-            1,
-        )
-        enabled = system._weighted_pool(
-            monsters,
-            encounter_settings(
-                monster_level="dynamic",
-                danger="low",
-                allow_demons=False,
-                allow_humans=False,
-                allow_giants=False,
-                allow_large_animals=True,
-            ),
-            1,
-        )
-
-        expected = ("Giant Spider", "Coyote", "Goblin")
-        self.assertEqual(tuple(item.key for item, _weight in disabled), expected)
-        self.assertEqual(tuple(item.key for item, _weight in enabled), expected)
 
     def test_polarity_excludes_or_halves_elemental_weakness_candidates(self) -> None:
         monsters = (

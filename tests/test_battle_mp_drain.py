@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
@@ -14,7 +14,6 @@ from localization import Localizer
 from member import FormationRow
 from monster import MonsterDefinition, MonsterSpecialAction
 from monster_ai import MonsterAction
-from resources import load_record_array
 from scenes.battle import BattleCharacter, BattleMonster, BattlePhase, MONSTER_BLINK_FRAME_COUNT
 from spell_effect import load_spell_effects
 from state import Language
@@ -38,7 +37,7 @@ class MpDrainRuleTest(unittest.TestCase):
 
 class MpDrainSceneTest(unittest.TestCase):
     def setUp(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Abaddon")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Abaddon")
         record = record | {"special": "奪", "spells": "", "is_boss": 2, "int": 1}
         self.assertTrue(MonsterDefinition.from_record(record).is_boss)
         self.actor = BattleMonster.from_record(record, is_front_row=False)
@@ -46,9 +45,9 @@ class MpDrainSceneTest(unittest.TestCase):
         self.assertEqual(self.actor.special_actions, (MonsterSpecialAction.MP_DRAIN,))
         self.scene = spell_scene(self.actor)
         scene = self.scene
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(Language.JAPANESE)
         scene._show_battle_popup = Mock()
         scene.action_popup_window = Mock()

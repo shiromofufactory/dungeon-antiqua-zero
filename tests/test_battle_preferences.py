@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_mock_party, load_mock_skills
 
 # isort: split
 from battle_command_memory import BattleCommandMemory
@@ -29,7 +29,6 @@ from ui.auto_battle import AutoBattleOverlay
 from ui.window import WindowFactory
 
 from tests.test_auto_battle import AutoBattleFixtures
-from tools.screen_mocks._fixtures import load_mock_party, load_mock_skills
 
 
 class BattlePreferencesTest(AutoBattleFixtures, unittest.TestCase):
@@ -54,7 +53,7 @@ class BattlePreferencesTest(AutoBattleFixtures, unittest.TestCase):
         scene.last_cover_target_by_party_index = {}
         scene.last_global_command = None
         scene.command_cursor = Mock()
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(settings.language)
         scene.global_command_window = WindowFactory(object()).create(
             0, 0, 17, 16, opened=True

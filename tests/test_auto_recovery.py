@@ -4,10 +4,16 @@ from datetime import datetime, timezone
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_mock_character_records,
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+    load_mock_spells,
+)
 from event_flags import REVIVE2_UNSEALED
 from field import FieldPosition
-from game_data import load_spells
 from input import Direction, InputButton, InputState
 from member import ProficiencyKind
 from resources import FontResources
@@ -28,12 +34,6 @@ from systems.save import (
     restore_save_document,
 )
 from text_catalog import TextCatalog
-from tools.screen_mocks._fixtures import (
-    load_mock_character_records,
-    load_mock_items,
-    load_mock_party,
-    load_mock_skills,
-)
 from ui.auto_recovery import AutoRecoveryOverlay
 from ui.spell_proficiency import (
     PROFICIENCY_ANIMATION_FRAME_COUNT,
@@ -46,8 +46,8 @@ class AutoRecoveryTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.items = load_mock_items()
         cls.skills = load_mock_skills()
-        cls.spells = load_spells()
-        cls.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        cls.spells = load_mock_spells()
+        cls.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
 
     def setUp(self) -> None:
         self.party = load_mock_party(self.items, self.skills)

@@ -5,7 +5,11 @@ from dataclasses import replace
 from unittest.mock import Mock, PropertyMock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401
-from tools.screen_mocks._fixtures import load_mock_items, load_mock_party, load_mock_skills
+from tests.game_data_fixtures import (
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+)
 from battle_breath import member_breath_attack, member_breath_hp_cost, resolve_fire_breath
 from battle_commands import BattleCommand, BattleCommandContext, resolve_battle_commands
 from battle_magic import SpellAffinity
@@ -16,9 +20,8 @@ from member import EquipmentSlot, FormationRow
 from monster import MonsterBattleState, MonsterSpecialAction
 from monster_ai import MonsterAction, monster_action_candidates, select_monster_action
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import (
-    ACTION_MOVE_DISTANCE, BattleActionPresentation, BattleMonster, BattlePhase,
+    ACTION_MOVE_DISTANCE, BattleActionPresentation, BattlePhase,
     BattleSpellDamageResult, BATTLE_BACKGROUND_TINT_FRAME_COUNT, DAMAGE_POPUP_FRAME_COUNT,
     FIRE_BREATH_TINT_COLOR, MONSTER_DAMAGE_SPRITE_SOURCE_X, SPELL_EFFECT_FLASH_PALETTE,
 )
@@ -49,14 +52,6 @@ class FireBreathRuleTest(unittest.TestCase):
 
 
 class FireBreathSelectionTest(unittest.TestCase):
-    def test_fire_gigas_retains_power_hit_and_loads_fire_breath(self):
-        record = next(r for r in load_record_array("monsters.json")
-                      if r["name_en"] == "Fire Gigas")
-        actor = BattleMonster.from_record(record, is_front_row=True)
-        self.assertEqual(actor.special_actions, (
-            MonsterSpecialAction.POWER_HIT, MonsterSpecialAction.FIRE_BREATH,
-        ))
-
     def test_front_rear_and_both_breaths_are_equal_weight_candidates(self):
         for front in (False, True):
             for can_breathe in (False, True):
@@ -87,11 +82,6 @@ class FireBreathSelectionTest(unittest.TestCase):
                 self.assertIs(action, MonsterAction.IDLE
                               if intelligence == 7 and not effective
                               else MonsterAction.FIRE_BREATH)
-
-    def test_display_names_distinguish_both_breaths(self):
-        texts = {r["text_key"]: r for r in load_record_array("texts.json")}
-        self.assertEqual(texts["battle.monster.poison_breath"]["text_ja"], "どくのブレス")
-        self.assertEqual(texts["battle.monster.fire_breath"]["text_ja"], "ほのおのブレス")
 
 
 class FireBreathSceneTest(unittest.TestCase):

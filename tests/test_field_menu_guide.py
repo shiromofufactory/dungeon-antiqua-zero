@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR
 from game import Game
 from input import Direction, InputButton, InputDevice, InputState
 from rendering import FadeThroughBlack
@@ -17,7 +17,7 @@ from ui.tagged_text import tagged_text_width
 class FieldMenuGuideTest(unittest.TestCase):
     def guide(self) -> FieldMenuGuide:
         return FieldMenuGuide(
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             fonts=FontResources(),
         )
 

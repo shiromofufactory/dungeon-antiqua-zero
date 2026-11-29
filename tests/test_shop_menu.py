@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
 from tests.ui_test_support import (
     load_test_items,
     load_test_party,
@@ -62,7 +62,7 @@ from ui.shop import (
 )
 from input import Direction, InputButton, InputState
 from member import EquipmentSlot
-from resources import FontResources, load_record_array
+from resources import FontResources
 from state import SaveData, Settings
 from systems import MAX_GOLD, InventorySystem, ShopSystem
 from text_catalog import TextCatalog
@@ -90,7 +90,7 @@ class ShopMenuTest(unittest.TestCase):
             save_data=self.save_data,
             spells=load_test_spells(),
             settings=Settings(),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             fonts=FontResources(),
             on_invalid_action=self.invalid_action,
         )
@@ -156,7 +156,7 @@ class ShopMenuTest(unittest.TestCase):
         )
         self.assertNotIn(self.screen.party_window, self.screen.windows)
         self.assertEqual(SHOP_MESSAGE_WINDOW_GRID, (0, 47, 64, 13))
-        shop_record = load_record_array("shops.json")[0]
+        shop_record = load_fixture_records("shops.json")[0]
         self.assertEqual(self.screen.shop.key, shop_record["shop_key"])
         self.assertEqual(
             [item.key for item in self.screen.shop.items],

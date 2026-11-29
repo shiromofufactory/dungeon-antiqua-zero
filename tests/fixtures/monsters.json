@@ -1,0 +1,240 @@
+[
+  {
+    "name_en": "Giant Spider", "name_ja": "ヒュージスパイダー", "image_id": 1, "is_boss": 0, "tribe": "ANIMAL", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 128, "icon_y": 16, "lv": 1, "early_appear": 0, "max_occ": 4,
+    "gold": 10, "treasure_item": "POTION", "treasure_rate": 2, "mhp": 25, "mmp": 0, "attack": 8, "hit": 95, "defense": 0,
+    "evasion": 0, "resistance": 5, "healing": 0, "agi": 16, "mag": 0, "int": 0, "weakness": "", "tolerance": "毒",
+    "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "ワイルドボア", "name_ja": "ワイルドボア", "image_id": "n-1", "is_boss": 0, "tribe": "ANIMAL", "large_animal": 1,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 160, "icon_y": 16, "lv": 2, "early_appear": 1, "max_occ": 3,
+    "gold": 20, "treasure_item": "IRON BANGLE", "treasure_rate": 2, "mhp": 45, "mmp": 0, "attack": 12, "hit": 90,
+    "defense": 2, "evasion": 0, "resistance": 0, "healing": 0, "agi": 13, "mag": 0, "int": 0, "weakness": "炎眠",
+    "tolerance": "", "special": "突", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "ヴァンパイアバット", "name_ja": "ヴァンパイアバット", "image_id": "n-4", "is_boss": 0, "tribe": "ANIMAL",
+    "large_animal": 0, "width": 64, "height": 64, "shadow": 2, "icon_x": 208, "icon_y": 16, "lv": 5, "early_appear": 1,
+    "max_occ": 5, "gold": 50, "treasure_item": "DARK CHRISM", "treasure_rate": 2, "mhp": 125, "mmp": 0, "attack": 59,
+    "hit": 85, "defense": 2, "evasion": 10, "resistance": 10, "healing": 0, "agi": 17, "mag": 0, "int": 0,
+    "weakness": "炎", "tolerance": "冷闇毒眠", "special": "", "extra": "吸", "spells": ""
+  },
+  {
+    "name_en": "Coyote", "name_ja": "コヨーテ", "image_id": 3, "is_boss": 0, "tribe": "ANIMAL", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 224, "icon_y": 16, "lv": 1, "early_appear": 0, "max_occ": 4,
+    "gold": 20, "treasure_item": "POTION", "treasure_rate": 2, "mhp": 20, "mmp": 0, "attack": 15, "hit": 85,
+    "defense": 0, "evasion": 0, "resistance": 0, "healing": 0, "agi": 14, "mag": 0, "int": 0, "weakness": "眠",
+    "tolerance": "", "special": "逃", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Fenrir", "name_ja": "フェンリル", "image_id": 6, "is_boss": 1, "tribe": "ANIMAL", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 16, "icon_y": 32, "lv": 8, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "FRUIT of AGI", "treasure_rate": 16, "mhp": 2500, "mmp": 0, "attack": 164, "hit": 100,
+    "defense": 10, "evasion": 5, "resistance": 15, "healing": 0, "agi": 27, "mag": 0, "int": 0, "weakness": "眠",
+    "tolerance": "炎死", "special": "炎反連", "extra": "麻", "spells": ""
+  },
+  {
+    "name_en": "Behemoth", "name_ja": "ベヒーモス", "image_id": 7, "is_boss": 1, "tribe": "ANIMAL", "large_animal": 1,
+    "width": 96, "height": 64, "shadow": 0, "icon_x": 32, "icon_y": 32, "lv": 9, "early_appear": 0, "max_occ": 1,
+    "gold": 820, "treasure_item": "FRUIT of STR", "treasure_rate": 16, "mhp": 5000, "mmp": 0, "attack": 156, "hit": 100,
+    "defense": 12, "evasion": 0, "resistance": 15, "healing": 0, "agi": 18, "mag": 0, "int": 0, "weakness": "",
+    "tolerance": "毒", "special": "反会地", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Ean Si", "name_ja": "エイン・シー", "image_id": 107, "is_boss": 0, "tribe": "ANIMAL", "large_animal": 1,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 112, "icon_y": 32, "lv": 6, "early_appear": 0, "max_occ": 1,
+    "gold": 5, "treasure_item": "EAN SI MEAT", "treasure_rate": 16, "mhp": 222, "mmp": 0, "attack": 60, "hit": 150,
+    "defense": 14, "evasion": 80, "resistance": 50, "healing": 0, "agi": 32, "mag": 0, "int": 3, "weakness": "",
+    "tolerance": "死", "special": "会連逃", "extra": "毒眠乱", "spells": ""
+  },
+  {
+    "name_en": "Cobra", "name_ja": "コブラ", "image_id": 12, "is_boss": 0, "tribe": "ANIMAL", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 128, "icon_y": 32, "lv": 2, "early_appear": 0, "max_occ": 4,
+    "gold": 30, "treasure_item": "REMEDY", "treasure_rate": 2, "mhp": 75, "mmp": 0, "attack": 29, "hit": 100,
+    "defense": 0, "evasion": 0, "resistance": 5, "healing": 0, "agi": 18, "mag": 0, "int": 0, "weakness": "冷",
+    "tolerance": "毒", "special": "", "extra": "毒", "spells": ""
+  },
+  {
+    "name_en": "Lamia", "name_ja": "ラミア", "image_id": 15, "is_boss": 0, "tribe": "ANIMAL", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 160, "icon_y": 32, "lv": 6, "early_appear": 0, "max_occ": 4,
+    "gold": 130, "treasure_item": "MACE of SNAKE", "treasure_rate": 1, "mhp": 330, "mmp": 0, "attack": 76, "hit": 100,
+    "defense": 10, "evasion": 5, "resistance": 15, "healing": 0, "agi": 18, "mag": 13, "int": 0, "weakness": "冷",
+    "tolerance": "毒", "special": "誘巻", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Lesser Vampire", "name_ja": "レッサーヴァンパイア", "image_id": 24, "is_boss": 0, "tribe": "UNDEAD",
+    "large_animal": 0, "width": 64, "height": 64, "shadow": 0, "icon_x": 96, "icon_y": 48, "lv": 5, "early_appear": 0,
+    "max_occ": 3, "gold": 170, "treasure_item": "PANACEA", "treasure_rate": 2, "mhp": 210, "mmp": 0, "attack": 65,
+    "hit": 105, "defense": 12, "evasion": 0, "resistance": 15, "healing": 0, "agi": 17, "mag": 0, "int": 0,
+    "weakness": "炎", "tolerance": "冷闇毒眠黙", "special": "", "extra": "吸", "spells": ""
+  },
+  {
+    "name_en": "Goblin", "name_ja": "ゴブリン", "image_id": 27, "is_boss": 0, "tribe": "GOBLIN", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 144, "icon_y": 48, "lv": 1, "early_appear": 0, "max_occ": 3,
+    "gold": 15, "treasure_item": "POTION", "treasure_rate": 2, "mhp": 40, "mmp": 0, "attack": 10, "hit": 100,
+    "defense": 2, "evasion": 0, "resistance": 0, "healing": 0, "agi": 13, "mag": 0, "int": 0, "weakness": "",
+    "tolerance": "", "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Goblin Shaman", "name_ja": "ゴブリンシャーマン", "image_id": 29, "is_boss": 0, "tribe": "GOBLIN",
+    "large_animal": 0, "width": 64, "height": 64, "shadow": 0, "icon_x": 176, "icon_y": 48, "lv": 3, "early_appear": 1,
+    "max_occ": 3, "gold": 50, "treasure_item": "ROD of SILENCE", "treasure_rate": 1, "mhp": 95, "mmp": 8, "attack": 26,
+    "hit": 100, "defense": 6, "evasion": 0, "resistance": 10, "healing": 0, "agi": 15, "mag": 16, "int": 1,
+    "weakness": "", "tolerance": "", "special": "", "extra": "", "spells": "FIRE1\nSILENCE"
+  },
+  {
+    "name_en": "Kasumi", "name_ja": "カスミ", "image_id": "n-7", "is_boss": 1, "tribe": "HUMAN", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 96, "icon_y": 64, "lv": 5, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "DIVINE TEAR", "treasure_rate": 16, "mhp": 260, "mmp": 0, "attack": 70, "hit": 105,
+    "defense": 12, "evasion": 10, "resistance": 10, "healing": 0, "agi": 24, "mag": 0, "int": 0, "weakness": "",
+    "tolerance": "眠", "special": "遠援", "extra": "死", "spells": ""
+  },
+  {
+    "name_en": "Priest", "name_ja": "プリースト", "image_id": 55, "is_boss": 0, "tribe": "MAGE", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 240, "icon_y": 64, "lv": 3, "early_appear": 0, "max_occ": 3,
+    "gold": 65, "treasure_item": "IRON MACE", "treasure_rate": 2, "mhp": 110, "mmp": 10, "attack": 35, "hit": 100,
+    "defense": 8, "evasion": 0, "resistance": 10, "healing": 0, "agi": 15, "mag": 0, "int": 1, "weakness": "",
+    "tolerance": "", "special": "", "extra": "", "spells": "PROTECTION\nSILENCE"
+  },
+  {
+    "name_en": "Gigas", "name_ja": "ギガース", "image_id": 58, "is_boss": 0, "tribe": "GIANT", "large_animal": 0,
+    "width": 64, "height": 96, "shadow": 0, "icon_x": 16, "icon_y": 80, "lv": 4, "early_appear": 0, "max_occ": 2,
+    "gold": 150, "treasure_item": "MACE of POWER", "treasure_rate": 1, "mhp": 400, "mmp": 0, "attack": 68, "hit": 85,
+    "defense": 6, "evasion": 0, "resistance": 0, "healing": 0, "agi": 12, "mag": 0, "int": 0, "weakness": "乱",
+    "tolerance": "", "special": "会", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Bigfoot", "name_ja": "ビッグフット", "image_id": 63, "is_boss": 0, "tribe": "GIANT", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 96, "icon_y": 80, "lv": 5, "early_appear": 0, "max_occ": 5,
+    "gold": 60, "treasure_item": "PANACEA", "treasure_rate": 2, "mhp": 230, "mmp": 0, "attack": 63, "hit": 90,
+    "defense": 4, "evasion": 0, "resistance": 10, "healing": 1, "agi": 18, "mag": 0, "int": 0, "weakness": "毒",
+    "tolerance": "", "special": "逃呼", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "メイジドワーフ", "name_ja": "メイジドワーフ", "image_id": "n-9", "is_boss": 0, "tribe": "GIANT", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 160, "icon_y": 80, "lv": 6, "early_appear": 1, "max_occ": 4,
+    "gold": 130, "treasure_item": "DWARVEN VEST", "treasure_rate": 1, "mhp": 210, "mmp": 11, "attack": 58, "hit": 95,
+    "defense": 12, "evasion": 0, "resistance": 20, "healing": 1, "agi": 15, "mag": 15, "int": 0, "weakness": "",
+    "tolerance": "冷", "special": "", "extra": "", "spells": "CONFUSION\nBLOOD SUCK"
+  },
+  {
+    "name_en": "Undead Dragon", "name_ja": "アンデッドドラゴン", "image_id": 69, "is_boss": 0, "tribe": "DRAGON",
+    "large_animal": 1, "width": 64, "height": 64, "shadow": 0, "icon_x": 240, "icon_y": 80, "lv": 8, "early_appear": 0,
+    "max_occ": 2, "gold": 0, "treasure_item": "CURSED NECKLACE", "treasure_rate": 1, "mhp": 2400, "mmp": 0,
+    "attack": 188, "hit": 95, "defense": 20, "evasion": 0, "resistance": 10, "healing": 1, "agi": 16, "mag": 0, "int": 0,
+    "weakness": "炎", "tolerance": "冷毒死闇", "special": "連", "extra": "吸", "spells": ""
+  },
+  {
+    "name_en": "Lesser Dragon", "name_ja": "レッサードラゴン", "image_id": 71, "is_boss": 0, "tribe": "DRAGON",
+    "large_animal": 1, "width": 64, "height": 64, "shadow": 0, "icon_x": 32, "icon_y": 96, "lv": 6, "early_appear": 1,
+    "max_occ": 2, "gold": 330, "treasure_item": "POTION", "treasure_rate": 1, "mhp": 600, "mmp": 0, "attack": 94,
+    "hit": 100, "defense": 8, "evasion": 0, "resistance": 5, "healing": 0, "agi": 19, "mag": 0, "int": 0, "weakness": "",
+    "tolerance": "毒", "special": "連", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "ティエンルン", "name_ja": "ティエンルン", "image_id": "n-12", "is_boss": 1, "tribe": "DRAGON", "large_animal": 1,
+    "width": 96, "height": 96, "shadow": 0, "icon_x": 80, "icon_y": 96, "lv": 8, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "FRUIT of AGI", "treasure_rate": 16, "mhp": 1400, "mmp": 30, "attack": 130, "hit": 110,
+    "defense": 18, "evasion": 0, "resistance": 20, "healing": 0, "agi": 21, "mag": 17, "int": 1, "weakness": "死",
+    "tolerance": "炎冷闇眠乱毒", "special": "鏡反", "extra": "", "spells": "PURGE"
+  },
+  {
+    "name_en": "ファーヴニル", "name_ja": "ファーヴニル", "image_id": "n-13", "is_boss": 1, "tribe": "GIANT", "large_animal": 1,
+    "width": 96, "height": 96, "shadow": 0, "icon_x": 96, "icon_y": 96, "lv": 7, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "FRUIT of STR", "treasure_rate": 4, "mhp": 1700, "mmp": 0, "attack": 138, "hit": 95,
+    "defense": 10, "evasion": 0, "resistance": 15, "healing": 1, "agi": 16, "mag": 0, "int": 3, "weakness": "",
+    "tolerance": "冷", "special": "地会", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "ニーズヘッグ", "name_ja": "ニーズヘッグ", "image_id": "n-14", "is_boss": 1, "tribe": "DRAGON", "large_animal": 1,
+    "width": 96, "height": 96, "shadow": 0, "icon_x": 112, "icon_y": 96, "lv": 6, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "DIVINE TEAR", "treasure_rate": 16, "mhp": 1200, "mmp": 0, "attack": 108, "hit": 100,
+    "defense": 14, "evasion": 0, "resistance": 10, "healing": 0, "agi": 18, "mag": 0, "int": 1, "weakness": "炎",
+    "tolerance": "闇死", "special": "毒黒", "extra": "吸", "spells": ""
+  },
+  {
+    "name_en": "Spirit", "name_ja": "スピリット", "image_id": 74, "is_boss": 0, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 1, "icon_x": 160, "icon_y": 96, "lv": 2, "early_appear": 1, "max_occ": 2,
+    "gold": 5, "treasure_item": "MAGNIFIER", "treasure_rate": 2, "mhp": 25, "mmp": 2, "attack": 11, "hit": 100,
+    "defense": 0, "evasion": 60, "resistance": 20, "healing": 0, "agi": 20, "mag": 0, "int": 1, "weakness": "毒闇",
+    "tolerance": "眠乱黙", "special": "", "extra": "", "spells": "SLOW"
+  },
+  {
+    "name_en": "Poltergeist", "name_ja": "ポルターガイスト", "image_id": 75, "is_boss": 0, "tribe": "ANIMATED",
+    "large_animal": 0, "width": 64, "height": 64, "shadow": 1, "icon_x": 176, "icon_y": 96, "lv": 4, "early_appear": 1,
+    "max_occ": 2, "gold": 15, "treasure_item": "MAGNIFIER", "treasure_rate": 2, "mhp": 80, "mmp": 12, "attack": 40,
+    "hit": 105, "defense": 0, "evasion": 60, "resistance": 30, "healing": 0, "agi": 22, "mag": 0, "int": 1,
+    "weakness": "毒闇", "tolerance": "眠乱黙", "special": "", "extra": "", "spells": "HASTE\nSLOW"
+  },
+  {
+    "name_en": "Frau", "name_ja": "フラウ", "image_id": 77, "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 208, "icon_y": 96, "lv": 8, "early_appear": 0, "max_occ": 1,
+    "gold": 1300, "treasure_item": "DEATH RING", "treasure_rate": 1, "mhp": 2800, "mmp": 60, "attack": 130, "hit": 110,
+    "defense": 16, "evasion": 10, "resistance": 25, "healing": 0, "agi": 23, "mag": 14, "int": 3, "weakness": "炎",
+    "tolerance": "冷眠乱毒死闇", "special": "援", "extra": "麻", "spells": "FREEZE2\nCONFUSION"
+  },
+  {
+    "name_en": "Treant", "name_ja": "トレント", "image_id": "n-17", "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 96, "shadow": 0, "icon_x": 224, "icon_y": 96, "lv": 3, "early_appear": 0, "max_occ": 1,
+    "gold": 400, "treasure_item": "DIVINE TEAR", "treasure_rate": 16, "mhp": 1000, "mmp": 12, "attack": 20, "hit": 100,
+    "defense": 4, "evasion": 0, "resistance": 10, "healing": 0, "agi": 12, "mag": 15, "int": 0, "weakness": "炎",
+    "tolerance": "眠", "special": "援", "extra": "", "spells": "SLEEP"
+  },
+  {
+    "name_en": "Alphard", "name_ja": "アルファード", "image_id": 86, "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 32, "icon_y": 112, "lv": 9, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "POTION", "treasure_rate": 1, "mhp": 20, "mmp": 0, "attack": 2, "hit": 100, "defense": 0,
+    "evasion": 0, "resistance": 0, "healing": 0, "agi": 12, "mag": 0, "int": 0, "weakness": "", "tolerance": "",
+    "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Cress", "name_ja": "クレス", "image_id": 88, "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 64, "icon_y": 112, "lv": 9, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "POTION", "treasure_rate": 1, "mhp": 20, "mmp": 0, "attack": 2, "hit": 100, "defense": 0,
+    "evasion": 0, "resistance": 0, "healing": 0, "agi": 12, "mag": 0, "int": 0, "weakness": "", "tolerance": "",
+    "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Dain", "name_ja": "ダイン", "image_id": 89, "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 80, "icon_y": 112, "lv": 9, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "POTION", "treasure_rate": 1, "mhp": 20, "mmp": 0, "attack": 2, "hit": 100, "defense": 0,
+    "evasion": 0, "resistance": 0, "healing": 0, "agi": 12, "mag": 0, "int": 0, "weakness": "", "tolerance": "",
+    "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Elika", "name_ja": "エリカ", "image_id": 90, "is_boss": 1, "tribe": "ANIMATED", "large_animal": 0,
+    "width": 64, "height": 64, "shadow": 0, "icon_x": 96, "icon_y": 112, "lv": 9, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "POTION", "treasure_rate": 1, "mhp": 20, "mmp": 0, "attack": 2, "hit": 100, "defense": 0,
+    "evasion": 0, "resistance": 0, "healing": 0, "agi": 12, "mag": 0, "int": 0, "weakness": "", "tolerance": "",
+    "special": "", "extra": "", "spells": ""
+  },
+  {
+    "name_en": "Imp", "name_ja": "インプ", "image_id": 78, "is_boss": 0, "tribe": "DEMON", "large_animal": 0, "width": 64,
+    "height": 64, "shadow": 0, "icon_x": 112, "icon_y": 112, "lv": 5, "early_appear": 0, "max_occ": 5, "gold": 300,
+    "treasure_item": "FRUIT of MAG", "treasure_rate": 1, "mhp": 280, "mmp": 16, "attack": 36, "hit": 100, "defense": 8,
+    "evasion": 10, "resistance": 10, "healing": 0, "agi": 20, "mag": 10, "int": 1, "weakness": "", "tolerance": "冷眠毒",
+    "special": "", "extra": "", "spells": "SPARK\nSLOW"
+  },
+  {
+    "name_en": "Greater Demon", "name_ja": "グレーターデーモン", "image_id": 81, "is_boss": 0, "tribe": "DEMON",
+    "large_animal": 0, "width": 64, "height": 64, "shadow": 0, "icon_x": 160, "icon_y": 112, "lv": 8, "early_appear": 0,
+    "max_occ": 5, "gold": 900, "treasure_item": "TYRFING", "treasure_rate": 2, "mhp": 999, "mmp": 40, "attack": 160,
+    "hit": 105, "defense": 20, "evasion": 10, "resistance": 20, "healing": 0, "agi": 24, "mag": 20, "int": 3,
+    "weakness": "", "tolerance": "冷眠毒", "special": "呼", "extra": "麻", "spells": "BLOOD SUCK\nSLEEP\nFREEZE2\nHASTE"
+  },
+  {
+    "name_en": "Hel", "name_ja": "ヘル", "image_id": 85, "is_boss": 1, "tribe": "DEMON", "large_animal": 0, "width": 64,
+    "height": 64, "shadow": 0, "icon_x": 224, "icon_y": 112, "lv": 9, "early_appear": 0, "max_occ": 1, "gold": 0,
+    "treasure_item": "GALE BANGLE", "treasure_rate": 16, "mhp": 3600, "mmp": 180, "attack": 2, "hit": 110, "defense": 32,
+    "evasion": 0, "resistance": 25, "healing": 1, "agi": 24, "mag": 24, "int": 2, "weakness": "", "tolerance": "炎乱黙死",
+    "special": "", "extra": "吸乱", "spells": "SLEEP\nSILENCE\nPOISON2\nPURGE\nREVIVE2"
+  },
+  {
+    "name_en": "Abaddon", "name_ja": "アバドーン", "image_id": 92, "is_boss": 2, "tribe": "GIANT", "large_animal": 0,
+    "width": 96, "height": 96, "shadow": 0, "icon_x": 240, "icon_y": 112, "lv": 10, "early_appear": 0, "max_occ": 1,
+    "gold": 0, "treasure_item": "ORDEAL RING", "treasure_rate": 2, "mhp": 9600, "mmp": 255, "attack": 230, "hit": 120,
+    "defense": 50, "evasion": 0, "resistance": 35, "healing": 1, "agi": 32, "mag": 27, "int": 4, "weakness": "",
+    "tolerance": "炎闇眠死毒", "special": "黒炎奪二反", "extra": "毒麻乱", "spells": "FREEZE2\nCURSE\nDISTORTION\nPURGE\nSLEEP"
+  }
+]

@@ -1,0 +1,447 @@
+{
+  "format_version": 2,
+  "effects": {
+    "FIRE1": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 0,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 49,
+      "se_id": "spell_fire1"
+    },
+    "SLOW": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 5,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          -8
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_slow"
+    },
+    "SPARK": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 3,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 37,
+      "se_id": "spell_spark"
+    },
+    "FREEZE1": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 9,
+      "frame_count": 4,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 9,
+      "se_id": "spell_freeze1"
+    },
+    "FIRE2": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 8,
+      "frame_count": 8,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 49,
+      "se_id": "spell_fire2"
+    },
+    "HASTE": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 5,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_haste"
+    },
+    "AIR BLADE": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 16,
+      "frame_count": 4,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 25,
+      "se_id": "spell_air_blade"
+    },
+    "FREEZE2": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 11,
+      "frame_count": 8,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 9,
+      "se_id": "spell_freeze2"
+    },
+    "DISTORTION": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 15,
+      "frame_count": 7,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_distortion"
+    },
+    "HEALING1": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 0,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          -4
+        ],
+        "enemy": [
+          0,
+          -4
+        ]
+      },
+      "flash_color": 5,
+      "se_id": "spell_healing1"
+    },
+    "CURE": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 2,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 53,
+      "se_id": "spell_healing1"
+    },
+    "REVIVE1": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 6,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 5,
+      "se_id": "spell_healing1"
+    },
+    "MAGIC SHIELD": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 7,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_magic_shield"
+    },
+    "POISON1": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 2,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          -16
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 59,
+      "se_id": "spell_poison1"
+    },
+    "SLEEP": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 1,
+      "frame_count": 5,
+      "frames_per_pattern": 6,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_sleep"
+    },
+    "ARMOR BREAK": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 4,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_armor_break"
+    },
+    "CONFUSION": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 10,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          8
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_confusion"
+    },
+    "BLOOD SUCK": {
+      "kind": "blood_suck",
+      "flash_color": 60,
+      "se_id": "spell_blood_suck"
+    },
+    "POISON2": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 13,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 58,
+      "se_id": "spell_poison2"
+    },
+    "PURGE": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 12,
+      "frame_count": 4,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_purge"
+    },
+    "CURSE": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells64",
+      "row": 17,
+      "frame_count": 7,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_curse"
+    },
+    "SPELL_REFLECT": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 9,
+      "frame_count": 5,
+      "frames_per_pattern": 2,
+      "offset": {
+        "ally": [
+          -4,
+          -4
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": null,
+      "se_id": "spell_reflect"
+    },
+    "BLACK_WIND": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 2,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          16
+        ]
+      },
+      "flash_color": null,
+      "se_id": "battle_black_wind"
+    },
+    "MANA DROP": {
+      "kind": "target_sprite",
+      "image_id": "effects/spells32",
+      "row": 4,
+      "frame_count": 5,
+      "frames_per_pattern": 4,
+      "offset": {
+        "ally": [
+          0,
+          0
+        ],
+        "enemy": [
+          0,
+          0
+        ]
+      },
+      "flash_color": 20,
+      "se_id": "spell_healing1"
+    }
+  }
+}

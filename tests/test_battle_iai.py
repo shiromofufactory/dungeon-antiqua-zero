@@ -4,8 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
@@ -149,7 +149,7 @@ class IaiBattleTest(unittest.TestCase):
         scene.selected_command = BattleCommand.IAI
         scene.hidden_party_indexes = set()
         scene.attack_poses = load_attack_poses(
-            APP_ROOT / "effects" / "attack_poses.json"
+            FIXTURE_DIR / "effects" / "attack_poses.json"
         )
         scene.target_cursor = Mock()
         scene.command_window = Mock()

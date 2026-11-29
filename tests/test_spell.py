@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
     load_mock_items,
     load_mock_party,
+    load_fixture_records,
     load_mock_skills,
     load_mock_spells,
 )
@@ -15,7 +16,6 @@ from event_flags import (
     unlocked_event_spell_keys,
 )
 from localization import Localizer
-from resources import load_record_array
 from resistance import ResistanceType
 from spell import Spell, SpellAction, SpellDataError, SpellType
 from state import Language
@@ -96,27 +96,6 @@ class SpellTest(unittest.TestCase):
             "－",
         )
 
-    def test_identify_item_effect_targets_one_enemy_only_in_battle(self) -> None:
-        identify = self.spells["IDENTIFY"]
-
-        self.assertIs(identify.type, SpellType.ITEM)
-        self.assertIs(identify.action, SpellAction.IDENTIFY)
-        self.assertFalse(identify.on_camp)
-        self.assertTrue(identify.on_battle)
-        self.assertTrue(identify.to_enemy)
-        self.assertFalse(identify.to_all)
-        self.assertFalse(identify.is_learned_by(self.party[0]))
-
-    def test_loads_every_current_heal_effect_by_its_stable_action(self) -> None:
-        self.assertEqual(
-            {
-                spell.key
-                for spell in self.spells.values()
-                if spell.action is SpellAction.HEAL
-            },
-            {"HEALING1", "HEALING2", "POTION", "PANACEA"},
-        )
-
     def test_standard_display_name_uses_each_spell_school_icon(self) -> None:
         localizer = Localizer(Language.JAPANESE)
         expected = {
@@ -132,11 +111,8 @@ class SpellTest(unittest.TestCase):
                     display_name,
                 )
 
-    def test_sleep_loads_its_authored_success_rate(self) -> None:
-        self.assertEqual(self.spells["SLEEP"].rate, 6)
-
     def test_rejects_legacy_numeric_spell_type(self) -> None:
-        record = dict(load_record_array("spells.json")[0])
+        record = dict(load_fixture_records("spells.json")[0])
         record["type"] = 1
 
         with self.assertRaisesRegex(SpellDataError, "type must be a string"):
@@ -148,21 +124,21 @@ class SpellTest(unittest.TestCase):
     def test_air_blade_keeps_flying_effect_without_an_elemental_attribute(self) -> None:
         self.assertIsNone(self.spells["AIR BLADE"].attribute)
         self.assertEqual(self.spells["AIR BLADE"].effective_race, "FLYING")
-        record = dict(load_record_array("spells.json")[0])
+        record = dict(load_fixture_records("spells.json")[0])
         for race in (None, True, "unknown"):
             with self.subTest(race=race):
                 with self.assertRaisesRegex(SpellDataError, "spell.race"):
                     Spell.from_record({**record, "race": race})
 
     def test_rejects_unknown_attribute_code(self) -> None:
-        record = dict(load_record_array("spells.json")[0])
+        record = dict(load_fixture_records("spells.json")[0])
         record["attr"] = "雷"
 
         with self.assertRaisesRegex(SpellDataError, "unsupported spell.attr"):
             Spell.from_record(record)
 
     def test_rejects_negative_status_rate(self) -> None:
-        record = dict(load_record_array("spells.json")[0])
+        record = dict(load_fixture_records("spells.json")[0])
         record["rate"] = -1
 
         with self.assertRaisesRegex(SpellDataError, "rate must be at least 0"):

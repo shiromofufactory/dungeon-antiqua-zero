@@ -6,7 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
@@ -1050,7 +1051,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene.settings = Settings()
         scene.localizer = Localizer(scene.settings.language)
         scene.fonts = FontResources()
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene._play_victory_jingle = Mock()
 
         scene._begin_victory_summary()
@@ -1282,7 +1283,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         items = load_mock_items()
         item = items["DIVINE TEAR"]
         scene.item_catalog = items
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(Language.JAPANESE)
         factory = LocalizedWindowTextFactory(Mock(), 0)
         growth = SimpleNamespace(

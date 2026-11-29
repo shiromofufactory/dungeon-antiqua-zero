@@ -4,8 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_items, load_mock_skills
+from tests.game_data_fixtures import FIXTURE_DIR, load_mock_items, load_mock_skills
 from battle_physical import counter_attack_succeeds
 from battle_timeline import TimelineEntry, TimelineOrder
 from item import AdditionalEffect, ItemSpecial
@@ -206,7 +205,7 @@ class CounterSceneTest(unittest.TestCase):
         scene._queue_monster_counter = Mock(wraps=scene._queue_monster_counter)
         scene._show_battle_popup = Mock()
         scene._start_timeline_animation = Mock()
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(Language.JAPANESE)
         scene._clear_action_motion_state()
         return scene, actor

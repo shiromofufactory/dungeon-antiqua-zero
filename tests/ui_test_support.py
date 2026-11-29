@@ -4,9 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    create_fixture_party,
+    load_mock_items,
+    load_fixture_shops,
+    load_mock_skills,
+    load_mock_spells,
+)
 
-from game_data import create_party, load_items, load_shops, load_skills, load_spells
 from input import InputDevice
 from item import Item
 from member import Member
@@ -37,26 +43,26 @@ TEST_BACK_ROW_CHARACTER_KEYS = frozenset(("Cerion", "Elika"))
 
 
 def load_test_items() -> dict[str, Item]:
-    return load_items()
+    return load_mock_items()
 
 
 def load_test_skills() -> dict[str, Skill]:
-    return load_skills()
+    return load_mock_skills()
 
 
 def load_test_spells() -> dict[str, Spell]:
-    return load_spells()
+    return load_mock_spells()
 
 
 def load_test_shops(items: dict[str, Item]) -> tuple[Shop, ...]:
-    return load_shops(items)
+    return load_fixture_shops(items)
 
 
 def load_test_party(
     items: dict[str, Item],
     skills: dict[str, Skill],
 ) -> tuple[Member, ...]:
-    return create_party(
+    return create_fixture_party(
         items,
         skills,
         character_keys=TEST_PARTY_CHARACTER_KEYS,
@@ -86,7 +92,7 @@ class StatusMenuHarness(StatusMenuOverlay):
             party=party,
             settings=Settings() if settings is None else settings,
             texts=(
-                TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 if texts is None
                 else texts
             ),
@@ -131,7 +137,7 @@ class SpellMenuHarness(SpellMenuOverlay):
             spells=load_test_spells() if spells is None else spells,
             settings=Settings() if settings is None else settings,
             texts=(
-                TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 if texts is None
                 else texts
             ),
@@ -180,7 +186,7 @@ class ItemMenuHarness(ItemMenuOverlay):
             spells=spell_catalog,
             settings=Settings() if settings is None else settings,
             texts=(
-                TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 if texts is None
                 else texts
             ),
@@ -228,7 +234,7 @@ class EquipmentMenuHarness(EquipmentMenuOverlay):
             spells=spell_catalog,
             settings=Settings() if settings is None else settings,
             texts=(
-                TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 if texts is None
                 else texts
             ),

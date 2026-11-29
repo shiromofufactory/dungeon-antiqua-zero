@@ -1,0 +1,999 @@
+[
+  {
+    "text_key": "auto_battle.guide", "text_ja": "%CONFIRM% きりかえ　%CANCEL% もどる",
+    "text_en": "%CONFIRM% Toggle　%CANCEL% Back", "text_zhcn": "%CONFIRM% 切换　%CANCEL% 返回"
+  },
+  {
+    "text_key": "auto_battle.heading", "text_ja": "オートバトルでの たたかいかたを へんこうできます",
+    "text_en": "Change your auto-battle tactics.", "text_zhcn": "调整自动战斗战术。"
+  },
+  {
+    "text_key": "auto_battle.items", "text_ja": "どうぐ", "text_en": "Items", "text_zhcn": "道具"
+  },
+  {
+    "text_key": "auto_battle.mystic", "text_ja": "理術", "text_en": "Mystic", "text_zhcn": "理术"
+  },
+  {
+    "text_key": "auto_battle.nether", "text_ja": "冥術", "text_en": "Nether", "text_zhcn": "冥术"
+  },
+  {
+    "text_key": "auto_battle.sacred", "text_ja": "聖術", "text_en": "Sacred", "text_zhcn": "圣术"
+  },
+  {
+    "text_key": "auto_battle.skip", "text_ja": "つかわない", "text_en": "Skip", "text_zhcn": "不使用"
+  },
+  {
+    "text_key": "auto_battle.spells", "text_ja": "じゅもん", "text_en": "Spells", "text_zhcn": "咒文"
+  },
+  {
+    "text_key": "auto_battle.title", "text_ja": "オートバトルせってい", "text_en": "Auto-battle settings", "text_zhcn": "自动战斗设置"
+  },
+  {
+    "text_key": "auto_battle.use", "text_ja": "つかう", "text_en": "Use", "text_zhcn": "使用"
+  },
+  {
+    "text_key": "auto_recovery.execute", "text_ja": "[オートかいふくを じっこう]", "text_en": "[Run auto recovery]",
+    "text_zhcn": "[执行自动恢复]"
+  },
+  {
+    "text_key": "auto_recovery.guide.execute", "text_ja": ["せっていないように したがい", "かいふくを じっこうします"],
+    "text_en": ["Press confirm to recover."], "text_zhcn": ["按确认键执行恢复。"]
+  },
+  {
+    "text_key": "auto_recovery.guide.healer", "text_ja": ["じゅもんを ゆうせんしてつかう", "なかまを きめます"],
+    "text_en": ["Choose the ally who casts", "healing spells first."], "text_zhcn": ["选择优先使用", "治疗咒文的同伴。"]
+  },
+  {
+    "text_key": "auto_recovery.guide.threshold", "text_ja": ["HPがラインよりひくい なかまを", "ラインまで かいふくします"],
+    "text_en": ["Recover allies whose HP is", "below the selected line."], "text_zhcn": ["恢复HP低于阈值的同伴，", "直到达到阈值。"]
+  },
+  {
+    "text_key": "auto_recovery.healer.balance", "text_ja": "バランス", "text_en": "Balanced", "text_zhcn": "平衡"
+  },
+  {
+    "text_key": "auto_recovery.healer.label", "text_ja": "メインヒーラー", "text_en": "Main healer", "text_zhcn": "主要治疗者"
+  },
+  {
+    "text_key": "auto_recovery.method.items_spells", "text_ja": "アイテム→じゅもん", "text_en": "Items → spells",
+    "text_zhcn": "道具→咒文"
+  },
+  {
+    "text_key": "auto_recovery.method.label", "text_ja": "かいふくしゅだん", "text_en": "Method", "text_zhcn": "恢复方式"
+  },
+  {
+    "text_key": "auto_recovery.method.spells", "text_ja": "じゅもんのみ", "text_en": "Spells only", "text_zhcn": "仅咒文"
+  },
+  {
+    "text_key": "auto_recovery.method.spells_items", "text_ja": "じゅもん→アイテム", "text_en": "Spells → items",
+    "text_zhcn": "咒文→道具"
+  },
+  {
+    "text_key": "auto_recovery.result.none", "text_ja": "かいふくの ひつようはありません", "text_en": "No recovery was needed.",
+    "text_zhcn": "无需恢复。"
+  },
+  {
+    "text_key": "auto_recovery.result.unavailable", "text_ja": "じっこうできる かいふくしゅだんが ありません",
+    "text_en": "No usable recovery method.", "text_zhcn": "没有可用的恢复手段。"
+  },
+  {
+    "text_key": "auto_recovery.result.used", "text_ja": "$ITEM$を $USED$こ つかった(のこり $LEFT$こ)",
+    "text_en": "$USED$ $ITEM$s used($LEFT$ left)", "text_zhcn": "使用了$USED$个$ITEM$（剩余$LEFT$个）"
+  },
+  {
+    "text_key": "auto_recovery.threshold.100", "text_ja": "100％", "text_en": "100%", "text_zhcn": "100％"
+  },
+  {
+    "text_key": "auto_recovery.threshold.80", "text_ja": "80％", "text_en": "80%", "text_zhcn": "80％"
+  },
+  {
+    "text_key": "auto_recovery.threshold.90", "text_ja": "90％", "text_en": "90%", "text_zhcn": "90％"
+  },
+  {
+    "text_key": "auto_recovery.threshold.label", "text_ja": "かいふくライン", "text_en": "Recovery line", "text_zhcn": "恢复阈值"
+  },
+  {
+    "text_key": "battle.command.advance", "text_ja": "ぜんしん", "text_en": "Advance", "text_zhcn": "前进"
+  },
+  {
+    "text_key": "battle.command.aim", "text_ja": "ねらう", "text_en": "Aim", "text_zhcn": "瞄准"
+  },
+  {
+    "text_key": "battle.command.ambush", "text_ja": "きしゅう", "text_en": "Ambush", "text_zhcn": "奇袭"
+  },
+  {
+    "text_key": "battle.command.attack", "text_ja": "こうげき", "text_en": "Attack", "text_zhcn": "攻击"
+  },
+  {
+    "text_key": "battle.command.auto", "text_ja": "オート", "text_en": "Auto", "text_zhcn": "自动"
+  },
+  {
+    "text_key": "battle.command.breath", "text_ja": "ブレス", "text_en": "Breath", "text_zhcn": "吐息"
+  },
+  {
+    "text_key": "battle.command.cover", "text_ja": "かばう", "text_en": "Cover", "text_zhcn": "掩护"
+  },
+  {
+    "text_key": "battle.command.defend", "text_ja": "ぼうぎょ", "text_en": "Defend", "text_zhcn": "防御"
+  },
+  {
+    "text_key": "battle.command.escape", "text_ja": "にげる", "text_en": "Escape", "text_zhcn": "逃跑"
+  },
+  {
+    "text_key": "battle.command.fight", "text_ja": "たたかう", "text_en": "Fight", "text_zhcn": "战斗"
+  },
+  {
+    "text_key": "battle.command.focus", "text_ja": "ためる", "text_en": "Focus", "text_zhcn": "蓄力"
+  },
+  {
+    "text_key": "battle.command.formation", "text_ja": "こうたい", "text_en": "Formation", "text_zhcn": "换位"
+  },
+  {
+    "text_key": "battle.command.hide", "text_ja": "かくれる", "text_en": "Hide", "text_zhcn": "隐藏"
+  },
+  {
+    "text_key": "battle.command.iai", "text_ja": "いあい", "text_en": "Iai", "text_zhcn": "居合"
+  },
+  {
+    "text_key": "battle.command.identify", "text_ja": "しきべつ", "text_en": "Identify", "text_zhcn": "鉴定"
+  },
+  {
+    "text_key": "battle.command.item", "text_ja": "アイテム", "text_en": "Item", "text_zhcn": "道具"
+  },
+  {
+    "text_key": "battle.command.mp_share", "text_ja": "MPシェア", "text_en": "MP Share", "text_zhcn": "MP共享"
+  },
+  {
+    "text_key": "battle.command.pray", "text_ja": "いのり", "text_en": "Pray", "text_zhcn": "祈祷"
+  },
+  {
+    "text_key": "battle.command.retreat", "text_ja": "こうたい", "text_en": "Retreat", "text_zhcn": "后退"
+  },
+  {
+    "text_key": "battle.command.spell", "text_ja": "じゅもん", "text_en": "Spell", "text_zhcn": "咒文"
+  },
+  {
+    "text_key": "battle.defeat", "text_ja": "ぜんめつした...", "text_en": "Wiped out...", "text_zhcn": "全灭了…"
+  },
+  {
+    "text_key": "battle.knockout.order", "text_ja": "しゅつじゅんを きめてください", "text_en": "Choose the fighting order",
+    "text_zhcn": "请选择出场顺序"
+  },
+  {
+    "text_key": "battle.knockout.start", "text_ja": "たたかいを はじめる", "text_en": "Start battle", "text_zhcn": "开始战斗"
+  },
+  {
+    "text_key": "battle.knockout.no_fighters", "text_ja": "たたかえる なかまが いません", "text_en": "Nobody can fight.",
+    "text_zhcn": "没有能战斗的队员。"
+  },
+  {
+    "text_key": "battle.command.tactics", "text_ja": "さくせん", "text_en": "Tactics", "text_zhcn": "战术"
+  },
+  {
+    "text_key": "battle.escape.confirm", "text_ja": "ほんとうに にげて いいですか？", "text_en": "Are you sure you want to run away?",
+    "text_zhcn": "真的要逃跑吗？"
+  },
+  {
+    "text_key": "battle.escape.started", "text_ja": "にげだした...", "text_en": "Ran away...", "text_zhcn": "逃跑了…"
+  },
+  {
+    "text_key": "battle.guide.advance", "text_ja": ["ぜんえいに すすみでる"], "text_en": [], "text_zhcn": ["前进到前排"]
+  },
+  {
+    "text_key": "battle.guide.attack", "text_ja": ["もっている ぶきで", "てきを こうげきする"],
+    "text_en": ["Attack the enemy", "with equipped weapon"], "text_zhcn": ["用装备的武器", "攻击敌人"]
+  },
+  {
+    "text_key": "battle.guide.defend", "text_ja": ["てきの ぶつりこうげきから", "みをまもる"],
+    "text_en": ["Defend self from", "direct attacks"], "text_zhcn": ["抵御敌人的物理攻击"]
+  },
+  {
+    "text_key": "battle.guide.focus", "text_ja": ["ちからを ためて", "つぎの こうげきの いりょくを", "あげる"], "text_en": [],
+    "text_zhcn": ["积蓄力量", "提升下次攻击", "的威力"]
+  },
+  {
+    "text_key": "battle.guide.retreat", "text_ja": ["こうえいに ひきさがる", "ぜんいんを こうえいには", "できない"], "text_en": [],
+    "text_zhcn": ["退到后排", "不能让所有人", "都处于后排"]
+  },
+  {
+    "text_key": "battle.attack.instant_death", "text_ja": "ひっさつのいちげき", "text_en": "Instant kill", "text_zhcn": "致命一击"
+  },
+  {
+    "text_key": "battle.monster.call", "text_ja": "なかまをよぶ", "text_en": "Call allies", "text_zhcn": "呼唤同伴"
+  },
+  {
+    "text_key": "battle.monster.charge", "text_ja": "とっしん", "text_en": "Charge", "text_zhcn": "猛冲"
+  },
+  {
+    "text_key": "battle.monster.constriction", "text_ja": "まきつき", "text_en": "", "text_zhcn": ""
+  },
+  {
+    "text_key": "battle.monster.mp_drain", "text_ja": "MPドレイン", "text_en": "MP Drain", "text_zhcn": ""
+  },
+  {
+    "text_key": "battle.monster.poison_breath", "text_ja": "どくのブレス", "text_en": "Poison breath", "text_zhcn": "剧毒吐息"
+  },
+  {
+    "text_key": "battle.monster.fire_breath", "text_ja": "ほのおのブレス", "text_en": "Fire breath", "text_zhcn": "火焰吐息"
+  },
+  {
+    "text_key": "battle.monster.black_wind", "text_ja": "くろいかぜ", "text_en": "Black wind", "text_zhcn": "黑色旋风"
+  },
+  {
+    "text_key": "battle.monster.counter", "text_ja": "はんげき", "text_en": "Counter", "text_zhcn": "反击"
+  },
+  {
+    "text_key": "battle.monster.earthquake", "text_ja": "じしん", "text_en": "Earthquake", "text_zhcn": "地震"
+  },
+  {
+    "text_key": "battle.monster.temptation", "text_ja": "ゆうわく", "text_en": "Temptation", "text_zhcn": "诱惑"
+  },
+  {
+    "text_key": "battle.monster.escape", "text_ja": "とうそう", "text_en": "Escape", "text_zhcn": "逃跑"
+  },
+  {
+    "text_key": "battle.result.toggle_guide", "text_ja": "%CANCEL%：きりかえ", "text_en": "%CANCEL%:Toggle",
+    "text_zhcn": "%CANCEL%：切换"
+  },
+  {
+    "text_key": "battle.victory.reward", "text_ja": "$EXP$のけいけんちと $GOLD$Ｇを えた",
+    "text_en": "Gained $EXP$ EXP and $GOLD$ Gold", "text_zhcn": "获得了 $EXP$ 经验值和 $GOLD$G"
+  },
+  {
+    "text_key": "battle.victory.treasure", "text_ja": "%COL_POSITIVE%$ITEM$%COL_END%を てにいれた",
+    "text_en": "Obtained %COL_POSITIVE%$ITEM$%COL_END%", "text_zhcn": "获得了%COL_POSITIVE%$ITEM$%COL_END%"
+  },
+  {
+    "text_key": "defeat.return.message", "text_ja": ["おおフィオラや、かわいそうに", "悪い夢を見ていたんだね", "さあ、起きなさい", "まだ やることがあるはずだよ"],
+    "text_en": [], "text_zhcn": ["哦，菲奥拉，真可怜啊", "你做了个噩梦吧", "来，醒醒吧", "你还有该做的事呢"]
+  },
+  {
+    "text_key": "equip.auto", "text_ja": "（オートそうび）", "text_en": "(Auto-equip)", "text_zhcn": "（自动装备）"
+  },
+  {
+    "text_key": "equip.formation.back", "text_ja": "こうえい", "text_en": "Back  ", "text_zhcn": "后卫"
+  },
+  {
+    "text_key": "equip.formation.front", "text_ja": "ぜんえい", "text_en": "Front  ", "text_zhcn": "前卫"
+  },
+  {
+    "text_key": "equip.remove", "text_ja": "(そうびをはずす)", "text_en": "(remove)", "text_zhcn": "（卸下装备）"
+  },
+  {
+    "text_key": "equip.slot.arm", "text_ja": "%ARM%:", "text_en": "%ARM%:", "text_zhcn": "手臂："
+  },
+  {
+    "text_key": "equip.slot.body", "text_ja": "%BODY%:", "text_en": "%BODY%:", "text_zhcn": "身体："
+  },
+  {
+    "text_key": "equip.slot.both", "text_ja": "%RIGHT%:", "text_en": "%RIGHT%:", "text_zhcn": "双手："
+  },
+  {
+    "text_key": "equip.slot.head", "text_ja": "%HEAD%:", "text_en": "%HEAD%:", "text_zhcn": "头部："
+  },
+  {
+    "text_key": "equip.slot.left", "text_ja": "%LEFT%:", "text_en": "%LEFT%:", "text_zhcn": "左手："
+  },
+  {
+    "text_key": "equip.slot.right", "text_ja": "%RIGHT%:", "text_en": "%RIGHT%:", "text_zhcn": "右手："
+  },
+  {
+    "text_key": "field.member.advanced", "text_ja": "$MEMBER$が 前列に進み出た", "text_en": "$MEMBER$ moved to the front line",
+    "text_zhcn": "$MEMBER$来到了前列"
+  },
+  {
+    "text_key": "field.member.dead", "text_ja": "$MEMBER$は 力尽きた", "text_en": "$MEMBER$ has died",
+    "text_zhcn": "$MEMBER$力竭倒下了"
+  },
+  {
+    "text_key": "field.menu_guide", "text_ja": "%MENU%：メニュー", "text_en": "%MENU%:Menu", "text_zhcn": "%MENU%：菜单"
+  },
+  {
+    "text_key": "field.party.annihilated", "text_ja": "全滅した...", "text_en": "", "text_zhcn": "全军覆没了…"
+  },
+  {
+    "text_key": "game_menu.resume", "text_ja": "ゲームを さいかいする", "text_en": "Resume Game", "text_zhcn": "继续游戏"
+  },
+  {
+    "text_key": "gender.FEMALE", "text_ja": "おんな", "text_en": "Female", "text_zhcn": "女性"
+  },
+  {
+    "text_key": "gender.MALE", "text_ja": "おとこ", "text_en": "Male", "text_zhcn": "男性"
+  },
+  {
+    "text_key": "hint.first_battle", "text_ja": ["戦闘はタイムライン制です", "画面の下に表示されているアイコンが", "左に来たキャラから 順番に行動します"],
+    "text_en": [], "text_zhcn": ["战斗采用时间轴制", "画面下方的图标到达左端时", "对应的角色就会行动"]
+  },
+  {
+    "text_key": "hint.first_defeat_restart", "text_ja": ["全滅するとダンジョンの入口に戻されます", "特にペナルティはなく、全滅した戦闘で", "使ったアイテムも復活します"],
+    "text_en": [], "text_zhcn": []
+  },
+  {
+    "text_key": "hint.first_dungeon_exit", "text_ja": ["ダンジョンから出ると", "HPとMPと状態異常は 全快します", "蘇生はされないので注意！"], "text_en": [],
+    "text_zhcn": ["离开迷宫后，HP、MP", "和异常状态会完全恢复", "但不会复活，要注意哦！"]
+  },
+  {
+    "text_key": "hint.first_result", "text_ja": ["戦闘で使った武器や呪文の", "経験値が獲得できます", "HPやMPが上がることもあります"], "text_en": [],
+    "text_zhcn": ["战斗中使用的武器和咒文", "可以获得经验值", "HP和MP也可能提升"]
+  },
+  {
+    "text_key": "hint.first_world_map", "text_ja": ["ワールドマップでは", "敵と遭遇することはありません", "自由に歩いてみても　いいですね！"], "text_en": [],
+    "text_zhcn": ["在世界地图上不会遭遇敌人", "可以自由走走看看！"]
+  },
+  {
+    "text_key": "hint.heading", "text_ja": "【ヒント】", "text_en": "【Hint】", "text_zhcn": "【提示】"
+  },
+  {
+    "text_key": "hint.load.mission", "text_ja": ["次に何をするか 忘れてしまったら", "メニューを開いて「じょうほう」の", "「ミッション」を確認しよう！"],
+    "text_en": ["If you forget what to do next,", "open the menu and check \"Missions\"", "under \"Information\"!"],
+    "text_zhcn": ["如果忘记了接下来要做什么，", "打开菜单，在「信息」中", "查看「任务」吧！"]
+  },
+  {
+    "text_key": "information.conversation_log", "text_ja": "かいわログ", "text_en": "Conversations", "text_zhcn": "对话记录"
+  },
+  {
+    "text_key": "information.mission", "text_ja": "ミッション", "text_en": "Missions", "text_zhcn": "任务"
+  },
+  {
+    "text_key": "information.monster_book", "text_ja": "モンスターずかん", "text_en": "Bestiary", "text_zhcn": "怪物图鉴"
+  },
+  {
+    "text_key": "item.category.drop", "text_ja": "すてる", "text_en": "Drop", "text_zhcn": "丢弃"
+  },
+  {
+    "text_key": "item.category.index", "text_ja": "いちらん", "text_en": "Index", "text_zhcn": "一览"
+  },
+  {
+    "text_key": "item.category.use", "text_ja": "つかう", "text_en": "Use", "text_zhcn": "使用"
+  },
+  {
+    "text_key": "item.detail.additional_effect", "text_ja": "ついかこうか：$EFFECT$", "text_en": "Effect: $EFFECT$",
+    "text_zhcn": "附加效果：$EFFECT$"
+  },
+  {
+    "text_key": "item.detail.attack", "text_ja": "こうげき　　", "text_en": "Attack   ", "text_zhcn": "攻击　　"
+  },
+  {
+    "text_key": "item.detail.attribute", "text_ja": "ぞくせい　　：$ATTRIBUTE$", "text_en": "Attribute: $ATTRIBUTE$",
+    "text_zhcn": "属性：$ATTRIBUTE$"
+  },
+  {
+    "text_key": "item.detail.breaks_on_use", "text_ja": "　　　　（こわれる）", "text_en": "     (break)",
+    "text_zhcn": "　　　　　(一次性)"
+  },
+  {
+    "text_key": "item.detail.defense", "text_ja": "ぼうぎょ　　　", "text_en": "Defense  ", "text_zhcn": "防御"
+  },
+  {
+    "text_key": "item.detail.effective_tribe", "text_ja": "$TRIBE$ に つよい", "text_en": "Strong $TRIBE$",
+    "text_zhcn": "耐$TRIBE$"
+  },
+  {
+    "text_key": "item.detail.evasion", "text_ja": "かいひりつ　　", "text_en": "Evasion", "text_zhcn": "闪避"
+  },
+  {
+    "text_key": "item.detail.healing.negative", "text_ja": "HP じょじょにげんしょう", "text_en": "Decreasing HP",
+    "text_zhcn": "HP逐渐减少"
+  },
+  {
+    "text_key": "item.detail.healing.positive", "text_ja": "HP じどうかいふく", "text_en": "Auto healing",
+    "text_zhcn": "HP自动恢复"
+  },
+  {
+    "text_key": "item.detail.hit", "text_ja": "めいちゅう　", "text_en": "Accuracy ", "text_zhcn": "命中　　"
+  },
+  {
+    "text_key": "item.detail.reach.2", "text_ja": "こうれつから こうげきかのう", "text_en": "", "text_zhcn": "可从后排攻击"
+  },
+  {
+    "text_key": "item.detail.reach.3", "text_ja": "えんきょりこうげき かのう", "text_en": "Long range attack",
+    "text_zhcn": "可以进行远距离攻击"
+  },
+  {
+    "text_key": "item.detail.requirement.LV9", "text_ja": "ぶきレベル 9", "text_en": "", "text_zhcn": "武器等级9"
+  },
+  {
+    "text_key": "item.detail.requirement.ONLY_RAGNA", "text_ja": "ラグナ せんよう", "text_en": "", "text_zhcn": "拉格纳专用"
+  },
+  {
+    "text_key": "item.detail.requirement.excludes", "text_ja": "$TARGET$をのぞく", "text_en": "Except $TARGET$",
+    "text_zhcn": "$TARGET$除外"
+  },
+  {
+    "text_key": "item.detail.requirement.only", "text_ja": "$TARGET$ せんよう", "text_en": "Only $TARGET$",
+    "text_zhcn": "$TARGET$专用"
+  },
+  {
+    "text_key": "item.detail.resistance", "text_ja": "$RESISTANCE$を ふせぐ", "text_en": "$RESISTANCE$ tolerance",
+    "text_zhcn": "防御$RESISTANCE$"
+  },
+  {
+    "text_key": "item.detail.special.ATK_REDUCE_WT", "text_ja": ["こうげき したあとの", "ウエイトタイム たんしゅく"], "text_en": "",
+    "text_zhcn": ["攻击后的", "等待时间缩短"]
+  },
+  {
+    "text_key": "item.detail.special.COUNTER_STUN", "text_ja": ["こうげきをうけた てきに", "たまに スタンではんげき"], "text_en": "",
+    "text_zhcn": ["受到攻击时偶尔", "以眩晕反击敌人"]
+  },
+  {
+    "text_key": "item.detail.special.DUAL_WIELD", "text_ja": ["ぶきの %COL_BLUE%にとうりゅう%COL_END% が", "かのうに なる"],
+    "text_en": ["%COL_BLUE%Dual-Wield%COL_END%", "becomes possible"], "text_zhcn": ["可以%COL_BLUE%双持%COL_END%武器"]
+  },
+  {
+    "text_key": "item.detail.special.GAIN_TWICE", "text_ja": ["かくとくできる", "じゅくれんどが 2ばいになる"], "text_en": "",
+    "text_zhcn": ["获得的熟练度", "变为2倍"]
+  },
+  {
+    "text_key": "item.detail.special.LURE", "text_ja": ["モンスターに", "みつかりやすくなる"], "text_en": "",
+    "text_zhcn": ["更容易", "被怪物发现"]
+  },
+  {
+    "text_key": "item.detail.special.POWER_HIT", "text_ja": "たまに %COL_BLUE%かいしん%COL_END%はつどう",
+    "text_en": "%COL_BLUE%Power Hit%COL_END%", "text_zhcn": "偶尔发动%COL_BLUE%重击%COL_END%"
+  },
+  {
+    "text_key": "item.detail.special.REFLECT", "text_ja": ["じゅもんを たまにはんしゃ"], "text_en": ["Reflect spells", "sometimes"],
+    "text_zhcn": ["偶尔反射咒文"]
+  },
+  {
+    "text_key": "item.detail.special.RETALIATE", "text_ja": "たまに %COL_BLUE%はんげき%COL_END% する",
+    "text_en": "Chance to %COL_BLUE%Retaliate%COL_END%", "text_zhcn": "偶尔发动%COL_BLUE%反击%COL_END%"
+  },
+  {
+    "text_key": "item.detail.special.SPL_REDUCE_WT", "text_ja": ["じゅもんを つかったあとの", "ウエイトタイム たんしゅく"], "text_en": "",
+    "text_zhcn": ["使用咒文后的", "等待时间缩短"]
+  },
+  {
+    "text_key": "item.detail.special.TWO_HANDED", "text_ja": ["ぶきの %COL_BLUE%りょうてもち%COL_END% が", "かのうに なる"],
+    "text_en": "", "text_zhcn": ["可以使用", "%COL_BLUE%双手共持%COL_END%"]
+  },
+  {
+    "text_key": "item.detail.special.VIGILANCE", "text_ja": ["モンスターを %COL_BLUE%けいかい%COL_END%して", "ふいうちを ふせぐ"],
+    "text_en": "", "text_zhcn": ["%COL_BLUE%警戒%COL_END%怪物", "防止被偷袭"]
+  },
+  {
+    "text_key": "item.detail.spell_resistance", "text_ja": "じゅつぼうぎょ", "text_en": "Spell res", "text_zhcn": "抗性"
+  },
+  {
+    "text_key": "item.detail.subtype.AXE", "text_ja": "おの", "text_en": "", "text_zhcn": "斧"
+  },
+  {
+    "text_key": "item.detail.subtype.GENERAL", "text_ja": "かるいぼうぐ", "text_en": "Light gear", "text_zhcn": "轻型防具"
+  },
+  {
+    "text_key": "item.detail.subtype.HAMMER", "text_ja": "どんき", "text_en": "", "text_zhcn": "钝器"
+  },
+  {
+    "text_key": "item.detail.subtype.HEAVY", "text_ja": "おもいぼうぐ", "text_en": "Heavy gear", "text_zhcn": "重型防具"
+  },
+  {
+    "text_key": "item.detail.subtype.KATANA", "text_ja": "かたな", "text_en": "Katana", "text_zhcn": "武士刀"
+  },
+  {
+    "text_key": "item.detail.subtype.KNIFE", "text_ja": "たんとう", "text_en": "Knife", "text_zhcn": "短刀"
+  },
+  {
+    "text_key": "item.detail.subtype.MAGICAL", "text_ja": "まほうぼうぐ", "text_en": "Magic gear", "text_zhcn": "魔法武具"
+  },
+  {
+    "text_key": "item.detail.subtype.ROD", "text_ja": "ロッド", "text_en": "", "text_zhcn": "法杖"
+  },
+  {
+    "text_key": "item.detail.subtype.SPEAR", "text_ja": "やり", "text_en": "", "text_zhcn": "长枪"
+  },
+  {
+    "text_key": "item.detail.subtype.SWORD", "text_ja": "けん", "text_en": "Sword", "text_zhcn": "长剑"
+  },
+  {
+    "text_key": "item.detail.subtype.THROWING", "text_ja": "とうてき", "text_en": "", "text_zhcn": "投掷武器"
+  },
+  {
+    "text_key": "item.detail.subtype.WAND", "text_ja": "ワンド", "text_en": "Wand", "text_zhcn": "魔杖"
+  },
+  {
+    "text_key": "item.detail.type.ARM", "text_ja": "うで", "text_en": "Arm", "text_zhcn": "手臂"
+  },
+  {
+    "text_key": "item.detail.type.BODY", "text_ja": "からだ", "text_en": "Body", "text_zhcn": "身体"
+  },
+  {
+    "text_key": "item.detail.type.HEAD", "text_ja": "あたま", "text_en": "Head", "text_zhcn": "头部"
+  },
+  {
+    "text_key": "item.detail.type.ITEM", "text_ja": "どうぐ", "text_en": "Item", "text_zhcn": "道具"
+  },
+  {
+    "text_key": "item.detail.type.LEFT", "text_ja": "たて", "text_en": "Shield", "text_zhcn": "盾牌"
+  },
+  {
+    "text_key": "item.detail.type.RIGHT", "text_ja": "かたてぶき", "text_en": "", "text_zhcn": "单手武器"
+  },
+  {
+    "text_key": "item.detail.type.TWO_HANDS", "text_ja": "りょうてぶき", "text_en": "", "text_zhcn": "双手武器"
+  },
+  {
+    "text_key": "item.detail.use.spell", "text_ja": "つかうと", "text_en": "Use > ", "text_zhcn": "使用施放→"
+  },
+  {
+    "text_key": "item.ability_increased", "text_ja": "$ABILITY$が $VALUE$に あがった！",
+    "text_en": "$ABILITY$ increased to $VALUE$!", "text_zhcn": "$ABILITY$提升至$VALUE$！"
+  },
+  {
+    "text_key": "item.drop.confirm", "text_ja": "$ITEM$ を すてますか？", "text_en": "Drop $ITEM$?", "text_zhcn": "要丢弃$ITEM$吗？"
+  },
+  {
+    "text_key": "item.recorded.count", "text_ja": "きろくずみ：", "text_en": "Recorded", "text_zhcn": "已记录："
+  },
+  {
+    "text_key": "location.fairy_village", "text_ja": "妖精の里", "text_en": "", "text_zhcn": "妖精之乡"
+  },
+  {
+    "text_key": "location.nectar_forest", "text_ja": "ネクターの森", "text_en": "", "text_zhcn": "花蜜森林"
+  },
+  {
+    "text_key": "location.worldmap", "text_ja": "ワールドマップ", "text_en": "World Map", "text_zhcn": "世界地图"
+  },
+  {
+    "text_key": "menu.close_guide", "text_ja": "%CANCEL%：とじる", "text_en": "%CANCEL%:Close", "text_zhcn": "%CANCEL%：关闭"
+  },
+  {
+    "text_key": "menu.command.equip", "text_ja": "そうび", "text_en": "Equip", "text_zhcn": "装备"
+  },
+  {
+    "text_key": "menu.command.heal", "text_ja": "かいふく", "text_en": "Recover", "text_zhcn": "恢复"
+  },
+  {
+    "text_key": "menu.command.info", "text_ja": "じょうほう", "text_en": "Info", "text_zhcn": "情报"
+  },
+  {
+    "text_key": "menu.command.item", "text_ja": "アイテム", "text_en": "Item", "text_zhcn": "道具"
+  },
+  {
+    "text_key": "menu.command.save", "text_ja": "セーブ", "text_en": "Save", "text_zhcn": "存档"
+  },
+  {
+    "text_key": "menu.command.settings", "text_ja": "せってい", "text_en": "Config", "text_zhcn": "设置"
+  },
+  {
+    "text_key": "menu.command.sort", "text_ja": "ならびかえ", "text_en": "Sort", "text_zhcn": "队列"
+  },
+  {
+    "text_key": "menu.command.spell", "text_ja": "じゅもん", "text_en": "Spell", "text_zhcn": "咒文"
+  },
+  {
+    "text_key": "menu.command.status", "text_ja": "ステータス", "text_en": "State", "text_zhcn": "状态"
+  },
+  {
+    "text_key": "menu.difficulty.hard", "text_ja": "ハード", "text_en": "Hard", "text_zhcn": "困难"
+  },
+  {
+    "text_key": "menu.difficulty.normal", "text_ja": "ノーマル", "text_en": "Normal", "text_zhcn": "普通"
+  },
+  {
+    "text_key": "menu.info.difficulty", "text_ja": "なんいど", "text_en": "Mode", "text_zhcn": "难度"
+  },
+  {
+    "text_key": "menu.info.experience", "text_ja": "けいけんち", "text_en": "EXP", "text_zhcn": "经验值"
+  },
+  {
+    "text_key": "menu.info.gold", "text_ja": "Ｇｏｌｄ", "text_en": "Gold", "text_zhcn": "金币"
+  },
+  {
+    "text_key": "menu.info.play_time", "text_ja": "プレイじかん", "text_en": "PlayTime", "text_zhcn": "游戏时间"
+  },
+  {
+    "text_key": "menu.member.hp", "text_ja": "ＨＰ", "text_en": "HP", "text_zhcn": "ＨＰ"
+  },
+  {
+    "text_key": "menu.member.mp", "text_ja": "ＭＰ", "text_en": "MP", "text_zhcn": "ＭＰ"
+  },
+  {
+    "text_key": "monster_book.hp", "text_ja": "HP   $VALUE$", "text_en": "HP   $VALUE$", "text_zhcn": "HP   $VALUE$"
+  },
+  {
+    "text_key": "monster_book.level", "text_ja": "LV   $VALUE$", "text_en": "LV   $VALUE$", "text_zhcn": "LV   $VALUE$"
+  },
+  {
+    "text_key": "monster_book.mp", "text_ja": "MP   $VALUE$", "text_en": "MP   $VALUE$", "text_zhcn": "MP   $VALUE$"
+  },
+  {
+    "text_key": "monster_book.number", "text_ja": "No: $NUMBER$", "text_en": "No: $NUMBER$", "text_zhcn": "No: $NUMBER$"
+  },
+  {
+    "text_key": "monster_book.tolerance", "text_ja": "たいせい：", "text_en": "Tolerance:", "text_zhcn": "耐性："
+  },
+  {
+    "text_key": "monster_book.treasure", "text_ja": "おたから：$ITEM$", "text_en": "Item: $ITEM$", "text_zhcn": "宝物：$ITEM$"
+  },
+  {
+    "text_key": "monster_book.treasure_unknown", "text_ja": "おたから：？？？？", "text_en": "Item: (Unknown)",
+    "text_zhcn": "宝物：？？？？"
+  },
+  {
+    "text_key": "monster_book.weakness", "text_ja": "じゃくてん：", "text_en": "Weaknesses:", "text_zhcn": "弱点："
+  },
+  {
+    "text_key": "race.DRAGONEWT", "text_ja": "ドラゴニュート", "text_en": "Dragonewt", "text_zhcn": "龙人"
+  },
+  {
+    "text_key": "race.FAIRY", "text_ja": "ようせい", "text_en": "Fairy", "text_zhcn": "妖精"
+  },
+  {
+    "text_key": "race.HUMAN", "text_ja": "にんげん", "text_en": "Human", "text_zhcn": "人类"
+  },
+  {
+    "text_key": "race.ROBOT", "text_ja": "ロボット", "text_en": "Robot", "text_zhcn": "机器人"
+  },
+  {
+    "text_key": "save.auto_slot", "text_ja": "［オートセーブ］", "text_en": "[AUTO SAVE]", "text_zhcn": "自动存档"
+  },
+  {
+    "text_key": "save.complete", "text_ja": "セーブしました", "text_en": "Saved", "text_zhcn": "存档已保存"
+  },
+  {
+    "text_key": "save.failed", "text_ja": "セーブに しっぱいしました", "text_en": "Save failed", "text_zhcn": "存档失败"
+  },
+  {
+    "text_key": "save.overwrite_confirm", "text_ja": "セーブデータを うわがきします よろしいですか？",
+    "text_en": "Overwrite this save data. OK?", "text_zhcn": "确定要覆盖存档吗？"
+  },
+  {
+    "text_key": "save.select_slot", "text_ja": "セーブスロットを せんたくしてください", "text_en": "Select a save slot",
+    "text_zhcn": "请选择存档槽"
+  },
+  {
+    "text_key": "save.slot", "text_ja": "スロット $SLOT$", "text_en": "Save Slot $SLOT$", "text_zhcn": "存档槽 $SLOT$"
+  },
+  {
+    "text_key": "settings.bgm.label", "text_ja": "BGMおんりょう", "text_en": "Music Vol.", "text_zhcn": "背景音乐音量"
+  },
+  {
+    "text_key": "settings.command_memory.label", "text_ja": "コマンドきおく", "text_en": "Cmd memory", "text_zhcn": "记忆指令"
+  },
+  {
+    "text_key": "settings.confirm.quit", "text_ja": "ゲームを しゅうりょう しますか？", "text_en": "End game, OK?",
+    "text_zhcn": "确定结束游戏吗？"
+  },
+  {
+    "text_key": "settings.confirm.return_title", "text_ja": "タイトルがめんに もどりますか？", "text_en": "Return to title screen, OK?",
+    "text_zhcn": "确定返回标题界面吗？"
+  },
+  {
+    "text_key": "settings.display.label", "text_ja": "ディスプレイ", "text_en": "Display", "text_zhcn": "显示设置"
+  },
+  {
+    "text_key": "settings.display.pixel", "text_ja": "ピクセル", "text_en": "Pixelated", "text_zhcn": "像素"
+  },
+  {
+    "text_key": "settings.display.smooth", "text_ja": "なめらか", "text_en": "Smoothed", "text_zhcn": "平滑"
+  },
+  {
+    "text_key": "settings.guide.bgm", "text_ja": ["3がひょうじゅん、4がさいだい", "0にすると むおんになります"],
+    "text_en": ["3 is standard, 4 is maximum", "Set to 0 for silence"], "text_zhcn": ["3为标准，4为最大", "设为0则静音"]
+  },
+  {
+    "text_key": "settings.guide.command_memory", "text_ja": ["ぜんたい・こじんコマンドと", "じゅもん・アイテムを きおくします"],
+    "text_en": ["Remember battle commands,", "spells and items last used."],
+    "text_zhcn": ["记忆全体和个人指令，", "以及上次选择的咒文和道具。"]
+  },
+  {
+    "text_key": "settings.guide.display", "text_ja": ["オリジナルのピクセルひょうじと", "なめらかひょうじを きりかえられます"],
+    "text_en": ["Display switching", "(Pixelated / Smoothed)"], "text_zhcn": ["可以在普通像素显示", "和平滑显示之间切换"]
+  },
+  {
+    "text_key": "settings.guide.in_game_hints", "text_ja": ["ゲームないの ヒントひょうじを", "オフにすることが できます"],
+    "text_en": ["Show helpful hints", "during gameplay."], "text_zhcn": ["设置是否显示", "游戏内提示。"]
+  },
+  {
+    "text_key": "settings.guide.language", "text_ja": ["げんごを　きりかえられます", "Language switching (JP / EN / CN)"],
+    "text_en": ["Language switching (JP / EN / CN)"], "text_zhcn": ["可以切换日语、英语和中文", "Language switching (JP / EN / CN)"]
+  },
+  {
+    "text_key": "settings.guide.screen_flash", "text_ja": ["せんとうじや イベントじの がめんフラッシュを", "ひかえめに することが できます"],
+    "text_en": ["You can reduce screen flashes", "during battles and events"], "text_zhcn": ["可以减弱战斗和剧情中的", "画面闪烁效果"]
+  },
+  {
+    "text_key": "settings.guide.screen_size", "text_ja": ["ゲームウィンドウの サイズを へんこうします", "リセットすると はんえいされます"],
+    "text_en": ["Change game window size", "Takes effect after RESET"], "text_zhcn": ["更改游戏窗口的大小", "重置游戏后生效"]
+  },
+  {
+    "text_key": "settings.guide.se", "text_ja": ["3がひょうじゅん、4がさいだい", "0にすると むおんになります"],
+    "text_en": ["3 is standard, 4 is maximum", "Set to 0 for silence"], "text_zhcn": ["3为标准，4为最大", "设为0则静音"]
+  },
+  {
+    "text_key": "settings.in_game_hints.label", "text_ja": "ゲームないヒント", "text_en": "In-game hints", "text_zhcn": "游戏内提示"
+  },
+  {
+    "text_key": "settings.language.en", "text_ja": "English", "text_en": "English", "text_zhcn": "English"
+  },
+  {
+    "text_key": "settings.language.ja", "text_ja": "にほんご", "text_en": "にほんご", "text_zhcn": "にほんご"
+  },
+  {
+    "text_key": "settings.language.label", "text_ja": "Language", "text_en": "Language", "text_zhcn": "Language"
+  },
+  {
+    "text_key": "settings.language.zhcn", "text_ja": "简体中文", "text_en": "简体中文", "text_zhcn": "简体中文"
+  },
+  {
+    "text_key": "settings.no", "text_ja": "いいえ", "text_en": "No", "text_zhcn": "否"
+  },
+  {
+    "text_key": "settings.off", "text_ja": "オフ", "text_en": "Off", "text_zhcn": "关闭"
+  },
+  {
+    "text_key": "settings.on", "text_ja": "オン", "text_en": "On", "text_zhcn": "开启"
+  },
+  {
+    "text_key": "settings.quit", "text_ja": "ゲームを しゅうりょうする", "text_en": "Quit Game", "text_zhcn": "退出游戏"
+  },
+  {
+    "text_key": "settings.return_title", "text_ja": "タイトルがめんへ もどる", "text_en": "Back to Title Screen",
+    "text_zhcn": "返回标题界面"
+  },
+  {
+    "text_key": "settings.screen_flash.label", "text_ja": "がめんフラッシュ", "text_en": "Screen Flash", "text_zhcn": "画面闪光"
+  },
+  {
+    "text_key": "settings.screen_flash.normal", "text_ja": "つうじょう", "text_en": "Normal", "text_zhcn": "普通"
+  },
+  {
+    "text_key": "settings.screen_flash.reduced", "text_ja": "おさえる", "text_en": "Reduce", "text_zhcn": "减轻"
+  },
+  {
+    "text_key": "settings.screen_size.fullscreen", "text_ja": "フルスクリーン", "text_en": "Full Screen", "text_zhcn": "全屏模式"
+  },
+  {
+    "text_key": "settings.screen_size.label", "text_ja": "がめんサイズ", "text_en": "Screen Size", "text_zhcn": "窗口尺寸"
+  },
+  {
+    "text_key": "settings.se.label", "text_ja": "SEおんりょう", "text_en": "S.E. Vol.", "text_zhcn": "音效音量"
+  },
+  {
+    "text_key": "settings.yes", "text_ja": "はい", "text_en": "Yes", "text_zhcn": "是"
+  },
+  {
+    "text_key": "shop.command.buy", "text_ja": "かう", "text_en": "Buy", "text_zhcn": "购买"
+  },
+  {
+    "text_key": "shop.command.leave", "text_ja": "みせをでる", "text_en": "Leave", "text_zhcn": "离开商店"
+  },
+  {
+    "text_key": "shop.command.sell", "text_ja": "うる", "text_en": "Sell", "text_zhcn": "出售"
+  },
+  {
+    "text_key": "shop.gold_display", "text_ja": "$GOLD$Ｇ", "text_en": "$GOLD$Ｇ", "text_zhcn": "$GOLD$Ｇ"
+  },
+  {
+    "text_key": "shop.greeting", "text_ja": ["「いらっしゃい！", " きょうは どんな ようかしら？"],
+    "text_en": ["Welcome! So then, what brings", "you in today, my dear?"], "text_zhcn": ["欢迎光临！", "今天有什么需要的吗？"]
+  },
+  {
+    "text_key": "shop.owned_display", "text_ja": "$COUNT$こ もっています", "text_en": "You have $COUNT$",
+    "text_zhcn": "持有数量 $COUNT$"
+  },
+  {
+    "text_key": "shop.price_display", "text_ja": "$PRICE$　Ｇｏｌｄ", "text_en": "$PRICE$　Ｇｏｌｄ", "text_zhcn": "$PRICE$　Ｇｏｌｄ"
+  },
+  {
+    "text_key": "shop.purchase.complete", "text_ja": "「ありがとね！ ほかにもどう？",
+    "text_en": ["Thank you, dear! Now then—", "anything else you'd like?"], "text_zhcn": ["感谢购买！", "还需要点别的吗？"]
+  },
+  {
+    "text_key": "shop.quantity", "text_ja": "こすう", "text_en": "Qty", "text_zhcn": "数量"
+  },
+  {
+    "text_key": "shop.quantity.guide", "text_ja": "%CONFIRM%：けってい　%CANCEL%：キャンセル",
+    "text_en": "%CONFIRM%:Confirm　%CANCEL%:Cancel", "text_zhcn": "%CONFIRM%：确定　%CANCEL%：取消"
+  },
+  {
+    "text_key": "shop.sale.complete", "text_ja": "「オッケー！ ほかにも うりたいものはある？",
+    "text_en": ["Thanks dear-", "Can you sell me something else?"], "text_zhcn": ["好的！", "还有其他想卖的东西吗？"]
+  },
+  {
+    "text_key": "shop.sale.start", "text_ja": "「なにを かいとればいいかな？",
+    "text_en": ["Now then... what should I buy", "from you, I wonder?"], "text_zhcn": "该从你这里买点什么呢？"
+  },
+  {
+    "text_key": "shop.sale_price_display", "text_ja": "うりね　$PRICE$Ｇ", "text_en": "Sell　$PRICE$Ｇ",
+    "text_zhcn": "售价　$PRICE$Ｇ"
+  },
+  {
+    "text_key": "shop.total", "text_ja": "ごうけい", "text_en": "Total", "text_zhcn": "合计"
+  },
+  {
+    "text_key": "spell.learned", "text_ja": "$MEMBER$は $SPELL$を おぼえた！", "text_en": "$MEMBER$ learned $SPELL$!",
+    "text_zhcn": "$MEMBER$学会了$SPELL$！"
+  },
+  {
+    "text_key": "spell.mp_cost", "text_ja": "しょうひＭＰ：%MP%", "text_en": "MP cost: %MP%", "text_zhcn": "消耗ＭＰ：%MP%"
+  },
+  {
+    "text_key": "start.controls.gamepad",
+    "text_ja": ["ゲームパッドで そうさします", "いどう　　　：じゅうじキー", "けってい　　：%CONFIRM%", "キャンセル　：%CANCEL%", "メニュー　　：%MENU% / %MENU_ALTERNATE%"],
+    "text_en": ["Gamepad controls", "Move    : D-Pad", "Confirm : %CONFIRM%", "Cancel  : %CANCEL%", "Menu    : %MENU% / %MENU_ALTERNATE%"],
+    "text_zhcn": ["使用手柄进行操作", "移动　：十字键", "确认　：%CONFIRM%", "取消　：%CANCEL%", "菜单　：%MENU% / %MENU_ALTERNATE%"]
+  },
+  {
+    "text_key": "start.controls.keyboard",
+    "text_ja": ["キーボードで そうさします", "いどう　　　：じゅうじキー", "けってい　　：%CONFIRM% / Enter", "キャンセル　：%CANCEL% / Backspace", "メニュー　　：%MENU% / Tab"],
+    "text_en": ["Keyboard controls", "Move    : Arrow Keys", "Confirm : %CONFIRM% / Enter", "Cancel  : %CANCEL% / Backspace", "Menu    : %MENU% / Tab"],
+    "text_zhcn": ["使用键盘进行操作", "移动　：方向键", "确认　：%CONFIRM% / Enter", "取消　：%CANCEL% / Backspace", "菜单　：%MENU% / Tab"]
+  },
+  {
+    "text_key": "start.controls.prompt", "text_ja": "%CONFIRM%で つづける　 %CANCEL%で もどる",
+    "text_en": "%CONFIRM% Continue   %CANCEL% Back", "text_zhcn": "%CONFIRM% 继续　 %CANCEL% 返回"
+  },
+  {
+    "text_key": "start.delete_complete", "text_ja": "セーブデータを さくじょしました", "text_en": "Save data deleted.",
+    "text_zhcn": "存档已删除"
+  },
+  {
+    "text_key": "start.delete_confirm", "text_ja": "セーブデータを さくじょします よろしいですか？", "text_en": "Delete this save data. OK?",
+    "text_zhcn": "确定要删除存档吗？"
+  },
+  {
+    "text_key": "start.delete_data", "text_ja": "データのしょうきょ", "text_en": "Delete Data", "text_zhcn": "删除存档"
+  },
+  {
+    "text_key": "start.delete_failed", "text_ja": "セーブデータを さくじょできませんでした", "text_en": "Could not delete save data",
+    "text_zhcn": "无法删除存档"
+  },
+  {
+    "text_key": "start.delete_select", "text_ja": "どのデータを さくじょしますか？", "text_en": "Which data do you want to delete?",
+    "text_zhcn": "要删除哪个存档？"
+  },
+  {
+    "text_key": "start.inherit_data", "text_ja": "データひきつぎ", "text_en": "Inherit Data", "text_zhcn": "继承存档"
+  },
+  {
+    "text_key": "start.load_failed", "text_ja": "セーブデータを ロードできませんでした", "text_en": "Could not load save data",
+    "text_zhcn": "无法读取存档"
+  },
+  {
+    "text_key": "start.new_game", "text_ja": "ニューゲーム", "text_en": "New Game", "text_zhcn": "新的冒险"
+  },
+  {
+    "text_key": "start.no_save_data", "text_ja": "セーブデータが ありません", "text_en": "No save data", "text_zhcn": "没有存档"
+  },
+  {
+    "text_key": "status.agility", "text_ja": "すばやさ", "text_en": "ＡＧＩ", "text_zhcn": "敏捷"
+  },
+  {
+    "text_key": "status.attack", "text_ja": "こうげき", "text_en": "Attack", "text_zhcn": "攻击"
+  },
+  {
+    "text_key": "status.condition", "text_ja": "じょうたい", "text_en": "Status", "text_zhcn": "状态"
+  },
+  {
+    "text_key": "status.dead", "text_ja": "しぼう", "text_en": "Dead", "text_zhcn": "死亡"
+  },
+  {
+    "text_key": "status.defense", "text_ja": "ぼうぎょ", "text_en": "Defence", "text_zhcn": "防御"
+  },
+  {
+    "text_key": "status.equip.arm", "text_ja": "うで　　：", "text_en": "Arm   :", "text_zhcn": "手臂："
+  },
+  {
+    "text_key": "status.equip.body", "text_ja": "からだ　：", "text_en": "Body  :", "text_zhcn": "身体："
+  },
+  {
+    "text_key": "status.equip.head", "text_ja": "あたま　：", "text_en": "Head  :", "text_zhcn": "头部："
+  },
+  {
+    "text_key": "status.equip.left", "text_ja": "ひだりて：", "text_en": "Left  :", "text_zhcn": "左手："
+  },
+  {
+    "text_key": "status.equip.right", "text_ja": "みぎて　：", "text_en": "Right :", "text_zhcn": "右手："
+  },
+  {
+    "text_key": "status.evasion", "text_ja": "かいひりつ", "text_en": "Evasion", "text_zhcn": "闪避"
+  },
+  {
+    "text_key": "status.hit", "text_ja": "めいちゅう", "text_en": "Hit", "text_zhcn": "命中"
+  },
+  {
+    "text_key": "status.magic", "text_ja": "まりょく", "text_en": "ＭＡＧ", "text_zhcn": "魔力"
+  },
+  {
+    "text_key": "status.ok", "text_ja": "ＯＫ", "text_en": "OK", "text_zhcn": "ＯＫ"
+  },
+  {
+    "text_key": "status.skill", "text_ja": "スキル：", "text_en": "Skill:", "text_zhcn": "技能："
+  },
+  {
+    "text_key": "status.skill_guide", "text_ja": "%CONFIRM%：スキル", "text_en": "%CONFIRM%：Skill",
+    "text_zhcn": "%CONFIRM%：技能"
+  },
+  {
+    "text_key": "status.spell_resistance", "text_ja": "じゅつぼうぎょ", "text_en": "Spell res", "text_zhcn": "抗性"
+  },
+  {
+    "text_key": "status.strength", "text_ja": "ちから", "text_en": "ＳＴＲ", "text_zhcn": "力量"
+  },
+  {
+    "text_key": "status.tolerance", "text_ja": "たいせい", "text_en": "Tolerance", "text_zhcn": "耐性"
+  },
+  {
+    "text_key": "term.attribute.DARK", "text_ja": "%DARK%やみ", "text_en": "%DARK%Dark", "text_zhcn": "%DARK%暗影之力"
+  },
+  {
+    "text_key": "term.attribute.FIRE", "text_ja": "%FIRE%ほのお", "text_en": "%FIRE%Flame", "text_zhcn": "%FIRE%火焰"
+  },
+  {
+    "text_key": "term.attribute.FREEZE", "text_ja": "%FREEZE%れいき", "text_en": "%FREEZE%Cold", "text_zhcn": "%FREEZE%寒气"
+  },
+  {
+    "text_key": "term.condition.CONFUSE", "text_ja": "%CONFUSE%こんらん", "text_en": "%CONFUSE%Confuse",
+    "text_zhcn": "%CONFUSE%混乱"
+  },
+  {
+    "text_key": "term.condition.DEATH", "text_ja": "%DEATH%そくし", "text_en": "%DEATH%Death", "text_zhcn": "%DEATH%即死"
+  },
+  {
+    "text_key": "term.condition.PARALIZE", "text_ja": "%PARALIZE%まひ", "text_en": "%PARALIZE%Paralyze",
+    "text_zhcn": "%PARALIZE%麻痹"
+  },
+  {
+    "text_key": "term.condition.POISON", "text_ja": "%POISON%どく", "text_en": "%POISON%Poison", "text_zhcn": "%POISON%中毒"
+  },
+  {
+    "text_key": "term.condition.SILENCE", "text_ja": "%SILENCE%ちんもく", "text_en": "%SILENCE%Silence",
+    "text_zhcn": "%SILENCE%沉默"
+  },
+  {
+    "text_key": "term.condition.SLEEP", "text_ja": "%SLEEP%ねむり", "text_en": "%SLEEP%Sleep", "text_zhcn": "%SLEEP%睡眠"
+  },
+  {
+    "text_key": "term.condition.STUN", "text_ja": "スタン", "text_en": "Stun", "text_zhcn": "眩晕"
+  },
+  {
+    "text_key": "term.effect.DEFENSE_DOWN", "text_ja": "ぼうぎょダウン", "text_en": "DEF↓", "text_zhcn": "防御↓"
+  },
+  {
+    "text_key": "term.effect.DRAIN", "text_ja": "きゅうしゅう", "text_en": "Drain", "text_zhcn": "吸收"
+  },
+  {
+    "text_key": "term.formation.reserve", "text_ja": "（ひかえ）", "text_en": "(Reserve)", "text_zhcn": "（替补）"
+  },
+  {
+    "text_key": "term.monster_tribe.ANIMAL", "text_ja": "どうぶつ", "text_en": "Animal", "text_zhcn": "动物"
+  },
+  {
+    "text_key": "term.monster_tribe.ANIMATED", "text_ja": "まほうせいぶつ", "text_en": "Animated", "text_zhcn": "魔法生物"
+  },
+  {
+    "text_key": "term.monster_tribe.DEMON", "text_ja": "あくま", "text_en": "Demon", "text_zhcn": "恶魔"
+  },
+  {
+    "text_key": "term.monster_tribe.DRAGON", "text_ja": "ドラゴン", "text_en": "Dragon", "text_zhcn": "巨龙"
+  },
+  {
+    "text_key": "term.monster_tribe.GIANT", "text_ja": "きょじん", "text_en": "Giant", "text_zhcn": "巨人"
+  },
+  {
+    "text_key": "term.monster_tribe.GOBLIN", "text_ja": "ゴブリン", "text_en": "Goblin", "text_zhcn": "哥布林"
+  },
+  {
+    "text_key": "term.monster_tribe.HUMAN", "text_ja": "にんげん", "text_en": "Human", "text_zhcn": "人类"
+  },
+  {
+    "text_key": "term.monster_tribe.MAGE", "text_ja": "まじゅつし", "text_en": "Mage", "text_zhcn": "魔法师"
+  },
+  {
+    "text_key": "term.monster_tribe.UNDEAD", "text_ja": "アンデッド", "text_en": "Undead", "text_zhcn": "亡灵"
+  },
+  {
+    "text_key": "title.press_start", "text_ja": "Press %GAMEPAD_A% Button or %KEY_Z% Key",
+    "text_en": "Press %GAMEPAD_A% Button or %KEY_Z% Key", "text_zhcn": "Press %GAMEPAD_A% Button or %KEY_Z% Key"
+  },
+  {
+    "text_key": "treasure.capacity_exceeded", "text_ja": "しかし、これ以上持つことができない", "text_en": "", "text_zhcn": "但是，已经无法携带更多了"
+  },
+  {
+    "text_key": "treasure.found_gold", "text_ja": "宝箱には　$AMOUNT$Ｇが入っていた！", "text_en": "", "text_zhcn": "宝箱里有$AMOUNT$G！"
+  },
+  {
+    "text_key": "treasure.received_gold", "text_ja": ["宝箱から", "$AMOUNT$Ｇを　手に入れた！"], "text_en": "",
+    "text_zhcn": ["从宝箱中", "获得了$AMOUNT$G！"]
+  }
+]

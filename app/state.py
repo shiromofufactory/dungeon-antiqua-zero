@@ -36,6 +36,10 @@ class LaunchMode(StrEnum):
     PLAYTHROUGH = "playthrough"
 
     @property
+    def debug_menu_enabled(self) -> bool:
+        return self in (self.NORMAL, self.PLAYTHROUGH)
+
+    @property
     def proficiency_level_limit(self) -> int | None:
         """Additional weapon/spell growth ceiling for this process."""
 

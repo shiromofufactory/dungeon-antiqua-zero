@@ -486,7 +486,7 @@ IDENTIFY_DETAIL_IMAGE_Y = -2
 IDENTIFIED_MONSTER_HP_LABEL_OFFSET_X = 8
 IDENTIFIED_MONSTER_HP_VALUE_OFFSET_X = 20
 IDENTIFIED_MONSTER_HP_OFFSET_Y = 2
-IDENTIFIED_MONSTER_HP_EDGE_COLOR = 0
+SMALL_TEXT_EDGE_COLOR = 0
 DAMAGE_NUMBER_SPRITE_X = 128
 DAMAGE_NUMBER_SPRITE_Y = 0
 DAMAGE_NUMBER_SPRITE_SIZE = 8
@@ -13838,7 +13838,7 @@ class BattleScene:
                         x + offset_x,
                         y + offset_y,
                         text,
-                        IDENTIFIED_MONSTER_HP_EDGE_COLOR,
+                        SMALL_TEXT_EDGE_COLOR,
                     )
         pyxel.text(x, y, text, color)
 
@@ -14705,12 +14705,21 @@ class BattleScene:
             self._draw_timeline_interrupt()
             return
 
+        show_monster_numbers = self._global_command_is_open()
         for index, entry in enumerate(self.timeline[:TIMELINE_VISIBLE_ENTRY_COUNT]):
-            self._draw_timeline_entry(
-                entry,
-                TIMELINE_BASE_X + index * TIMELINE_SLOT_SPACING,
-                TIMELINE_BASE_Y,
-            )
+            x = TIMELINE_BASE_X + index * TIMELINE_SLOT_SPACING
+            self._draw_timeline_entry(entry, x, TIMELINE_BASE_Y)
+            if (
+                show_monster_numbers
+                and isinstance(entry, BattleMonster)
+                and entry.is_alive
+            ):
+                self._draw_small_text_with_edge(
+                    x + TIMELINE_ICON_SIZE - pyxel.FONT_WIDTH - 1,
+                    TIMELINE_BASE_Y + TIMELINE_ICON_SIZE - pyxel.FONT_HEIGHT - 1,
+                    self._monster_placement_number(self._monster_index(entry)),
+                    DEFAULT_TEXT_COLOR,
+                )
         if self.phase in (
             BattlePhase.VICTORY_SUMMARY,
             BattlePhase.RESULT_TRANSITION,
@@ -14867,6 +14876,32 @@ class BattleScene:
         pyxel.rect(x, y + 17, 16, 1, color)
         pyxel.rect(x, y + 18, 16, 1, color - 1)
 
+    def _global_command_is_open(self) -> bool:
+        window = getattr(self, "global_command_window", None)
+        return (
+            self.phase is BattlePhase.GLOBAL_COMMAND
+            and window is not None
+            and window.is_open
+        )
+
+    def _monster_placement_number(self, index: int) -> str:
+        return str(self._monster_slot_index(index) + 1)
+
+    def _draw_monster_name_number(self, index: int, window: Window) -> None:
+        name = self.monster_name_texts[index]
+        x, y = window.text_position(name)
+        name_width = tagged_text_width(
+            name.text,
+            name.font if name.font is not None else window.font,
+            font_spans=name.font_spans,
+        )
+        self._draw_small_text_with_edge(
+            x + name_width + 2,
+            y + 3,
+            self._monster_placement_number(index),
+            DEFAULT_TEXT_COLOR,
+        )
+
     def _draw_windows(self) -> None:
         if self.phase in (
             BattlePhase.VICTORY_SUMMARY,
@@ -14903,23 +14938,21 @@ class BattleScene:
                 continue
             window.draw()
         global_command_window = getattr(self, "global_command_window", None)
+        show_monster_numbers = self._global_command_is_open()
         show_monster_names = (
             self.phase in (BattlePhase.BOSS_INTRO, BattlePhase.TARGET)
             or (self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy)
             or (self.phase is BattlePhase.INITIAL and self.command_window.is_closed)
-            or (
-                self.phase is BattlePhase.GLOBAL_COMMAND
-                and global_command_window is not None
-                and global_command_window.is_open
-            )
+            or show_monster_numbers
         )
         if show_monster_names:
-            for monster, window in zip(
-                self.monsters,
-                self.monster_name_windows,
+            for index, (monster, window) in enumerate(
+                zip(self.monsters, self.monster_name_windows)
             ):
                 if monster.is_alive:
                     window.draw()
+                    if show_monster_numbers:
+                        self._draw_monster_name_number(index, window)
         if (
             self.phase is BattlePhase.ESCAPE_CONFIRMATION
             and self.command_window.is_closed

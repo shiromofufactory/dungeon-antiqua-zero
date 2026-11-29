@@ -197,7 +197,7 @@
         },
         {
           "command": "set_flag",
-          "flag_id": "eisental_mine.boss_1"
+          "flag_id": "hydra_cave.event_3"
         },
         {
           "command": "message",

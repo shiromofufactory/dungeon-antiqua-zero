@@ -8,7 +8,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_mock_character_records,
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+)
 from debug_dungeon import (
     DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
@@ -21,7 +27,6 @@ from state import LaunchMode, SaveData, Settings
 from systems import InventorySystem, PartySystem, TreasureSystem, create_save_document, restore_save_document
 from text_catalog import TextCatalog
 from tools.debug_dungeon_editor.server import DebugDungeonEditorApplication
-from tools.screen_mocks._fixtures import load_mock_character_records, load_mock_items, load_mock_party, load_mock_skills
 from ui.debug_text import DEBUG_TEXT
 
 
@@ -193,7 +198,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         return DebugDungeonScene(
             dungeon=parse_dungeons(data or source())[0], party=self.party,
             event_flags=self.save_data.event_flags,
-            settings=self.settings, fonts=self.fonts, texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            settings=self.settings, fonts=self.fonts, texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             items=self.items, treasure_system=self.treasures,
             on_battle=self.battle, on_event=self.event, on_menu=self.menu, on_exit=self.exit, alert=Mock(),
         )
@@ -435,10 +440,20 @@ class DebugDungeonSceneTest(unittest.TestCase):
 class DebugDungeonGameTest(unittest.TestCase):
     @patch("game.EventMessageOverlay")
     @patch("game.play_se")
-    def test_common_spring_recovers_living_members_after_message(self, play, message):
+    def test_recovery_event_recovers_living_members_after_message(self, play, message):
         game = self.game_with_party()
         game.inventory_system = InventorySystem(game.items)
-        game.event_catalog = EventCatalog.from_json()
+        game.event_catalog = EventCatalog.from_document({
+            "format_version": 1,
+            "source_sha256": "0" * 64,
+            "flags": [],
+            "events": {"sample.spring": {"commands": [
+                {"command": "play_se", "se_id": "spell_healing1"},
+                {"command": "flash_screen", "color": "white"},
+                {"command": "message", "message_id": "sample.spring_message"},
+                {"command": "recover_party_without_revive"},
+            ]}},
+        })
         game.event_runner = None
         game.event_message = None
         game.settings = Settings()
@@ -460,7 +475,7 @@ class DebugDungeonGameTest(unittest.TestCase):
             member.hp = 1
             member.mp = 0
             member.poisoned = True
-        self.assertTrue(game._start_field_event("common.event_1"))
+        self.assertTrue(game._start_field_event("sample.spring"))
         play.assert_called_once_with("spell_healing1")
         self.assertIsNotNone(game.event_screen_flash)
         message.return_value.update.return_value = False
@@ -469,7 +484,7 @@ class DebugDungeonGameTest(unittest.TestCase):
             if game.event_message is not None:
                 break
         self.assertIsNotNone(game.event_message)
-        self.assertEqual(message.call_args.kwargs["message_id"], "common.message_1")
+        self.assertEqual(message.call_args.kwargs["message_id"], "sample.spring_message")
         for member in living_members:
             self.assertEqual((member.hp, member.mp, member.poisoned), (1, 0, True))
         game.debug_dungeon_scene.complete_event.assert_not_called()

@@ -1564,8 +1564,8 @@ Scene切り替えはTransitionとして調停する。拠点名Windowやフェ�
 
 本編の起動モードはComposition Rootが起動オプションから生成し、`Game` が保持する実行時依存とする。
 プレイヤー設定やゲーム進行ではないため、`Settings`、`SaveData`、設定ファイル、セーブデータへ
-保存しない。現在は通常モードだけ設定Overlayへデバッグ入口を生成し、画面開始時にもモードを
-確認する。最終的には通常モードでも非表示にする。詳細は
+保存しない。設定Overlayのデバッグ入口と画面開始の可否は `LaunchMode.debug_menu_enabled` で
+判定する。詳細は
 [`features/launch-modes.md`](./features/launch-modes.md) を正本とする。
 
 デバッグメニュー固有の入力、数値入力バッファ、候補一覧は

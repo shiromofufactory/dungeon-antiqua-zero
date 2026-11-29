@@ -6,14 +6,13 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
 
 from auto_battle_simulation import BattleForecast
 from localization import Localizer
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
 from rendering.palette import PaletteShifter
-from resources import load_record_array
 from scenes.battle import (
     BATTLE_BACKGROUND_TINT_FRAME_COUNT,
     BLACK_WIND_EFFECT_DELAY,
@@ -32,7 +31,7 @@ from tests.test_battle_monster_spells import spell_scene, spellcaster
 class BlackWindSceneTest(unittest.TestCase):
     def setUp(self):
         record = next(
-            record for record in load_record_array("monsters.json")
+            record for record in load_fixture_records("monsters.json")
             if record["name_en"] == "ニーズヘッグ"
         )
         self.actor = BattleMonster.from_record(record, is_front_row=True)
@@ -45,11 +44,11 @@ class BlackWindSceneTest(unittest.TestCase):
         self.scene.progression = Mock()
         self.scene.palette_shifter = PaletteShifter([0, 0xFFFFFF], Mock())
         self.scene.spell_effect_renderer = Mock()
-        self.scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        self.scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         self.scene._monster_base_position = Mock(side_effect=lambda index: (32 + index * 20, 40))
         self.scene._monster_draw_x = Mock(side_effect=lambda index: 32 + index * 20)
         self.scene._complete_current_turn = Mock()
-        self.scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        self.scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         self.scene.localizer = Localizer(Language.JAPANESE)
         self.scene.action_popup_window = Mock()
         self.scene.battle_popup = Mock()

@@ -4,12 +4,11 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
 from auto_battle_simulation import BattleForecast
 from battle_layout import MonsterPlacement, monster_layout
 from battle_timeline import TimelineEntry, TimelineOrder
 from monster_ai import MonsterSpellAction
-from resources import load_record_array
 from scenes.battle import (
     MONSTER_REVIVAL_DELAY_FRAME_COUNT,
     MONSTER_REVIVAL_FADE_FRAME_COUNT,
@@ -23,7 +22,7 @@ from tests.test_battle_monster_spells import spell_scene
 class MonsterReviveSceneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.records = {record["name_en"]: record for record in load_record_array("monsters.json")}
+        cls.records = {record["name_en"]: record for record in load_fixture_records("monsters.json")}
 
     def setUp(self):
         self.hel = BattleMonster.from_record(self.records["Hel"], is_front_row=True)
@@ -65,7 +64,7 @@ class MonsterReviveSceneTest(unittest.TestCase):
 
     def test_effect_precedes_appearance_and_reinserts_the_same_enemy(self):
         scene, hel, fenrir = self.scene, self.hel, self.fenrir
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         scene.progression = Mock()
         scene._complete_current_turn = Mock()

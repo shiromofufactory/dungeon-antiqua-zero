@@ -1,0 +1,10 @@
+[
+  {
+    "shop_key": "FAIRY_HAMLET_ITEMS",
+    "items": ["POTION", "REMEDY", "BOOK of SLEEP", "MAGNIFIER", "DAGGER", "WAND of POISON", "ROBE", "LEATHER CAP"]
+  },
+  {
+    "shop_key": "SILVALIA_ARMORY",
+    "items": ["DAGGER", "BRONZE SPEAR", "ROD of SILENCE", "ROBE", "LEATHER ARMOR", "ELVEN LEATHER", "LEATHER CAP", "IRON BANGLE"]
+  }
+]

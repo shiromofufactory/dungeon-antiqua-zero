@@ -25,7 +25,7 @@ from ui.debug_menu import (
 )
 from ui.debug_text import DEBUG_TEXT, DebugText
 
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
     load_mock_character_records,
     load_mock_items,
     load_mock_party,
@@ -707,8 +707,10 @@ class DebugMenuOverlayTest(unittest.TestCase):
 
     def test_member_list_contains_all_characters_in_two_columns(self) -> None:
         self.screen._open_members()
-        self.assertEqual(len(self.editor.candidate_definitions), 20)
-        self.assertEqual(len(self.screen.member_cursor.targets), 20)
+        self.assertEqual(
+            [target.key for target in self.screen.member_cursor.targets],
+            [definition.key for definition in self.editor.candidate_definitions],
+        )
         self.assertEqual(self.screen.member_cursor.selected_key, "Fiora")
         self.assertEqual(
             (

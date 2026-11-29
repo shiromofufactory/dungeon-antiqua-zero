@@ -7,7 +7,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    load_mock_character_records,
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+)
 from battle_command_memory import BattleCommandMemory
 from debug_dungeon import DungeonCheckpoint
 from battle_commands import BattleCommand
@@ -28,12 +33,6 @@ from systems import (
     SaveSystemError,
     create_save_document,
     restore_save_document,
-)
-from tools.screen_mocks._fixtures import (
-    load_mock_character_records,
-    load_mock_items,
-    load_mock_party,
-    load_mock_skills,
 )
 
 

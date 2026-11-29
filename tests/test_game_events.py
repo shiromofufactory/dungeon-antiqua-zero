@@ -47,7 +47,7 @@ from systems import (
     WaitEffect,
     TreasureSystem,
 )
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
     load_mock_character_records,
     load_mock_items,
     load_mock_party,

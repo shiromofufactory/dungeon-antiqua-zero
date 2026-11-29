@@ -4,14 +4,12 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_skills
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, load_mock_skills
 
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_magic import MAGIC_SHIELD_ATTRIBUTES, SpellAffinity
 from monster_ai import MonsterSpellAction
-from resources import load_record_array
 from scenes.battle import BattleMonster
 from spell_effect import load_spell_effects
 from tests.test_auto_battle import AutoBattleFixtures
@@ -21,12 +19,12 @@ from tests.test_battle_monster_spells import spell_scene
 class PurgeSceneTest(unittest.TestCase):
     def setUp(self):
         record = next(
-            record for record in load_record_array("monsters.json")
+            record for record in load_fixture_records("monsters.json")
             if record["name_en"] == "ティエンルン"
         )
         self.actor = BattleMonster.from_record(record, is_front_row=True)
         self.scene = spell_scene(self.actor)
-        self.scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        self.scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         self.scene.spell_effect_renderer = Mock()
         self.scene._monster_base_position = Mock(return_value=(64, 64))
         self.scene._monster_draw_x = Mock(return_value=64)

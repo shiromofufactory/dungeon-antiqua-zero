@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_mock_spells
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
@@ -14,7 +14,6 @@ from scenes.battle import BattlePhase
 from spell_effect import load_spell_effects
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene, spellcaster
-from tools.screen_mocks._fixtures import load_mock_spells
 
 
 class CurseRuleTest(unittest.TestCase):
@@ -43,7 +42,7 @@ class CurseSceneTest(unittest.TestCase):
             with self.subTest(hp=hp, shielded=shielded):
                 actor = spellcaster(magic=1, spell_key="CURSE")
                 scene = spell_scene(actor)
-                scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+                scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
                 scene.spell_effect_renderer = Mock()
                 target = scene.party[0]
                 target.hp = hp

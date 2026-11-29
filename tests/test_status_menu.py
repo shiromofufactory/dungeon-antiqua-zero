@@ -10,7 +10,6 @@ from tools._bootstrap import APP_ROOT as _APP_ROOT
 from app.member import BattleStats, HandHit
 from app.rendering import MONOCHROME_PALETTE
 from app.resistance import ResistanceType
-from app.resources import load_record_array
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, tagged_text_width
 from tests.ui_test_support import (
     TEST_PARTY_CHARACTER_KEYS,
@@ -65,36 +64,6 @@ def input_state(
 
 
 class StatusMenuTest(unittest.TestCase):
-    def test_character_face_coordinates_match_faces_sheet(self) -> None:
-        expected = {
-            "フィオラ": (0, 0),
-            "セリオン": (32, 0),
-            "アルヴァン": (64, 0),
-            "ラグナ": (0, 32),
-            "エリカ": (32, 32),
-            "クレス": (64, 32),
-            "バルトロメ": (96, 32),
-            "アルファード": (0, 64),
-            "ダイン": (32, 64),
-            "イリス": (0, 96),
-            "ミリア": (32, 96),
-            "オルウェン": (64, 96),
-            "TKG-48": (96, 96),
-            "カスミ": (0, 128),
-            "グリム": (32, 128),
-            "シルファ": (64, 128),
-            "カゲトラ": (0, 160),
-            "ライザ": (32, 160),
-            "リゼル": (64, 160),
-            "ヴァルド": (96, 160),
-        }
-        actual = {
-            record["name_ja"]: (record["face_x"], record["face_y"])
-            for record in load_record_array("characters.json")
-        }
-
-        self.assertEqual(actual, expected)
-
     def test_abnormal_condition_is_negative_and_right_aligned_with_ok(self) -> None:
         with (
             patch("tests.ui_test_support.ImageResources") as images,

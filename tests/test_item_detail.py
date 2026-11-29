@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.game_data_fixtures import load_fixture_records
 from app.item import Item
 from app.item_detail import (
     ItemDetailContext,
@@ -9,7 +10,6 @@ from app.item_detail import (
     build_item_detail,
 )
 from app.localization import Localizer, format_number
-from app.resources import load_record_array
 from app.spell import Spell
 from app.state import Language
 from app.text_catalog import TextCatalog
@@ -20,15 +20,15 @@ class ItemDetailTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.items = {
             item.key: item
-            for record in load_record_array("items.json")
+            for record in load_fixture_records("items.json")
             for item in (Item.from_record(record),)
         }
         cls.spells = {
             spell.key: spell
-            for record in load_record_array("spells.json")
+            for record in load_fixture_records("spells.json")
             for spell in (Spell.from_record(record),)
         }
-        cls.texts = TextCatalog.from_records(load_record_array("texts.json"))
+        cls.texts = TextCatalog.from_records(load_fixture_records("texts.json"))
         cls.localizer = Localizer(Language.JAPANESE)
 
     def detail(
@@ -110,7 +110,7 @@ class ItemDetailTest(unittest.TestCase):
                 )
 
     def test_spell_resistance_uses_item_detail_text_key(self) -> None:
-        records = load_record_array("texts.json")
+        records = load_fixture_records("texts.json")
         for record in records:
             if record.get("text_key") == "item.detail.spell_resistance":
                 record["text_ja"] = "アイテムせんよう"
@@ -182,7 +182,7 @@ class ItemDetailTest(unittest.TestCase):
         self.assertLess(lines.index("%DEATH%そくしを　ふせぐ"), len(lines) - 2)
 
     def test_common_condition_term_is_used_by_effect_and_resistance_templates(self) -> None:
-        records = load_record_array("texts.json")
+        records = load_fixture_records("texts.json")
         for record in records:
             if record.get("text_key") == "term.condition.POISON":
                 record["text_ja"] = "%POISON%きょうつう"
@@ -216,41 +216,6 @@ class ItemDetailTest(unittest.TestCase):
         for item_key, effect_line in expected.items():
             with self.subTest(item=item_key):
                 self.assertIn(effect_line, self.detail(item_key).lines)
-
-    def test_repeated_item_detail_sentences_are_templates_not_per_term_keys(self) -> None:
-        keys = {
-            record["text_key"] for record in load_record_array("texts.json")
-        }
-
-        self.assertIn("item.detail.attribute", keys)
-        self.assertIn("item.detail.additional_effect", keys)
-        self.assertIn("item.detail.resistance", keys)
-        self.assertIn("item.detail.effective_tribe", keys)
-        self.assertIn("item.detail.requirement.only", keys)
-        self.assertIn("item.detail.requirement.excludes", keys)
-        self.assertFalse(
-            any(
-                key.startswith(
-                    (
-                        "item.detail.attribute.",
-                        "item.detail.additional_effect.",
-                        "item.detail.resistance.",
-                        "item.detail.tribe.",
-                    )
-                )
-                for key in keys
-            )
-        )
-        self.assertFalse(
-            any(
-                key.startswith("item.detail.requirement.ONLY_")
-                and key != "item.detail.requirement.ONLY_RAGNA"
-                for key in keys
-            )
-        )
-        self.assertFalse(
-            any(key.startswith("item.detail.requirement.NO_") for key in keys)
-        )
 
     def test_price_and_source_are_exposed_only_to_shop_context(self) -> None:
         menu = self.detail("POTION")

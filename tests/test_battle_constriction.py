@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import load_fixture_records
 from auto_battle_simulation import BattleForecast
 from battle_physical import CONSTRICTION_HIT_ROLL_COUNT, resolve_physical_attack
 from item import AdditionalEffect
@@ -12,7 +12,6 @@ from member import FormationRow
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, monster_action_candidates
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import BattleMonster
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene
@@ -53,7 +52,7 @@ class BattleConstrictionTest(unittest.TestCase):
                 ), expected)
 
     def test_scene_reads_the_key_and_applies_damage_and_stun_on_impact(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Giant Spider")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Giant Spider")
         for hit_roll, lethal in ((0, False), (499, False), (0, True)):
             with self.subTest(hit_roll=hit_roll, lethal=lethal):
                 actor = BattleMonster.from_record(

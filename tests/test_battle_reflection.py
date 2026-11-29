@@ -4,8 +4,12 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_items, load_mock_skills
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
+    load_mock_items,
+    load_mock_skills,
+)
 
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
@@ -14,7 +18,6 @@ from battle_magic import spell_reflection_chance
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
-from resources import load_record_array
 from scenes.battle import BattleCharacter, BattleMonster, BattleScene
 from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
 from tests.test_auto_battle import AutoBattleFixtures
@@ -26,7 +29,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
         scene = spell_scene(actor)
         scene.active_party_index = None
         scene.defending_party_indexes = set()
-        scene.spell_effects = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         scene._monster_base_position = Mock(return_value=(64, 64))
         scene._monster_draw_x = Mock(return_value=64)
@@ -105,7 +108,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
             self.assertEqual(scene.party[1].hp, hp_before[1])
 
     def test_mirror_monster_uses_defend_and_returns_party_status_spell(self):
-        record = next(row for row in load_record_array("monsters.json") if row["name_en"] == "ティエンルン")
+        record = next(row for row in load_fixture_records("monsters.json") if row["name_en"] == "ティエンルン")
         actor = BattleMonster.from_record(record, is_front_row=True)
         scene = self.make_scene(actor)
         scene.command_window = Mock()

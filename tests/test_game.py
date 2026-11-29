@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, use_fixture_game_data
 from battle_command_memory import BattleCommandMemory
 from event_flags import TELEPORT_UNSEALED
 from ui.debug_menu import DebugShopTarget, DebugTeleportTarget
@@ -84,7 +84,6 @@ from resources import (
     MapDestination,
     MapRandomEncounter,
     WorldSite,
-    load_record_array,
 )
 from rendering import (
     DEFAULT_FADE_FRAME_COUNT,
@@ -427,10 +426,11 @@ class GameTest(unittest.TestCase):
         map_resources_class.return_value.map.side_effect = (world_map, new_game_map)
 
         palette_shifter = Mock()
-        mock = Game(
-            settings=Settings(),
-            palette_shifter=palette_shifter,
-        )
+        with (
+            use_fixture_game_data(),
+            patch("game.RUNTIME_TEXTS_PATH", FIXTURE_DIR / "texts.json"),
+        ):
+            mock = Game(settings=Settings(), palette_shifter=palette_shifter)
 
         self.assertIs(mock.input_reader, create_input_reader.return_value)
         self.assertIs(mock.palette_shifter, palette_shifter)
@@ -583,7 +583,7 @@ class GameTest(unittest.TestCase):
         self.assertIsNone(mock.spell_screen)
         self.assertEqual(
             set(mock.spells),
-            {record["name_en"] for record in load_record_array("spells.json")},
+            {record["name_en"] for record in load_fixture_records("spells.json")},
         )
         self.assertEqual(mock.selected_member_index, 0)
         self.assertIs(mock.party_window, party_window)
@@ -641,7 +641,7 @@ class GameTest(unittest.TestCase):
             window.open.assert_not_called()
 
     def test_all_menu_terms_are_available_in_each_language(self) -> None:
-        catalog = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        catalog = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
 
         japanese = localized_menu_texts(catalog, Language.JAPANESE)
         english = localized_menu_texts(catalog, Language.ENGLISH)
@@ -727,7 +727,7 @@ class GameTest(unittest.TestCase):
     ) -> None:
         mock = Game.__new__(Game)
         mock.settings = Settings()
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.localized = localized_menu_texts(
             mock.texts,
             Language.JAPANESE,
@@ -817,7 +817,7 @@ class GameTest(unittest.TestCase):
         self.assertEqual(language_switching.baseline_offset, 3)
 
     def test_settings_guides_display_all_authored_lines_in_each_language(self) -> None:
-        records = json.loads((APP_ROOT / "data" / "texts.json").read_text())
+        records = json.loads((FIXTURE_DIR / "texts.json").read_text())
         for record in records:
             if record["text_key"] == "settings.guide.screen_flash":
                 for field in ("text_ja", "text_en", "text_zhcn"):
@@ -867,7 +867,7 @@ class GameTest(unittest.TestCase):
     ) -> None:
         mock = Game.__new__(Game)
         mock.settings = Settings(language=Language.ENGLISH)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.localized = localized_menu_texts(
             mock.texts,
             Language.ENGLISH,
@@ -935,7 +935,7 @@ class GameTest(unittest.TestCase):
     def test_party_hp_uses_shared_recovery_colors(self) -> None:
         mock = Game.__new__(Game)
         mock.settings = Mock(language=Language.JAPANESE)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         text_factory = Mock()
         text_factory.create.side_effect = (
             lambda text, x, y, **kwargs: Mock(
@@ -976,7 +976,7 @@ class GameTest(unittest.TestCase):
     def test_party_condition_uses_name_row_and_negative_color(self) -> None:
         mock = Game.__new__(Game)
         mock.settings = Mock(language=Language.JAPANESE)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         text_factory = Mock()
         text_factory.create.side_effect = (
             lambda text, x, y, **kwargs: Mock(
@@ -1288,7 +1288,7 @@ class GameTest(unittest.TestCase):
         game.current_map = Mock(profile="dungeon")
         game.party = (defeated, rear, Mock(hp=0), Mock(hp=0), Mock(hp=0), reserve)
         game.settings = Settings(language=Language.JAPANESE)
-        game.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         game.fonts = object()
 
         game._apply_dungeon_step_health_changes()
@@ -1325,7 +1325,7 @@ class GameTest(unittest.TestCase):
         game.current_map = Mock(profile="dungeon")
         game.party = (defeated,)
         game.settings = Settings(language=Language.JAPANESE)
-        game.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         game.fonts = object()
 
         game._apply_dungeon_step_health_changes()
@@ -4324,7 +4324,7 @@ class GameTest(unittest.TestCase):
         mock = Game.__new__(Game)
         mock.settings = Settings()
         mock.localized = localized_menu_texts(
-            TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             Language.JAPANESE,
         )
         mock.settings_repository = Mock()

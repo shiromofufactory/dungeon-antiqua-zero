@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from unittest.mock import call, patch
 
+from tests.game_data_fixtures import load_fixture_records
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
 
 from monster import (
@@ -10,6 +12,7 @@ from monster import (
     MonsterDataError,
     MonsterDefinition,
     MonsterSpecialAction,
+    MonsterTribe,
     monster_spell_keys_from_record,
     monster_special_actions_from_record,
 )
@@ -20,7 +23,6 @@ from monster_ai import (
     reinforcement_target,
     select_monster_action,
 )
-from resources import load_record_array
 
 
 class MonsterSpecialActionDataTest(unittest.TestCase):
@@ -64,32 +66,23 @@ class MonsterSpecialActionDataTest(unittest.TestCase):
 
 
 class MonsterReinforcementRuleTest(unittest.TestCase):
-    def test_frau_calls_poltergeist_from_the_master_data(self) -> None:
-        records = load_record_array("monsters.json")
-        frau_record = next(record for record in records if record["name_en"] == "Frau")
-        definitions = tuple(MonsterDefinition.from_record(record) for record in records)
-        frau = MonsterDefinition.from_record(frau_record)
+    def setUp(self) -> None:
+        template = MonsterDefinition.from_record(load_fixture_records("monsters.json")[0])
+        self.caller = replace(template, key="Caller", tribe=MonsterTribe.ANIMATED, level=5)
+        self.weak = replace(self.caller, key="Weak", level=1)
+        self.strong = replace(self.caller, key="Strong", level=3)
+        self.peer = replace(self.caller, key="Peer")
+        self.other_tribe = replace(self.caller, key="Other", tribe=MonsterTribe.ANIMAL, level=4)
 
-        self.assertIn(MonsterSpecialAction.REINFORCE, monster_special_actions_from_record(frau_record))
-        self.assertEqual(reinforcement_target(frau, definitions).key, "Poltergeist")
-
-    def test_treant_calls_highest_lower_level_animated_monster(self) -> None:
-        definitions = tuple(
-            MonsterDefinition.from_record(record)
-            for record in load_record_array("monsters.json")
-        )
-        treant = next(monster for monster in definitions if monster.key == "Treant")
-
-        self.assertEqual(reinforcement_target(treant, definitions).key, "Spirit")
+    def test_picks_the_highest_lower_level_monster_of_the_same_tribe(self) -> None:
+        candidates = (self.weak, self.peer, self.other_tribe, self.strong)
+        self.assertIs(reinforcement_target(self.caller, candidates), self.strong)
 
     def test_falls_back_to_caller_without_lower_level_same_tribe(self) -> None:
-        definitions = tuple(
-            MonsterDefinition.from_record(record)
-            for record in load_record_array("monsters.json")
+        self.assertIs(
+            reinforcement_target(self.caller, (self.peer, self.other_tribe)),
+            self.caller,
         )
-        spirit = next(monster for monster in definitions if monster.key == "Spirit")
-
-        self.assertIs(reinforcement_target(spirit, definitions), spirit)
 
     def test_arrival_roll_uses_living_monster_count(self) -> None:
         for living_count, roll, expected in (

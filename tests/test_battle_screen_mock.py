@@ -49,9 +49,7 @@ from tools.screen_mocks.battle import (
     BATTLE_HIT_SE_ID,
     BATTLE_MONSTER_DEATH_SE_ID,
     BOSS_MONSTER_DEATH_DELAY_FRAME_COUNT,
-    BATTLE_MOCK_MONSTER_KEYS,
-    BATTLE_MOCK_PARTY_CHARACTER_KEYS,
-    BATTLE_TEST_PARTY,
+    BattleTestMember,
     ACTIVE_PARTY_CURSOR_CYCLE_FRAME_COUNT,
     ACTIVE_PARTY_CURSOR_PALETTE,
     ACTIVE_PARTY_CURSOR_TARGET_COLOR,
@@ -252,13 +250,16 @@ from systems import (
 )
 from spell_effect import SpellEffectDefinition, SpellEffectPlayer, load_spell_effects
 from text_catalog import TextCatalog
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
+    load_fixture_texts,
     load_mock_character_records,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
     load_mock_spells,
+    use_fixture_game_data,
 )
 from tools.screen_mocks._runtime import FPS
 from input import Direction, InputButton, InputDevice, InputState
@@ -288,6 +289,10 @@ from resources import ImageResources, load_record_array
 from scenes.battle import BattleEncounter
 from ui import CursorTarget, Window, WindowCursor
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
+
+
+BATTLE_MOCK_PARTY_CHARACTER_KEYS = ("Fiora", "Cerion")
+BATTLE_MOCK_MONSTER_KEYS = ("Giant Spider", "Giant Spider", "Giant Spider", "Coyote", "Coyote")
 
 
 def _character_shadow_call(x: int, y: int):
@@ -712,46 +717,34 @@ class BattleScreenMockTest(unittest.TestCase):
 
         self.assertTrue(mock._critical_flash_visible())
 
-    def test_battle_fixture_uses_configured_members_at_level_ninety_nine(self) -> None:
-        self.assertEqual(
-            BATTLE_MOCK_PARTY_CHARACTER_KEYS,
-            tuple(state.character_key for state in BATTLE_TEST_PARTY),
-        )
-        party = load_mock_party(
-            load_mock_items(),
-            load_mock_skills(),
-            character_keys=BATTLE_MOCK_PARTY_CHARACTER_KEYS,
-            internal_level=MAX_INTERNAL_LEVEL,
-        )
-
-        self.assertEqual(
-            tuple(member.definition.key for member in party),
-            BATTLE_MOCK_PARTY_CHARACTER_KEYS,
-        )
-        self.assertEqual(len(party), len(BATTLE_TEST_PARTY))
-        self.assertTrue(
-            all(member.internal_level == MAX_INTERNAL_LEVEL for member in party)
-        )
-
-    def test_mock_initializes_display_data_from_generated_records(self) -> None:
+    def test_mock_initializes_display_data_from_supplied_records(self) -> None:
+        party = tuple(BattleTestMember(key) for key in BATTLE_MOCK_PARTY_CHARACTER_KEYS)
         with (
+            use_fixture_game_data(),
+            patch("tools.screen_mocks.battle.BATTLE_TEST_PARTY", party),
+            patch("tools.screen_mocks.battle.BATTLE_TEST_MONSTER_KEYS", BATTLE_MOCK_MONSTER_KEYS),
+            patch("tools.screen_mocks.battle.TextCatalog") as text_catalog,
+            patch("tools.screen_mocks.battle.load_record_array") as record_loader,
             patch("tools.screen_mocks.battle.initialize_screen_mock") as initialize,
             patch("tools.screen_mocks.battle.create_mock_input_reader"),
             patch("tools.screen_mocks.battle.BgmPlayer"),
             patch("tools.screen_mocks.battle.ImageResources") as images,
             patch("tools.screen_mocks.battle.SpellEffectRenderer"),
+            patch("tools.screen_mocks.battle.load_attack_poses", return_value={}),
             patch("tools.screen_mocks.battle.load_spell_effects", return_value={}),
             patch("tools.screen_mocks.battle.FontResources") as fonts,
             patch("tools.screen_mocks.battle.WindowFactory") as windows,
             patch(
                 "battle_timeline.random.uniform",
                 side_effect=(
-                    *(2.0 for _state in BATTLE_TEST_PARTY),
+                    *(2.0 for _member in party),
                     *(1.0 for _monster_key in BATTLE_MOCK_MONSTER_KEYS),
                 ),
             ),
             patch("tools.screen_mocks.battle.pyxel.run"),
         ):
+            text_catalog.from_json.return_value = load_fixture_texts()
+            record_loader.return_value = load_fixture_records("monsters.json")
             images.return_value.entry.return_value = SimpleNamespace(
                 width=SCREEN_WIDTH,
                 height=SCREEN_HEIGHT,
@@ -857,7 +850,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         monster_records = {
             record["name_en"]: record
-            for record in load_record_array("monsters.json")
+            for record in load_fixture_records("monsters.json")
         }
         self.assertEqual(
             [monster.agility for monster in mock.monsters],
@@ -2686,7 +2679,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
 
     def test_shadow_two_keeps_flying_profile_without_shadow_or_floating(self) -> None:
-        record = load_record_array("monsters.json")[0]
+        record = load_fixture_records("monsters.json")[0]
         monster = BattleMockMonster.from_record({**record, "shadow": 2}, is_front_row=True)
         self.assertTrue(monster.is_shadow)
         self.assertEqual(monster.shadow, 2)
@@ -3275,7 +3268,7 @@ class BattleScreenMockTest(unittest.TestCase):
     def test_back_row_throws_only_the_left_kunai_in_manual_and_auto(self) -> None:
         items = load_mock_items()
         right, left = items["ROD of SILENCE"], items["IRON KUNAI"]
-        poses = load_attack_poses(APP_ROOT / "effects" / "attack_poses.json")
+        poses = load_attack_poses(FIXTURE_DIR / "effects" / "attack_poses.json")
         for auto in (False, True):
             with self.subTest(auto=auto):
                 party = load_mock_party(
@@ -4285,7 +4278,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._refresh_party_text_colors = Mock()
         mock._party_draw_position = Mock(return_value=(172, 64))
         mock.character_sprites = object()
-        definition = load_spell_effects(APP_ROOT / "effects" / "spells.json")["CURE"]
+        definition = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")["CURE"]
         mock.spell_effects = {"CURE": definition}
         mock.spell_effect_renderer = Mock()
         mock.palette_shifter = Mock()
@@ -5012,7 +5005,7 @@ class BattleScreenMockTest(unittest.TestCase):
         detail_window.open_immediately.assert_called_once_with()
 
     def test_identify_detail_shows_boss_hp_and_omits_stun_affinity(self) -> None:
-        records = load_record_array("monsters.json")
+        records = load_fixture_records("monsters.json")
         record = dict(next(record for record in records if record["is_boss"] == 1))
         record["tolerance"] = "炎止"
         definition = MonsterDefinition.from_record(record)
@@ -5026,7 +5019,7 @@ class BattleScreenMockTest(unittest.TestCase):
             definition=definition,
             revealed_fields=set(MONSTER_IDENTIFY_FIELD_KEYS),
             items=load_mock_items(),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             localizer=Localizer(Language.JAPANESE),
             text_factory=text_factory,
         )
@@ -5041,7 +5034,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertFalse(any("スタン" in text or "止" in text for text in lines))
 
     def test_type_two_boss_hp_unlock_requires_defeating_the_identified_instance(self) -> None:
-        record = next(r for r in load_record_array("monsters.json") if r["is_boss"] == 2)
+        record = next(r for r in load_fixture_records("monsters.json") if r["is_boss"] == 2)
         monster, other = (
             BattleMockMonster.from_record(record, is_front_row=True) for _ in range(2)
         )
@@ -5053,7 +5046,7 @@ class BattleScreenMockTest(unittest.TestCase):
         scene.monster_book_number_by_key = {monster.key: 1}
         scene.identified_monster_indexes = set()
         scene.item_catalog = load_mock_items()
-        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(Language.JAPANESE)
         scene.identify_text_factory = Mock()
         scene.identify_text_factory.create.side_effect = WindowText
@@ -5088,7 +5081,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
 
     def test_identify_name_shows_flying_icon_for_both_shadow_modes(self) -> None:
-        record = load_record_array("monsters.json")[0]
+        record = load_fixture_records("monsters.json")[0]
         text_factory = Mock()
         text_factory.create.side_effect = (
             lambda text, x, y, **kwargs: WindowText(text, x, y, **kwargs)
@@ -5101,14 +5094,14 @@ class BattleScreenMockTest(unittest.TestCase):
                         definition=MonsterDefinition.from_record({**record, "shadow": shadow}),
                         revealed_fields=revealed,
                         items=load_mock_items(),
-                        texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+                        texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
                         localizer=Localizer(Language.JAPANESE),
                         text_factory=text_factory,
                     )
                     self.assertEqual("%FLY%" in detail[1].text, bool(shadow and revealed))
 
     def test_identify_result_uses_da2_monster_image_position(self) -> None:
-        record = load_record_array("monsters.json")[0]
+        record = load_fixture_records("monsters.json")[0]
         monster = BattleMockMonster.from_record(record, is_front_row=True)
         definition = MonsterDefinition.from_record(record)
         window = SimpleNamespace(
@@ -5238,7 +5231,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.active_party_index = 0
         mock.party_visuals = (visual,)
         mock.hide_presentation_elapsed_frame = HIDE_PRESENTATION_FRAME_COUNT - 1
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.localizer = Localizer(Language.JAPANESE)
         mock._show_battle_popup = Mock()
         mock._reveal_hidden_party_if_all_unavailable = Mock()
@@ -5662,7 +5655,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     mock.selected_item_index = 0
                     mock.spells = load_mock_spells()
                     mock.localizer = Localizer(language)
-                    mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                    mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                     mock.item_guide_window = Mock()
                     mock.command_guide_window = Mock()
 
@@ -5707,7 +5700,7 @@ class BattleScreenMockTest(unittest.TestCase):
         spells = load_mock_spells()
         fade = spells["FADE"]
         localizer = Localizer(Language.JAPANESE)
-        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         for is_boss, knockout, enabled in (
             (True, False, False),
             (False, True, False),
@@ -5906,7 +5899,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.spell_candidates = (load_mock_spells()["FIRE1"],)
         mock.spell_cursor = Mock(selected_key="FIRE1")
         mock.localizer = Localizer(Language.JAPANESE)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.spell_guide_window = Mock()
         mock.spell_mp_window = Mock()
 
@@ -5937,7 +5930,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.spell_candidates = (load_mock_spells()["FIRE1"],)
         mock.spell_cursor = Mock(selected_key="FIRE1")
         mock.localizer = Localizer(Language.JAPANESE)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.spell_guide_window = Mock()
         mock.spell_mp_window = Mock()
 
@@ -6352,7 +6345,7 @@ class BattleScreenMockTest(unittest.TestCase):
     def test_pray_uses_self_effect_or_miss_then_returns_in_manual_and_auto(self) -> None:
         from auto_battle_model import AutoAction
 
-        definitions = load_spell_effects(APP_ROOT / "effects" / "spells.json")
+        definitions = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         for auto in (False, True):
             for succeeded in (False, True):
                 with self.subTest(auto=auto, succeeded=succeeded):
@@ -6379,7 +6372,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     scene.action_presentation = None
                     scene.party_status_shows_mp = False
                     scene.spell_effects = definitions
-                    scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                    scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                     scene.localizer = Localizer(Language.JAPANESE)
                     scene.spell_effect_renderer = Mock()
                     scene.progression = Mock()
@@ -8305,7 +8298,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_spark_staggers_target_sprites_sounds_and_damage(self) -> None:
         spell = load_mock_spells()["SPARK"]
-        definition = load_spell_effects(APP_ROOT / "effects" / "spells.json")[spell.key]
+        definition = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")[spell.key]
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = load_mock_party(
             load_mock_items(),
@@ -10202,7 +10195,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._hide_command_guide = Mock()
         mock.battle_popup = BattleTimedPopup(frames_remaining=20)
         mock.battle_popup_window = Mock()
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         mock.localizer = Localizer(Language.JAPANESE)
         mock._refresh_party_text_colors = Mock()
 
@@ -10593,7 +10586,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 for key in COMMAND_TEXT_KEYS.values()
             )
         )
-        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         localizer = Localizer(Language.JAPANESE)
         self.assertTrue(
             all(
@@ -10611,7 +10604,7 @@ class BattleScreenMockTest(unittest.TestCase):
             *COMMAND_GUIDE_TEXT_KEYS.values(),
             *FORMATION_COMMAND_GUIDE_TEXT_KEYS.values(),
         }
-        records = load_record_array("texts.json", APP_ROOT / "data")
+        records = load_record_array("texts.json")
         registered_keys = {record["text_key"] for record in records}
 
         self.assertTrue(all(key.startswith("battle.guide.") for key in guide_keys))
@@ -10712,7 +10705,7 @@ class BattleScreenMockTest(unittest.TestCase):
             COMMAND_GUIDE_TEXT_KEYS[BattleCommand.FOCUS],
             "battle.guide.focus",
         )
-        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         localizer = Localizer(Language.JAPANESE)
         self.assertEqual(
             texts.lines(COMMAND_GUIDE_TEXT_KEYS[BattleCommand.ATTACK], localizer),
@@ -11668,6 +11661,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.party_status_windows = []
         mock.monsters = (SimpleNamespace(is_alive=True),)
         mock.monster_name_windows = [monster_name]
+        mock._draw_monster_name_number = Mock()
         mock.escape_message_window = Mock()
         mock.escape_started_message_window = Mock()
         mock.battle_popup_window = Mock()
@@ -11729,6 +11723,81 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.battle_popup.show(1)
         mock._draw_windows()
         mock.action_popup_window.draw.assert_called_once_with()
+
+    def test_global_command_numbers_match_formation_slots_on_names_and_icons(self) -> None:
+        scene = BattleScreenMock.__new__(BattleScreenMock)
+        first, second, outside_timeline, defeated = (
+            _damage_test_monster() for _ in range(4)
+        )
+        self.assertEqual(first, second)
+        defeated.state.defeat()
+        scene.monsters = (first, second, outside_timeline, defeated)
+        scene.monster_slot_indexes = (0, 2, 3, 1)
+        allies = tuple(
+            BattleMockCharacter(Mock(), 16 * index, 16, 0) for index in range(4)
+        )
+        scene.timeline = (allies[0], second, first, *allies[1:], outside_timeline)
+        scene.timeline_animation_phase = None
+        scene.windows = []
+        scene.party_status_windows = []
+        scene.global_command_window = Mock(is_open=True)
+        scene.phase = BattleMockPhase.GLOBAL_COMMAND
+        name_font = Mock()
+        name_font.text_width.side_effect = {"コブラ": 24, "ワイルドボア": 48}.__getitem__
+        scene.monster_name_windows = [
+            Window(x, y, 20, 4, font=name_font, transparent=True)
+            for x, y in ((3, 25), (19, 17), (19, 33), (3, 41))
+        ]
+        scene.monster_name_texts = [
+            window.add_text(name, 0, 0)
+            for window, name in zip(
+                scene.monster_name_windows, ("コブラ", "コブラ", "ワイルドボア", "コブラ")
+            )
+        ]
+
+        draw = Mock()
+        with (
+            patch("tools.screen_mocks.battle.pyxel.blt", draw.blt),
+            patch("tools.screen_mocks.battle.pyxel.rect", draw.rect),
+            patch("tools.screen_mocks.battle.pyxel.text", draw.text),
+        ):
+            scene._draw_timeline()
+            scene._draw_windows()
+
+            for icon_x, number in ((90, "3"), (110, "1")):
+                self.assertLess(
+                    draw.mock_calls.index(call.blt(icon_x, 220, 1, 0, 0, 16, 16, 1)),
+                    draw.mock_calls.index(call.text(icon_x + 11, 229, number, DEFAULT_TEXT_COLOR)),
+                )
+            numbers = [args for args, _ in draw.text.call_args_list if len(args) == 4]
+            expected = (
+                (101, 229, "3"), (121, 229, "1"),
+                (38, 103, "1"), (102, 71, "3"), (126, 135, "4"),
+            )
+            for index, (x, y, number) in enumerate(expected):
+                outline = [
+                    (x + dx, y + dy, number, 0)
+                    for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy
+                ]
+                self.assertEqual(numbers[index * 9:(index + 1) * 9], [
+                    *outline, (x, y, number, DEFAULT_TEXT_COLOR),
+                ])
+            self.assertEqual(len(numbers), len(expected) * 9)
+
+            for phase, is_open in (
+                (BattleMockPhase.GLOBAL_COMMAND, False),
+                (BattleMockPhase.COMMAND, True),
+                (BattleMockPhase.TARGET, False),
+            ):
+                with self.subTest(phase=phase, is_open=is_open):
+                    scene.phase = phase
+                    scene.global_command_window.is_open = is_open
+                    draw.reset_mock()
+                    scene._draw_timeline()
+                    scene._draw_windows()
+                    self.assertFalse(
+                        any(len(args) == 4 for args, _ in draw.text.call_args_list)
+                    )
 
     def test_monster_name_colors_follow_target_availability_and_button_wait(
         self,
@@ -11893,7 +11962,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     elapsed_frame=ATTACK_HIT_START_FRAME - 1,
                 )
                 mock.localizer = Localizer(Language.JAPANESE)
-                mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+                mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 font = Mock()
                 font.text_width.side_effect = lambda text: len(text) * 8
                 mock.action_popup_window = Window(60, 0, 4, 7, font=font)
@@ -11918,7 +11987,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.monster_attack_additional_effects = (AdditionalEffect.DEATH,)
         mock.defending_party_indexes = set()
         mock.localizer = Localizer(Language.JAPANESE)
-        mock.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         font = Mock()
         font.text_width.side_effect = lambda text: len(text) * 8
         mock.action_popup_window = Window(60, 0, 4, 7, font=font)

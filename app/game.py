@@ -1484,6 +1484,8 @@ class Game:
             simulation.party = self.party
             if simulation.waiting_for_battle:
                 simulation.complete_battle(victory=result is BattleResult.VICTORY)
+            elif result is not BattleResult.DEFEAT:
+                simulation.refresh()
             if result is BattleResult.DEFEAT:
                 self.party_system.recover_all(revive=True)
                 self._finish_debug_dungeon()
@@ -2309,7 +2311,7 @@ class Game:
         raise ValueError(f"settings key has no value: {key}")
 
     def _settings_rows(self) -> tuple[tuple[str, int], ...]:
-        if self.launch_mode is LaunchMode.NORMAL:
+        if self.launch_mode.debug_menu_enabled:
             return SETTINGS_ROWS
         return tuple((key, y) for key, y in SETTINGS_ROWS if key != "debug")
 
@@ -2447,7 +2449,7 @@ class Game:
         self._build_settings_window()
 
     def _start_debug_menu(self) -> None:
-        if self.launch_mode is not LaunchMode.NORMAL or self.settings_cursor is None:
+        if not self.launch_mode.debug_menu_enabled or self.settings_cursor is None:
             return
         self.settings_cursor.active = False
         editor = DebugPartyEditor(
@@ -2552,6 +2554,11 @@ class Game:
         self._begin_random_encounter()
         return True
 
+    def _refresh_debug_dungeon(self, scene: DebugDungeonScene) -> None:
+        scene.party = self.party
+        scene.settings = self.settings
+        scene.refresh()
+
     def _finish_debug_dungeon(self) -> None:
         self.debug_dungeon_scene = None
         self._promote_first_recoverable_member()
@@ -2626,6 +2633,9 @@ class Game:
             return False
         self._finish_debug_menu(resume_settings=False)
         self.showing_field = True
+        simulation = getattr(self, "debug_dungeon_scene", None)
+        if simulation is not None:
+            self._refresh_debug_dungeon(simulation)
         self.pending_debug_battle_encounter = encounter
         self._begin_random_encounter()
         return True
@@ -2899,9 +2909,7 @@ class Game:
             self.showing_field = True
             simulation = getattr(self, "debug_dungeon_scene", None)
             if simulation is not None:
-                simulation.party = self.party
-                simulation.settings = self.settings
-                simulation.refresh()
+                self._refresh_debug_dungeon(simulation)
             if simulation is None and getattr(self, "field_fade_active", False):
                 self._sync_field_fade_palette()
             else:

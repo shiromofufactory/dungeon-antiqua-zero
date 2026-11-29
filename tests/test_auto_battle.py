@@ -7,7 +7,13 @@ from dataclasses import FrozenInstanceError, replace
 from math import floor
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    load_mock_items,
+    load_mock_party,
+    load_fixture_records,
+    load_mock_skills,
+    load_mock_spells,
+)
 
 # isort: split
 from auto_battle import (
@@ -42,12 +48,6 @@ from resistance import ResistanceType
 from spell import SpellAction, SpellType
 from state import AUTO_BATTLE_ITEM_KEYS, AUTO_BATTLE_SPELL_KINDS, AutoBattleConfig
 
-from tools.screen_mocks._fixtures import (
-    load_mock_items,
-    load_mock_party,
-    load_mock_skills,
-    load_mock_spells,
-)
 
 
 class AutoBattleFixtures:
@@ -2501,7 +2501,6 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
             self.assertEqual(scene._ally_healed_since_turn, remaining)
 
     def test_manual_and_auto_battle_share_the_spell_unlocks(self):
-        from resources import load_record_array
         from scenes.battle import BattleMonster, BattleScene
         from state import SaveData
 
@@ -2510,7 +2509,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         scene.spells = self.spells
         scene.save_data = SaveData()
         record = next(
-            record for record in load_record_array("monsters.json") if record["name_en"] == "Giant Spider"
+            record for record in load_fixture_records("monsters.json") if record["name_en"] == "Giant Spider"
         )
         scene.monsters = (BattleMonster.from_record(record, is_front_row=True),)
         scene.party_visuals = tuple(Mock(member=member) for member in scene.party)
@@ -2589,7 +2588,6 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                             cursor.draw.assert_not_called()
 
     def test_snapshot_reads_live_hp_mp_and_masks_unrevealed_affinities(self):
-        from resources import load_record_array
         from scenes.battle import BattleMonster, BattleScene
         from state import SaveData
         from systems.battle_progression import BattleProgression, EnemyProgressionData
@@ -2598,7 +2596,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         scene = BattleScene.__new__(BattleScene)
         record = next(
             r
-            for r in load_record_array("monsters.json", APP_ROOT / "data")
+            for r in load_fixture_records("monsters.json")
             if r["name_en"] == "Giant Spider"
         )
         scene.monsters = (

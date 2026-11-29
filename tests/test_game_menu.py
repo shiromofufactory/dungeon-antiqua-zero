@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR
 from game import Game
 from input import Direction, InputButton, InputState
 from rendering import FadeThroughBlack, ScreenBrightness, ScreenShake
@@ -117,7 +117,7 @@ class GameMenuTest(unittest.TestCase):
     def game(self) -> Game:
         game = Game.__new__(Game)
         game.settings = Settings()
-        game.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         game.fonts = Mock()
         game.fonts.baseline_offset_for.return_value = 0
         game.fonts.font_for.return_value.text_width.return_value = 96

@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
+from tests.game_data_fixtures import load_fixture_records
 from app.monster import (
     MonsterDefinition,
     MonsterBattleState,
@@ -10,7 +11,6 @@ from app.monster import (
     MonsterDataError,
     promote_rear_monsters_if_front_empty,
 )
-from app.resources import load_record_array
 
 
 class MonsterCombatStatsTest(unittest.TestCase):
@@ -63,7 +63,7 @@ class MonsterCombatStatsTest(unittest.TestCase):
 
 class MonsterSpellDefinitionTest(unittest.TestCase):
     def test_preserves_shadow_mode_and_both_flying_flags(self) -> None:
-        record = load_record_array("monsters.json")[0]
+        record = load_fixture_records("monsters.json")[0]
         for shadow in (0, 1, 2):
             with self.subTest(shadow=shadow):
                 monster = MonsterDefinition.from_record({**record, "shadow": shadow})
@@ -75,22 +75,18 @@ class MonsterSpellDefinitionTest(unittest.TestCase):
                     MonsterDefinition.from_record({**record, "shadow": shadow})
 
     def test_reads_magic_intelligence_and_structured_spell_keys(self) -> None:
-        records = {
-            record["name_en"]: record
-            for record in load_record_array("monsters.json")
-        }
-
-        goblin = MonsterDefinition.from_record(records["Goblin"])
-        treant = MonsterDefinition.from_record(records["Treant"])
-
-        self.assertEqual((goblin.magic, goblin.intelligence), (13, 0))
-        self.assertEqual(goblin.spell_keys, ("SLOW",))
-        self.assertEqual((treant.magic, treant.intelligence), (15, 0))
-        self.assertEqual(treant.spell_keys, ("SLEEP",))
-        self.assertEqual(treant.treasure_rate, 16)
-        self.assertFalse(treant.early_appear)
-        self.assertEqual(treant.max_occurrence, 1)
-        self.assertFalse(treant.is_large_animal)
+        record = load_fixture_records("monsters.json")[0]
+        for magic, intelligence, spells, keys in (
+            (0, 0, "", ()),
+            (13, 3, "SLOW\nSLEEP", ("SLOW", "SLEEP")),
+        ):
+            with self.subTest(magic=magic, intelligence=intelligence):
+                monster = MonsterDefinition.from_record(
+                    {**record, "mag": magic, "int": intelligence, "spells": spells}
+                )
+                self.assertEqual(monster.magic, magic)
+                self.assertEqual(monster.intelligence, intelligence)
+                self.assertEqual(monster.spell_keys, keys)
 
 
 class MonsterBattleStateTest(unittest.TestCase):

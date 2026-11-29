@@ -4,8 +4,13 @@ from dataclasses import replace
 import unittest
 from unittest.mock import Mock, call, patch
 
-from tools._bootstrap import APP_ROOT
-from game_data import create_party, load_items, load_skills, load_spells
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    create_fixture_party,
+    load_mock_items,
+    load_mock_skills,
+    load_mock_spells,
+)
 
 from input import InputButton, InputDevice, InputState
 from member import EquipmentSlot, ProficiencyKind, required_experience_for_level
@@ -37,9 +42,9 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.remap = Mock()
         self.palette_shifter = PaletteShifter([0, 0xFF0000], self.remap)
         self.palette_shifter.define_variant(MONOCHROME_PALETTE, (0, 0x4C4C4C))
-        self.party = create_party(
-            load_items(),
-            load_skills(),
+        self.party = create_fixture_party(
+            load_mock_items(),
+            load_mock_skills(),
             character_keys=("Fiora",),
             internal_level=50,
         )
@@ -76,9 +81,9 @@ class BattleResultOverlayTest(unittest.TestCase):
         )
 
     def test_draws_first_battle_pose_for_each_member_including_dain(self) -> None:
-        party = create_party(
-            load_items(),
-            load_skills(),
+        party = create_fixture_party(
+            load_mock_items(),
+            load_mock_skills(),
             character_keys=("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Dain"),
             internal_level=50,
         )
@@ -114,8 +119,8 @@ class BattleResultOverlayTest(unittest.TestCase):
         )
 
     def test_applies_monochrome_only_to_the_dead_members_normal_sprite(self) -> None:
-        party = create_party(
-            load_items(), load_skills(), character_keys=("Fiora", "Cerion")
+        party = create_fixture_party(
+            load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion")
         )
         dead, alive = party
         dead.hp = 0
@@ -242,7 +247,7 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertEqual(weapon_line.text, "%KNIFE%　　＋３")
 
     def test_three_spell_schools_fit_and_show_a_three_digit_gain(self) -> None:
-        party = create_party(load_items(), load_skills(), character_keys=("Cress",))
+        party = create_fixture_party(load_mock_items(), load_mock_skills(), character_keys=("Cress",))
         member = party[0]
         nether = member.proficiency(ProficiencyKind.NETHER)
         nether.level, nether.progress = 1, 20
@@ -272,11 +277,11 @@ class BattleResultOverlayTest(unittest.TestCase):
             self.assertLessEqual(right, window.pixel_width - 4)
 
     def test_right_aligned_guide_tracks_device_and_is_hidden_only_for_six_members(self) -> None:
-        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         keys = ("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Dain")
         for count in (5, 6):
             with self.subTest(count=count):
-                party = create_party(load_items(), load_skills(), character_keys=keys[:count])
+                party = create_fixture_party(load_mock_items(), load_mock_skills(), character_keys=keys[:count])
                 progression = BattleProgression((EnemyProgressionData(1, 0, 1, 0),))
                 growth = progression.settle_escape(SaveData(), party)
                 overlay = BattleResultOverlay(
@@ -335,8 +340,8 @@ class BattleResultOverlayTest(unittest.TestCase):
             fonts=FontResources(),
             character_sprites=object(),
             palette_shifter=self.palette_shifter,
-            spells=tuple(load_spells().values()),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            spells=tuple(load_mock_spells().values()),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
         )
         self.assertIsNotNone(overlay.spell_learned_popup)
         self.assertEqual(len(overlay.spell_learned_popup.notices), 2)

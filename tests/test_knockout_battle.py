@@ -3,7 +3,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import (
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
     load_mock_character_records,
     load_mock_items,
     load_mock_party,
@@ -67,6 +69,9 @@ def catalog_document(monster_keys=ENEMIES):
 
 class KnockoutBattleTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scenes.battle.load_record_array", new=load_fixture_records))
+        self.enterContext(patch("scenes.battle.load_attack_poses", return_value={}))
+        self.enterContext(patch("scenes.battle.load_spell_effects", return_value={}))
         for target in ("scenes.battle.play_se", "ui.battle_result.play_se"):
             sound = patch(target)
             sound.start()
@@ -85,7 +90,7 @@ class KnockoutBattleTest(unittest.TestCase):
         game.inventory_system = InventorySystem(game.items, {"POTION": 2})
         game.settings = Settings()
         game.fonts = FontResources()
-        game.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         game.event_catalog = EventCatalog.from_document(catalog_document())
         game.save_data = SaveData()
         game.launch_mode = LaunchMode.NORMAL

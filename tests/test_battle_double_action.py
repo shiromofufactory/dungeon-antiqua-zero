@@ -6,7 +6,7 @@ from unittest.mock import Mock, call, patch
 
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene
-from tools.screen_mocks._fixtures import load_mock_items
+from tests.game_data_fixtures import load_mock_items, load_fixture_records
 
 from auto_battle_simulation import BattleForecast
 from battle_physical import PhysicalAttackResult
@@ -14,7 +14,6 @@ from battle_timeline import TimelineEntry, TimelineOrder
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, MonsterSpellAction
-from resources import load_record_array
 from scenes.battle import (
     MONSTER_BLINK_FRAME_COUNT,
     NORMAL_ATTACK_MISS_FRAME_COUNT,
@@ -26,7 +25,7 @@ from scenes.battle import (
 class MonsterDoubleActionSceneTest(unittest.TestCase):
     def battle(self):
         record = next(
-            record for record in load_record_array("monsters.json") if record["name_en"] == "Abaddon"
+            record for record in load_fixture_records("monsters.json") if record["name_en"] == "Abaddon"
         )
         actor = BattleMonster.from_record(record, is_front_row=True)
         self.assertIn(MonsterSpecialAction.DOUBLE_ACTION, actor.special_actions)

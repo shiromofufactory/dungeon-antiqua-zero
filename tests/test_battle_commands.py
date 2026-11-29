@@ -4,7 +4,11 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import (
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+)
 
 from battle_commands import (
     BattleCommand,
@@ -18,11 +22,6 @@ from battle_commands import (
     selectable_attack_target_indexes,
 )
 from member import EquipmentSlot, FormationRow, MAX_INTERNAL_LEVEL
-from tools.screen_mocks._fixtures import (
-    load_mock_items,
-    load_mock_party,
-    load_mock_skills,
-)
 
 
 class BattleCommandRulesTest(unittest.TestCase):

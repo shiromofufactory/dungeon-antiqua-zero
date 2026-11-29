@@ -17,6 +17,7 @@
 - `docs/features/*.md`: 機能ごとの詳細な操作、UI、状態遷移、境界値、受け入れ条件。対象機能の文書がある場合は実装前に参照する。
 - `docs/program-architecture.md`: ZEROのプログラム構造、責務分割、状態管理、Scene、Overlay、イベント構造の設計基準。実装・リファクタリングでは必ず参照する。
 - `docs/content-workflow.md`: 共有コンテンツ、Google Sheets、ゲーム用データ、スタッフポータルの責務と同期手順。
+- `docs/testing.md`: 自動テストの範囲、実行方法、テスト用データの扱い。
 - `docs/desktop-build.md`: モード別のMac・Windows配布物のビルド手順、署名、Dropbox受け渡しと受け取り検証。
 
 文書に矛盾がある場合は、ゲーム内容と体験の方向性は `content/docs/da0.md`、機能の詳細な振る舞いとUIは `docs/features/*.md`、ソフトウェア構造は `docs/program-architecture.md`、コンテンツ運用は `docs/content-workflow.md` を基準とする。表示文言の正本は `content/data/texts.json`、マスターデータの正本は対応する `content/data/*.json` とする。ユーザーの最新の明示指示は常に文書より優先する。
@@ -114,6 +115,7 @@
   この検証コマンドは `package.json` のnpm scriptsへ復元しない。
 - ポータルに関係する変更は `npm run portal:build` を実行し、生成ページを目視確認する。
 - ゲームルールは可能な範囲でPyxel非依存のテストを用意する。
+- ゲームルールと画面の期待値に制作データの現在値を使わない。必要な値をテストで指定するか、`tests/fixtures/` の専用データを使う。制作データの検証は形式・値域・参照・読込可否・生成元との一致を対象とする。
 - 共通イベントバトルの登録・編成検証・本編と簡易ダンジョンの同一ID解決・参照中の削除拒否は `python3 -B -m unittest tests.test_event_battles tests.test_event_pipeline tests.test_events tests.test_game_events tests.test_debug_dungeon tests.test_event_editor_server tests.test_editor_server`、登録一覧とID選択は `node --test tests/test_event_editor_lists.mjs tests/test_event_command_editor.mjs tests/test_debug_dungeon_editor.mjs` で回帰検証する。
 - イベントバトルの全滅時イベントは `python3 -B -m unittest tests.test_event_battles tests.test_game_events tests.test_battle_scene tests.test_debug_dungeon tests.test_event_editor_server` と `node --test tests/test_event_command_editor.mjs` で、指定・解除・参照検証・暗転中の起動・本編と簡易ダンジョンの共通帰還を回帰検証する。
 - チーム勝ち抜き戦は `python3 -B -m unittest tests.test_knockout_battle tests.test_event_battles tests.test_debug_dungeon tests.test_battle_scene tests.test_battle_result tests.test_audio_resources` と `node --test tests/test_event_editor_lists.mjs` で出場順・敵の登録・途中勝利・交代・敗北時イベントと返却・リザルトのBGMと出場者の成長を回帰検証する。
@@ -201,7 +203,7 @@
 - ビルドや配布物の生成は、ユーザーが依頼した範囲でのみ行う。
 - Mac・Windowsビルドのモード埋め込み・ZIP内容・署名の呼び出し・Dropbox受け渡し検証・展開・受け取り後の限定削除と更新検出・失敗時の成果物保持は `python3 -B -m unittest tests.test_desktop_build tests.test_windows_build` で検証する。
 
-ゲーム本体のテスト基盤はまだ確定していない。上記コンテンツ用コマンド以外について、存在しない標準コマンドを仮定しない。実装が追加されたら、このファイルまたは下位の `AGENTS.md` に正式なコマンドを追記する。
+自動テストをまとめて実行するコマンドと対象は [テストガイド](docs/testing.md) を参照する。
 
 ## Gitと既存変更
 

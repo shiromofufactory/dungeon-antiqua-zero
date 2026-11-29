@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from tests.game_data_fixtures import FIXTURE_DIR, create_fixture_party, use_fixture_game_data
 from tools._bootstrap import APP_ROOT as _APP_ROOT
 from debug_dungeon import DebugDungeon, DungeonCheckpoint, DungeonStep
 from field import FieldPosition
@@ -14,12 +15,12 @@ from game import (
     GAME_SETTINGS_ENV, SETTINGS_GUIDE_Y, SETTINGS_VALUE_X,
     Game, GameScreenChange, INITIAL_PARTY_KEYS, MENU_COMMANDS, NEW_GAME_EVENT_ID, NEW_GAME_MAP_ID,
 )
-from game_data import create_party
 from input import Direction, InputButton, InputDevice, InputState
 from member import FIORA_CHARACTER_KEY, ProficiencyKind, required_experience_for_level
+from resources import FontResources
 from resources.events import EventCatalog
 from resources.playthrough import parse_playthrough
-from scenes.battle import BattleResult
+from scenes.battle import BattleEncounter, BattleResult
 from state import Language, LaunchMode, Settings
 from systems.save import SaveRepository
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, WindowCursor
@@ -32,6 +33,13 @@ from systems import (
 
 class LaunchModeGameTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.enterContext(use_fixture_game_data())
+        self.enterContext(patch("game.RUNTIME_TEXTS_PATH", FIXTURE_DIR / "texts.json"))
+        self.enterContext(patch("game.EventCatalog.from_json", return_value=EventCatalog()))
+        self.enterContext(patch("game.read_playthrough_source", return_value={
+            "format_version": 1, "menu": [], "events": [],
+        }))
+        self.enterContext(patch("game.load_dungeons", return_value=()))
         for name in (
             "FontResources", "ImageResources", "MapResources", "FieldMovement",
             "FieldRenderer", "WindowFactory", "create_game_input_reader",
@@ -345,7 +353,7 @@ class LaunchModeGameTest(unittest.TestCase):
         for mode in LaunchMode:
             with self.subTest(mode=mode):
                 game = self.game(mode)
-                saved_party = create_party(
+                saved_party = create_fixture_party(
                     game.items, game.skills, character_keys=INITIAL_PARTY_KEYS,
                     internal_level=7,
                 )
@@ -531,19 +539,20 @@ class LaunchModeGameTest(unittest.TestCase):
                     if battle is not None:
                         battle.release_palette_variants.assert_called_once_with()
 
-    def test_debug_label_cursor_and_entry_are_hidden_outside_normal_mode(self) -> None:
+    def test_debug_label_cursor_and_entry_are_available_in_normal_and_playthrough(self) -> None:
         for mode in LaunchMode:
             with self.subTest(mode=mode):
+                available = mode in (LaunchMode.NORMAL, LaunchMode.PLAYTHROUGH)
                 game = self.game(mode)
                 game._build_settings_window()
                 keys = [target.key for target in game.settings_window.set_cursor.call_args.args[0]]
                 texts = [placement.text for placement in game._settings_window_texts("language")]
-                self.assertEqual("debug" in keys, mode is LaunchMode.NORMAL)
-                self.assertEqual("デバッグメニュー" in texts, mode is LaunchMode.NORMAL)
+                self.assertEqual("debug" in keys, available)
+                self.assertEqual("デバッグメニュー" in texts, available)
                 with patch("game.DebugMenuOverlay") as overlay:
                     game._start_debug_menu()
-                self.assertEqual(overlay.called, mode is LaunchMode.NORMAL)
-                self.assertEqual(game.debug_screen is not None, mode is LaunchMode.NORMAL)
+                self.assertEqual(overlay.called, available)
+                self.assertEqual(game.debug_screen is not None, available)
 
     def test_debug_flag_editor_receives_registered_flags_and_live_save_data(self) -> None:
         game = self.game(LaunchMode.NORMAL)
@@ -665,6 +674,93 @@ class LaunchModeGameTest(unittest.TestCase):
         })
         game._apply_start_game()
         return game
+
+    def open_playthrough_debug_menu(self, game: Game) -> None:
+        game.fonts = FontResources()
+        game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
+        game.update()
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertFalse(game.showing_field)
+
+        confirm = InputState(confirm=InputButton(triggered=True))
+        game.input_reader.poll.return_value = confirm
+        game.command_cursor.select_key("config")
+        game.update()
+        game.settings_cursor.select_key("debug")
+        game.update()
+        self.assertIsNotNone(game.debug_screen)
+
+    def test_playthrough_debug_flag_edits_survive_return_from_settings(self):
+        for in_dungeon in (False, True):
+            with self.subTest(in_dungeon=in_dungeon):
+                game = self.playthrough()
+                if in_dungeon:
+                    game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+                    game._apply_debug_dungeon()
+                    scene = game.debug_dungeon_scene
+                    checkpoint = DungeonCheckpoint("trial", "spring", 0, True)
+                    scene.resume(checkpoint)
+
+                self.open_playthrough_debug_menu(game)
+                self.assertEqual(game.debug_screen.teleport_targets, ())
+                game.debug_screen.main_cursor.select_key("event_flags")
+                game.update()
+                game.debug_screen.flag_menu.cursor.select_key("test.opened")
+                game.update()
+                self.assertIn("test.opened", game.save_data.event_flags)
+
+                game.input_reader.poll.return_value = InputState(cancel=InputButton(triggered=True))
+                game.update()  # Flag list to debug menu.
+                game.update()  # Debug menu to settings.
+                self.assertIsNone(game.debug_screen)
+                self.assertTrue(game.settings_cursor.active)
+                game.update()  # Settings to party menu.
+                game.update()  # Party menu to exploration.
+                while game.fade.is_active:
+                    game._update_fade()
+                self.assertTrue(game.showing_field)
+                if in_dungeon:
+                    self.assertIs(game.debug_dungeon_scene, scene)
+                    self.assertEqual(scene.progress.checkpoint(), checkpoint)
+                else:
+                    game.input_reader.poll.return_value = InputState()
+                    game.update()
+                    self.assertEqual(
+                        [entry.id for entry, _name in game.playthrough_scene.entries],
+                        ["open", "trial"],
+                    )
+
+    def test_playthrough_debug_encounter_returns_to_same_dungeon_step(self):
+        game = self.playthrough()
+        game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+        game._apply_debug_dungeon()
+        scene = game.debug_dungeon_scene
+        checkpoint = DungeonCheckpoint("trial", "spring", 0, True)
+        scene.resume(checkpoint)
+        self.open_playthrough_debug_menu(game)
+
+        game.debug_screen.main_cursor.select_key("encounter")
+        game.update()
+        game.debug_screen.encounter_menu.cursor.select_key("start")
+        encounter = BattleEncounter(("Giant Spider",))
+        with patch.object(game, "_create_random_battle_encounter", return_value=encounter):
+            game.update()
+        self.assertIsNotNone(game.encounter_transition)
+        self.assertIs(game.pending_debug_battle_encounter, encounter)
+        self.assertIsNone(game.debug_screen)
+        self.assertTrue(game.showing_field)
+
+        game.battle_scene = Mock(return_bgm_start_sec=0.0)
+        game.party[0].hp = 1
+        before_return = scene.window
+        game.battle_return_result = BattleResult.VICTORY
+        game._apply_battle_return()
+        self.assertIs(game.debug_dungeon_scene, scene)
+        self.assertEqual(scene.progress.checkpoint(), checkpoint)
+        self.assertEqual(game.save_data.battle_count, 1)
+        self.assertIsNot(scene.window, before_return)
+        self.assertEqual(scene.party[0].hp, 1)
 
     def test_playthrough_starts_at_menu_and_updates_conditions_from_simple_event(self):
         game = self.playthrough()

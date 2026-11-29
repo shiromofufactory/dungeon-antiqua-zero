@@ -3,9 +3,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tests.game_data_fixtures import FIXTURE_DIR, load_mock_items, load_fixture_monsters
 
-from game_data import load_items, load_monsters
 from input import Direction, InputButton, InputState
 from resistance import ResistanceType
 from resources import FontRole
@@ -80,13 +79,13 @@ class InformationMenuOverlayTest(unittest.TestCase):
         images = Mock()
         images.image.return_value = object()
         overlay = InformationMenuOverlay(
-            monsters=load_monsters(),
+            monsters=load_fixture_monsters(),
             monster_records={} if records is None else records,
-            items=load_items(),
+            items=load_mock_items(),
             logs=[] if logs is None else logs,
             mission_message_ids=mission_message_ids,
             settings=Settings(language=language),
-            texts=TextCatalog.from_json(APP_ROOT / "data" / "texts.json"),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             event_messages=(
                 EventMessageCatalog.from_records(())
                 if event_messages is None
@@ -360,7 +359,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         self.assertIsNone(overlay.monster_list_window)
 
     def test_registered_monsters_are_listed_in_master_order(self) -> None:
-        monsters = load_monsters()
+        monsters = load_fixture_monsters()
         overlay = self.create_overlay(
             {
                 monsters[4].key: set(),
@@ -404,7 +403,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         )
 
     def test_incomplete_record_hides_stats_and_identification_details(self) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         overlay = self.create_overlay({monster.key: {"profile", "FIRE"}})
         self.open_monster_book(overlay)
 
@@ -423,7 +422,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
 
     def test_partial_affinities_keep_fixed_slots_in_every_language(self) -> None:
         monster = next(
-            monster for monster in load_monsters()
+            monster for monster in load_fixture_monsters()
             if ResistanceType.FIRE in monster.weaknesses
         )
         for language in Language:
@@ -447,7 +446,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
                     self.assertEqual(text.text, f"%{resistance.value}{suffix}%")
 
     def test_unidentified_monster_shows_known_treasure(self) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         for flag in (
             MONSTER_TREASURE_IDENTIFIED_FIELD_KEY,
             MONSTER_TREASURE_ACQUIRED_FIELD_KEY,
@@ -464,7 +463,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
     def test_complete_record_shows_level_stats_affinities_and_unknown_treasure(
         self,
     ) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         overlay = self.create_overlay(
             {monster.key: set(MONSTER_COMBAT_FIELD_KEYS)}
         )
@@ -509,7 +508,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         )
 
     def test_identify_reveals_the_monster_treasure_name(self) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         fields = set(MONSTER_COMBAT_FIELD_KEYS)
         fields.add(MONSTER_TREASURE_IDENTIFIED_FIELD_KEY)
         overlay = self.create_overlay({monster.key: fields})
@@ -523,7 +522,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         self.assertIn(f"おたから：{expected_item}", detail)
 
     def test_treasure_name_requires_the_per_monster_acquired_flag(self) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         fields = set(MONSTER_COMBAT_FIELD_KEYS)
         fields.add(MONSTER_TREASURE_ACQUIRED_FIELD_KEY)
         overlay = self.create_overlay({monster.key: fields})
@@ -539,7 +538,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
     def test_boss_hp_is_shown_after_complete_identification(self) -> None:
         number, monster = next(
             (number, monster)
-            for number, monster in enumerate(load_monsters(), start=1)
+            for number, monster in enumerate(load_fixture_monsters(), start=1)
             if monster.boss_type == 1
         )
         overlay = self.create_overlay(
@@ -565,7 +564,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         )
 
     def test_type_two_boss_hp_requires_the_identified_defeat_record(self) -> None:
-        monster = next(monster for monster in load_monsters() if monster.boss_type == 2)
+        monster = next(monster for monster in load_fixture_monsters() if monster.boss_type == 2)
         for unlocked in (False, True):
             with self.subTest(unlocked=unlocked):
                 fields = set(MONSTER_COMBAT_FIELD_KEYS)
@@ -580,7 +579,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
                 self.assertNotIn("？？？？", mp_line)
 
     def test_up_down_and_page_inputs_move_through_all_registered_entries(self) -> None:
-        monsters = load_monsters()
+        monsters = load_fixture_monsters()
         overlay = self.create_overlay({monster.key: set() for monster in monsters})
         self.open_monster_book(overlay)
 
@@ -597,7 +596,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         self.assertEqual(overlay.selected_monster_index, 0)
 
     def test_cancel_returns_to_submenu_before_closing_information(self) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         overlay = self.create_overlay({monster.key: set()})
         self.open_monster_book(overlay)
 
@@ -613,7 +612,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         blt: Mock,
         _draw_window: Mock,
     ) -> None:
-        monster = load_monsters()[0]
+        monster = load_fixture_monsters()[0]
         overlay = self.create_overlay({monster.key: set()})
         self.open_monster_book(overlay)
 

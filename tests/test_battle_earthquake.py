@@ -5,7 +5,7 @@ from dataclasses import replace
 from unittest.mock import Mock, PropertyMock, call, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401
-from tools.screen_mocks._fixtures import load_mock_items
+from tests.game_data_fixtures import load_mock_items, load_fixture_records
 from auto_battle_simulation import BattleForecast
 from battle_magic import SpellAffinity
 from battle_physical import resolve_earthquake_attack
@@ -14,7 +14,6 @@ from member import EquipmentSlot, FormationRow, Race
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, monster_action_candidates
 from resistance import ResistanceType
-from resources import load_record_array
 from scenes.battle import (
     BattleMonster, DAMAGE_POPUP_FRAME_COUNT, EARTHQUAKE_SHAKE_FRAME_COUNT,
     EARTHQUAKE_SHAKE_AMPLITUDE,
@@ -49,7 +48,7 @@ class EarthquakeRuleTest(unittest.TestCase):
         self.assertEqual(result.damage, 0)
 
     def test_registered_behemoth_has_counter_power_hit_and_earthquake(self):
-        record = next(r for r in load_record_array("monsters.json") if r["name_en"] == "Behemoth")
+        record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Behemoth")
         actor = BattleMonster.from_record(record, is_front_row=True)
         self.assertEqual(actor.special_actions, (
             MonsterSpecialAction.COUNTER, MonsterSpecialAction.POWER_HIT,

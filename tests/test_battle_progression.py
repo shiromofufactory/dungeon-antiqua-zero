@@ -3,8 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from tools._bootstrap import APP_ROOT
-from tools.screen_mocks._fixtures import load_mock_items
+from tests.game_data_fixtures import load_mock_items
 
 from member import (
     Member,
