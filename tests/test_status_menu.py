@@ -144,12 +144,12 @@ class StatusMenuTest(unittest.TestCase):
                 for member in mock.party
             ],
             [
-                (1, 47, 12),
-                (3, 59, 16),
-                (18, 178, 26),
-                (6, 80, 15),
+                (1, 47, 20),
+                (3, 59, 25),
+                (18, 178, 34),
+                (6, 80, 22),
                 (11, 138, 0),
-                (8, 114, 18),
+                (8, 114, 26),
             ],
         )
         self.assertEqual(
@@ -176,7 +176,7 @@ class StatusMenuTest(unittest.TestCase):
         placed = {(item.x, item.y): item.text for item in texts}
         placements = {(item.x, item.y): item for item in texts}
         self.assertEqual(placed[(6, 14)], "ＨＰ　　４７／　４７")
-        self.assertEqual(placed[(6, 17)], "ＭＰ　　１２／　１２")
+        self.assertEqual(placed[(6, 17)], "ＭＰ　　２０／　２０")
         self.assertEqual(placements[(6, 17)].color, DEFAULT_TEXT_COLOR)
         self.assertEqual(placed[(22, 20)], "ＯＫ")
         self.assertEqual(placed[(6, 26)], "ちから")

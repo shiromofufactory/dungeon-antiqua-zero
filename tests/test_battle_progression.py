@@ -703,8 +703,8 @@ class BattleProgressionTest(unittest.TestCase):
 
         self.assertEqual(member.internal_level, 5)
         self.assertEqual(member.proficiency(ProficiencyKind.MYSTIC).level, 2)
-        self.assertEqual(member.max_mp, 11)
-        self.assertEqual(member.calculated_max_mp(), 14)
+        self.assertEqual(member.max_mp, 18)
+        self.assertEqual(member.calculated_max_mp(), 21)
 
     def test_mp_recipient_alone_is_excluded_from_hp_growth(self) -> None:
         first = Member.from_record(member_record("First"))

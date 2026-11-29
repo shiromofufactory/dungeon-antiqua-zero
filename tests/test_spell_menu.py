@@ -88,7 +88,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(member_texts[(MEMBER_TEXT_X, MEMBER_MP_LABEL_Y)], "ＭＰ")
         self.assertEqual(
             member_texts[(MEMBER_TEXT_X, MEMBER_MP_VALUE_Y)],
-            "　１２／　１２",
+            "　２０／　２０",
         )
         self.assertEqual(mock._point_text(16, 255), "　１６／２５５")
         self.assertIs(mock.phase, SpellSelectionPhase.CASTER)
@@ -284,7 +284,7 @@ class SpellMenuTest(unittest.TestCase):
         member_texts = {(text.x, text.y): text.text for text in mock.member_window.texts}
         self.assertEqual(
             member_texts[(MEMBER_TEXT_X, MEMBER_MP_VALUE_Y)],
-            "　１３／　１６",
+            "　２２／　２５",
         )
         party_texts = {(text.x, text.y): text.text for text in mock.party_window.texts}
         self.assertEqual(party_texts[(PARTY_TEXT_X, PARTY_HP_Y)], "ＨＰ　４７")

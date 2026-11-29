@@ -611,7 +611,7 @@ class EventRunnerTest(unittest.TestCase):
             current = alvan.proficiency(kind)
             self.assertEqual((current.level, current.progress), expected)
         self.assertEqual((alvan.hp, alvan.max_hp), (90, 90))
-        self.assertEqual((alvan.mp, alvan.max_mp), (9, 9))
+        self.assertEqual((alvan.mp, alvan.max_mp), (13, 13))
 
     def test_rejoining_preserves_proficiency_at_or_above_the_mode_cap(self) -> None:
         self.party.join("Alvan")

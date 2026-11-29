@@ -520,7 +520,7 @@ class GameTest(unittest.TestCase):
         )
         self.assertEqual(
             party_texts[(PARTY_POINT_TEXT_X, 8)].text,
-            "ＭＰ　　１２／　１２",
+            "ＭＰ　　２０／　２０",
         )
         self.assertEqual(party_texts[(PARTY_NAME_TEXT_X, 13)].text, "セリオン")
         self.assertEqual(

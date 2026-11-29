@@ -905,22 +905,12 @@ class Member:
                     f"{kind.value}"
                 )
 
-        maximum_spell_level = max(
-            self.proficiency(kind).level for kind in SPELL_PROFICIENCY_KINDS
-        )
-        calculated_max_mp = min(
-            self.definition.base_mp
-            * (11 + self.internal_level)
-            * (7 + maximum_spell_level)
-            // 200,
-            MAX_MP,
-        )
         if self.max_hp is None:
             self.max_hp = self.calculated_max_hp()
         if self.hp is None:
             self.hp = self.max_hp
         if self.max_mp is None:
-            self.max_mp = calculated_max_mp
+            self.max_mp = self.calculated_max_mp()
         if self.mp is None:
             self.mp = self.max_mp
         for name in ("hp", "max_hp", "mp", "max_mp"):
@@ -1202,11 +1192,11 @@ class Member:
         internal_level: int,
         maximum_spell_level: int,
     ) -> int:
-        return (
+        return int(
             self.definition.base_mp
-            * (11 + internal_level)
             * (7 + maximum_spell_level)
-            // 200
+            * (15 + internal_level**0.96)
+            * 0.006
         )
 
     @property

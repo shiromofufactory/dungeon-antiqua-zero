@@ -110,8 +110,8 @@ class MenuSpellProgressionTest(unittest.TestCase):
 
         self.assertEqual((growth.before_total, growth.after_total), (198, 200))
         self.assertEqual(sacred.level, 2)
-        self.assertEqual(self.member.max_mp, 11)
-        self.assertEqual(self.member.calculated_max_mp(), 14)
+        self.assertEqual(self.member.max_mp, 18)
+        self.assertEqual(self.member.calculated_max_mp(), 21)
 
     def test_rejects_weapon_proficiency_and_invalid_mp(self) -> None:
         with self.assertRaisesRegex(ValueError, "spell school"):

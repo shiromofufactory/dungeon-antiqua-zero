@@ -576,7 +576,9 @@ BattleSceneは全画面フラッシュを `PaletteShifter.set_screen_flash()` �
 Pyxel非依存の `systems/spell_progression.py` で [熟練度加算](./features/field.md#メインメニュー) を行う。
 参照するLVは `Member` の武器種と呪文種の定義を使い、セイクリッドを除いて最高値を求める。
 熟練度の繰り上げと上限は `Member` の熟練度モデルを使い、レベル上昇時は共通成長規則で最大MPを
-1段分だけ理論値へ近づける。`ui/spell_proficiency.py` は
+1段分だけ理論値へ近づける。初加入・再加入時の初期化と戦闘・メニュー呪文での成長は、
+`Member` の [同じ最大MPの理論値](./features/battle.md#最大hp最大mpの成長) を参照する。
+`ui/spell_proficiency.py` は
 呪文メニューとオート回復で使う小Windowの文言・補間規則を共有し、各Overlayが配置と表示期間を所有する。
 補間時間は [フィールド](./features/field.md) を参照する。呪文自体のSEとの競合を避けるため、
 このメニュー経路の数字変化SEは再生しない。

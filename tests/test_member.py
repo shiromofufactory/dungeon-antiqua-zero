@@ -727,14 +727,24 @@ class MemberTest(unittest.TestCase):
         self.assertEqual(self.member.internal_level, 1)
         self.assertEqual(self.member.hp, 47)
         self.assertEqual(self.member.max_hp, 47)
-        self.assertEqual(self.member.mp, 12)
-        self.assertEqual(self.member.max_mp, 12)
+        self.assertEqual(self.member.mp, 20)
+        self.assertEqual(self.member.max_mp, 20)
+
+    def test_fiora_max_mp_theory_uses_current_internal_and_highest_spell_levels(self) -> None:
+        self.member.awaken()
+        for internal_level, spell_level, expected in (
+            (35, 1, 58), (35, 9, 117), (99, 1, 126), (99, 9, 252),
+        ):
+            with self.subTest(internal_level=internal_level, spell_level=spell_level):
+                self.member.internal_level = internal_level
+                self.member.proficiency(ProficiencyKind.MYSTIC).level = spell_level
+                self.assertEqual(self.member.calculated_max_mp(), expected)
 
     def test_maximum_points_remain_stored_when_internal_level_changes(self) -> None:
         self.member.internal_level = 2
 
         self.assertEqual((self.member.hp, self.member.max_hp), (47, 47))
-        self.assertEqual((self.member.mp, self.member.max_mp), (12, 12))
+        self.assertEqual((self.member.mp, self.member.max_mp), (20, 20))
 
     def test_max_hp_growth_is_limited_to_one_internal_level_step(self) -> None:
         self.member.internal_level = 5
@@ -756,9 +766,9 @@ class MemberTest(unittest.TestCase):
         )
 
         self.assertEqual(amount, 1)
-        self.assertEqual(self.member.max_mp, 13)
-        self.assertEqual(self.member.mp, 12)
-        self.assertEqual(self.member.calculated_max_mp(), 17)
+        self.assertEqual(self.member.max_mp, 21)
+        self.assertEqual(self.member.mp, 20)
+        self.assertEqual(self.member.calculated_max_mp(), 25)
 
     def test_max_mp_growth_uses_one_spell_level_step_after_spell_level_up(
         self,
@@ -770,10 +780,10 @@ class MemberTest(unittest.TestCase):
             maximum_spell_level_increased=True
         )
 
-        self.assertEqual(amount, 2)
-        self.assertEqual(self.member.max_mp, 14)
-        self.assertEqual(self.member.mp, 12)
-        self.assertEqual(self.member.calculated_max_mp(), 19)
+        self.assertEqual(amount, 3)
+        self.assertEqual(self.member.max_mp, 23)
+        self.assertEqual(self.member.mp, 20)
+        self.assertEqual(self.member.calculated_max_mp(), 28)
 
     def test_growth_steps_use_uncapped_values_near_point_limits(self) -> None:
         member = Member.from_record_at_internal_level(
@@ -796,6 +806,7 @@ class MemberTest(unittest.TestCase):
             99,
         )
         self.assertEqual((member.hp, member.max_hp), (999, 999))
+        self.assertEqual((member.mp, member.max_mp), (255, 255))
         member.hp = member.max_hp = 980
         member.mp = member.max_mp = 240
 
@@ -806,6 +817,7 @@ class MemberTest(unittest.TestCase):
 
         self.assertEqual((hp_amount, member.max_hp), (15, 995))
         self.assertEqual((mp_amount, member.max_mp), (15, 255))
+        self.assertEqual(member.mp, 240)
 
     def test_initial_skills_and_equipment_are_copied_to_member_state(self) -> None:
         dagger = self.item("DAGGER", "RIGHT", "KNIFE")
@@ -925,7 +937,7 @@ class MemberTest(unittest.TestCase):
 
         self.assertEqual(member.internal_level, 3)
         self.assertEqual((member.hp, member.max_hp), (59, 59))
-        self.assertEqual((member.mp, member.max_mp), (16, 16))
+        self.assertEqual((member.mp, member.max_mp), (25, 25))
         self.assertEqual(
             (
                 member.proficiency(ProficiencyKind.SPEAR).level,
