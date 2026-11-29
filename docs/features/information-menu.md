@@ -119,7 +119,8 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
 
 `profile` と全 `ResistanceType` が `revealed_field_keys` に揃った場合を完全識別とする。
 `treasure_identified` と `treasure_acquired` は完全識別の判定へ含めない。完全識別後は
-最大HPと最大MPを開示する。お宝と属性は完全識別を待たず、個別の判明状態で表示する。
+最大HPと最大MPを開示する。ただし `is_boss=2` の最大HPには、識別済み個体の撃破による
+`identified_defeat` も必要とする。お宝と属性は完全識別を待たず、個別の判明状態で表示する。
 未完全識別でも `monster_book.unidentified` のメッセージは表示しない。
 
 `profile` 開示後は、`shadow=1/2` のモンスター名に飛行アイコン `%FLY%` を併記する。
@@ -134,8 +135,6 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
 
 LVはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。「おたから」「たいせい」
 「じゃくてん」は開示状態や内容にかかわらず通常色で表示する。
-
-ボスを含め、完全識別後は最大HPを実値で表示する。
 
 画像は `image_id` の `monsters/{image_id}` を使い、詳細Window内のDA2相当位置へ原寸表示する。
 表示名や一覧順から画像を推測しない。
@@ -177,7 +176,7 @@ LVはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。
 - 一覧に遭遇済みモンスターだけがマスター順で表示され、No.は未遭遇分を詰めない。
 - 不完全記録でもLVは実値を表示し、HP・MPは未開示とする。お宝・相性は個別の判明状態で表示する。
 - 未完全識別のメッセージを表示せず、縦96pxの画像が弱点アイコン列と重ならない。
-- 完全識別後はボスを含めて最大HPを表示する。
+- 完全識別後は最大HPを表示する。`is_boss=2` は識別済み個体を撃破するまでは `？？？？` と表示する。
 - お宝名はアイテム図鑑ではなく、そのモンスターの `treasure_identified` または
   `treasure_acquired` で開示される。
 - セーブ・ロード後も同じ一覧と開示段階が復元される。

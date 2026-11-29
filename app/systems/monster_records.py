@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 if __package__ == "systems":
     from resistance import ResistanceType
@@ -15,6 +15,7 @@ else:
 MONSTER_PROFILE_FIELD_KEY = "profile"
 MONSTER_TREASURE_ACQUIRED_FIELD_KEY = "treasure_acquired"
 MONSTER_TREASURE_IDENTIFIED_FIELD_KEY = "treasure_identified"
+MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY = "identified_defeat"
 MONSTER_COMBAT_FIELD_KEYS = frozenset(
     (
         MONSTER_PROFILE_FIELD_KEY,
@@ -24,6 +25,12 @@ MONSTER_COMBAT_FIELD_KEYS = frozenset(
 MONSTER_IDENTIFY_FIELD_KEYS = frozenset(
     (*MONSTER_COMBAT_FIELD_KEYS, MONSTER_TREASURE_IDENTIFIED_FIELD_KEY)
 )
+
+
+def monster_hp_is_unlocked(boss_type: int, revealed_fields: Collection[str]) -> bool:
+    """Return whether Identify may disclose this monster's HP."""
+
+    return boss_type != 2 or MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY in revealed_fields
 
 
 class MonsterRecordSystem:
@@ -67,6 +74,11 @@ class MonsterRecordSystem:
         """Reveal every field discovered by ZERO's Identify skill."""
 
         self._fields(monster_key).update(MONSTER_IDENTIFY_FIELD_KEYS)
+
+    def record_identified_defeat(self, monster_key: str) -> None:
+        """Unlock HP for a type-2 boss defeated while identified."""
+
+        self._fields(monster_key).add(MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY)
 
     def record_treasure_acquired(self, monster_key: str) -> None:
         """Remember that this monster has successfully yielded its treasure."""
@@ -120,9 +132,11 @@ class MonsterRecordSystem:
 
 __all__ = [
     "MONSTER_COMBAT_FIELD_KEYS",
+    "MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY",
     "MONSTER_IDENTIFY_FIELD_KEYS",
     "MONSTER_PROFILE_FIELD_KEY",
     "MONSTER_TREASURE_ACQUIRED_FIELD_KEY",
     "MONSTER_TREASURE_IDENTIFIED_FIELD_KEY",
     "MonsterRecordSystem",
+    "monster_hp_is_unlocked",
 ]

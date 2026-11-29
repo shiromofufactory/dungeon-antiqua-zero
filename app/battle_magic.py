@@ -114,6 +114,7 @@ class SpellDamageResult:
     damage: int
     affinity: SpellAffinity = SpellAffinity.NORMAL
     is_miss: bool = False
+    instant_death: bool = False
 
 
 @dataclass(frozen=True)
@@ -371,7 +372,7 @@ def resolve_attack_spell(
             success_roll=roll_status(),
         )
         if result.success:
-            return SpellDamageResult(target_hp, result.affinity)
+            return SpellDamageResult(target_hp, result.affinity, instant_death=True)
 
     return resolve_spell_damage(
         intensity=spell.intensity,

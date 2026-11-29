@@ -92,10 +92,35 @@ class AbaddonSpellLearningTest(unittest.TestCase):
         )
         self.actor = BattleMonster.from_record(record, is_front_row=True)
         self.scene = spell_scene(self.actor)
+
+    def equip_resistances(self) -> None:
+        items = load_mock_items()
         for member in self.scene.party:
-            member.magic_shield = True
+            member.equipment = member.equipment.replaced({
+                EquipmentSlot.ARM: items["MIRACLE RING"],
+                EquipmentSlot.BODY: items["FROSTY CHAIN"],
+            })
+
+    def test_magic_shield_resistance_is_known_immediately_and_only_while_active(self) -> None:
+        scene, actor = self.scene, self.actor
+        curse, freeze, purge = (scene.spells[key] for key in ("CURSE", "FREEZE2", "PURGE"))
+        scene.party[0].magic_shield = True
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (1,))
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
+
+        scene.party[1].magic_shield = True
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, ())
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, ())
+        self.assertEqual(scene._evaluate_monster_spell(actor, purge).targets, (0, 1))
+        self.assertFalse(actor.state.tested_party_affinities)
+
+        for member in scene.party:
+            member.magic_shield = False
+        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0, 1))
+        self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
 
     def test_curse_tests_one_member_and_does_not_reveal_other_attributes(self) -> None:
+        self.equip_resistances()
         scene, actor = self.scene, self.actor
         curse = scene.spells["CURSE"]
         freeze = scene.spells["FREEZE2"]
@@ -110,14 +135,12 @@ class AbaddonSpellLearningTest(unittest.TestCase):
         self.assertTrue(scene._begin_monster_spell(actor, curse))
         self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 1)
         self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, ())
-        scene.party[0].magic_shield = False
-        self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0,))
 
-        scene.party[0].magic_shield = True
         actor.restore()
         self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0, 1))
 
     def test_all_target_spell_still_hits_every_member_if_any_resistance_is_unknown(self) -> None:
+        self.equip_resistances()
         scene, actor = self.scene, self.actor
         freeze = scene.spells["FREEZE2"]
         with patch.object(scene, "_reflects_spell", side_effect=lambda side, index: index == 1):

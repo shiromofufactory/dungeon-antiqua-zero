@@ -136,6 +136,7 @@ class AutoCombatant:
     focus: int | None = None
     known_fields: frozenset[str] = frozenset()
     hp_displayed: bool = False
+    hp_display_locked: bool = False
     species_key: str = ""
     tribe: MonsterTribe | None = None
     floating: bool = False
@@ -282,6 +283,8 @@ class AutoBattleSnapshot:
     surprise_deferred: frozenset[int] = frozenset()
     consumables: tuple[tuple[Item, int], ...] = ()
     monster_area_attack_attacker: int | None = None
+    # Party numbers whose last turn was followed by another member's HP heal.
+    ally_healed_since_turn: frozenset[int] = frozenset()
 
     def __post_init__(self) -> None:
         numbers = {c.number for c in self.combatants}

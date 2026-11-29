@@ -9,7 +9,9 @@ from auto_battle_simulation import BattleForecast
 from battle_magic import SpellAffinity, SpellDamageResult, resolve_attack_spell, resolve_spell_damage
 from member import Member
 from resistance import ResistanceType
+from scenes.battle import CRITICAL_FLASH_FRAME_COUNT, CRITICAL_MARKER_FRAME_COUNT, CRITICAL_MARKER_WIDTH
 from spell_effect import load_spell_effects
+from state import Settings
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene, spellcaster
 from tools.screen_mocks._fixtures import load_mock_spells
@@ -20,9 +22,9 @@ class DistortionRuleTest(unittest.TestCase):
         spell = load_mock_spells()["DISTORTION"]
         death = frozenset({ResistanceType.DEATH})
         for status_roll, weaknesses, resistances, expected, rolls_damage in (
-            (11, frozenset(), frozenset(), SpellDamageResult(800), False),
+            (11, frozenset(), frozenset(), SpellDamageResult(800, instant_death=True), False),
             (12, frozenset(), frozenset(), SpellDamageResult(288), True),
-            (19, death, frozenset(), SpellDamageResult(800, SpellAffinity.WEAK), False),
+            (19, death, frozenset(), SpellDamageResult(800, SpellAffinity.WEAK, instant_death=True), False),
             (0, death, death, SpellDamageResult(96, SpellAffinity.RESIST), True),
         ):
             with self.subTest(roll=status_roll, weaknesses=weaknesses, resistances=resistances):
@@ -66,13 +68,43 @@ class DistortionSceneTest(unittest.TestCase):
                     self.assertTrue(scene._begin_monster_spell(actor, spell))
                     presentation = scene.action_presentation
                     self.assertEqual(hp, target.hp)
-                    for _ in range(presentation.result_start_frame):
+                    for _ in range(presentation.result_start_frame - 1):
                         scene._update_action_presentation()
+                    self.assertFalse(scene._critical_flash_visible())
+                    scene._update_action_presentation()
                     self.assertEqual(target.hp, 0 if instant_death else hp - expected_damage)
+                    self.assertEqual(scene._critical_flash_visible(), instant_death)
                     sound.assert_called_once_with("spell_distortion")
+                    scene.settings = Settings(screen_flash_enabled=False)
+                    self.assertFalse(scene._critical_flash_visible())
+                    with patch.object(scene, "_draw_critical_marker") as draw:
+                        scene._draw_critical_markers()
+                    if instant_death:
+                        draw.assert_called_once_with(*scene._party_draw_position(0))
+                    else:
+                        draw.assert_not_called()
 
-    def test_reflection_checks_the_actual_recipient_and_defeats_the_caster(self):
+    def test_lethal_fallback_damage_has_no_flash_or_smash(self):
         actor = spellcaster(magic=1, spell_key="DISTORTION")
+        scene = spell_scene(actor)
+        scene.party[0].hp = 1
+        with (
+            patch("scenes.battle.random.choice", return_value=0),
+            patch("scenes.battle.random.randint", return_value=19),
+            patch("scenes.battle.random.random", return_value=0.0),
+        ):
+            self.assertTrue(scene._begin_monster_spell(actor, scene.spells["DISTORTION"]))
+            scene._apply_action_results(scene.action_presentation)
+        self.assertEqual(scene.party[0].hp, 0)
+        self.assertFalse(scene._critical_flash_visible())
+        scene.settings = Settings(screen_flash_enabled=False)
+        with patch.object(scene, "_draw_critical_marker") as draw:
+            scene._draw_critical_markers()
+        draw.assert_not_called()
+
+    def test_reflected_instant_death_uses_critical_timing_at_the_actual_recipient(self):
+        actor = spellcaster(magic=1, spell_key="DISTORTION")
+        actor.weaknesses = frozenset({ResistanceType.DEATH})
         scene = spell_scene(actor)
         scene._reflects_spell = Mock(return_value=True)
         hp = scene.party[0].hp
@@ -87,6 +119,23 @@ class DistortionSceneTest(unittest.TestCase):
             scene._apply_action_results(presentation)
         self.assertFalse(actor.is_alive)
         self.assertEqual(scene.party[0].hp, hp)
+        for _ in range(CRITICAL_FLASH_FRAME_COUNT):
+            self.assertTrue(scene._critical_flash_visible())
+            scene._update_spell_damage_popups()
+        self.assertFalse(scene._critical_flash_visible())
+
+        scene.settings = Settings(screen_flash_enabled=False)
+        _, y = scene._monster_base_position(0)
+        x = scene._monster_draw_x(0) + actor.width // 2 - CRITICAL_MARKER_WIDTH // 2
+        with patch.object(scene, "_draw_critical_marker") as draw, patch("scenes.battle.pyxel.blt") as blt:
+            scene._draw_critical_markers()
+            draw.assert_called_once_with(x, y + 20)
+            scene._draw_affinity_popups()
+            blt.assert_not_called()
+            for _ in range(CRITICAL_MARKER_FRAME_COUNT - CRITICAL_FLASH_FRAME_COUNT):
+                scene._update_spell_damage_popups()
+            scene._draw_critical_markers()
+            draw.assert_called_once()
 
 
 class DistortionForecastTest(AutoBattleFixtures, unittest.TestCase):

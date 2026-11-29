@@ -107,7 +107,7 @@
       "sound": 48
     },
     "spell_healing2": {
-      "sound": 22
+      "wav": "spell_healing1.wav"
     },
     "spell_magic_shield": {
       "sound": 38
@@ -141,6 +141,9 @@
     },
     "spell_distortion": {
       "sound": 40
+    },
+    "spell_heavengate": {
+      "sound": 27
     }
   }
 }

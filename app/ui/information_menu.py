@@ -26,6 +26,7 @@ if __package__ == "ui":
         MONSTER_TREASURE_ACQUIRED_FIELD_KEY,
         MONSTER_TREASURE_IDENTIFIED_FIELD_KEY,
     )
+    from systems.monster_records import monster_hp_is_unlocked
     from text_catalog import TextCatalog
 else:
     from ..input import Direction, InputState
@@ -46,6 +47,7 @@ else:
         MONSTER_TREASURE_ACQUIRED_FIELD_KEY,
         MONSTER_TREASURE_IDENTIFIED_FIELD_KEY,
     )
+    from ..systems.monster_records import monster_hp_is_unlocked
     from ..text_catalog import TextCatalog
 
 from .colors import BLUE_TEXT_COLOR
@@ -164,7 +166,11 @@ def monster_detail_texts(
     """Build the detail shared by the monster book and battle Identify."""
 
     fully_identified = MONSTER_COMBAT_FIELD_KEYS.issubset(revealed_fields)
-    hp_value = UNKNOWN_VALUE if not fully_identified else pad(monster.max_hp, 4)
+    hp_value = (
+        pad(monster.max_hp, 4)
+        if fully_identified and monster_hp_is_unlocked(monster.boss_type, revealed_fields)
+        else UNKNOWN_VALUE
+    )
     mp_value = UNKNOWN_VALUE if not fully_identified else pad(monster.max_mp, 4)
 
     def formatted(key: str, **values: str) -> str:

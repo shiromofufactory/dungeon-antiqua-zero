@@ -163,7 +163,7 @@ from monster import (
     MonsterCombatStats,
     MonsterSpecialAction,
     MonsterTribe,
-    monster_is_boss_from_record,
+    monster_boss_type_from_record,
     monster_shadow_from_record,
     monster_spell_keys_from_record,
     monster_special_actions_from_record,
@@ -223,6 +223,7 @@ from systems import (
     InventorySystem,
     MonsterRecordSystem,
 )
+from systems.monster_records import monster_hp_is_unlocked
 from text_catalog import TextCatalog
 from ui import (
     DEFAULT_TEXT_COLOR,
@@ -975,6 +976,7 @@ class BattleSpellDamageResult:
     affinity_x: int
     affinity_y: int
     is_miss: bool = False
+    instant_death: bool = False
 
 
 @dataclass(frozen=True)
@@ -1141,6 +1143,7 @@ class BattleSpellDamagePopup:
     damage: int
     is_miss: bool = False
     elapsed_frame: int = 0
+    smash_position: tuple[int, int] | None = None
 
     @property
     def completed(self) -> bool:
@@ -1779,7 +1782,7 @@ class BattleMonster:
     is_front_row: bool
     state: MonsterBattleState
     agility: int
-    is_boss: bool = False
+    boss_type: int = 0
     additional_effects: tuple[AdditionalEffect, ...] = ()
     special_actions: tuple[MonsterSpecialAction, ...] = ()
     level: int = 1
@@ -1800,6 +1803,10 @@ class BattleMonster:
     shadow: int = 0
     tribe: MonsterTribe | None = None
     initial_is_front_row: bool = field(init=False)
+
+    @property
+    def is_boss(self) -> bool:
+        return self.boss_type != 0
 
     @property
     def spell_resistances(self) -> frozenset[ResistanceType]:
@@ -1841,7 +1848,7 @@ class BattleMonster:
         except MonsterDataError as error:
             raise BattleDataError(f"{key}.shadow must be 0, 1 or 2") from error
         try:
-            is_boss = monster_is_boss_from_record(record)
+            boss_type = monster_boss_type_from_record(record)
         except MonsterDataError as error:
             raise BattleDataError(f"{key}.is_boss must be 0, 1 or 2") from error
         try:
@@ -1864,7 +1871,7 @@ class BattleMonster:
             state=MonsterBattleState.from_record(record),
             combat_stats=MonsterCombatStats.from_record(record),
             agility=_required_nonnegative_integer(record, "agi", key),
-            is_boss=is_boss,
+            boss_type=boss_type,
             additional_effects=additional_effects,
             special_actions=monster_special_actions_from_record(record),
             level=_required_nonnegative_integer(record, "lv", key),
@@ -2065,6 +2072,7 @@ class BattleScene:
     character_states: Mapping[str, Member] | None = None
     next_knockout_bgm_id: str | None = None
     _monster_area_attack_cooldown = MonsterAreaAttackCooldown()
+    _first_monster_action: MonsterActionChoice | None = None
 
     @classmethod
     def create(
@@ -3099,7 +3107,9 @@ class BattleScene:
         self.auto_battle_planner = None
         self.auto_battle_log = []
         self.auto_battle_sequence = 0
+        self._ally_healed_since_turn: frozenset[int] = frozenset()
         self._monster_area_attack_cooldown = MonsterAreaAttackCooldown()
+        self._first_monster_action = None
         self.reinforcement_entrance_frames.clear()
         self._reinforcement_waiting_actor = None
         self._monster_call_pending = False
@@ -3607,6 +3617,7 @@ class BattleScene:
             if index in getattr(self, "escaped_monster_indexes", ()):
                 continue
             fields = frozenset(self.save_data.monster_records.get(monster.key, ()))
+            hp_unlocked = monster_hp_is_unlocked(monster.boss_type, fields)
             state = monster.state
             assert state.hp is not None and state.mp is not None
             combatants.append(
@@ -3659,7 +3670,8 @@ class BattleScene:
                     ),
                     monster_placement=self._monster_placement(index),
                     known_fields=fields,
-                    hp_displayed=index in self.identified_monster_indexes,
+                    hp_displayed=hp_unlocked and index in self.identified_monster_indexes,
+                    hp_display_locked=not hp_unlocked,
                 )
             )
         numbers = {id(visual): i for i, visual in enumerate(self.party_visuals)}
@@ -3692,6 +3704,7 @@ class BattleScene:
             surprise_deferred=frozenset(self.surprise_deferred_party_indexes),
             consumables=consumables,
             monster_area_attack_attacker=None if attacker is None else 5 + attacker,
+            ally_healed_since_turn=getattr(self, "_ally_healed_since_turn", frozenset()),
         )
 
     def _update_auto_thinking(self) -> None:
@@ -3974,6 +3987,8 @@ class BattleScene:
     def _begin_defeat_message(self) -> None:
         """Stop battle input and show DA2's persistent party-defeat message."""
 
+        self._first_monster_action = None
+        self.action_gauge_adjustment = 0.0
         if getattr(self, "knockout_queue", ()):
             self._begin_knockout_handoff()
             return
@@ -4711,7 +4726,7 @@ class BattleScene:
         if completion is FormationAnimationCompletion.COMPLETE_CURRENT_TURN:
             self._complete_current_turn()
         elif completion is FormationAnimationCompletion.START_TIMELINE:
-            if not self._begin_pending_party_counter():
+            if not self._begin_pending_party_counter() and not self._begin_monster_followup():
                 self._start_timeline_animation()
         elif completion is FormationAnimationCompletion.START_TIMELINE_REMOVAL:
             self._start_timeline_removal_animation()
@@ -5609,6 +5624,11 @@ class BattleScene:
             return False
         self.action_gauge_adjustment = gauge_adjustment
         if self.active_party_index is not None:
+            if effect_spell is not None and effect_spell.action is SpellAction.HEAL:
+                self._ally_healed_since_turn = frozenset(
+                    index for index in range(len(self.party))
+                    if index != self.active_party_index
+                )
             getattr(self, "hidden_party_indexes", set()).discard(
                 self.active_party_index
             )
@@ -6045,7 +6065,11 @@ class BattleScene:
                 landed = tuple(result for result in damage if not result.is_miss)
                 if damage:
                     total = (
-                        replace(landed[0], damage=sum(result.damage for result in landed))
+                        replace(
+                            landed[0],
+                            damage=sum(result.damage for result in landed),
+                            instant_death=any(result.instant_death for result in landed),
+                        )
                         if landed else damage[0]
                     )
                     if side == "enemy":
@@ -6441,6 +6465,7 @@ class BattleScene:
                     affinity_x=center_x - AFFINITY_ICON_WIDTH // 2,
                     affinity_y=base_y + 20,
                     is_miss=resolution.is_miss,
+                    instant_death=resolution.instant_death,
                 )
             )
         return tuple(results)
@@ -6652,16 +6677,20 @@ class BattleScene:
                 )
         drained = 0
         for result in ready(presentation.damage_results, "enemy"):
+            smash_position = None
             if not result.is_miss:
                 monster = self.monsters[result.target_index]
                 damage = monster.state.take_damage(result.damage)
                 drained += damage
+                if result.instant_death and damage:
+                    smash_position = result.popup_x - CRITICAL_MARKER_WIDTH // 2, result.affinity_y
             damage_popups.append(
                 BattleSpellDamagePopup(
                     result.popup_x,
                     result.popup_y,
                     result.damage,
                     is_miss=result.is_miss,
+                    smash_position=smash_position,
                 )
             )
         for result in ready(presentation.sleep_results, "enemy"):
@@ -6776,12 +6805,18 @@ class BattleScene:
                 )
 
         for result in ready(presentation.party_damage_results, "ally"):
+            smash_position = None
             if not result.is_miss:
                 damage = self._apply_monster_attack_damage(result.target_index, result.damage)
                 drained += damage
+                if result.instant_death and damage:
+                    smash_position = self._party_effect_position(result.target_index)
             if presentation.background_tint_color is None:
                 damage_popups.append(
-                    BattleSpellDamagePopup(result.popup_x, result.popup_y, result.damage, is_miss=result.is_miss)
+                    BattleSpellDamagePopup(
+                        result.popup_x, result.popup_y, result.damage,
+                        is_miss=result.is_miss, smash_position=smash_position,
+                    )
                 )
         if presentation.drain_party_index is not None and drained:
             self._apply_party_drain(presentation.drain_party_index, drained)
@@ -7730,6 +7765,7 @@ class BattleScene:
             raise RuntimeError("identify presentation requires a target")
         monster = self.monsters[target_index]
         self.monster_record_system.reveal_all_identify_fields(monster.key)
+        # Keep identification separate from HP visibility so defeat can unlock it.
         self.identified_monster_indexes.add(target_index)
         definition = self.monster_definitions_by_key[monster.key]
         if self.identify_text_factory is None:
@@ -8452,6 +8488,11 @@ class BattleScene:
             monster = self.monsters[index]
             if monster.is_alive:
                 monster.state.defeat()
+            if (
+                index in getattr(self, "identified_monster_indexes", ())
+                and monster.boss_type == 2
+            ):
+                self.monster_record_system.record_identified_defeat(monster.key)
         promote_rear_monsters_if_front_empty(self.monsters)
         self.phase = BattlePhase.MONSTER_DEATH
         self.dying_monster_indexes = dying_indexes
@@ -8918,7 +8959,7 @@ class BattleScene:
         return True
 
     def _complete_current_turn(self) -> None:
-        if self._begin_pending_monster_counter():
+        if self._begin_pending_monster_counter() or self._begin_monster_followup():
             return
         self._clear_turn_state()
         timeline = getattr(self, "timeline", ())
@@ -8930,6 +8971,34 @@ class BattleScene:
             self._start_timeline_removal_animation()
         else:
             self._start_timeline_animation()
+
+    def _begin_monster_followup(self) -> bool:
+        """Keep the current timeline head for its second action."""
+
+        if self._first_monster_action is None:
+            return False
+        actor = self.timeline[0]
+        if not actor.is_alive or actor.state.sleeping or actor.state.confused or actor.state.stunned:
+            return False
+        self._remove_defeated_party_from_timeline()
+        if self._party_is_defeated():
+            if getattr(self, "escape_requested", False) and not self._active_party_indexes():
+                self._begin_escape_animation()
+            else:
+                self._begin_defeat_message()
+            return True
+        self._reveal_hidden_party_if_all_unavailable()
+        completion = FormationAnimationCompletion.COMPLETE_CURRENT_TURN
+        if (
+            self._prune_surprise_pending_party(completion)
+            or self._begin_front_promotion_if_needed(completion)
+        ):
+            return True
+        self.monster_action = None
+        self.phase = BattlePhase.MONSTER_ACTION
+        self.blinking_monster_index = self._monster_index(actor)
+        self.monster_blink_frames_remaining = MONSTER_BLINK_FRAME_COUNT
+        return True
 
     def _clear_turn_state(self) -> None:
         """Release command and presentation state tied to the last action."""
@@ -8982,11 +9051,14 @@ class BattleScene:
 
     def _start_timeline_animation(self) -> None:
         self.inner_steel_recovery_index = None
+        self._first_monster_action = None
         actor = self._timeline_order.entries[0].actor
         if isinstance(actor, BattleCharacter) and isinstance(actor.member, Member):
             actor.member.elapse_silence_turn()
             actor.member.elapse_debuff_turn()
         elif isinstance(actor, BattleMonster):
+            if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
+                actor.state.elapse_silence_turn()
             actor.state.elapse_debuff_turn()
         self.timeline_advance = complete_timeline_action(
             self._timeline_order,
@@ -9065,6 +9137,8 @@ class BattleScene:
         """Slide the timeline after an escaping actor leaves permanently."""
 
         self.inner_steel_recovery_index = None
+        self._first_monster_action = None
+        self.action_gauge_adjustment = 0.0
         self.timeline_advance = remove_timeline_head(self._timeline_order)
         self.phase = BattlePhase.TIMELINE
         self.active_party_index = None
@@ -9194,6 +9268,11 @@ class BattleScene:
         advance = self.timeline_advance
         if advance is None:
             raise RuntimeError("timeline advance is not prepared")
+        if isinstance(advance.completed_actor, BattleCharacter):
+            self._ally_healed_since_turn = frozenset(
+                index for index in getattr(self, "_ally_healed_since_turn", ())
+                if self.party_visuals[index] is not advance.completed_actor
+            )
         self._timeline_order = ready_timeline_head(advance.after)
         self.timeline = self._timeline_order.actors
         self.timeline_advance = None
@@ -9437,14 +9516,17 @@ class BattleScene:
             self.monster_escape_animation_frame = 0
             if self._apply_turn_start_hp_change(actor):
                 return
+            double_action = MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions
             if actor.state.consume_stun():
-                actor.state.elapse_silence_turn()
+                if not double_action:
+                    actor.state.elapse_silence_turn()
                 self.blinking_monster_index = None
                 self.monster_blink_frames_remaining = 0
                 self._start_timeline_animation()
                 return
             if actor.state.elapse_sleep_turn():
-                actor.state.elapse_silence_turn()
+                if not double_action:
+                    actor.state.elapse_silence_turn()
                 self.blinking_monster_index = None
                 self.monster_blink_frames_remaining = 0
                 self._start_timeline_animation()
@@ -9456,7 +9538,8 @@ class BattleScene:
                 and confusion_turns > 0
                 and actor.state.elapse_confusion_turn()
             ):
-                actor.state.elapse_silence_turn()
+                if not double_action:
+                    actor.state.elapse_silence_turn()
                 self.phase = BattlePhase.MONSTER_ACTION
                 self.blinking_monster_index = self._monster_index(actor)
                 self.monster_blink_frames_remaining = MONSTER_BLINK_FRAME_COUNT
@@ -10329,7 +10412,8 @@ class BattleScene:
                 return
             self._monster_call_pending = False
             self._reinforcement_post_entrance_wait_frames = 0
-            self._start_timeline_animation()
+            if not self._begin_monster_followup():
+                self._start_timeline_animation()
             return
         if self.monster_blink_frames_remaining > 0:
             self.monster_blink_frames_remaining -= 1
@@ -10346,11 +10430,20 @@ class BattleScene:
             if not self._begin_confused_monster_action(actor):
                 self._start_timeline_animation()
             return
+        previous_action = self._first_monster_action
         action = self._select_monster_action(actor)
+        self._first_monster_action = None
         # Black Wind cures the caster's silence at impact, even on its last turn.
-        turn_was_silenced = (
-            action is not MonsterAction.BLACK_WIND and actor.state.elapse_silence_turn()
-        )
+        if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
+            turn_was_silenced = actor.state.silenced > 0
+            if previous_action is None and action not in (
+                None, MonsterAction.IDLE, MonsterAction.ESCAPE,
+            ):
+                self._first_monster_action = action
+        else:
+            turn_was_silenced = (
+                action is not MonsterAction.BLACK_WIND and actor.state.elapse_silence_turn()
+            )
         if action is None:
             self._start_timeline_animation()
             return
@@ -10617,7 +10710,7 @@ class BattleScene:
             intelligence=actor.intelligence,
             rotation_state=actor.state,
             learned_spell_keys=actor.spell_keys,
-            allow_area_attacks=self._monster_area_attack_cooldown.permits(actor.intelligence),
+            allow_area_attacks=self._monster_area_attack_is_available(actor),
         )
 
     def _targetable_monster_spell_keys(
@@ -10628,8 +10721,10 @@ class BattleScene:
 
         self._monster_spell_candidates: dict[str, MonsterSpellCandidate] = {}
         spells = tuple(self.spells[key] for key in actor.spell_keys)
-        allow_area_attacks = self._monster_area_attack_cooldown.permits(actor.intelligence)
-        for spell in monster_spell_evaluation_order(spells, actor.intelligence):
+        allow_area_attacks = self._monster_area_attack_is_available(actor)
+        for spell in monster_spell_evaluation_order(
+            spells, actor.intelligence, self._first_monster_action,
+        ):
             if not allow_area_attacks and is_monster_area_attack_spell(spell):
                 continue
             candidate = self._evaluate_monster_spell(actor, spell)
@@ -10638,6 +10733,12 @@ class BattleScene:
                 if candidate.priority:
                     break
         return tuple(self._monster_spell_candidates)
+
+    def _monster_area_attack_is_available(self, actor: BattleMonster) -> bool:
+        return self._monster_area_attack_cooldown.permits(
+            actor.intelligence,
+            attacker=self._monster_index(actor) if self._first_monster_action is not None else None,
+        )
 
     def _record_monster_area_attack(self, actor: BattleMonster) -> None:
         self._monster_area_attack_cooldown = self._monster_area_attack_cooldown.after_attack(
@@ -10649,8 +10750,8 @@ class BattleScene:
     ) -> frozenset[ResistanceType]:
         member = self.party[index]
         return known_party_resistances(
-            actor.intelligence, member.definition.key, member.spell_resistances,
-            actor.state.tested_party_affinities,
+            actor.intelligence, member.definition.key, member.resistances,
+            actor.state.tested_party_affinities, magic_shield=member.magic_shield,
         )
 
     def _record_monster_affinity_tests(
@@ -11071,6 +11172,7 @@ class BattleScene:
                     affinity_x=x + 8 - AFFINITY_ICON_WIDTH // 2,
                     affinity_y=y - 8,
                     is_miss=resolution.is_miss,
+                    instant_death=resolution.instant_death,
                 )
             )
         return tuple(results)
@@ -11653,7 +11755,7 @@ class BattleScene:
             ),
             tribe_resisted=tribe_resisted,
         )
-        self.action_gauge_adjustment = AIM_GAUGE_ADJUSTMENT
+        self.action_gauge_adjustment = getattr(self, "action_gauge_adjustment", 0.0) + AIM_GAUGE_ADJUSTMENT
         self._show_monster_action_message("battle.monster.charge")
 
     def _monster_charge_destination(
@@ -12393,6 +12495,11 @@ class BattleScene:
         settings = getattr(self, "settings", None)
         if settings is not None and not settings.screen_flash_enabled:
             return False
+        if any(
+            popup.smash_position is not None and popup.elapsed_frame < CRITICAL_FLASH_FRAME_COUNT
+            for popup in getattr(self, "spell_damage_popups", ())
+        ):
+            return True
         presentation = getattr(self, "attack_presentation", None)
         if (
             getattr(self, "phase", None) is BattlePhase.ATTACK_PRESENTATION
@@ -12418,12 +12525,21 @@ class BattleScene:
             < CRITICAL_FLASH_FRAME_COUNT
         )
 
+    def _visible_spell_smash_positions(self) -> tuple[tuple[int, int], ...]:
+        return tuple(
+            popup.smash_position
+            for popup in getattr(self, "spell_damage_popups", ())
+            if popup.smash_position is not None and popup.elapsed_frame < CRITICAL_MARKER_FRAME_COUNT
+        )
+
     def _draw_critical_markers(self) -> None:
         """Draw DA2's SMASH marker when screen flashes are reduced."""
 
         settings = getattr(self, "settings", None)
         if settings is None or settings.screen_flash_enabled:
             return
+        for position in self._visible_spell_smash_positions():
+            self._draw_critical_marker(*position)
         presentation = getattr(self, "attack_presentation", None)
         if (
             presentation is not None
@@ -13684,6 +13800,10 @@ class BattleScene:
 
         if index not in getattr(self, "identified_monster_indexes", ()):
             return
+        if monster.boss_type == 2 and not monster_hp_is_unlocked(
+            monster.boss_type, self.save_data.monster_records.get(monster.key, ())
+        ):
+            return
         baseline_y = y + monster.height + IDENTIFIED_MONSTER_HP_OFFSET_Y
         self._draw_small_text_with_edge(
             x + IDENTIFIED_MONSTER_HP_LABEL_OFFSET_X,
@@ -14276,7 +14396,16 @@ class BattleScene:
     def _draw_affinity_popups(self) -> None:
         """Draw static DA2-style WEAK/RESIST markers from image bank zero."""
 
+        settings = getattr(self, "settings", None)
+        smash_centers = set()
+        if settings is not None and not settings.screen_flash_enabled:
+            smash_centers = {
+                (x + CRITICAL_MARKER_WIDTH // 2, y)
+                for x, y in self._visible_spell_smash_positions()
+            }
         for popup in getattr(self, "affinity_popups", ()):
+            if (popup.x + AFFINITY_ICON_WIDTH // 2, popup.y) in smash_centers:
+                continue
             source_y = (
                 WEAK_ICON_SOURCE_Y
                 if popup.affinity is SpellAffinity.WEAK

@@ -101,12 +101,24 @@ class FireBreathSceneTest(unittest.TestCase):
         scene, actor = self.scene()
         actor.intelligence = 4
         actor.special_actions = (MonsterSpecialAction.FIRE_BREATH,)
+        ring = load_mock_items()["FLAME RING"]
         for member in scene.party:
-            member.magic_shield = True
+            member.equipment = member.equipment.replaced({EquipmentSlot.ARM: ring})
         self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
         self.begin(scene, actor)
         scene._monster_area_attack_cooldown = scene._monster_area_attack_cooldown.release(0)
         self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
+
+    def test_intelligence_four_avoids_fire_breath_if_every_target_has_magic_shield(self):
+        scene, actor = self.scene()
+        actor.intelligence = 4
+        actor.special_actions = (MonsterSpecialAction.FIRE_BREATH,)
+        for member in scene.party:
+            member.magic_shield = True
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
+        scene.party[0].magic_shield = False
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
+        self.assertFalse(actor.state.tested_party_affinities)
 
     def begin(self, scene, actor):
         actor.state.silenced = 4

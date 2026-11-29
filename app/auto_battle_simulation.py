@@ -79,7 +79,8 @@ if __package__:
     from .member import EquipmentSlot, Gender
     from .monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from .monster_ai import (
-        MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
+        MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
+        MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
@@ -163,7 +164,8 @@ else:
     from member import EquipmentSlot, Gender
     from monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from monster_ai import (
-        MonsterAction, MonsterAreaAttackCooldown, MonsterSpellAction, MonsterSpellTarget,
+        MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
+        MonsterSpellTarget,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
@@ -308,8 +310,8 @@ class ForecastActor:
 
     def known_target_resistances(self, target: ForecastActor) -> frozenset[ResistanceType]:
         return known_party_resistances(
-            self.spec.intelligence, target.spec.key, target.spell_resistances,
-            self.tested_party_affinities,
+            self.spec.intelligence, target.spec.key, target.spec.resistances,
+            self.tested_party_affinities, magic_shield=target.magic_shield,
         )
 
     @property
@@ -430,10 +432,12 @@ class BattleForecast:
             and item.use_spell_key in self.spells
         )
         self.item_quantities = {item.key: count for item, count in snapshot.consumables}
+        self.ally_healed_since_turn = set(snapshot.ally_healed_since_turn)
         self.turns = {n: 0 for n in self.actors}
         self.start_hp = {n: a.hp for n, a in self.actors.items()}
         self.fixed_breath_hp = False
-        self.breath_hp: dict[tuple[int, int, MonsterAction], int] = {}
+        self.breath_hp: dict[tuple[int, int, int, MonsterAction], int] = {}
+        self._enemy_action_index = 0
         self.original_alive = frozenset(
             n for n, a in self.actors.items() if not a.spec.enemy and a.is_alive
         )
@@ -487,7 +491,7 @@ class BattleForecast:
             actor.spec.number,
             self.turns[actor.spec.number],
             target,
-            purpose,
+            purpose + 32 * self._enemy_action_index,
         )
 
     def attack_targets(
@@ -856,7 +860,9 @@ class BattleForecast:
             for a in actions
             if a.spell_key and self.spells[a.spell_key].action is SpellAction.REVIVE
         ]
-        for stage in ("urgent", "cure", "heal", "revive"):
+        for stage in ("revive", "urgent", "cure", "heal"):
+            if stage == "heal" and number in self.ally_healed_since_turn:
+                continue
             targets = list(
                 (a for a in self.ally_actors if not a.is_alive and not a.removed)
                 if stage == "revive"
@@ -872,7 +878,7 @@ class BattleForecast:
             else:
                 targets.sort(key=lambda a: a.spec.number)
             for target in targets:
-                if stage == "urgent" and target.hp * 100 > target.max_hp * 35:
+                if stage == "urgent" and target.hp * 100 > target.max_hp * 40:
                     continue
                 if stage == "heal" and target.hp * 100 >= target.max_hp * 60:
                     continue
@@ -1260,6 +1266,10 @@ class BattleForecast:
 
     def cast(self, actor, action):
         spell = self.spells[action.spell_key]
+        if spell.action is SpellAction.HEAL and not actor.spec.enemy and action.targets:
+            self.ally_healed_since_turn = {
+                ally.spec.number for ally in self.ally_actors if ally is not actor
+            }
         reflected_damage = 0
         mp_drain_counters = []
         for n in action.targets:
@@ -1469,7 +1479,7 @@ class BattleForecast:
         for resistance in ResistanceType:
             self.reveal(target, resistance.value)
         self.reveal(target, "treasure_identified")
-        if target.spec.number not in self.hp_shown:
+        if not target.spec.hp_display_locked and target.spec.number not in self.hp_shown:
             self.hp_shown.add(target.spec.number)
             self.info += 2
 
@@ -1561,13 +1571,35 @@ class BattleForecast:
                     return a
         return target
 
-    def enemy_turn(self, actor):
+    def enemy_turn(self, actor: ForecastActor) -> None:
+        double_action = MonsterSpecialAction.DOUBLE_ACTION in actor.spec.special_actions
+        action, delay = self._enemy_action(actor, elapse_silence=not double_action)
+        if double_action:
+            if action not in (None, MonsterAction.IDLE) and actor.actionable and not self.ended:
+                self._enemy_action_index = 1
+                try:
+                    _, followup_delay = self._enemy_action(
+                        actor, previous_action=action, elapse_silence=False,
+                    )
+                    delay += followup_delay
+                finally:
+                    self._enemy_action_index = 0
+            if actor.is_alive:
+                actor.silenced = max(0, actor.silenced - 1)
+        self.advance(actor, delay)
+
+    def _enemy_action(
+        self, actor: ForecastActor, *, elapse_silence: bool,
+        previous_action: MonsterActionChoice | None = None,
+    ) -> tuple[MonsterActionChoice | None, int]:
         allies = self.allies()
         available = tuple(a for a in allies if not a.hidden)
         temptation_targets = tuple(a for a in allies if a.spec.gender is Gender.MALE)
         attack_targets = self._enemy_attack_targets(actor, allies)
         intelligence = actor.spec.intelligence
-        allow_area_attacks = self.monster_area_attack_cooldown.permits(intelligence)
+        allow_area_attacks = self.monster_area_attack_cooldown.permits(
+            intelligence, attacker=actor.spec.number if previous_action is not None else None,
+        )
         escape = False
         if (
             intelligence != 3
@@ -1586,7 +1618,7 @@ class BattleForecast:
         spell_targets = {}
         priority_spell_key = None
         enemies = self.enemies()
-        for spell in monster_spell_evaluation_order(actor.spec.spells, intelligence):
+        for spell in monster_spell_evaluation_order(actor.spec.spells, intelligence, previous_action):
             if not allow_area_attacks and is_monster_area_attack_spell(spell):
                 continue
             if intelligence > 0 and (actor.silenced or actor.mp < spell.mp):
@@ -1675,11 +1707,10 @@ class BattleForecast:
             action = candidates[int(self.roll(actor, 0, 0) * len(candidates))]
         else:
             action = None
-        if action is not MonsterAction.BLACK_WIND:
+        if elapse_silence and action is not MonsterAction.BLACK_WIND:
             actor.silenced = max(0, actor.silenced - 1)
         if action is None:
-            self.advance(actor, 0)
-            return
+            return None, 0
         delay = 0
         if action is MonsterAction.DEFEND:
             actor.defending = True
@@ -1744,7 +1775,7 @@ class BattleForecast:
             if self.fixed_breath_hp:
                 hp = self.start_hp[number]
             else:
-                self.breath_hp[number, self.turns[number], action] = hp
+                self.breath_hp[number, self.turns[number], self._enemy_action_index, action] = hp
             for target in available:
                 arguments = dict(
                     attack=actor.spec.attack,
@@ -1896,7 +1927,7 @@ class BattleForecast:
                 )
             delay = -16 if charged else 0
         self.normalize()
-        self.advance(actor, delay)
+        return action, delay
 
     def record_monster_area_attack(self, actor: ForecastActor) -> None:
         self.monster_area_attack_cooldown = self.monster_area_attack_cooldown.after_attack(
@@ -2288,6 +2319,7 @@ class BattleForecast:
             if remaining == 0 and getattr(actor, modifier) < 0:
                 setattr(actor, modifier, 0)
         if not actor.spec.enemy:
+            self.ally_healed_since_turn.discard(actor.spec.number)
             actor.silenced = max(0, actor.silenced - 1)
         key = (
             self.order,

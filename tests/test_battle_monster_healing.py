@@ -17,7 +17,7 @@ class MonsterTurnHealingTest(unittest.TestCase):
             state=MonsterBattleState(max_hp=120, hp=hp, poisoned=poisoned, sleeping=2),
             combat_stats=MonsterCombatStats(0, 0, 0, 0, healing=healing),
             weaknesses=frozenset((ResistanceType.POISON,)) if weak else frozenset(),
-            is_boss=is_boss,
+            boss_type=int(is_boss),
         )
         scene = BattleScene.__new__(BattleScene)
         scene.monsters = (monster,)

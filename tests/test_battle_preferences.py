@@ -206,6 +206,7 @@ class BattlePreferencesTest(AutoBattleFixtures, unittest.TestCase):
         scene = self.scene(memory=BattleCommandMemory(global_command="auto"))
         self.prepare_first_turn(scene)
         enemy = Mock()
+        enemy.special_actions = ()
         enemy.state.consume_stun.return_value = False
         enemy.state.elapse_sleep_turn.return_value = False
         scene._monster_can_attempt_action = Mock(return_value=True)

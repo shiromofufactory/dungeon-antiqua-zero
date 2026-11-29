@@ -54,13 +54,13 @@ def monster_shadow_from_record(record: Mapping[str, object]) -> int:
     return value
 
 
-def monster_is_boss_from_record(record: Mapping[str, object]) -> bool:
-    """Read both authored boss types as bosses in ZERO."""
+def monster_boss_type_from_record(record: Mapping[str, object]) -> int:
+    """Read the authored boss type without collapsing the two boss types."""
 
     value = record.get("is_boss")
     if isinstance(value, bool) or not isinstance(value, int) or value not in (0, 1, 2):
         raise MonsterDataError("monster.is_boss must be 0, 1 or 2")
-    return bool(value)
+    return value
 
 
 class MonsterFormationTarget(Protocol):
@@ -104,6 +104,7 @@ class MonsterSpecialAction(StrEnum):
     BLACK_WIND = "黒"
     MP_DRAIN = "奪"
     DOUBLE_ATTACK = "連"
+    DOUBLE_ACTION = "二"
     RANGED_ATTACK = "遠"
 
 
@@ -174,7 +175,7 @@ class MonsterDefinition:
     image_id: str
     width: int
     height: int
-    is_boss: bool
+    boss_type: int
     tribe: MonsterTribe
     max_hp: int
     max_mp: int
@@ -190,6 +191,10 @@ class MonsterDefinition:
     treasure_item_key: str
     treasure_rate: int
     shadow: int = 0
+
+    @property
+    def is_boss(self) -> bool:
+        return self.boss_type != 0
 
     @property
     def is_shadow(self) -> bool:
@@ -264,7 +269,7 @@ class MonsterDefinition:
             image_id=image_id_text,
             width=_required_monster_integer(record, "width", positive=True),
             height=_required_monster_integer(record, "height", positive=True),
-            is_boss=monster_is_boss_from_record(record),
+            boss_type=monster_boss_type_from_record(record),
             tribe=tribe,
             max_hp=_required_monster_integer(record, "mhp", positive=True),
             max_mp=_required_monster_integer(record, "mmp"),

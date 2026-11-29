@@ -16,6 +16,7 @@ from systems import (
     MONSTER_TREASURE_ACQUIRED_FIELD_KEY,
     MONSTER_TREASURE_IDENTIFIED_FIELD_KEY,
 )
+from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from text_catalog import TextCatalog
 from ui import DEFAULT_TEXT_COLOR
 from ui.information_menu import (
@@ -539,7 +540,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         number, monster = next(
             (number, monster)
             for number, monster in enumerate(load_monsters(), start=1)
-            if monster.is_boss
+            if monster.boss_type == 1
         )
         overlay = self.create_overlay(
             {monster.key: set(MONSTER_COMBAT_FIELD_KEYS)}
@@ -562,6 +563,21 @@ class InformationMenuOverlayTest(unittest.TestCase):
         self.assertTrue(
             any("ＭＰ" in text and "？？？？" not in text for text in detail)
         )
+
+    def test_type_two_boss_hp_requires_the_identified_defeat_record(self) -> None:
+        monster = next(monster for monster in load_monsters() if monster.boss_type == 2)
+        for unlocked in (False, True):
+            with self.subTest(unlocked=unlocked):
+                fields = set(MONSTER_COMBAT_FIELD_KEYS)
+                if unlocked:
+                    fields.add(MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY)
+                overlay = self.create_overlay({monster.key: fields})
+                self.open_monster_book(overlay)
+                detail = [text.text for text in overlay.monster_detail_window.texts]
+                hp_line = next(line for line in detail if line.startswith("ＨＰ"))
+                mp_line = next(line for line in detail if line.startswith("ＭＰ"))
+                self.assertEqual("？？？？" in hp_line, not unlocked)
+                self.assertNotIn("？？？？", mp_line)
 
     def test_up_down_and_page_inputs_move_through_all_registered_entries(self) -> None:
         monsters = load_monsters()

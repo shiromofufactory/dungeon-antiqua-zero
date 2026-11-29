@@ -140,12 +140,13 @@
 - モンスターの毒・炎のブレスは `python3 -B -m unittest tests.test_battle_poison_breath tests.test_battle_fire_breath tests.test_monster_ai tests.test_battle_monster_specials tests.test_battle_monster_spells tests.test_auto_battle tests.test_battle_scene` で全体対象・威力・毒付与・耐性・演出時間・背景色の復帰・知恵7の炎耐性評価・行動候補と予測を回帰検証する。
 - 味方の「ブレス」は `python3 -B -m unittest tests.test_battle_fire_breath tests.test_battle_commands tests.test_auto_battle tests.test_battle_screen_mock tests.test_battle_monster_records` で武器非依存の威力・HP消費・敵全体の選択とキャンセル・炎弱点と炎耐性・相性表示・発動ポーズ・背景と波打ちの同期・オートバトル予測を回帰検証する。
 - モンスターの毒属性呪文は `python3 -B -m unittest tests.test_battle_monster_spells tests.test_battle_screen_mock tests.test_auto_battle` でダメージと毒付与の成否・装備の毒耐性・致死時の付与抑止・予測を回帰検証する。
-- ディストーションは `python3 -B -m unittest tests.test_battle_distortion tests.test_battle_monster_spells tests.test_battle_reflection tests.test_auto_battle` で即死・失敗時のダメージ・死耐性・反射先と予測を回帰検証する。
+- ディストーションは `python3 -B -m unittest tests.test_battle_distortion tests.test_battle_monster_spells tests.test_battle_reflection tests.test_battle_monster_critical tests.test_auto_battle` で即死・失敗時のダメージ・死耐性・反射先・会心演出と予測を回帰検証する。
 - カースは `python3 -B -m unittest tests.test_battle_curse tests.test_battle_monster_spells tests.test_battle_reflection tests.test_auto_battle` でHPの境界・闇耐性・反射先と予測を回帰検証する。
 - モンスターの `REVIVE1` は `python3 -B -m unittest tests.test_battle_monster_revive tests.test_battle_monster_spells tests.test_auto_battle tests.test_battle_screen_mock tests.test_battle_progression` で優先条件・元の配置・蘇生演出・手番復帰・予測・再撃破の報酬を回帰検証する。
 - 知恵2の状態異常呪文と仲間呼びの抽選・蘇生優先は `python3 -B -m unittest tests.test_monster_ai tests.test_battle_monster_spells tests.test_battle_monster_revive tests.test_auto_battle` で回帰検証する。
 - 知恵3の行動ローテーションは `python3 -B -m unittest tests.test_monster_ai tests.test_battle_monster_spells tests.test_auto_battle` で開始位置・順番・使えない枠の飛ばし・後衛の待機・予測への引き継ぎを回帰検証する。
 - モンスターの全体攻撃の間隔は `python3 -B -m unittest tests.test_battle_area_attacks tests.test_monster_ai tests.test_auto_battle` で呪文・ブレス・地震の候補除外、発動失敗、本人の手番・撃破による解除、知恵3の例外、予測への引き継ぎを回帰検証する。
+- モンスターの2回行動は `python3 -B -m unittest tests.test_battle_double_action tests.test_battle_monster_specials tests.test_battle_area_attacks tests.test_battle_counter tests.test_auto_battle` で呪文の重複除外、タイムライン・状態の更新、全体攻撃と反撃、予測を回帰検証する。
 - モンスターの遠距離攻撃は `python3 -B -m unittest tests.test_monster_ai tests.test_battle_monster_specials tests.test_battle_screen_mock tests.test_auto_battle` で `遠` の読込・両列からの通常攻撃・対象の除外・知恵3の順番・予測を回帰検証する。
 - モンスターの「まきつき」は `python3 -B -m unittest tests.test_battle_constriction tests.test_battle_physical tests.test_monster_ai tests.test_battle_monster_specials tests.test_auto_battle` で命中率・ダメージ・スタン・候補と予測を回帰検証する。
 - モンスターのMPドレインは `python3 -B -m unittest tests.test_battle_mp_drain tests.test_battle_counter tests.test_battle_monster_spells tests.test_battle_reflection tests.test_monster_ai tests.test_auto_battle` で呪文への反撃・魔力での判定・両列・手番とゲージの維持・吸収量・演出・予測を回帰検証する。

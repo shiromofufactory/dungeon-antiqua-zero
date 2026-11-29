@@ -4504,7 +4504,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_boss_death_holds_normal_image_for_twelve_frames(self) -> None:
         boss = _damage_test_monster(0, hp=1)
-        boss.is_boss = True
+        boss.boss_type = 1
         boss.state.defeat()
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.monsters = (boss,)
@@ -4552,7 +4552,7 @@ class BattleScreenMockTest(unittest.TestCase):
     def test_mixed_simultaneous_defeat_waits_for_boss(self) -> None:
         normal = _damage_test_monster(0, hp=1)
         boss = _damage_test_monster(1, hp=1)
-        boss.is_boss = True
+        boss.boss_type = 1
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.monsters = (normal, boss)
         mock.target_cursor = Mock()
@@ -5039,6 +5039,53 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertFalse(any(text == "おたから：？？？？" for text in lines))
         self.assertTrue(any("%FIRE%" in text for text in lines))
         self.assertFalse(any("スタン" in text or "止" in text for text in lines))
+
+    def test_type_two_boss_hp_unlock_requires_defeating_the_identified_instance(self) -> None:
+        record = next(r for r in load_record_array("monsters.json") if r["is_boss"] == 2)
+        monster, other = (
+            BattleMockMonster.from_record(record, is_front_row=True) for _ in range(2)
+        )
+        scene = BattleScreenMock.__new__(BattleScreenMock)
+        scene.monsters = (monster, other)
+        scene.save_data = SaveData()
+        scene.monster_record_system = MonsterRecordSystem(scene.save_data)
+        scene.monster_definitions_by_key = {monster.key: MonsterDefinition.from_record(record)}
+        scene.monster_book_number_by_key = {monster.key: 1}
+        scene.identified_monster_indexes = set()
+        scene.item_catalog = load_mock_items()
+        scene.texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        scene.localizer = Localizer(Language.JAPANESE)
+        scene.identify_text_factory = Mock()
+        scene.identify_text_factory.create.side_effect = WindowText
+        scene.window_factory = Mock()
+        scene.target_cursor = Mock()
+        scene.command_window = Mock()
+        scene._draw_small_text_with_edge = Mock()
+
+        def identify(index):
+            scene.identify_target_index = index
+            scene.identify_effect_elapsed_frame = IDENTIFY_EFFECT_FRAME_COUNT - 1
+            scene._update_identify_presentation()
+            texts = scene.window_factory.create.call_args.args[-1]
+            return next(text.text for text in texts if text.text.startswith("ＨＰ"))
+
+        self.assertIn("？？？？", identify(0))
+        self.assertEqual(scene.save_data.monster_records[monster.key], MONSTER_IDENTIFY_FIELD_KEYS)
+        scene._draw_identified_monster_hp(0, monster, 4, 56)
+        scene._draw_small_text_with_edge.assert_not_called()
+
+        scene._begin_monster_death(1)
+        self.assertIn("？？？？", identify(0))
+
+        scene._begin_monster_death(0)
+        other.restore()
+        scene._draw_identified_monster_hp(1, other, 4, 56)
+        scene._draw_small_text_with_edge.assert_not_called()
+        self.assertTrue(identify(1).endswith(ascii_to_fullwidth(str(other.state.max_hp))))
+        scene._draw_identified_monster_hp(1, other, 4, 56)
+        self.assertEqual(
+            scene._draw_small_text_with_edge.call_args.args[2], str(other.state.hp)
+        )
 
     def test_identify_name_shows_flying_icon_for_both_shadow_modes(self) -> None:
         record = load_record_array("monsters.json")[0]
@@ -11935,7 +11982,7 @@ class BattleScreenMockTest(unittest.TestCase):
             (False, (ResistanceType.DEATH,), ()),
         ):
             with self.subTest(is_boss=is_boss, resistances=resistances):
-                monster.is_boss = is_boss
+                monster.boss_type = int(is_boss)
                 monster.resistances = frozenset(resistances)
                 with patch("scenes.battle.random.randint", return_value=15):
                     effects = mock._resolve_member_attack_additional_effects(

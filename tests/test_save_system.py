@@ -17,6 +17,7 @@ from input import Direction
 from state import AutoBattleConfig, Difficulty, SaveData
 from member import Ability, AbilityBonuses, EquipmentSlot, ProficiencyAptitude, ProficiencyKind, internal_level_for_experience, required_experience_for_level
 from systems.event_progression import set_event_flag
+from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from systems import (
     AUTO_SAVE_SLOT,
     SAVE_FORMAT_VERSION,
@@ -131,6 +132,7 @@ class SaveSystemTest(unittest.TestCase):
                         "profile",
                         "treasure_acquired",
                     },
+                    "Abaddon": {MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY},
                 },
                 logs=[
                     {
@@ -458,6 +460,7 @@ class SaveSystemTest(unittest.TestCase):
         self.assertEqual(
             document["monster_records"],
             {
+                "Abaddon": {"revealed_field_keys": ["identified_defeat"]},
                 "Giant Spider": {
                     "revealed_field_keys": [
                         "FIRE",
@@ -597,6 +600,7 @@ class SaveSystemTest(unittest.TestCase):
         self.assertEqual(
             restored.save_data.monster_records,
             {
+                "Abaddon": {MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY},
                 "Giant Spider": {
                     "FIRE",
                     "profile",

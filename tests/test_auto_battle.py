@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import random
 import unittest
+from collections import Counter
 from dataclasses import FrozenInstanceError, replace
 from math import floor
 from unittest.mock import Mock, patch
@@ -31,7 +32,7 @@ from battle_commands import BattleCommand
 from battle_layout import MonsterPlacement
 from battle_magic import member_spell_ability, resolve_healing
 from battle_physical import member_physical_attack, resolve_physical_attack
-from battle_timeline import TimelineEntry, TimelineOrder
+from battle_timeline import TimelineEntry, TimelineOrder, complete_timeline_action
 from event_flags import ABYSS_NOVA_UNSEALED, REVIVE2_UNSEALED, TELEPORT_UNSEALED
 from item import AdditionalEffect
 from member import EquipmentSlot
@@ -694,8 +695,8 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
 
     def test_current_hp_thresholds_and_no_recovery_in_simulated_candidates(self):
         for hp, reason in (
-            (35, "recovery_urgent"),
-            (36, "recovery_heal"),
+            (40, "recovery_urgent"),
+            (41, "recovery_heal"),
             (59, "recovery_heal"),
             (60, "simulation"),
         ):
@@ -717,6 +718,51 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                             for e in result.evaluations
                         )
                     )
+
+    def test_previous_ally_heal_skips_only_normal_healing(self):
+        caster = replace(
+            self.specs[1], max_hp=100,
+            spells=(self.spells["HEALING1"], self.spells["CURE"]),
+        )
+        for hp, confused, reason in (
+            (40, 0, "recovery_urgent"),
+            (41, 0, "simulation"),
+            (59, 0, "simulation"),
+            (59, 2, "recovery_cure"),
+        ):
+            with self.subTest(hp=hp, confused=confused):
+                ally = replace(self.specs[0], max_hp=100, hp=hp, confused=confused)
+                snapshot = replace(
+                    self.snapshot(caster, ally, self.enemy(), active=1),
+                    ally_healed_since_turn=frozenset({1}),
+                )
+                self.assertEqual(decide_auto_battle(snapshot).reason, reason)
+
+    def test_forecast_skips_the_potion_chain_until_members_take_their_turns(self):
+        party = tuple(
+            replace(spec, max_hp=100, hp=50, spells=(), agility=15, healing=0)
+            for spec in self.specs
+        )
+        snapshot = replace(
+            self.snapshot(
+                *party, self.enemy(max_hp=1000, hp=1000),
+                gauges=((0, 64), (1, 63), (2, 62), (5, 0)),
+                policy=AutoBattlePolicy(AutoBattleConfig().toggle_item("POTION")),
+            ),
+            consumables=((self.items["POTION"], 3),),
+        )
+        forecast = BattleForecast(snapshot, 0)
+        self.assertEqual(forecast.continuation(0, {}).item_key, "POTION")
+        forecast.step({})
+        for number in (1, 2):
+            self.assertEqual(forecast.order.actors[0], number)
+            self.assertFalse(forecast.continuation(number, {}).item_key)
+            forecast.step({})
+            self.assertNotIn(number, forecast.ally_healed_since_turn)
+        self.assertEqual(forecast.item_quantities["POTION"], 2)
+        self.assertEqual(forecast.order.actors[0], 0)
+        self.assertEqual(forecast.continuation(0, {}).item_key, "POTION")
+        self.assertFalse(BattleForecast(snapshot, 1).ally_healed_since_turn)
 
     def test_recovery_selects_adequate_heal_or_largest_available_heal(self):
         for maximum in (100, 1000):
@@ -828,12 +874,13 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast.execute(1, action)
         self.assertEqual(forecast.actors[0].sleeping, 0)
 
-    def test_revive_is_selected_for_the_first_dead_member(self):
+    def test_revive_precedes_emergency_healing(self):
         dead = replace(self.specs[0], hp=0, alive=False)
         caster = replace(
             self.specs[1],
-            spells=(self.spells["REVIVE1"],),
-            mp=self.spells["REVIVE1"].mp,
+            max_hp=100, hp=40,
+            spells=(self.spells["REVIVE1"], self.spells["HEALING1"]),
+            mp=99,
         )
 
         result = decide_auto_battle(
@@ -1608,6 +1655,18 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast.identify(forecast.actors[6])
         self.assertEqual(forecast.info, first + 2)
 
+    def test_identify_does_not_award_current_hp_points_while_hp_is_locked(self):
+        enemy = self.enemy(hp_displayed=False, hp_display_locked=True)
+        locked = BattleForecast(self.snapshot(self.specs[0], enemy), 0)
+        unlocked = BattleForecast(
+            self.snapshot(self.specs[0], replace(enemy, hp_display_locked=False)), 0
+        )
+        for forecast in (locked, unlocked):
+            forecast.identify(forecast.actors[5])
+        self.assertNotIn(5, locked.hp_shown)
+        self.assertIn(5, unlocked.hp_shown)
+        self.assertEqual(unlocked.info, locked.info + 2)
+
     def test_back_row_dual_wield_forecasts_only_the_left_weapons_damage_and_effect(self):
         skills = load_mock_skills()
         member = load_mock_party(self.items, skills, character_keys=("Kagetora",))[0]
@@ -2106,7 +2165,9 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(BattleForecast(snapshot, 1).actors[5].tested_party_affinities, known)
 
     def test_int_four_forecast_uses_fire_breath_once_against_resistant_targets(self):
-        target = replace(self.specs[0], resistances=frozenset({ResistanceType.FIRE}))
+        target = replace(
+            self.specs[0], resistances=frozenset({ResistanceType.FIRE}), magic_shield=True,
+        )
         enemy = self.enemy(
             front=False, intelligence=4, attack=100,
             special_actions=(MonsterSpecialAction.FIRE_BREATH,),
@@ -2115,11 +2176,31 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast.roll = Mock(return_value=0.5)
         actor = forecast.actors[5]
         forecast.enemy_turn(actor)
+        self.assertEqual(forecast.actors[0].hp, target.hp)
+        self.assertFalse(actor.tested_party_affinities)
+
+        forecast.actors[0].purge_buffs()
+        forecast.enemy_turn(actor)
         hp = forecast.actors[0].hp
         self.assertLess(hp, target.hp)
         forecast.monster_area_attack_cooldown = forecast.monster_area_attack_cooldown.release(5)
         forecast.enemy_turn(actor)
         self.assertEqual(forecast.actors[0].hp, hp)
+
+    def test_int_four_forecast_can_purge_magic_shield_before_using_curse(self):
+        purge, curse = (self.spells[key] for key in ("PURGE", "CURSE"))
+        enemy = self.enemy(
+            front=False, intelligence=4, spells=(purge, curse), mp=20, max_mp=20,
+            special_actions=(MonsterSpecialAction.DOUBLE_ACTION,),
+        )
+        target = replace(self.specs[0], magic_shield=True, resistances=frozenset())
+        forecast = BattleForecast(self.snapshot(enemy, target, self.enemy(6), active=5), 0)
+        forecast.roll = Mock(return_value=0.0)
+        forecast.enemy_turn(forecast.actors[5])
+
+        self.assertFalse(forecast.actors[0].magic_shield)
+        self.assertEqual(forecast.actors[0].hp, 1)
+        self.assertEqual(forecast.actors[5].mp, enemy.mp - purge.mp - curse.mp)
 
     def test_enemy_poison_spell_forecast_applies_poison_only_to_unresisted_survivors(self):
         spell = self.spells["POISON2"]
@@ -2377,6 +2458,48 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
 
 
 class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
+    def test_manual_potion_marks_other_members_until_they_finish_their_own_turn(self):
+        from scenes.battle import BattleCharacter, BattleItemCandidate, BattleScene
+        from systems import InventorySystem
+
+        scene = BattleScene.__new__(BattleScene)
+        scene.party = load_mock_party(
+            self.items, load_mock_skills(), character_keys=("Fiora", "Cerion", "Alvan"),
+        )
+        scene.party[0].hp = scene.party[0].max_hp // 2
+        scene.party_visuals = tuple(BattleCharacter(member, 0, 0, 0) for member in scene.party)
+        scene._timeline_order = TimelineOrder(tuple(
+            TimelineEntry(visual, 15, 64 - index)
+            for index, visual in enumerate(scene.party_visuals)
+        ))
+        scene.auto_battle_active = False
+        scene.active_party_index = 0
+        scene.spells = self.spells
+        scene._ally_healed_since_turn = frozenset()
+        scene.inventory_system = InventorySystem(self.items, {"POTION": 1})
+        scene._consumed_items = Counter()
+        scene.pending_item_candidate = BattleItemCandidate(self.items["POTION"])
+        scene.pending_spell = None
+        scene.selectable_party_target_indexes = (0, 1, 2)
+        scene.selected_party_target_index = 1
+        scene._show_item_use_message = Mock()
+        scene._start_confirmed_action_presentation = Mock(return_value=True)
+        scene._activate_timeline_head = Mock()
+
+        self.assertFalse(scene._confirm_action_target_selection())
+        self.assertFalse(scene._ally_healed_since_turn)
+        scene.selected_party_target_index = 0
+        self.assertTrue(scene._confirm_action_target_selection())
+        self.assertEqual(scene.inventory_system.quantity("POTION"), 0)
+        self.assertEqual(scene._ally_healed_since_turn, frozenset({1, 2}))
+
+        for remaining in (frozenset({1, 2}), frozenset({2}), frozenset()):
+            scene.timeline_advance = complete_timeline_action(
+                scene._timeline_order, current_agility=15, visible_count=6,
+            )
+            scene._advance_timeline()
+            self.assertEqual(scene._ally_healed_since_turn, remaining)
+
     def test_manual_and_auto_battle_share_the_spell_unlocks(self):
         from resources import load_record_array
         from scenes.battle import BattleMonster, BattleScene
@@ -2470,6 +2593,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         from scenes.battle import BattleMonster, BattleScene
         from state import SaveData
         from systems.battle_progression import BattleProgression, EnemyProgressionData
+        from systems.monster_records import MonsterRecordSystem
 
         scene = BattleScene.__new__(BattleScene)
         record = next(
@@ -2562,6 +2686,15 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(
             scene._auto_battle_snapshot().combatants[-1], replace(revealed, hp_displayed=True)
         )
+
+        scene.monsters[0].boss_type = 2
+        locked = scene._auto_battle_snapshot().combatants[-1]
+        self.assertTrue(locked.hp_display_locked)
+        self.assertFalse(locked.hp_displayed)
+        MonsterRecordSystem(scene.save_data).record_identified_defeat("Giant Spider")
+        unlocked = scene._auto_battle_snapshot().combatants[-1]
+        self.assertFalse(unlocked.hp_display_locked)
+        self.assertTrue(unlocked.hp_displayed)
 
     def test_game_menu_suspends_and_resumes_the_same_partial_planner(self):
         from input import InputButton, InputState

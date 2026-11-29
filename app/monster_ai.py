@@ -9,12 +9,12 @@ from enum import StrEnum
 from typing import TypeVar
 
 if __package__ == "":
-    from battle_magic import has_dispellable_buffs
+    from battle_magic import has_dispellable_buffs, spell_resistances
     from monster import MonsterBattleState, MonsterDefinition, MonsterSpecialAction
     from resistance import ResistanceType
     from spell import Spell, SpellAction
 else:
-    from .battle_magic import has_dispellable_buffs
+    from .battle_magic import has_dispellable_buffs, spell_resistances
     from .monster import MonsterBattleState, MonsterDefinition, MonsterSpecialAction
     from .resistance import ResistanceType
     from .spell import Spell, SpellAction
@@ -57,8 +57,8 @@ class MonsterAreaAttackCooldown:
 
     attacker: int | None = None
 
-    def permits(self, intelligence: int) -> bool:
-        return intelligence == 3 or self.attacker is None
+    def permits(self, intelligence: int, *, attacker: int | None = None) -> bool:
+        return intelligence == 3 or self.attacker is None or self.attacker == attacker
 
     def after_attack(self, attacker: int, intelligence: int) -> MonsterAreaAttackCooldown:
         if intelligence == 3:
@@ -98,19 +98,25 @@ class MonsterSpellCandidate:
 def known_party_resistances(
     intelligence: int, target_key: str, resistances: frozenset[ResistanceType],
     tested_affinities: frozenset[tuple[str, ResistanceType]],
+    *, magic_shield: bool,
 ) -> frozenset[ResistanceType]:
-    """Expose only tested attributes to an intelligence 4 monster."""
+    """Expose Magic Shield and only tested equipment affinities at intelligence 4."""
 
     if intelligence == 4:
-        return frozenset(
+        resistances = frozenset(
             attribute for attribute in resistances if (target_key, attribute) in tested_affinities
         )
-    return resistances
+    return spell_resistances(resistances, magic_shield)
 
 
-def monster_spell_evaluation_order(spells: Sequence[Spell], intelligence: int) -> Sequence[Spell]:
-    """Check usable revival spells before other priority spells at intelligence 2."""
+def monster_spell_evaluation_order(
+    spells: Sequence[Spell], intelligence: int,
+    previous_action: MonsterActionChoice | None = None,
+) -> Sequence[Spell]:
+    """Skip the first action's spell and check intelligence 2 revival first."""
 
+    if isinstance(previous_action, MonsterSpellAction):
+        spells = tuple(spell for spell in spells if spell.key != previous_action.spell_key)
     if intelligence == 2:
         return sorted(spells, key=lambda spell: spell.action is not SpellAction.REVIVE)
     return spells
