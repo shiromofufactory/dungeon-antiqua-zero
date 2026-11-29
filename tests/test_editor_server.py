@@ -148,6 +148,76 @@ class EditorServerTest(unittest.TestCase):
         with urlopen(request, timeout=4) as response:
             return json.loads(response.read())
 
+    def test_playthrough_editor_saves_separate_data_and_validates_dungeon_references(self):
+        self.assertIn('data-list-tab="menu"', self.get_text("/playthrough/"))
+        base = "/playthrough/api"
+        save = f"{base}/save"
+        headers = "X-Event-Editor-Token"
+        original_events = self.event_application.source_path.read_bytes()
+        dungeon = {"id": "trial", "name": "試行", "bgm_id": "da3-field", "steps": []}
+        dungeon_data = {"format_version": 1, "dungeons": [dungeon]}
+        self.assertTrue(self.post_json("/dungeon/api/save", {"data": dungeon_data}, "X-Dungeon-Editor-Token")["saved"])
+        playthrough = {
+            "format_version": 1,
+            "events": [{"id": "trial.intro", "name": "出発の案内", "commands": [
+                {"command": "message", "text_ja": ["出発します。"]},
+                {"command": "set_monster_level", "level": 4},
+            ]}],
+            "menu": [{"id": "go", "type": "dungeon", "target_id": "trial",
+                      "condition": {"type": "not", "condition": {"type": "any_member_dead"}}}],
+        }
+        self.assertTrue(self.post_json(save, {"data": playthrough}, headers)["saved"])
+        self.assertEqual(self.event_application.source_path.read_bytes(), original_events)
+        loaded = self.get_json(f"{base}/document?token=shared-token")
+        self.assertEqual(loaded["data"], playthrough)
+        self.assertEqual(loaded["catalogs"]["dungeons"], [{"id": "trial", "name": "試行"}])
+        dungeon_catalog = self.get_json("/dungeon/api/document?token=shared-token")["catalogs"]
+        self.assertEqual(dungeon_catalog["simple_events"], [
+            {"id": "trial.intro", "name": "出発の案内", "note": ""},
+        ])
+
+        dungeon["steps"].append({"id": "intro", "type": "simple_event", "event_id": "trial.intro"})
+        self.assertTrue(self.post_json("/dungeon/api/save", {"data": dungeon_data}, "X-Dungeon-Editor-Token")["saved"])
+        self.assertFalse(self.post_json("/dungeon/api/save", {
+            "data": {"format_version": 1, "dungeons": []},
+        }, "X-Dungeon-Editor-Token")["saved"])
+        absent_event = self.post_json(save, {"data": {**playthrough, "events": []}}, headers)
+        self.assertFalse(absent_event["saved"])
+        self.assertTrue(any(item["code"] == "referenced_simple_event" for item in absent_event["diagnostics"]))
+        commands = playthrough["events"][0]["commands"]
+        commands.append({
+            "command": "branch", "condition": {"type": "any_member_dead"},
+            "then": [{"command": "flash_screen", "color": "white"}], "else": [],
+        })
+        commands[1]["level"] = 10
+        invalid_commands = self.post_json(save, {"data": playthrough}, headers)
+        self.assertFalse(invalid_commands["saved"])
+        self.assertTrue({"unavailable_simple_command", "invalid_monster_level"} <= {
+            item["code"] for item in invalid_commands["diagnostics"]
+        })
+
+    def test_playthrough_editor_migrates_old_menu_labels_to_event_names(self):
+        source = self.event_application.app_root / "debug" / "playthrough.json"
+        source.parent.mkdir(parents=True)
+        legacy = {
+            "format_version": 1,
+            "events": [{"id": "trial.intro", "commands": []}, {"id": "trial.hidden", "commands": []}],
+            "menu": [{"id": "go", "name": "案内", "type": "simple_event", "target_id": "trial.intro",
+                      "condition": {"type": "any_member_dead"}}],
+        }
+        source.write_text(json.dumps(legacy), encoding="utf-8")
+        loaded = self.get_json("/playthrough/api/document?token=shared-token")["data"]
+        self.assertEqual([event["name"] for event in loaded["events"]], ["案内", "trial.hidden"])
+        self.assertEqual(loaded["menu"], [{
+            "id": "go", "type": "simple_event", "target_id": "trial.intro",
+            "condition": {"type": "any_member_dead"},
+        }])
+        for name in (" ", "あ" * 25, "案内\n"):
+            loaded["events"][0]["name"] = name
+            self.assertFalse(self.post_json("/playthrough/api/save", {"data": loaded}, "X-Event-Editor-Token")["saved"])
+        self.assertTrue(self.post_json("/playthrough/api/save", {"data": legacy}, "X-Event-Editor-Token")["saved"])
+        self.assertEqual(json.loads(source.read_text(encoding="utf-8"))["menu"], loaded["menu"])
+
     def test_serves_all_editors_and_their_static_assets(self) -> None:
         map_page = self.get_text("/map/?token=shared-token")
         event_page = self.get_text("/event/?token=shared-token")

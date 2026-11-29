@@ -44,6 +44,17 @@ EVENT_MESSAGE_WAIT_ARROW_BANK = 0
 EVENT_MESSAGE_WAIT_ARROW_SOURCE = (88, 16)
 EVENT_MESSAGE_WAIT_ARROW_SIZE = 8
 EVENT_MESSAGE_WAIT_ARROW_BLINK_FRAMES = 30
+EVENT_MESSAGE_JAPANESE_LINE_LENGTH = 19
+
+
+def wrap_japanese_message(lines: tuple[str, ...]) -> tuple[str, ...]:
+    """Wrap face-free text to the width of the large Japanese message font."""
+
+    width = EVENT_MESSAGE_JAPANESE_LINE_LENGTH
+    wrapped = []
+    for line in lines:
+        wrapped.extend(line[start:start + width] for start in range(0, max(1, len(line)), width))
+    return tuple(wrapped)
 
 
 def _page_layout_for(language: Language) -> tuple[int, int]:

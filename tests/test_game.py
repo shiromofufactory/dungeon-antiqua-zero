@@ -2773,6 +2773,7 @@ class GameTest(unittest.TestCase):
         mock.skills = {"Two-Handed": Mock()}
         loaded = Mock(
             debug_dungeon=None,
+            playthrough=False,
             map_id="worldmap",
             position=FieldPosition(17, 39),
             facing=Direction.LEFT,

@@ -70,7 +70,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--mode",
         choices=tuple(mode.value for mode in LaunchMode),
         default=LaunchMode.NORMAL.value,
-        help="起動モード: normal=通常、exhibition=試遊版、demo=体験版、beta=βテスト版",
+        help="起動モード: normal=通常、exhibition=試遊版、demo=体験版、beta=βテスト版、playthrough=通しテスト",
     )
     arguments = parser.parse_args(argv)
     try:

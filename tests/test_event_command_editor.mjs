@@ -4,8 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
-const optionStart = source.indexOf('const COMMAND_OPTIONS = [');
-const optionEnd = source.indexOf('];', optionStart) + 2;
+const optionStart = source.indexOf('const FIELD_COMMAND_OPTIONS = [');
+const optionEnd = source.indexOf('let token', optionStart);
 const changeHandlerStart = source.indexOf('$("event-editor").addEventListener("change",');
 const changeHandlerEnd = source.indexOf('\nfunction clearCommandDrag(', changeHandlerStart + 1);
 assert.notEqual(changeHandlerStart, -1);
@@ -16,7 +16,8 @@ const names = [
   'field', 'options', 'noteSummary', 'flagOptions', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
-  'changeCommandType', 'requestBody', 'renderBattleEditor',
+  'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
+  'currentMenuEntry', 'menuTargets', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -26,11 +27,11 @@ const declarations = names.map((name) => {
   return source.slice(start, start + next + 1);
 }).join('\n');
 
-function editor() {
+function editor(isPlaythrough = false) {
   const state = {
-    data: { format_version: 1, events: [{ id: 'sample.run', commands: [] }] },
+    data: { format_version: 1, events: [{ id: 'sample.run', commands: [] }], ...(isPlaythrough ? {menu: []} : {}) },
     flags: [{ flag_id: 'story.done' }], reservedFlags: [], messages: [], missions: [],
-    selectedEvent: 0, selectedFlag: 0, selectedMessage: 0, selectedMission: 0, selectedBattle: 0,
+    selectedEvent: 0, selectedFlag: 0, selectedMessage: 0, selectedMission: 0, selectedBattle: 0, selectedMenu: 0,
     mode: 'event', battles: [{battle_id:'guard',monster_keys:['Giant Spider']}], catalogs: { monster_keys: ['Giant Spider'] },
     history: [], future: [], dirty: false,
   };
@@ -38,7 +39,7 @@ function editor() {
   const handlers = new Map();
   const editorNode = { addEventListener: (event, handler) => handlers.set(event, handler) };
   const context = vm.createContext({
-    state, LIST_TABS: ['flag', 'event', 'mission', 'message'],
+    state, isPlaythrough, LIST_TABS: ['flag', 'event', 'mission', 'message'],
     document: { querySelector: () => ({ focus: () => { focused += 1; } }) },
     $: () => editorNode,
     CSS: { escape: (value) => value },
@@ -62,6 +63,53 @@ test('reserved flags can be selected for set_flag and conditions', () => {
     context.renderCondition({type: 'flag_set', flag_id: flagId}, '0', ''),
     /value="progress.teleport_unsealed" selected>.*予約済み/,
   );
+});
+
+test('simple events enter Japanese text directly and edit the dynamic monster level', () => {
+  const { context, handlers, state } = editor(true);
+  context.addDefaultCommand('');
+  const commands = state.data.events[0].commands;
+  assert.equal(commands[0].command, 'message');
+  const html = context.renderCommand(commands[0], '0', '', 0);
+  assert.match(html, /textarea[^>]+data-command-field="text_ja"/);
+  assert.doesNotMatch(html, /move_actor|face_party|change_brightness|flash_screen|message_id|portrait/);
+  assert.match(html, /start_battle/);
+  handlers.get('change')({ target: {
+    dataset: {commandField: 'text_ja', commandPath: '0'}, value: '準備完了。\n\n出発します。',
+  }});
+  context.addDefaultCommand('');
+  context.changeCommandType('1', 'set_monster_level');
+  handlers.get('change')({ target: {
+    dataset: {commandField: 'level', commandPath: '1'}, value: '7',
+  }});
+  assert.deepEqual(JSON.parse(context.requestBody()).data.events[0].commands, [
+    {command: 'message', text_ja: ['準備完了。', '', '出発します。']},
+    {command: 'set_monster_level', level: 7},
+  ]);
+  context.undo();
+  assert.equal(state.data.events[0].commands[1].level, 2);
+});
+
+test('simple field shows destination names and keeps the referenced ID when an event is renamed', () => {
+  const { context, handlers, state, editorNode } = editor(true);
+  state.data.events[0].name = '門番との会話';
+  state.catalogs.dungeons = [{id: 'wood', name: '北の森'}];
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
+  const change = (dataset, value) => handlers.get('change')({ target: { dataset, value } });
+  context.renderEventEditor();
+  assert.match(editorNode.innerHTML, /data-event-field="name"[^>]+value="門番との会話"/);
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="sample.run" selected>門番との会話<\/option>/);
+  assert.doesNotMatch(editorNode.innerHTML, /data-menu-field="name"/);
+  change({eventField: 'name'}, '関所の案内');
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="sample.run" selected>関所の案内<\/option>/);
+  assert.deepEqual(JSON.parse(context.requestBody()).data.menu, [
+    {id: 'visit', type: 'simple_event', target_id: 'sample.run'},
+  ]);
+  change({menuField: 'type'}, 'dungeon');
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="wood" selected>北の森<\/option>/);
 });
 
 test('event battle defeat event selects field events, clears the reference and supports undo', () => {

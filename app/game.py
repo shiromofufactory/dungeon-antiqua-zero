@@ -27,10 +27,18 @@ from ui.auto_battle import AutoBattleOverlay
 from ui.auto_recovery import AutoRecoveryOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
+from ui.event_message import wrap_japanese_message
 from debug_dungeon import DebugDungeon, DebugDungeonDataError, DungeonProgress, DungeonStep, load_dungeons, reset_treasures
 from scenes.debug_dungeon import DebugDungeonScene
+from scenes.playthrough import PlaythroughScene
 from resources.maps import MapRandomEncounter
 from systems.encounter import EncounterGenerationError
+from resources.playthrough import (
+    PlaythroughCatalog, PlaythroughEntry, parse_playthrough, read_playthrough_source,
+    validate_menu_dungeons,
+)
+from systems.events import SimpleMessageEffect
+from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
 from ui.field_menu_guide import FieldMenuGuide
@@ -390,6 +398,7 @@ CONFIRMATION_NO_Y = 11
 SE_PREVIEW_SE_ID = "spell_healing1"
 GAME_SETTINGS_ENV = "DA0_GAME_SETTINGS"
 WELCOME_BGM_ID = "da3-welcome"
+PLAYTHROUGH_BGM_ID = "da3-field"
 ENCOUNTER_JINGLE_ID = "da3-encount"
 INITIAL_GOLD = 0
 INITIAL_PARTY_KEYS = ("Fiora", "Cerion")
@@ -572,7 +581,10 @@ class Game:
             for definition in character_definitions
             if definition.race is Race.FAIRY
         )
-        self.save_repository = SaveRepository()
+        self.save_repository = (
+            SaveRepository(PLAYTHROUGH_SAVE_DIRECTORY)
+            if launch_mode is LaunchMode.PLAYTHROUGH else SaveRepository()
+        )
         self.current_save_slot: int | None = None
         self.texts = TextCatalog.from_json(RUNTIME_TEXTS_PATH)
         self.fonts = FontResources()
@@ -581,23 +593,34 @@ class Game:
         self.faces = self.images.image(FACES_IMAGE_ID)
         self.event_catalog = EventCatalog.from_json()
         self.event_messages = EventMessageCatalog.from_json()
-        self.map_resources = MapResources()
-        self.world_map = self.map_resources.map(WORLD_MAP_ID)
-        self.current_map = self.map_resources.map(NEW_GAME_MAP_ID)
-        self.world_sites = WorldSiteCatalog(self.world_map.sites)
-        self.current_sites = WorldSiteCatalog(self.current_map.sites)
-        self.travel_system = TravelSystem(self.world_sites, self.map_resources)
-        self.field = FieldMovement(
-            self.current_map,
-            start=NEW_GAME_START_POSITION,
-            facing=NEW_GAME_START_FACING,
-            event_flags=self.save_data.event_flags,
-        )
-        self.field_renderer = FieldRenderer(
-            self.current_map,
-            screen_width=SCREEN_WIDTH,
-            screen_height=SCREEN_HEIGHT,
-        )
+        self.playthrough_scene: PlaythroughScene | None = None
+        self.playthrough_catalog: PlaythroughCatalog | None = None
+        self.playthrough_dungeons: dict[str, DebugDungeon] = {}
+        if launch_mode is LaunchMode.PLAYTHROUGH:
+            try:
+                self.playthrough_catalog = parse_playthrough(read_playthrough_source())
+                self.playthrough_dungeons = {dungeon.id: dungeon for dungeon in self._load_debug_dungeons()}
+                validate_menu_dungeons(self.playthrough_catalog, set(self.playthrough_dungeons))
+            except (OSError, ValueError) as error:
+                raise GameDataError(f"通しテストの制作データを読み込めません: {error}") from error
+        else:
+            self.map_resources = MapResources()
+            self.world_map = self.map_resources.map(WORLD_MAP_ID)
+            self.current_map = self.map_resources.map(NEW_GAME_MAP_ID)
+            self.world_sites = WorldSiteCatalog(self.world_map.sites)
+            self.current_sites = WorldSiteCatalog(self.current_map.sites)
+            self.travel_system = TravelSystem(self.world_sites, self.map_resources)
+            self.field = FieldMovement(
+                self.current_map,
+                start=NEW_GAME_START_POSITION,
+                facing=NEW_GAME_START_FACING,
+                event_flags=self.save_data.event_flags,
+            )
+            self.field_renderer = FieldRenderer(
+                self.current_map,
+                screen_width=SCREEN_WIDTH,
+                screen_height=SCREEN_HEIGHT,
+            )
         self.field_actors: FieldActors | None = None
         self.field_prop_image = None
         self.field_actor_character_image = None
@@ -717,7 +740,7 @@ class Game:
         self.start_screen = StartMenuOverlay(
             summaries=self.save_repository.summaries(),
             autosave_summary=self.save_repository.summary(AUTO_SAVE_SLOT),
-            location_text_keys=self.map_resources.location_text_keys(self.world_map),
+            location_text_keys=self._save_location_text_keys(),
             settings=self.settings,
             texts=self.texts,
             fonts=self.fonts,
@@ -1023,7 +1046,8 @@ class Game:
     def _begin_random_encounter(self) -> None:
         """Freeze the field and begin the PC-centered encounter transition."""
 
-        if getattr(self, "debug_dungeon_scene", None) is not None:
+        if (getattr(self, "debug_dungeon_scene", None) is not None
+                or self.launch_mode is LaunchMode.PLAYTHROUGH):
             pivot_x, pivot_y = SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2
         else:
             camera_x, camera_y = self.field_renderer.camera_position(self.field)
@@ -1197,6 +1221,8 @@ class Game:
             return
         runner, effect = suspended
         try:
+            if isinstance(runner, EventRunner) and runner.definition.simple:
+                self.last_event_error = None
             runner.complete_effect(effect)
             self.event_runner = runner
             self.event_effect = None
@@ -1457,7 +1483,8 @@ class Game:
         simulation = getattr(self, "debug_dungeon_scene", None)
         if simulation is not None:
             simulation.party = self.party
-            simulation.complete_battle(victory=result is BattleResult.VICTORY)
+            if simulation.waiting_for_battle:
+                simulation.complete_battle(victory=result is BattleResult.VICTORY)
             if result is BattleResult.DEFEAT:
                 self.party_system.recover_all(revive=True)
                 self._finish_debug_dungeon()
@@ -1466,6 +1493,15 @@ class Game:
                 self.bgm.transition_to(simulation.dungeon.bgm_id, start_sec=battle_scene.return_bgm_start_sec)
             self.battle_scene = None
             self._restore_dimmed_palette()
+            return
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            self.battle_scene = None
+            if result is BattleResult.DEFEAT:
+                self.party_system.recover_all(revive=True)
+                self._finish_debug_dungeon()
+                self.bgm.set_fade_rate(0.0)
+            elif battle_scene is not None:
+                self.bgm.transition_to(PLAYTHROUGH_BGM_ID, start_sec=battle_scene.return_bgm_start_sec)
             return
         if result is BattleResult.DEFEAT:
             for member in self.party:
@@ -2453,18 +2489,63 @@ class Game:
 
     def _exploration_bgm_id(self) -> str:
         simulation = getattr(self, "debug_dungeon_scene", None)
-        return simulation.dungeon.bgm_id if simulation is not None else self.current_map.bgm_id
+        if simulation is not None:
+            return simulation.dungeon.bgm_id
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            return PLAYTHROUGH_BGM_ID
+        return self.current_map.bgm_id
 
     def _load_debug_dungeons(self) -> tuple[DebugDungeon, ...]:
-        return load_dungeons(
+        playthrough_mode = self.launch_mode is LaunchMode.PLAYTHROUGH
+        playthrough = self.playthrough_catalog if playthrough_mode else None
+        dungeons = load_dungeons(
             item_keys=self.items, battle_ids=self.event_catalog.battle_ids,
             flag_ids=self.event_catalog.flag_ids,
             bgm_ids={path.stem for path in (APP_ROOT / "audio").glob("*.ogg")},
+            simple_event_ids=playthrough.events.keys() if playthrough is not None else None,
         )
+        if not playthrough_mode:
+            event_ids = {
+                step.event_id for dungeon in dungeons for step in dungeon.steps
+                if step.type == "simple_event"
+            }
+            if event_ids:
+                try:
+                    playthrough = parse_playthrough(read_playthrough_source())
+                except (OSError, ValueError) as error:
+                    raise DebugDungeonDataError(str(error)) from error
+                missing = event_ids - playthrough.events.keys()
+                if missing:
+                    raise DebugDungeonDataError(f"未登録の簡易イベントです: {', '.join(sorted(missing))}")
+                self.playthrough_catalog = playthrough
+        return dungeons
+
+    def _refresh_playthrough_menu(self) -> None:
+        scene = getattr(self, "playthrough_scene", None)
+        if scene is not None:
+            scene.refresh(tuple(
+                (
+                    entry,
+                    self.playthrough_dungeons[entry.target_id].name if entry.type == "dungeon"
+                    else self.playthrough_catalog.events[entry.target_id].name,
+                )
+                for entry in self.playthrough_catalog.entries
+                if entry.condition is None or evaluate_condition(
+                    entry.condition, save_data=self.save_data, party=self.party_system,
+                    inventory=self.inventory_system, launch_mode=self.launch_mode,
+                )
+            ))
+
+    def _select_playthrough_entry(self, entry: PlaythroughEntry) -> None:
+        if entry.type == "dungeon":
+            self._start_debug_dungeon(self.playthrough_dungeons[entry.target_id])
+        else:
+            self._start_simple_event(entry.target_id)
 
     def _start_debug_dungeon(self, dungeon: DebugDungeon) -> None:
         self.pending_debug_dungeon = dungeon
-        self._finish_debug_menu(resume_settings=False)
+        if self.launch_mode is not LaunchMode.PLAYTHROUGH:
+            self._finish_debug_menu(resume_settings=False)
         self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
 
     def _apply_debug_dungeon(self) -> None:
@@ -2476,6 +2557,8 @@ class Game:
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
             on_battle=self._start_debug_dungeon_battle,
             on_event=self._start_field_event,
+            on_simple_event=self._start_simple_event,
+            confirm_exit_recovery=self.launch_mode is not LaunchMode.PLAYTHROUGH,
             on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
             on_exit=lambda recover: self._begin_screen_change(
                 GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY
@@ -2510,11 +2593,17 @@ class Game:
         self._promote_first_recoverable_member()
         self._build_main_windows(animate=False)
         self.showing_field = True
-        self.bgm.play(self.current_map.bgm_id)
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            self.screen_brightness = ScreenBrightness()
+            self.palette_shifter.set_brightness(self.screen_brightness.rate)
+            self._refresh_playthrough_menu()
+        self.bgm.play(self._exploration_bgm_id())
 
     def _teleport_targets(self) -> tuple[TeleportTarget, ...]:
         """Build localized choices accepted by the real teleport rules."""
 
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            return ()
         localizer = Localizer(self.settings.language)
         return tuple(
             TeleportTarget(
@@ -2607,7 +2696,8 @@ class Game:
     def _start_teleport(self, site_id: str, *, source: str) -> bool:
         """Resolve one visited destination and begin the common teleport fade."""
 
-        if getattr(self, "debug_dungeon_scene", None) is not None:
+        if (getattr(self, "debug_dungeon_scene", None) is not None
+                or self.launch_mode is LaunchMode.PLAYTHROUGH):
             return False
         if source not in ("debug", "spell", "item"):
             raise ValueError(f"unsupported teleport source: {source}")
@@ -2924,7 +3014,11 @@ class Game:
             GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY,
         ):
             if change is GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY:
-                self.party_system.recover_all(revive=False)
+                if self.launch_mode is LaunchMode.PLAYTHROUGH:
+                    for member in self.party:
+                        member.recover_world_map_entry_ailments()
+                else:
+                    self.party_system.recover_all(revive=False)
             self._finish_debug_dungeon()
         elif change is GameScreenChange.SHOW_START_MENU:
             self._show_start_menu()
@@ -3034,7 +3128,7 @@ class Game:
         self.command_cursor.active = False
         self.save_screen = SaveMenuOverlay(
             summaries=self.save_repository.summaries(),
-            location_text_keys=self.map_resources.location_text_keys(self.world_map),
+            location_text_keys=self._save_location_text_keys(),
             current_slot=self.current_save_slot,
             settings=self.settings,
             texts=self.texts,
@@ -3050,17 +3144,25 @@ class Game:
         self.save_screen = None
         self.command_cursor.active = True
 
+    def _save_location_text_keys(self) -> dict[str, str]:
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            return {}
+        return self.map_resources.location_text_keys(self.world_map)
+
     def _save_to_slot(self, slot: int) -> SaveSlotSummary | None:
         simulation = getattr(self, "debug_dungeon_scene", None)
+        playthrough = self.launch_mode is LaunchMode.PLAYTHROUGH
         try:
+            location = {"playthrough": True} if playthrough else {
+                "map_id": self.current_map.map_id, "position": self.field.position,
+                "facing": self.field.facing,
+            }
             document = create_save_document(
                 save_data=self.save_data,
                 active_party=self.party,
                 character_states=self.character_states,
                 inventory=self.inventory_system,
-                map_id=self.current_map.map_id,
-                position=self.field.position,
-                facing=self.field.facing,
+                **location,
                 battle_command_memory=getattr(self, "battle_command_memory", None),
                 debug_dungeon=simulation.progress.checkpoint() if simulation is not None else None,
             )
@@ -3074,7 +3176,8 @@ class Game:
     def _auto_save(self) -> None:
         """Persist a completed field arrival without changing the manual slot."""
 
-        if getattr(self, "debug_dungeon_scene", None) is not None:
+        if (getattr(self, "debug_dungeon_scene", None) is not None
+                or self.launch_mode is LaunchMode.PLAYTHROUGH):
             return
         self._save_to_slot(AUTO_SAVE_SLOT)
 
@@ -3096,29 +3199,37 @@ class Game:
                 items=self.items,
                 skills=self.skills,
             )
+            playthrough = self.launch_mode is LaunchMode.PLAYTHROUGH
+            if loaded.playthrough != playthrough:
+                return False
             checkpoint = loaded.debug_dungeon
             dungeon = None
             if checkpoint is not None:
-                if self.launch_mode is not LaunchMode.NORMAL:
+                if playthrough:
+                    dungeon = self.playthrough_dungeons.get(checkpoint.dungeon_id)
+                elif self.launch_mode is LaunchMode.NORMAL:
+                    dungeon = next((entry for entry in self._load_debug_dungeons()
+                                    if entry.id == checkpoint.dungeon_id), None)
+                else:
                     return False
-                dungeon = next((entry for entry in self._load_debug_dungeons()
-                                if entry.id == checkpoint.dungeon_id), None)
                 if dungeon is None:
                     return False
                 DungeonProgress.from_checkpoint(dungeon, checkpoint)
-            target_map = self.map_resources.map(loaded.map_id)
-            target_field = FieldMovement(
-                target_map,
-                start=loaded.position,
-                facing=loaded.facing,
-                allow_blocked_start=True,
-                event_flags=loaded.save_data.event_flags,
-            )
-            target_renderer = FieldRenderer(
-                target_map,
-                screen_width=SCREEN_WIDTH,
-                screen_height=SCREEN_HEIGHT,
-            )
+            target_map = target_field = target_renderer = None
+            if not playthrough:
+                target_map = self.map_resources.map(loaded.map_id)
+                target_field = FieldMovement(
+                    target_map,
+                    start=loaded.position,
+                    facing=loaded.facing,
+                    allow_blocked_start=True,
+                    event_flags=loaded.save_data.event_flags,
+                )
+                target_renderer = FieldRenderer(
+                    target_map,
+                    screen_width=SCREEN_WIDTH,
+                    screen_height=SCREEN_HEIGHT,
+                )
         except (SaveSystemError, MapResourceError, TypeError, ValueError):
             return False
         self.pending_loaded_state = loaded
@@ -3142,14 +3253,14 @@ class Game:
 
         loaded = self.pending_loaded_state
         is_new_game = loaded is None
+        playthrough = self.launch_mode is LaunchMode.PLAYTHROUGH
         self.debug_dungeon_scene = None
         if loaded is not None:
-            if (
+            if self.pending_load_slot is None or (not playthrough and (
                 self.pending_loaded_map is None
                 or self.pending_loaded_field is None
                 or self.pending_loaded_renderer is None
-                or self.pending_load_slot is None
-            ):
+            )):
                 raise RuntimeError("loaded game has incomplete staged field state")
             self.save_data = loaded.save_data
             self.party = loaded.active_party
@@ -3158,10 +3269,11 @@ class Game:
             )
             self.character_states = loaded.character_states
             self.inventory_system = loaded.inventory
-            self.current_map = self.pending_loaded_map
-            self.current_sites = WorldSiteCatalog(self.current_map.sites)
-            self.field = self.pending_loaded_field
-            self.field_renderer = self.pending_loaded_renderer
+            if not playthrough:
+                self.current_map = self.pending_loaded_map
+                self.current_sites = WorldSiteCatalog(self.current_map.sites)
+                self.field = self.pending_loaded_field
+                self.field_renderer = self.pending_loaded_renderer
             self.current_save_slot = (
                 self.pending_load_slot
                 if self.pending_load_slot != AUTO_SAVE_SLOT
@@ -3200,7 +3312,7 @@ class Game:
         self.pending_loaded_field = None
         self.pending_loaded_renderer = None
         self.pending_load_slot = None
-        if is_new_game:
+        if is_new_game and not playthrough:
             self.screen_brightness = ScreenBrightness(initial_percent=0)
             self.palette_shifter.set_brightness(self.screen_brightness.rate)
         self.title_scene = None
@@ -3208,12 +3320,21 @@ class Game:
         self.control_guide = None
         self.showing_field = True
         self._reset_field_fade()
-        self._refresh_site_name_label(force=True)
+        if playthrough:
+            self.playthrough_scene = PlaythroughScene(
+                fonts=self.fonts, on_select=self._select_playthrough_entry,
+                on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
+            )
+            self._refresh_playthrough_menu()
+        else:
+            self._refresh_site_name_label(force=True)
         if loaded is not None and loaded.debug_dungeon is not None:
             self._apply_debug_dungeon()
             self.debug_dungeon_scene.resume(loaded.debug_dungeon)
         else:
-            self.bgm.play(self.current_map.bgm_id)
+            self.bgm.play(self._exploration_bgm_id())
+        if playthrough:
+            return
         if is_new_game:
             self._start_field_event(NEW_GAME_EVENT_ID)
         elif self.settings.in_game_hints_enabled and not getattr(
@@ -3521,7 +3642,18 @@ class Game:
         release_confirm: bool = False,
     ) -> bool:
         """Start one map event and immediately run its synchronous prefix."""
+        return self._start_exploration_event(
+            event_id,
+            release_direction=release_direction, release_confirm=release_confirm,
+        )
 
+    def _start_simple_event(self, event_id: str) -> bool:
+        return self._start_exploration_event(event_id, simple=True)
+
+    def _start_exploration_event(
+        self, event_id: str, *, simple: bool = False,
+        release_direction: Direction | None = None, release_confirm: bool = False,
+    ) -> bool:
         if getattr(self, "event_runner", None) is not None:
             return False
         try:
@@ -3529,9 +3661,12 @@ class Game:
                 self.party,
                 character_states=self.character_states,
             )
-            self.event_runner = EventRunner.from_catalog(
-                self.event_catalog,
-                event_id,
+            definition = (
+                self.playthrough_catalog.events[event_id].definition
+                if simple else self.event_catalog.event(event_id)
+            )
+            self.event_runner = EventRunner(
+                definition,
                 context=EventContext.FIELD,
                 save_data=self.save_data,
                 party=self.party_system,
@@ -3550,7 +3685,7 @@ class Game:
                 # branch) must not interrupt a held field movement input.
                 self.event_release_direction = None
                 self.event_release_confirm = False
-                return False
+                return simple and self.last_event_error is None
         except (
             KeyError,
             EventRuntimeError,
@@ -3592,8 +3727,16 @@ class Game:
                     )
                     if battle_event_finished:
                         self._show_hint_once(FIRST_BATTLE_HINT_ID)
+                    elif self.launch_mode is LaunchMode.PLAYTHROUGH:
+                        self._refresh_playthrough_menu()
                 return
             self.event_effect = effect
+            if (self.launch_mode is LaunchMode.PLAYTHROUGH
+                    and isinstance(effect, (FacePartyEffect, FaceActorEffect, MovePartyEffect, MoveActorEffect))):
+                # The shared battle defeat event may address a map actor.
+                runner.complete_effect(effect)
+                self.event_effect = None
+                continue
             if isinstance(effect, ResetGameEffect):
                 self._begin_return_to_start()
                 return
@@ -3715,6 +3858,13 @@ class Game:
                 self.save_data.logs.insert(0, entry)
                 del self.save_data.logs[20:]
                 return
+            if isinstance(effect, SimpleMessageEffect):
+                self.event_message = MessageOverlay(
+                    lines=wrap_japanese_message(effect.lines),
+                    settings=self.settings.with_language(Language.JAPANESE),
+                    fonts=self.fonts,
+                )
+                return
             if isinstance(effect, (MovePartyEffect, MoveActorEffect)):
                 self.event_move_remaining = effect.steps
                 return
@@ -3775,7 +3925,7 @@ class Game:
                     self.event_effect = None
                     self._continue_event()
                 return
-            if isinstance(effect, (MessageEffect, ItemReceivedEffect)):
+            if isinstance(effect, (MessageEffect, SimpleMessageEffect, ItemReceivedEffect)):
                 if self.event_message is not None and self.event_message.update(
                     input_state
                 ):
@@ -4123,6 +4273,7 @@ class Game:
                     "field_condition_message",
                     "hint_overlay",
                     "debug_dungeon_scene",
+                    "playthrough_scene",
                 )
             )
         )
@@ -4287,6 +4438,14 @@ class Game:
                         simulation.complete_event(succeeded=self.last_event_error is None)
                     return
                 simulation.update(input_state)
+                return
+            playthrough = getattr(self, "playthrough_scene", None)
+            if playthrough is not None:
+                if self.event_runner is not None:
+                    self._update_event(input_state)
+                else:
+                    self._refresh_playthrough_menu()
+                    playthrough.update(input_state)
                 return
             self._update_field_fade_pulse()
             field_birds = getattr(self, "field_birds", None)
@@ -4546,9 +4705,9 @@ class Game:
                 shop_screen.draw()
                 return
             if getattr(self, "showing_field", False):
-                simulation = getattr(self, "debug_dungeon_scene", None)
-                if simulation is not None:
-                    simulation.draw()
+                exploration_scene = getattr(self, "debug_dungeon_scene", None) or getattr(self, "playthrough_scene", None)
+                if exploration_scene is not None:
+                    exploration_scene.draw()
                     event_message = getattr(self, "event_message", None)
                     if event_message is not None:
                         event_message.draw()
@@ -4703,9 +4862,9 @@ class Game:
             return
         snapshot = self.encounter_snapshot
         if snapshot is None:
-            simulation = getattr(self, "debug_dungeon_scene", None)
-            if simulation is not None:
-                simulation.draw()
+            exploration_scene = getattr(self, "debug_dungeon_scene", None) or getattr(self, "playthrough_scene", None)
+            if exploration_scene is not None:
+                exploration_scene.draw()
             else:
                 self._draw_field_screen(draw_player=False)
             snapshot = pyxel.Image(SCREEN_WIDTH, SCREEN_HEIGHT)

@@ -20,7 +20,9 @@ class DebugDungeonScene:
     def __init__(self, *, dungeon: DebugDungeon, party, event_flags: set[str], settings, fonts, texts, items,
                  treasure_system, on_battle: Callable[[DungeonStep], bool],
                  on_event: Callable[[str], bool],
-                 on_menu: Callable[[], None], on_exit: Callable[[bool], None], alert) -> None:
+                 on_menu: Callable[[], None], on_exit: Callable[[bool], None], alert,
+                 on_simple_event: Callable[[str], bool] | None = None,
+                 confirm_exit_recovery: bool = True) -> None:
         self.progress = DungeonProgress(dungeon)
         self.party = party
         self.event_flags = event_flags
@@ -31,8 +33,10 @@ class DebugDungeonScene:
         self.treasure_system = treasure_system
         self.on_battle = on_battle
         self.on_event = on_event
+        self.on_simple_event = on_simple_event
         self.on_menu = on_menu
         self.on_exit = on_exit
+        self.confirm_exit_recovery = confirm_exit_recovery
         self.alert = alert
         self.message: MessageOverlay | None = None
         self.exit_confirmation: DebugDungeonExitOverlay | None = None
@@ -82,6 +86,8 @@ class DebugDungeonScene:
             summary = DEBUG_TEXT.dungeon_finished
         elif step.type == "healing_spring":
             summary = DEBUG_TEXT.dungeon_healing_spring
+        elif step.type == "simple_event":
+            summary = DEBUG_TEXT.dungeon_simple_event
         else:
             summary = ""
         placements.extend((self.placements.create(summary, 4, 17,
@@ -116,8 +122,10 @@ class DebugDungeonScene:
             self.progress.complete()
             self.notice = DEBUG_TEXT.dungeon_battle_skipped
             self.refresh()
-        elif step.type == "healing_spring":
-            if self.on_event(HEALING_SPRING_EVENT_ID):
+        elif step.type in ("healing_spring", "simple_event"):
+            event_id = HEALING_SPRING_EVENT_ID if step.type == "healing_spring" else step.event_id
+            start = self.on_event if step.type == "healing_spring" else self.on_simple_event
+            if start is not None and start(event_id):
                 self.waiting_for_event = True
             else:
                 self.notice = DEBUG_TEXT.dungeon_event_error
@@ -214,8 +222,11 @@ class DebugDungeonScene:
             if key == "next":
                 self.advance()
             elif key == "exit":
-                self.exit_confirmation = DebugDungeonExitOverlay(texts=self.placements, windows=self.windows)
-                self.cursor.active = False
+                if self.confirm_exit_recovery:
+                    self.exit_confirmation = DebugDungeonExitOverlay(texts=self.placements, windows=self.windows)
+                    self.cursor.active = False
+                else:
+                    self.on_exit(True)
             elif key == "menu":
                 self.on_menu()
         else:

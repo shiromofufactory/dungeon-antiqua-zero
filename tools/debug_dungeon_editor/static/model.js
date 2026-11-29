@@ -26,6 +26,8 @@ export function addStep(dungeon, type, catalogs, at = dungeon.steps.length) {
     step.encounter = clone(previous?.encounter ?? defaultEncounter);
   } else if (type === "treasure") {
     step.contents = { type: "gold", amount: 100 };
+  } else if (type === "simple_event") {
+    step.event_id = catalogs.simple_events?.[0]?.id || "";
   } else if (type === "event_battle") {
     step.battle_id = catalogs.battle_ids?.[0] || "";
   } else if (type !== "healing_spring") {

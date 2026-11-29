@@ -21,6 +21,10 @@
   background: var(--panel);
 }
 
+.playthrough-editor .sidebar-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .sidebar-tab {
   padding: 12px 4px;
   white-space: nowrap;

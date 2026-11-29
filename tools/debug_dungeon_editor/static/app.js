@@ -9,7 +9,7 @@ let listDrag = null;
 const state = () => history.value;
 const dungeon = () => state().data.dungeons.find((entry) => entry.id === state().dungeonId);
 const step = () => dungeon()?.steps.find((entry) => entry.id === state().stepId);
-const labels = { random_encounter: "ランダムエンカウント", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉" };
+const labels = { random_encounter: "ランダムエンカウント", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント" };
 
 async function api(path, data) {
   const response = await fetch(`/dungeon/api/${path}`, {
@@ -37,10 +37,15 @@ function battleLabel(id) {
   const note = typeof rawNote === "string" ? rawNote.trim() : "";
   return note ? `${id}（${note}）` : id;
 }
+function simpleEventLabel(id) {
+  const event = catalogs.simple_events?.find((candidate) => candidate.id === id);
+  return event?.name ? `${event.name}（${id}）` : id;
+}
 function summary(entry) {
   if (entry.type === "random_encounter") return `${entry.count}回 · LV ${entry.encounter.monster_level === "dynamic" ? "変動" : entry.encounter.monster_level} · 危険度${entry.encounter.danger === "high" ? "高" : "低"}`;
   if (entry.type === "event_battle") return battleLabel(entry.battle_id) + (entry.flag_id ? ` · フラグ: ${entry.flag_id}` : "");
   if (entry.type === "healing_spring") return "パーティのHP・MP全快";
+  if (entry.type === "simple_event") return simpleEventLabel(entry.event_id);
   return entry.contents.type === "gold" ? `${entry.contents.amount} Gold` : entry.contents.item_key;
 }
 function detail(entry) {
@@ -66,6 +71,12 @@ function detail(entry) {
     html += '<p class="hint">勝利時にフラグをONにします。既にONの場合は戦闘を回避します。</p>';
   } else if (entry.type === "healing_spring") {
     html = '<p class="hint">パーティのHP・MPを全快します。</p>';
+  } else if (entry.type === "simple_event") {
+    const events = (catalogs.simple_events || []).map(({id, note}) => [
+      id, note ? `${simpleEventLabel(id)} — ${note}` : simpleEventLabel(id),
+    ]);
+    if (entry.event_id && !events.some(([id]) => id === entry.event_id)) events.push([entry.event_id, `${entry.event_id}（未登録）`]);
+    html = selectField("event_id", "簡易イベント", [["", "選択してください"], ...events], entry.event_id);
   }
   html = `<div class="fields">${html}</div>`;
   if (entry.type === "event_battle") {
@@ -135,7 +146,7 @@ function render(rebuild = true) {
   }).join("");
   byId("workspace").innerHTML = `<div class="heading"><h2>入口から最奥部まで</h2><button data-action="delete-dungeon" class="danger">ダンジョンを削除</button></div>
     <div class="metadata"><label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}<span class="muted source-id">ID: ${d.id}</span></div>
-    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button></div>
+    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button></div>
     <div data-reorder-list="step">${stepRows ? stepRows + renderDropZone(d.steps.length) : '<p class="empty">戦闘や宝箱を追加してください。</p>'}</div>`;
 }
 
@@ -268,7 +279,7 @@ document.addEventListener("change", (event) => {
     else if (field === "count") s.count = Number(value);
     else if (field === "amount") s.contents.amount = Number(value);
     else if (field === "item_key") s.contents.item_key = value;
-    else if (field === "battle_id") s.battle_id = value;
+    else if (field === "battle_id" || field === "event_id") s[field] = value;
     else if (field === "flag_id") setBattleFlag(s, value);
     else s.encounter[field] = field.startsWith("allow_") ? value === "true" : field === "monster_level" && value !== "dynamic" ? Number(value) : value;
   }, field === "contents_type" || field === "battle_id");

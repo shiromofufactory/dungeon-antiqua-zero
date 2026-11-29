@@ -44,6 +44,7 @@
 
 - [タイトル・スタート・ロード画面](./start-load.md)
 - [起動モード](./launch-modes.md)
+- [通しテストモード](./playthrough.md)
 - [セーブデータ形式](./save-data.md)
 - [フィールド・メニュー](./field.md)
 - [ゲームメニュー（強制割り込み）](./game-menu.md)
@@ -52,7 +53,7 @@
 - [サウンドテスト](./sound-test.md)
 - [情報メニュー・ミッション・モンスター図鑑](./information-menu.md)
 - [エンカウントと戦闘復帰](./encounters.md)
-- [デバッグ用ダンジョンシミュレーション](./debug-dungeons.md)
+- [簡易ダンジョン](./debug-dungeons.md)
 - [戦闘表示データ](./battle.md)
 - [オートバトル](./auto-battle.md)
 - [オート回復](./auto-recovery.md)

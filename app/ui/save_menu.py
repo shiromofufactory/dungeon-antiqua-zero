@@ -29,6 +29,7 @@ else:
 
 from .localized_text import LocalizedWindowTextFactory
 from .colors import POSITIVE_COLOR
+from .debug_text import DEBUG_TEXT
 from .shop_party import (
     SHOP_PARTY_COLUMN_WIDTH,
     SHOP_PARTY_FACE_SIZE,
@@ -110,13 +111,19 @@ def save_location_text(
 ) -> WindowText | None:
     """Place a saved map's localized name beside its slot label."""
 
-    if not summary.occupied or summary.map_id is None:
+    if not summary.occupied:
         return None
-    name = texts.text(
-        location_text_keys.get(summary.map_id, f"location.{summary.map_id}"),
-        localizer,
-        default=summary.map_id,
-    )
+    if summary.playthrough_location is not None:
+        name = (DEBUG_TEXT.dungeon if summary.playthrough_location == "dungeon"
+                else DEBUG_TEXT.playthrough_menu)
+    elif summary.map_id is not None:
+        name = texts.text(
+            location_text_keys.get(summary.map_id, f"location.{summary.map_id}"),
+            localizer,
+            default=summary.map_id,
+        )
+    else:
+        return None
     placement = text_factory.create(name, 0, SAVE_SLOT_LOCATION_Y)
     label_right = slot_label.x * TEXT_GRID_X + tagged_text_width(
         slot_label.text, slot_label.font, font_spans=slot_label.font_spans,

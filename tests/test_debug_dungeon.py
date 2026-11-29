@@ -596,7 +596,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.save_repository = Mock()
         game._load_debug_dungeons = Mock(return_value=())
         game._begin_screen_change = Mock()
-        loaded = SimpleNamespace(debug_dungeon=DungeonCheckpoint("missing", "step", 0, False))
+        loaded = SimpleNamespace(playthrough=False, debug_dungeon=DungeonCheckpoint("missing", "step", 0, False))
         with patch("game.restore_save_document", return_value=loaded):
             self.assertFalse(game._load_from_slot(1))
         game._begin_screen_change.assert_not_called()
@@ -608,7 +608,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.items = {}
         game.skills = {}
         game.save_repository = Mock()
-        loaded = SimpleNamespace(debug_dungeon=DungeonCheckpoint("trial", "step", 0, False))
+        loaded = SimpleNamespace(playthrough=False, debug_dungeon=DungeonCheckpoint("trial", "step", 0, False))
         with patch("game.restore_save_document", return_value=loaded):
             self.assertFalse(game._load_from_slot(1))
 

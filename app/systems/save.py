@@ -81,6 +81,7 @@ SUPPORTED_SAVE_FORMAT_VERSIONS = frozenset((1, 2, 3, 4, SAVE_FORMAT_VERSION))
 AUTO_SAVE_SLOT = 0
 SAVE_SLOT_COUNT = 8
 SAVE_DIRECTORY = Path.home() / ".config" / ".pyxel" / "dungeon-antiqua-zero"
+PLAYTHROUGH_SAVE_DIRECTORY = SAVE_DIRECTORY / "playthrough"
 MAX_SAVE_GOLD = 999_999
 
 
@@ -98,6 +99,7 @@ class SaveSlotSummary:
     party_character_keys: tuple[str, ...] = ()
     dead_character_keys: tuple[str, ...] = ()
     map_id: str | None = None
+    playthrough_location: str | None = None
 
     def __post_init__(self) -> None:
         _validate_slot(self.slot, allow_auto=True)
@@ -131,11 +133,16 @@ class SaveSlotSummary:
             not isinstance(self.map_id, str) or not self.map_id
         ):
             raise TypeError("map_id must be a non-empty string or None")
+        if self.playthrough_location not in (None, "menu", "dungeon") or (
+            self.playthrough_location is not None and self.map_id is not None
+        ):
+            raise ValueError("invalid playthrough slot location")
         if not self.occupied and (
             self.saved_at is not None
             or self.party_character_keys
             or self.dead_character_keys
             or self.map_id is not None
+            or self.playthrough_location is not None
         ):
             raise ValueError("an empty save slot cannot contain preview values")
 
@@ -148,13 +155,14 @@ class LoadedGameState:
     active_party: tuple[Member, ...]
     character_states: dict[str, Member]
     inventory: InventorySystem
-    map_id: str
-    position: FieldPosition
-    facing: Direction
+    map_id: str | None
+    position: FieldPosition | None
+    facing: Direction | None
     battle_command_memory: BattleCommandMemory = field(
         default_factory=BattleCommandMemory
     )
     debug_dungeon: DungeonCheckpoint | None = None
+    playthrough: bool = False
 
 
 def restore_save_document(
@@ -328,16 +336,22 @@ def restore_save_document(
         )
 
     location = _required_mapping(document, "location", "save")
-    map_id = _required_string(location, "map_id", "location")
-    position = FieldPosition(
-        _non_negative_int(location, "x", "location"),
-        _non_negative_int(location, "y", "location"),
-    )
-    facing_value = _required_string(location, "facing", "location")
-    try:
-        facing = Direction[facing_value.upper()]
-    except KeyError as error:
-        raise SaveSystemError("save facing direction is unsupported") from error
+    playthrough = location.get("type") == "playthrough"
+    map_id = position = facing = None
+    if playthrough:
+        if format_version != SAVE_FORMAT_VERSION or set(location) != {"type"}:
+            raise SaveSystemError("invalid playthrough location")
+    else:
+        map_id = _required_string(location, "map_id", "location")
+        position = FieldPosition(
+            _non_negative_int(location, "x", "location"),
+            _non_negative_int(location, "y", "location"),
+        )
+        facing_value = _required_string(location, "facing", "location")
+        try:
+            facing = Direction[facing_value.upper()]
+        except KeyError as error:
+            raise SaveSystemError("save facing direction is unsupported") from error
 
     command_memory = _restore_battle_command_memory(
         document.get("battle_command_memory", {})
@@ -355,6 +369,7 @@ def restore_save_document(
         facing=facing,
         saved_at=timestamp,
         battle_command_memory=command_memory,
+        playthrough=playthrough,
     )
     checkpoint = None
     if document.get("debug_dungeon") is not None:
@@ -372,6 +387,7 @@ def restore_save_document(
         facing=facing,
         battle_command_memory=command_memory,
         debug_dungeon=checkpoint,
+        playthrough=playthrough,
     )
 
 
@@ -761,12 +777,13 @@ def create_save_document(
     active_party: Sequence[Member],
     character_states: Mapping[str, Member],
     inventory: InventorySystem,
-    map_id: str,
-    position: FieldPosition,
-    facing: Direction,
+    map_id: str | None = None,
+    position: FieldPosition | None = None,
+    facing: Direction | None = None,
     saved_at: datetime | None = None,
     battle_command_memory: BattleCommandMemory | None = None,
     debug_dungeon: DungeonCheckpoint | None = None,
+    playthrough: bool = False,
 ) -> dict[str, object]:
     """Create one complete current-version save document from explicit owners."""
 
@@ -784,14 +801,20 @@ def create_save_document(
         raise TypeError("character_states must be a mapping")
     if not isinstance(inventory, InventorySystem):
         raise TypeError("inventory must be an InventorySystem")
-    if not isinstance(map_id, str) or not map_id:
-        raise ValueError("map_id must be a non-empty string")
-    if not isinstance(position, FieldPosition):
-        raise TypeError("position must be a FieldPosition")
-    if position.x < 0 or position.y < 0:
-        raise ValueError("save position must not be negative")
-    if not isinstance(facing, Direction):
-        raise TypeError("facing must be a Direction")
+    if playthrough:
+        if any(value is not None for value in (map_id, position, facing)):
+            raise ValueError("a playthrough save has no field location")
+        location = {"type": "playthrough"}
+    else:
+        if not isinstance(map_id, str) or not map_id:
+            raise ValueError("map_id must be a non-empty string")
+        if not isinstance(position, FieldPosition):
+            raise TypeError("position must be a FieldPosition")
+        if position.x < 0 or position.y < 0:
+            raise ValueError("save position must not be negative")
+        if not isinstance(facing, Direction):
+            raise TypeError("facing must be a Direction")
+        location = {"map_id": map_id, "x": position.x, "y": position.y, "facing": facing.name.lower()}
 
     active_keys = tuple(member.definition.key for member in active_party)
     if len(active_party) > MAX_PARTY_MEMBER_COUNT:
@@ -867,12 +890,7 @@ def create_save_document(
             "difficulty": save_data.difficulty.value,
             "play_time_frames": save_data.play_time_frames,
         },
-        "location": {
-            "map_id": map_id,
-            "x": position.x,
-            "y": position.y,
-            "facing": facing.name.lower(),
-        },
+        "location": location,
         "party": {
             "active_character_keys": list(active_keys),
             "character_states": serialized_states,
@@ -1230,6 +1248,9 @@ class SaveRepository:
         )
         location = document.get("location")
         map_id = location.get("map_id") if isinstance(location, Mapping) else None
+        playthrough_location = None
+        if isinstance(location, Mapping) and location.get("type") == "playthrough":
+            playthrough_location = "dungeon" if document.get("debug_dungeon") is not None else "menu"
         if isinstance(map_id, str) and document["format_version"] < 3:
             map_id = _canonical_village_map_id(map_id)
         return SaveSlotSummary(
@@ -1239,6 +1260,7 @@ class SaveRepository:
             tuple(active_keys),
             dead_keys,
             map_id=map_id if isinstance(map_id, str) and map_id else None,
+            playthrough_location=playthrough_location,
         )
 
 

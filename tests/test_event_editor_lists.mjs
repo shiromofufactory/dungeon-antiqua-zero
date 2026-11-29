@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
-const names = ['filteredList', 'listEnd', 'setIdFilter', 'listForKind', 'insertListItem', 'moveListItem',
+const names = ['filteredList', 'listEnd', 'setIdFilter', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry',
   'renderLists', 'renderListDropZone', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
   'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
@@ -35,7 +35,7 @@ function editor() {
     if (!nodes.has(id)) nodes.set(id, { innerHTML: '', className: '' });
     return nodes.get(id);
   };
-  const context = vm.createContext({ state, LIST_TABS: ['flag', 'event', 'mission', 'message', 'battle'],
+  const context = vm.createContext({ state, isPlaythrough: false, LIST_TABS: ['flag', 'event', 'mission', 'message', 'battle'],
     document: { querySelectorAll: () => [] }, $: node, render() {}, schedule() {}, clearListItemDrag() {},
     esc: (value) => String(value ?? ''), noteSummary: (value) => value,
     pendingActorEventDraft: null, pendingActorEventDraftId: null, actorEventReturnMapId: null,

@@ -10,10 +10,10 @@ import re
 from typing import Collection
 
 if __package__:
-    from .resources.events import FLAG_ID_PATTERN
+    from .resources.events import EVENT_ID_PATTERN, FLAG_ID_PATTERN
     from .resources.maps import MapActor, MapCell, MapRandomEncounter, MapTreasureContents
 else:
-    from resources.events import FLAG_ID_PATTERN
+    from resources.events import EVENT_ID_PATTERN, FLAG_ID_PATTERN
     from resources.maps import MapActor, MapCell, MapRandomEncounter, MapTreasureContents
 
 
@@ -68,6 +68,7 @@ class DungeonStep:
     contents: MapTreasureContents | None = None
     battle_id: str | None = None
     flag_id: str | None = None
+    event_id: str | None = None
 
     def treasure_actor(self) -> MapActor:
         return MapActor(self.id, MapCell(0, 0), "treasure", 0, contents=self.contents)
@@ -117,6 +118,7 @@ def parse_dungeons(
     document: object, *, item_keys: Collection[str] | None = None,
     battle_ids: Collection[str] = (), bgm_ids: Collection[str] | None = None,
     flag_ids: Collection[str] = (),
+    simple_event_ids: Collection[str] | None = None,
 ) -> tuple[DebugDungeon, ...]:
     root = _fields(document, {"format_version", "dungeons"}, "root")
     _require(type(root["format_version"]) is int and root["format_version"] == 1,
@@ -143,10 +145,11 @@ def parse_dungeons(
             current = f"{path}.steps[{step_index}]"
             _require(isinstance(step, dict), current, "objectが必要です")
             kind = step.get("type")
-            _require(kind in ("random_encounter", "treasure", "event_battle", "healing_spring"),
+            _require(kind in ("random_encounter", "treasure", "event_battle", "healing_spring", "simple_event"),
                      current, "種類が不正です")
             extra = {"random_encounter": {"count", "encounter"},
-                     "treasure": {"contents"}, "event_battle": {"battle_id"}, "healing_spring": set()}[kind]
+                     "treasure": {"contents"}, "event_battle": {"battle_id"},
+                     "healing_spring": set(), "simple_event": {"event_id"}}[kind]
             if kind == "event_battle" and "flag_id" in step:
                 extra = extra | {"flag_id"}
             _fields(step, {"id", "type"} | extra, current)
@@ -184,6 +187,12 @@ def parse_dungeons(
                          and FLAG_ID_PATTERN.fullmatch(flag_id) is not None and flag_id in flag_ids),
                          current, "登録済みのフラグを指定してください")
                 steps.append(DungeonStep(step_id, kind, battle_id=battle_id, flag_id=flag_id))
+            elif kind == "simple_event":
+                event_id = step["event_id"]
+                _require(isinstance(event_id, str) and EVENT_ID_PATTERN.fullmatch(event_id) is not None
+                         and (simple_event_ids is None or event_id in simple_event_ids),
+                         current, f"未登録の簡易イベントです: {event_id}")
+                steps.append(DungeonStep(step_id, kind, event_id=event_id))
             else:
                 steps.append(DungeonStep(step_id, kind))
         result.append(DebugDungeon(dungeon_id, raw["name"], bgm, tuple(steps)))

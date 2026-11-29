@@ -33,6 +33,7 @@ class LaunchMode(StrEnum):
     EXHIBITION = "exhibition"
     DEMO = "demo"
     BETA = "beta"
+    PLAYTHROUGH = "playthrough"
 
     @property
     def proficiency_level_limit(self) -> int | None:

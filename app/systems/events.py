@@ -9,12 +9,12 @@ from typing import Mapping
 if __package__ == "systems":
     from input import Direction
     from item import EquipmentSlot
-    from resources.events import EventCatalog, EventDefinition
+    from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from state import LaunchMode, SaveData
 else:
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..resources.events import EventCatalog, EventDefinition
+    from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..state import LaunchMode, SaveData
 
 from .conditions import evaluate_condition
@@ -40,6 +40,11 @@ class EventRuntimeError(RuntimeError):
 @dataclass(frozen=True)
 class MessageEffect:
     message_id: str
+
+
+@dataclass(frozen=True)
+class SimpleMessageEffect:
+    lines: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,7 @@ class MoveActorEffect:
 
 EventEffect = (
     MessageEffect
+    | SimpleMessageEffect
     | ItemReceivedEffect
     | PlaySeEffect
     | ChangeBgmEffect
@@ -298,8 +304,18 @@ class EventRunner:
             if command_type == "reset_game":
                 self._stack.clear()
                 return ResetGameEffect()
+            if self.definition.simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
+                raise ValueError(f"{command_type} is unavailable in simple events")
             if command_type == "message":
+                if self.definition.simple:
+                    return SimpleMessageEffect(command["text_ja"])
                 return MessageEffect(str(command["message_id"]))
+            if command_type == "set_monster_level" and self.definition.simple:
+                level = command["level"]
+                if not valid_monster_level(level):
+                    raise ValueError("dynamic monster level must be from 2 to 9")
+                self.save_data.monster_level = level
+                return None
             if command_type == "play_se":
                 return PlaySeEffect(str(command["se_id"]))
             if command_type == "change_bgm":

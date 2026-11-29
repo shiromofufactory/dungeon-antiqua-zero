@@ -19,18 +19,21 @@ Mac配布物はルートの `build.sh` または `npm run build:mac`、Windows�
 受け取ったZIPとチェックサムだけをDropboxから片付ける。モード指定、環境、Dropbox運用は
 [デスクトップビルド](../docs/desktop-build.md) を参照する。
 
-## Debug Dungeon Editor
+## 簡易ダンジョンエディタ
 
 マップ素材なしで戦闘・宝箱・イベント戦闘の並びを制作する開発用Webエディタ。
-統合エディタのダンジョン試行タブ、または次のコマンドで開く。
+統合エディタの簡易ダンジョンタブ、または次のコマンドで開く。
 
 ```sh
 npm run editor -- --editor dungeon
 ```
 
 制作元は `app/debug/dungeons.json`。保存後、ゲーム内のデバッグメニューを開き直して
-「ダンジョン試行」から実行する。詳細は
+「簡易ダンジョン」から実行する。詳細は
 [`docs/features/debug-dungeons.md`](../docs/features/debug-dungeons.md)を参照する。
+
+簡易フィールドと簡易イベントは `npm run editor -- --editor playthrough` で編集する。
+制作手順は [通しテストモード](../docs/features/playthrough.md) を参照する。
 
 ## 音声変換
 
@@ -270,7 +273,7 @@ SE、宣言済みグローバルフラグは一覧から選択できる。JSON�
 `python3 -B scripts/validate-events.py` と `npm run events-build` が同じ検証処理を使用する。
 
 イベントバトルの登録・編成編集はイベントエディタの「イベントバトル」タブから行う。
-本編コマンドとダンジョン試行は登録済みIDを選択する。正本と参照検証は
+本編コマンドと簡易ダンジョンは登録済みIDを選択する。正本と参照検証は
 [イベント仕様](../docs/features/events.md#イベントバトルと戦闘からの起動)を参照する。
 
 ## Battle Test

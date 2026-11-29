@@ -15,6 +15,7 @@ import webbrowser
 
 from scripts.event_pipeline import load_event_flags, load_event_messages
 from tools.event_editor.server import EventEditorApplication
+from tools.event_editor.playthrough import PlaythroughEditorApplication
 from tools.debug_dungeon_editor.server import DebugDungeonEditorApplication
 from tools.map_editor.server import MapEditorApplication
 from tools.mapchip_metadata.server import MetadataApplication
@@ -26,12 +27,14 @@ DEFAULT_PORT = 8767
 MAX_REQUEST_BYTES = {
     "dungeon": 4 * 1024 * 1024,
     "event": 8 * 1024 * 1024,
+    "playthrough": 8 * 1024 * 1024,
     "map": 32 * 1024 * 1024,
     "tileset": 4 * 1024 * 1024,
 }
 STATIC_ROOTS = {
     "dungeon": PROJECT_ROOT / "tools" / "debug_dungeon_editor" / "static",
     "event": PROJECT_ROOT / "tools" / "event_editor" / "static",
+    "playthrough": PROJECT_ROOT / "tools" / "event_editor" / "static",
     "map": PROJECT_ROOT / "tools" / "map_editor" / "static",
     "tileset": PROJECT_ROOT / "tools" / "mapchip_metadata" / "static",
 }
@@ -45,12 +48,14 @@ MIME_TYPES = {
 CLIENT_HEADERS = {
     "dungeon": ("X-Dungeon-Editor-Client", "dungeon-editor-ui"),
     "event": ("X-Event-Editor-Client", "event-editor-ui"),
+    "playthrough": ("X-Event-Editor-Client", "event-editor-ui"),
     "map": ("X-Map-Editor-Client", "map-editor-ui"),
     "tileset": ("X-Mapchip-Client", "mapchip-metadata-ui"),
 }
 TOKEN_HEADERS = {
     "dungeon": "X-Dungeon-Editor-Token",
     "event": "X-Event-Editor-Token",
+    "playthrough": "X-Event-Editor-Token",
     "map": "X-Map-Editor-Token",
     "tileset": "X-Mapchip-Token",
 }
@@ -61,11 +66,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         os.environ.get("DA0_CONTENT_DIR", PROJECT_ROOT / "content")
     ).resolve()
     parser = argparse.ArgumentParser(
-        description="マップチップ、マップ、イベント、ダンジョン試行エディタをまとめて起動します。"
+        description="マップチップ、マップ、イベント、簡易ダンジョン、通しテストのエディタをまとめて起動します。"
     )
     parser.add_argument(
         "--editor",
-        choices=("tileset", "map", "event", "dungeon"),
+        choices=("tileset", "map", "event", "dungeon", "playthrough"),
         default="map",
         help="最初に表示するエディタ（既定: map）",
     )
@@ -133,6 +138,7 @@ def make_handler(
             event_application.content_root, event_application.app_root, token=event_application.token,
         ),
     }
+    applications["playthrough"] = PlaythroughEditorApplication(event_application, applications["dungeon"])
     if len({application.token for application in applications.values()}) != 1:
         raise ValueError("統合エディタでは共通の認証トークンが必要です。")
 
@@ -178,7 +184,7 @@ def make_handler(
 
         @staticmethod
         def _editor_route(path: str) -> tuple[str, str] | None:
-            for editor in ("tileset", "map", "event", "dungeon"):
+            for editor in applications:
                 prefix = f"/{editor}"
                 if path == prefix:
                     return editor, ""
@@ -239,7 +245,7 @@ def make_handler(
                     self._error(HTTPStatus.FORBIDDEN, "認証トークンが不正です。")
                     return
                 try:
-                    if editor == "dungeon":
+                    if editor in ("dungeon", "playthrough"):
                         payload = application.document_payload()
                     elif editor == "event":
                         payload = event_application.document_payload()
@@ -484,7 +490,7 @@ def make_handler(
             if not valid_payload:
                 return
             try:
-                if editor == "dungeon":
+                if editor in ("dungeon", "playthrough"):
                     data = payload.get("data") if isinstance(payload, dict) else None
                     application = applications[editor]
                     response = (application.save(data) if path == "/api/save" else
@@ -493,6 +499,9 @@ def make_handler(
                     response = self._map_response(path, payload)
                 elif editor == "tileset":
                     response = self._metadata_response(path, payload)
+                elif path == "/api/save":
+                    with applications["dungeon"].lock:
+                        response = self._event_response(path, payload)
                 else:
                     response = self._event_response(path, payload)
                 self._send_json(response)

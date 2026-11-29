@@ -7,6 +7,7 @@
     "start:exhibition": "npm start -- --mode exhibition",
     "start:demo": "npm start -- --mode demo",
     "start:beta": "npm start -- --mode beta",
+    "start:playthrough": "npm start -- --mode playthrough",
     "build:mac": "bash build.sh",
     "build:mac:exhibition": "npm run build:mac -- --mode exhibition",
     "build:mac:demo": "npm run build:mac -- --mode demo",

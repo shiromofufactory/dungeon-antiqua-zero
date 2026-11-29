@@ -3,9 +3,11 @@
 document.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
 
 const CLIENT = "event-editor-ui";
-const UI_STORAGE_KEY = "da0.event-editor.ui.v1";
-const LIST_TABS = ["flag", "event", "mission", "message", "battle"];
-const COMMAND_OPTIONS = [
+const editorRoute = location.pathname.match(/^\/(tileset|map|event|playthrough)(?:\/|$)/)?.[1] || null;
+const isPlaythrough = editorRoute === "playthrough";
+const UI_STORAGE_KEY = isPlaythrough ? "da0.playthrough-editor.ui.v1" : "da0.event-editor.ui.v1";
+const LIST_TABS = isPlaythrough ? ["event", "menu"] : ["flag", "event", "mission", "message", "battle"];
+const FIELD_COMMAND_OPTIONS = [
   ["message", "メッセージを表示"],
   ["set_flag", "フラグを立てる"],
   ["branch", "条件分岐"],
@@ -32,8 +34,11 @@ const COMMAND_OPTIONS = [
   ["face_party", "パーティの向きを変更"],
   ["face_actor", "アクターの向きを変更"],
 ];
+const SIMPLE_EXCLUDED = ["flash_screen", "change_brightness", "shake_screen", "wait", "move_party", "move_actor", "face_party", "face_actor"];
+const COMMAND_OPTIONS = isPlaythrough
+  ? [...FIELD_COMMAND_OPTIONS.filter(([key]) => !SIMPLE_EXCLUDED.includes(key)), ["set_monster_level", "変動モンスターレベルを変更"]]
+  : FIELD_COMMAND_OPTIONS;
 let token = new URLSearchParams(location.search).get("token") || "";
-const editorRoute = location.pathname.match(/^\/(tileset|map|event)(?:\/|$)/)?.[1] || null;
 const state = {
   data: null,
   flags: [],
@@ -43,6 +48,7 @@ const state = {
   battles: [],
   selectedBattle: 0,
   selectedMission: 0,
+  selectedMenu: 0,
   catalogs: {},
   faceSheet: null,
   diagnostics: [],
@@ -116,6 +122,10 @@ function configureEditorNavigation() {
   if (!navigation || !editorRoute) return;
   navigation.hidden = false;
   navigation.querySelectorAll("[data-editor-link]").forEach((link) => {
+    if (isPlaythrough) {
+      if (link.dataset.editorLink === editorRoute) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
     link.href = editorUrl(link.dataset.editorLink, {
       map: pendingActorEventDraft?.data?.map_id || actorEventReturnMapId,
     });
@@ -272,6 +282,7 @@ function snapshot() {
     battles: state.battles,
     selectedBattle: state.selectedBattle,
     selectedMission: state.selectedMission,
+    selectedMenu: state.selectedMenu,
     selectedFlag: state.selectedFlag,
     selectedReservedFlag: state.selectedReservedFlag,
     selectedEvent: state.selectedEvent,
@@ -305,6 +316,7 @@ function restore(value) {
   state.battles = restored.battles || [];
   state.selectedBattle = restored.selectedBattle || 0;
   state.selectedMission = restored.selectedMission || 0;
+  state.selectedMenu = restored.selectedMenu || 0;
   state.selectedFlag = restored.selectedFlag || 0;
   state.selectedReservedFlag = restored.selectedReservedFlag || null;
   state.selectedEvent = restored.selectedEvent;
@@ -337,6 +349,7 @@ function normalize() {
   if (!Array.isArray(state.flags)) state.flags = [];
   state.selectedFlag = Math.max(0, Math.min(state.selectedFlag || 0, state.flags.length - 1));
   if (!Array.isArray(state.data.events)) state.data.events = [];
+  if (isPlaythrough) state.selectedMenu = Math.max(0, Math.min(state.selectedMenu, state.data.menu.length - 1));
   if (!Array.isArray(state.messages)) state.messages = [];
   if (!LIST_TABS.includes(state.mode)) state.mode = "event";
   state.selectedEvent = Math.max(
@@ -354,6 +367,14 @@ function normalize() {
 
 function currentBattle() {
   return state.battles?.[state.selectedBattle] || null;
+}
+
+function currentMenuEntry() {
+  return state.data.menu?.[state.selectedMenu] || null;
+}
+
+function menuTargets(type) {
+  return type === "dungeon" ? state.catalogs.dungeons || [] : state.data.events;
 }
 
 function battleIds() {
@@ -535,6 +556,7 @@ function listForKind(kind) {
   if (kind === "event") return state.data.events;
   if (kind === "message") return state.messages;
   if (kind === "mission") return state.missions;
+  if (kind === "menu") return state.data.menu;
   return null;
 }
 
@@ -566,6 +588,7 @@ function moveListItem(kind, sourceIndex, targetIndex) {
   const selectedMission = currentMission();
   const selectedEvent = currentEvent();
   const selectedMessage = currentMessage();
+  const selectedMenu = currentMenuEntry();
   commit(() => {
     const [item] = items.splice(sourceIndex, 1);
     items.splice(insertionIndex, 0, item);
@@ -574,6 +597,7 @@ function moveListItem(kind, sourceIndex, targetIndex) {
     if (selectedMission) state.selectedMission = state.missions.indexOf(selectedMission);
     if (selectedEvent) state.selectedEvent = state.data.events.indexOf(selectedEvent);
     if (selectedMessage) state.selectedMessage = state.messages.indexOf(selectedMessage);
+    if (selectedMenu) state.selectedMenu = state.data.menu.indexOf(selectedMenu);
   });
   return true;
 }
@@ -584,6 +608,7 @@ function renderListDropZone(kind, index) {
 
 function renderLists() {
   document.querySelectorAll("[data-list-tab]").forEach((button) => {
+    button.hidden = !LIST_TABS.includes(button.dataset.listTab);
     const active = button.dataset.listTab === state.mode;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
@@ -621,11 +646,29 @@ function renderLists() {
     <div class="list-item reorderable-list-item ${state.mode === "event" && index === state.selectedEvent ? "active" : ""}" data-list-item-kind="event">
       <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(event.id)}を移動" title="ドラッグして移動" data-list-item-drag data-list-kind="event" data-index="${index}">⠿</span>
       <button type="button" class="list-item-select" data-action="select-event" data-index="${index}">
-        <strong>${esc(event.id)}</strong>
+        <strong>${esc(isPlaythrough ? event.name || event.id : event.id)}</strong>
+        ${isPlaythrough ? `<small>${esc(event.id)}</small>` : ""}
         <small>${event.commands?.length || 0} commands · ${esc(event.note || "メモなし")}</small>
       </button>
     </div>
   `).join("") + listEnd("event", events, "イベントはありません。");
+
+  if (isPlaythrough) {
+    const rows = filteredList("menu");
+    $("menu-items").className = "list";
+    $("menu-items").innerHTML = rows.map(({item, index}) => {
+      const name = menuTargets(item.type).find((target) => target.id === item.target_id)?.name
+        || item.target_id || "行き先未選択";
+      return `
+      ${renderListDropZone("menu", index)}
+      <div class="list-item reorderable-list-item ${state.mode === "menu" && index === state.selectedMenu ? "active" : ""}" data-list-item-kind="menu">
+        <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(name)}を移動" data-list-item-drag data-list-kind="menu" data-index="${index}">⠿</span>
+        <button type="button" class="list-item-select" data-action="select-menu" data-index="${index}"><strong>${esc(name)}</strong><small>${esc(item.id)}</small></button>
+      </div>
+    `;
+    }).join("") + listEnd("menu", rows, "行き先はありません。");
+    return;
+  }
 
   if ($("missions")) {
     $("missions").className = "list";
@@ -668,6 +711,7 @@ function field(label, html, full = false) {
 
 function commandAt(path) {
   if (path === "mission") return currentMission();
+  if (path === "menu") return currentMenuEntry();
   let commands = currentEvent().commands;
   let command = null;
   const parts = path.split("/").filter(Boolean);
@@ -722,7 +766,7 @@ function renderCondition(condition, commandPath, path) {
   const type = condition?.type || "flag_set";
   let fields = "";
   if (type === "launch_mode") {
-    fields = field("起動モード", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="mode">${[["normal", "通常モード"], ["exhibition", "試遊版モード"], ["demo", "体験版モード"], ["beta", "βテスト版モード"]].map(([value, label]) => `<option value="${value}" ${value === condition.mode ? "selected" : ""}>${label}</option>`).join("")}</select>`, true);
+    fields = field("起動モード", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="mode">${[["normal", "通常モード"], ["exhibition", "試遊版モード"], ["demo", "体験版モード"], ["beta", "βテスト版モード"], ["playthrough", "通しテストモード"]].map(([value, label]) => `<option value="${value}" ${value === condition.mode ? "selected" : ""}>${label}</option>`).join("")}</select>`, true);
   } else if (type === "flag_set") {
     fields = field("フラグ", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="flag_id">${flagOptions(condition.flag_id)}</select>`, true);
   } else if (type === "member_in_party") {
@@ -765,8 +809,12 @@ function renderCommand(command, path, listPath, index) {
       fields += field("入手メッセージを表示", `<input type="checkbox" ${attr("show_message")} ${command.show_message === true ? "checked" : ""}>`);
     }
   } else if (type === "message") {
-    fields = field("メッセージID", `<select ${attr("message_id")}>${options(messageIds(), command.message_id)}</select>`)
-      + renderMessagePreview(command.message_id);
+    fields = isPlaythrough
+      ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`, true)
+      : field("メッセージID", `<select ${attr("message_id")}>${options(messageIds(), command.message_id)}</select>`)
+        + renderMessagePreview(command.message_id);
+  } else if (type === "set_monster_level") {
+    fields = field("変動モンスターレベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`, true);
   } else if (type === "play_se") {
     fields = field("SE", `<select ${attr("se_id")}>${options(state.catalogs.se_ids || [], command.se_id)}</select>`, true);
   } else if (type === "change_bgm") {
@@ -842,12 +890,34 @@ function renderEventEditor() {
     return;
   }
   $("event-editor").className = "";
+  const note = field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`, isPlaythrough);
+  const name = field("イベント名", `<input data-event-field="name" maxlength="24" value="${esc(event.name || "")}">`);
   $("event-editor").innerHTML = `
-    <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`)}<button class="danger" data-action="delete-event">イベントを削除</button></div>
-    <div class="event-meta">${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}${event.battle_start_id !== undefined ? field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`) : ""}</div>
-    <div class="heading"><h2>${esc(event.id)}</h2><span class="pill">${event.commands.length} commands</span></div>
+    <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${isPlaythrough ? name : note}<button class="danger" data-action="delete-event">イベントを削除</button></div>
+    ${isPlaythrough ? `<div class="event-meta">${note}</div>` : `<div class="event-meta">${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}${event.battle_start_id !== undefined ? field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`) : ""}</div>`}
+    <div class="heading"><h2>${isPlaythrough ? "コマンド" : esc(event.id)}</h2><span class="pill">${event.commands.length} commands</span></div>
     ${renderCommandList(event.commands, "", "コマンドはありません。")}
     ${addCommand()}
+  `;
+}
+
+function renderMenuEditor() {
+  const entry = currentMenuEntry();
+  $("event-editor").className = entry ? "" : "empty";
+  if (!entry) {
+    $("event-editor").innerHTML = "行き先を追加・選択してください。";
+    return;
+  }
+  const targets = menuTargets(entry.type);
+  const targetNames = new Map(targets.map(({id, name}) => [id, name]));
+  $("event-editor").innerHTML = `
+    <div class="event-meta">
+    ${field("項目ID", `<input data-menu-field="id" value="${esc(entry.id)}">`)}
+    ${field("種類", `<select data-menu-field="type">${options(["simple_event", "dungeon"], entry.type, "種類を選択", (type) => type === "dungeon" ? "簡易ダンジョン" : "簡易イベント")}</select>`)}
+    <button class="danger" data-action="delete-menu">項目を削除</button></div>
+    <div class="event-meta">${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}</div>
+    <div class="heading"><h2>選択条件</h2><button data-action="toggle-menu-condition">${entry.condition ? "条件を外す" : "条件を設定"}</button></div>
+    ${entry.condition ? renderCondition(entry.condition, "menu", "condition") : '<p class="compact">常に表示します。</p>'}
   `;
 }
 
@@ -938,13 +1008,15 @@ function renderBattleEditor() {
     <div class="event-meta">${field("バトルID", `<input data-battle-field="battle_id" value="${esc(battle.battle_id)}">`)}${field("制作メモ", `<input data-battle-field="note" value="${esc(battle.note || "")}">`)}<button class="danger" data-action="delete-battle">イベントバトルを削除</button></div>
     <div class="event-meta">${field("バトル形式", `<select data-battle-field="mode"><option value="normal">通常戦</option><option value="knockout" ${knockout ? "selected" : ""}>勝ち抜き戦</option></select>`)}${field("全滅時イベント", `<select data-battle-field="defeat_event_id">${options(fieldEventIds, battle.defeat_event_id, "指定なし（通常の全滅復帰）")}</select>`, true)}</div>
     <h2>${knockout ? "敵の出場順（5体・上から1体ずつ）" : "敵編成（1〜5体・上から配置）"}</h2>
-    <p class="compact">本編イベントとダンジョン試行で共通の編成です。同じモンスターを複数指定できます。${knockout ? "" : "画面内に収まらない敵は戦闘開始時に除外します。"}</p>
+    <p class="compact">本編イベントと簡易ダンジョンで共通の編成です。同じモンスターを複数指定できます。${knockout ? "" : "画面内に収まらない敵は戦闘開始時に除外します。"}</p>
     ${(battle.monster_keys || []).map((key, index) => `<div class="add-row"><select aria-label="敵${index+1}" data-registered-monster-index="${index}">${options(state.catalogs.monster_keys || [], key)}</select><button data-action="remove-registered-monster" data-index="${index}" ${battle.monster_keys.length <= 1 ? "disabled" : ""}>削除</button></div>`).join("")}
     <button data-action="add-registered-monster" ${battle.monster_keys.length >= 5 ? "disabled" : ""}>敵を追加</button>`;
 }
 
 function renderEditor() {
-  if (state.mode === "battle") {
+  if (state.mode === "menu") {
+    renderMenuEditor();
+  } else if (state.mode === "battle") {
     renderBattleEditor();
   } else if (state.mode === "mission") {
     renderMissionEditor();
@@ -979,6 +1051,7 @@ function addEvent(linkToPendingActor = false) {
   let createdEvent = null;
   commit(() => {
     createdEvent = {id: uniqueId(`${eventIdPrefix()}.event`, state.data.events), note: "", commands: []};
+    if (isPlaythrough) createdEvent.name = "新しいイベント";
     insertListItem("event", createdEvent);
     state.mode = "event";
     if (linkToPendingActor) state.pendingActorEventId = createdEvent.id;
@@ -987,7 +1060,7 @@ function addEvent(linkToPendingActor = false) {
 }
 
 function defaultCondition(type = "flag_set") {
-  if (type === "launch_mode") return {type, mode: "normal"};
+  if (type === "launch_mode") return {type, mode: isPlaythrough ? "playthrough" : "normal"};
   if (type === "any_member_dead") return {type};
   if (type === "flag_set") return {type, flag_id: fullFlags()[0] || ""};
   if (type === "member_in_party") return {type, character_key: state.catalogs.character_keys?.[0] || ""};
@@ -1003,7 +1076,8 @@ function defaultCommand(type) {
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};
   if (type === "give_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1, show_message: false};
   if (type === "take_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1};
-  if (type === "message") return one("message_id", messageIds());
+  if (type === "message") return isPlaythrough ? {command: type, text_ja: []} : one("message_id", messageIds());
+  if (type === "set_monster_level") return {command: type, level: 2};
   if (type === "play_se") return one("se_id", state.catalogs.se_ids);
   if (type === "change_bgm") return one("bgm_id", state.catalogs.bgm_ids);
   if (type === "stop_bgm" || type === "reset_game") return {command: type};
@@ -1055,6 +1129,7 @@ function linesFromTextarea(value) {
 }
 
 function requestBody() {
+  if (isPlaythrough) return JSON.stringify({data: state.data});
   return JSON.stringify({
     data: state.data,
     flags: state.flags,
@@ -1091,7 +1166,7 @@ async function save() {
       state.future = [];
       toast(linkedActor
         ? `イベントを保存し、${linkedActor.mapId}のactor ${linkedActor.actorId}へ紐づけました。`
-        : "イベント・ミッション・メッセージを保存し、ゲーム用データを生成しました。");
+        : isPlaythrough ? "通しテストの制作データを保存しました。" : "イベント・ミッション・メッセージを保存し、ゲーム用データを生成しました。");
     } else {
       toast("エラーを修正してください。");
     }
@@ -1114,6 +1189,7 @@ function applyDocument(payload, selectedEventId = null, selectedListTab = "event
   state.battles = payload.battles || [];
   state.selectedBattle = 0;
   state.selectedMission = 0;
+  state.selectedMenu = 0;
   state.catalogs = payload.catalogs;
   state.faceSheet = payload.face_sheet;
   state.diagnostics = payload.diagnostics;
@@ -1147,6 +1223,23 @@ document.body.addEventListener("click", (event) => {
   if (action === "select-list-tab") {
     state.mode = target.dataset.listTab;
     render();
+  } else if (action === "add-menu") {
+    commit(() => {
+      const type = "simple_event";
+      insertListItem("menu", {id: uniqueId("menu", state.data.menu), type, target_id: menuTargets(type)[0]?.id || ""});
+      state.mode = "menu";
+    });
+  } else if (action === "select-menu") {
+    state.selectedMenu = Number(target.dataset.index);
+    render();
+  } else if (action === "delete-menu") {
+    commit(() => state.data.menu.splice(state.selectedMenu, 1));
+  } else if (action === "toggle-menu-condition") {
+    commit(() => {
+      const entry = currentMenuEntry();
+      if (entry.condition) delete entry.condition;
+      else entry.condition = defaultCondition();
+    });
   } else if (action === "add-flag") {
     commit(() => {
       state.selectedReservedFlag = null;
@@ -1272,6 +1365,13 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => { currentBattle().monster_keys[Number(target.dataset.registeredMonsterIndex)] = target.value; });
   } else if (target.dataset.flagField && !state.selectedReservedFlag) {
     commit(() => { currentFlag()[target.dataset.flagField] = target.value; });
+  } else if (target.dataset.menuField) {
+    commit(() => {
+      const entry = currentMenuEntry();
+      const fieldName = target.dataset.menuField;
+      entry[fieldName] = target.value;
+      if (fieldName === "type") entry.target_id = menuTargets(entry.type)[0]?.id || "";
+    });
   } else if (target.dataset.missionField) {
     commit(() => { currentMission()[target.dataset.missionField] = target.value; });
   } else if (target.dataset.eventField) {
@@ -1302,7 +1402,8 @@ $("event-editor").addEventListener("change", (event) => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
       command[fieldName] = fieldName === "show_message" ? target.checked
-        : ["quantity", "steps", "frames", "percent"].includes(fieldName)
+        : fieldName === "text_ja" ? linesFromTextarea(target.value)
+        : ["quantity", "steps", "frames", "percent", "level"].includes(fieldName)
         ? Number(target.value)
         : target.value;
       if (command.command === "replace_npc_equipment" && fieldName === "slot") {
@@ -1466,6 +1567,14 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 configureEditorNavigation();
+if (isPlaythrough) {
+  document.body.classList.add("playthrough-editor");
+  document.title = "DA ZERO — 通しテストエディタ";
+  document.querySelector("h1").textContent = "通しテストエディタ";
+  $("list-tab-event").textContent = "簡易イベント";
+  $("list-panel-event").querySelector("h2").textContent = "簡易イベント";
+  $("save").textContent = "保存";
+}
 
 (async function initialize() {
   try {

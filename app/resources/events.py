@@ -28,6 +28,8 @@ MESSAGE_ID_PATTERN = re.compile(
 LOCAL_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 MOVEMENT_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
+FIELD_MOVEMENT_COMMANDS = ("move_party", "move_actor", "face_party", "face_actor")
+SIMPLE_EVENT_EXCLUDED_COMMANDS = (*FIELD_MOVEMENT_COMMANDS, "flash_screen", "change_brightness", "shake_screen", "wait")
 
 
 class EventResourceError(RuntimeError):
@@ -95,13 +97,15 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
     return False
 
 
-def _commands_are_valid(value: object, *, depth: int = 0) -> bool:
+def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) -> bool:
     if not isinstance(value, list) or depth > 16:
         return False
     for command in value:
         if not isinstance(command, dict):
             return False
         command_type = command.get("command")
+        if simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
+            return False
         if command_type == "set_flag":
             if set(command) != {"command", "flag_id"} or not isinstance(
                 command.get("flag_id"), str
@@ -139,8 +143,8 @@ def _commands_are_valid(value: object, *, depth: int = 0) -> bool:
             if (
                 set(command) != {"command", "condition", "then", "else"}
                 or not _condition_is_valid(command.get("condition"))
-                or not _commands_are_valid(command.get("then"), depth=depth + 1)
-                or not _commands_are_valid(command.get("else"), depth=depth + 1)
+                or not _commands_are_valid(command.get("then"), depth=depth + 1, simple=simple)
+                or not _commands_are_valid(command.get("else"), depth=depth + 1, simple=simple)
             ):
                 return False
         elif command_type in (
@@ -149,12 +153,19 @@ def _commands_are_valid(value: object, *, depth: int = 0) -> bool:
             if set(command) != {"command"}:
                 return False
         elif command_type == "message":
+            if simple:
+                if set(command) != {"command", "text_ja"} or not simple_message_is_valid(command["text_ja"]):
+                    return False
+                continue
             if set(command) != {"command", "message_id"}:
                 return False
             if (
                 not isinstance(command.get("message_id"), str)
                 or MESSAGE_ID_PATTERN.fullmatch(command["message_id"]) is None
             ):
+                return False
+        elif simple and command_type == "set_monster_level":
+            if set(command) != {"command", "level"} or not valid_monster_level(command.get("level")):
                 return False
         elif command_type in ("play_se", "change_bgm"):
             key = "se_id" if command_type == "play_se" else "bgm_id"
@@ -220,10 +231,24 @@ def _commands_are_valid(value: object, *, depth: int = 0) -> bool:
     return True
 
 
+def simple_message_is_valid(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(line, str) and "\n" not in line and "\r" not in line for line in value)
+        and any(line.strip() for line in value)
+    )
+
+
+def valid_monster_level(value: object) -> bool:
+    return type(value) is int and 2 <= value <= 9
+
+
 @dataclass(frozen=True)
 class EventDefinition:
     id: str
     commands: tuple[Mapping[str, object], ...]
+    simple: bool = False
 
 
 @dataclass(frozen=True)

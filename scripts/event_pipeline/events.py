@@ -11,6 +11,8 @@ import tempfile
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.item import EquipmentSlot
+from app.resources.events import SIMPLE_EVENT_EXCLUDED_COMMANDS, simple_message_is_valid, valid_monster_level
+from app.state import LaunchMode
 
 
 EVENT_SOURCE_FORMAT_VERSION = 1
@@ -21,7 +23,7 @@ FULL_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 CHARACTER_KEY_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9 _+!&'\-]*$")
 CARDINAL_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
-LAUNCH_MODES = frozenset(("normal", "exhibition", "demo", "beta"))
+LAUNCH_MODES = frozenset(mode.value for mode in LaunchMode)
 
 
 class EventSourceError(ValueError):
@@ -125,7 +127,7 @@ def _validate_condition(
         _known_fields(value, {"type", "mode"}, diagnostics, path)
         mode = value.get("mode")
         if not isinstance(mode, str) or mode not in LAUNCH_MODES:
-            _diagnostic(diagnostics, "error", "invalid_launch_mode", f"{path}.mode", "modeはnormal、exhibition、demo、betaのいずれかで指定してください。")
+            _diagnostic(diagnostics, "error", "invalid_launch_mode", f"{path}.mode", "登録済みの起動モードを選択してください。")
     elif condition_type == "any_member_dead":
         _known_fields(value, {"type"}, diagnostics, path)
     elif condition_type == "flag_set":
@@ -194,6 +196,7 @@ def _validate_command_list(
     depth: int = 0,
     battle_context: bool = False,
     defeat_context: bool = False,
+    simple_context: bool = False,
 ) -> None:
     if not isinstance(value, list):
         _diagnostic(diagnostics, "error", "invalid_commands", path, "commandsは配列で指定してください。")
@@ -206,6 +209,9 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "invalid_command", command_path, "commandはobjectで指定してください。")
             continue
         command_type = command.get("command")
+        if simple_context and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
+            _diagnostic(diagnostics, "error", "unavailable_simple_command", f"{command_path}.command", f"簡易イベントでは使用できないコマンドです: {command_type}")
+            continue
         if battle_context and command_type in (
             "join_party", "leave_party", "replace_npc_equipment", "open_shop", "move_party", "move_actor",
             "face_party", "face_actor", "start_battle"
@@ -274,17 +280,27 @@ def _validate_command_list(
                     npc_keys=npc_keys, equipment_item_keys_by_slot=equipment_item_keys_by_slot,
                     shop_keys=shop_keys, message_ids=message_ids, bgm_ids=bgm_ids, se_ids=se_ids,
                     depth=depth + 1, battle_context=battle_context,
-                    defeat_context=defeat_context, battle_ids=battle_ids,
+                    defeat_context=defeat_context, battle_ids=battle_ids, simple_context=simple_context,
                 )
         elif command_type in (
             "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive"
         ):
             _known_fields(command, {"command"}, diagnostics, command_path)
         elif command_type == "message":
+            if simple_context:
+                _known_fields(command, {"command", "text_ja"}, diagnostics, command_path)
+                if not simple_message_is_valid(command.get("text_ja")):
+                    _diagnostic(diagnostics, "error", "invalid_simple_message", f"{command_path}.text_ja",
+                                "日本語の本文を入力してください。")
+                continue
             _known_fields(command, {"command", "message_id"}, diagnostics, command_path)
             message_id = command.get("message_id")
             if not isinstance(message_id, str) or message_id not in message_ids:
                 _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.message_id", f"存在しないイベントメッセージです: {message_id}")
+        elif simple_context and command_type == "set_monster_level":
+            _known_fields(command, {"command", "level"}, diagnostics, command_path)
+            if not valid_monster_level(command.get("level")):
+                _diagnostic(diagnostics, "error", "invalid_monster_level", f"{command_path}.level", "変動モンスターレベルは2〜9の整数で指定してください。")
         elif command_type == "play_se":
             _known_fields(command, {"command", "se_id"}, diagnostics, command_path)
             se_id = command.get("se_id")

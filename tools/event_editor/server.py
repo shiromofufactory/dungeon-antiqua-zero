@@ -13,6 +13,7 @@ import sys
 from urllib.parse import parse_qs, urlencode, urlparse
 import webbrowser
 
+from app.resources.playthrough import read_playthrough_source
 from scripts.event_pipeline import (
     load_event_battles,
     save_event_battles,
@@ -43,6 +44,7 @@ from scripts.event_pipeline import (
     validate_event_messages,
     validate_event_sources,
 )
+from scripts.event_pipeline.playthrough import validate_playthrough_sources
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -185,15 +187,23 @@ class EventEditorApplication:
             )
         ]
         debug_path = self.app_root / "debug" / "dungeons.json"
+        registered = event_battle_ids(battles)
+        dungeons = []
         if debug_path.is_file():
             debug_data = json.loads(debug_path.read_text(encoding="utf-8"))
-            registered = event_battle_ids(battles)
-            for dungeon in debug_data.get("dungeons", []):
+            dungeons = debug_data.get("dungeons", [])
+            for dungeon in dungeons:
                 for step in dungeon.get("steps", []):
                     if step.get("type") == "event_battle" and step.get("battle_id") not in registered:
                         diagnostics.append({"severity": "error", "code": "referenced_debug_battle",
                             "path": f"debug_dungeons.{dungeon.get('id')}.{step.get('id')}",
-                            "message": f"ダンジョン試行が未登録のバトルを参照しています: {step.get('battle_id')}"})
+                            "message": f"簡易ダンジョンが未登録のバトルを参照しています: {step.get('battle_id')}"})
+        playthrough_path = debug_path.with_name("playthrough.json")
+        if playthrough_path.is_file():
+            diagnostics.extend(item.as_dict() for item in validate_playthrough_sources(
+                read_playthrough_source(playthrough_path), dungeons,
+                catalogs=catalogs, battle_ids=registered,
+            ) if item.severity == "error")
         return diagnostics
 
     def document_payload(self) -> dict[str, object]:

@@ -1619,7 +1619,7 @@ Gameは起動中の状態を保持してOverlayへ注入し、開始要求を受
 変動モンスターレベルは `SaveData.monster_level` が所有し、デバッグ編集の結果も同じ値へ反映する。
 `EncounterSystem.dynamic_monster_level(save_data)` は現在のSaveDataから値を解決し、
 `set_debug_monster_level(save_data, level)` は境界を検証して更新する。System内に値を複製せず、
-ロードでSaveDataが置き換わった後も、表示と通常・デバッグ・ダンジョン試行の遭遇生成は
+ロードでSaveDataが置き換わった後も、表示と通常・デバッグ・簡易ダンジョンの遭遇生成は
 同じ現在値を使う。Settingsには保存しない。数値入力とカーソルは引き続きOverlayが所有する。
 保存項目と互換性は [セーブデータ仕様](./features/save-data.md#共有進行状態)、操作は
 [フィールド・メニュー仕様](./features/field.md#設定とデバッグ)を参照する。
@@ -1647,7 +1647,14 @@ SaveSystemはこれを省略可能な保存属性へ変換し、LoadedGameState�
 Gameは現在の制作定義を検証してからSceneの `resume()` へ渡し、進行を再実行しない。
 通常のSaveDataへScene固有状態を追加しない。制作元は開発専用の `app/debug/dungeons.json` とし、
 統合Webエディタが同じファイルを検証・保存する。詳細は
-[デバッグ用ダンジョン仕様](./features/debug-dungeons.md)を参照する。
+[簡易ダンジョン仕様](./features/debug-dungeons.md)を参照する。
+
+通しテストの行き先表示と選択は `scenes/playthrough.py` が担当する。
+Gameが共通条件評価へ現在の進行状態を渡し、ダンジョン・簡易イベントを開始する。
+簡易イベントの定義は開発専用カタログから解決し、実行は既存のEventRunnerを使う。
+イベントから開始した戦闘は呼び出し元のRunnerを待機させ、ダンジョンのステップはイベント完了時に
+進める。専用セーブの場所はフィールド座標の代わりに通しテストの種別と任意の
+ダンジョンチェックポイントで表す。詳細は [通しテストモード](./features/playthrough.md) を参照する。
 
 パーティをまたぐデバッグ操作はPyxel非依存の `systems.debug.DebugPartyEditor` が担当する。
 フィオラを必須とし、フィオラを含むパーティ総数を1〜6名に制限する。
@@ -1752,7 +1759,7 @@ ZEROはフリーシナリオ、戦闘回数による敵の強化、魔力設備�
 イベント会話は通常UI語彙の `content/data/texts.json` と分離し、
 `content/events/messages.json` から `app/events/messages.json` を生成する。イベント定義は
 `message_id` だけを保持し、顔グラフィックのキャラクターキーはメッセージ定義が所有する。
-Overlayがメッセージ定義から現在言語と顔を解決する。イベントバトルの正本は `content/events/battles.json` とし、イベントとダンジョン試行はIDだけを保持する。
+Overlayがメッセージ定義から現在言語と顔を解決する。イベントバトルの正本は `content/events/battles.json` とし、イベントと簡易ダンジョンはIDだけを保持する。
 EventCatalogは生成済みのID→編成索引を所有し、Gameが本編・試行のどちらも同じ索引から解決する。
 Gameは戦闘復帰までイベントバトルIDを保持し、全滅による完全暗転時に本編・試行共通の全滅時イベントをEventRunnerへ渡す。
 勝ち抜き戦では開戦前の出場順Overlayが選択を扱い、Gameが出場順と残りの敵を次の戦闘へ渡す。

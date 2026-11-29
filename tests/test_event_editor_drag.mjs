@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
 const names = ['snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
-  'currentFlag', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage', 'listForKind', 'moveListItem',
+  'currentFlag', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage', 'listForKind', 'moveListItem', 'currentMenuEntry',
   'commandAt', 'listAt', 'commandPath', 'isDescendantList', 'moveCommand'];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -73,7 +73,7 @@ function editor() {
     mode: 'event', history: [], future: [], dirty: false,
   };
   const context = vm.createContext({ state, document, $: () => commands,
-    LIST_TABS: ['flag', 'event', 'mission', 'message'], render() {}, schedule() {} });
+    isPlaythrough: false, LIST_TABS: ['flag', 'event', 'mission', 'message'], render() {}, schedule() {} });
   vm.runInContext(`let draggedCommand = null; let draggedListItem = null;\n${declarations}\n${source.slice(dragStart, dragEnd)}`, context);
   function fire(type, target) {
     const event = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; },

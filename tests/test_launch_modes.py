@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
+from debug_dungeon import DebugDungeon, DungeonStep
 from field import FieldPosition
 from game import (
     GAME_SETTINGS_ENV, SETTINGS_GUIDE_Y, SETTINGS_VALUE_X,
@@ -17,7 +18,10 @@ from game_data import create_party
 from input import Direction, InputButton, InputDevice, InputState
 from member import FIORA_CHARACTER_KEY, ProficiencyKind, required_experience_for_level
 from resources.events import EventCatalog
+from resources.playthrough import parse_playthrough
+from scenes.battle import BattleResult
 from state import Language, LaunchMode, Settings
+from systems.save import SaveRepository
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, WindowCursor
 from ui.window import WINDOW_ANIMATION_FRAME_COUNT
 from systems import (
@@ -348,19 +352,22 @@ class LaunchModeGameTest(unittest.TestCase):
                 game.save_data.experience = required_experience_for_level(7)
                 for member in saved_party:
                     member.set_joining_experience_offset(game.save_data.experience)
+                location = {"playthrough": True} if mode is LaunchMode.PLAYTHROUGH else {
+                    "map_id": NEW_GAME_MAP_ID, "position": FieldPosition(39, 43), "facing": Direction.UP,
+                }
                 document = create_save_document(
                     save_data=game.save_data, active_party=saved_party,
                     character_states={member.definition.key: member for member in saved_party},
-                    inventory=game.inventory_system, map_id=NEW_GAME_MAP_ID,
-                    position=FieldPosition(39, 43), facing=Direction.UP,
+                    inventory=game.inventory_system, **location,
                 )
                 game.pending_loaded_state = restore_save_document(
                     document, character_records=game.character_records,
                     items=game.items, skills=game.skills,
                 )
-                game.pending_loaded_map = game.current_map
-                game.pending_loaded_field = game.field
-                game.pending_loaded_renderer = game.field_renderer
+                if mode is not LaunchMode.PLAYTHROUGH:
+                    game.pending_loaded_map = game.current_map
+                    game.pending_loaded_field = game.field
+                    game.pending_loaded_renderer = game.field_renderer
                 game.pending_load_slot = 1
                 game._apply_start_game()
                 self.assertIs(game.launch_mode, mode)
@@ -619,6 +626,140 @@ class LaunchModeGameTest(unittest.TestCase):
                         game._start_battle_event("sample.run")
                     self.assertIs(game.event_runner.context, context)
                     self.assertEqual(game.event_runner.advance(), MessageEffect("sample.matches"))
+
+    def playthrough(self) -> Game:
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game.settings = game.settings.with_in_game_hints_enabled(False)
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1,
+            "menu": [
+                {"id": "open", "type": "simple_event", "target_id": "test.open"},
+                {"id": "trial", "type": "dungeon", "target_id": "trial",
+                 "condition": {"type": "flag_set", "flag_id": "test.opened"}},
+            ],
+            "events": [
+                {"id": "test.open", "name": "通行許可", "commands": [
+                    {"command": "set_monster_level", "level": 6},
+                    {"command": "set_flag", "flag_id": "test.opened"},
+                ]},
+                {"id": "test.challenge", "name": "門番との戦闘", "commands": [
+                    {"command": "start_battle", "battle_id": "guard"},
+                    {"command": "set_flag", "flag_id": "test.won"},
+                ]},
+            ],
+        })
+        game.playthrough_dungeons = {"trial": DebugDungeon("trial", "森の入口", "da3-dungeon1", (
+            DungeonStep("challenge", "simple_event", event_id="test.challenge"),
+            DungeonStep("spring", "healing_spring"),
+        ))}
+        game.event_catalog = EventCatalog.from_document({
+            "format_version": 1, "source_sha256": "0" * 64,
+            "flags": ["test.opened", "test.started", "test.won", "test.defeated"],
+            "events": {
+                "test.start": {"commands": [{"command": "set_flag", "flag_id": "test.started"}]},
+                "test.defeat": {"commands": [{"command": "set_flag", "flag_id": "test.defeated"}]},
+            },
+            "battles": {"guard": ["Giant Spider"]},
+            "battle_start_events": {"guard": "test.start"},
+            "battle_defeat_events": {"guard": "test.defeat"},
+        })
+        game._apply_start_game()
+        return game
+
+    def test_playthrough_starts_at_menu_and_updates_conditions_from_simple_event(self):
+        game = self.playthrough()
+        self.assertFalse(hasattr(game, "current_map"))
+        self.assertEqual(game.save_data.event_flags, set())
+        self.assertEqual(tuple(member.definition.key for member in game.party), INITIAL_PARTY_KEYS)
+        self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
+                         [("open", "通行許可")])
+        game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
+        self.assertEqual(game.save_data.monster_level, 6)
+        self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
+                         [("open", "通行許可"), ("trial", "森の入口")])
+
+    def test_playthrough_dungeon_event_resumes_after_registered_battle(self):
+        game = self.playthrough()
+        game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+        game._apply_debug_dungeon()
+        scene = game.debug_dungeon_scene
+        scene.advance()
+        self.assertTrue(scene.waiting_for_event)
+        self.assertFalse(scene.waiting_for_battle)
+        self.assertEqual(game.event_battle_id, "guard")
+        game._start_battle_event(game.event_catalog.battle_start_event("guard"))
+        self.assertIn("test.started", game.save_data.event_flags)
+        game.battle_return_result = BattleResult.VICTORY
+        game._apply_battle_return()
+        self.assertEqual(scene.progress.current.id, "challenge")
+        game._resume_event_after_battle(BattleResult.VICTORY)
+        self.assertIn("test.won", game.save_data.event_flags)
+        self.assertEqual(game.save_data.battle_count, 1)
+        game.encounter_transition = None
+        game._update_game_menu = Mock(return_value=False)
+        game.input_reader.poll.return_value = InputState()
+        game.update()
+        self.assertEqual(scene.progress.current.id, "spring")
+
+    @patch("game.play_se")
+    def test_playthrough_dungeon_defeat_runs_registered_event_and_abandons_caller(self, _play_se):
+        game = self.playthrough()
+        game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+        game._apply_debug_dungeon()
+        game.debug_dungeon_scene.advance()
+        for member in game.party:
+            member.hp = 0
+        game.battle_return_result = BattleResult.DEFEAT
+        game._begin_defeat_presentation(InputState())
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.suspended_field_event)
+        self.assertIsNotNone(game.playthrough_scene)
+        self.assertEqual(game.save_data.event_flags, {"test.defeated"})
+        self.assertTrue(all(member.hp == member.max_hp for member in game.party))
+
+    def test_playthrough_save_restores_hub_and_dungeon_without_map_or_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            game = self.playthrough()
+            game.save_repository = SaveRepository(Path(directory))
+            game.save_data.monster_level = 7
+            self.assertEqual(game._save_to_slot(1).playthrough_location, "menu")
+            game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+            game._apply_debug_dungeon()
+            game.debug_dungeon_scene.progress.complete()
+            game.party[0].hp = 1
+            self.assertEqual(game._save_to_slot(2).playthrough_location, "dungeon")
+
+            game.debug_dungeon_scene = None
+            self.assertTrue(game._load_from_slot(2))
+            while game.fade.is_active:
+                game._update_fade()
+            self.assertEqual(game.save_data.monster_level, 7)
+            self.assertEqual(game.party[0].hp, 1)
+            self.assertTrue(game.debug_dungeon_scene.started)
+            self.assertEqual(game.debug_dungeon_scene.progress.current.id, "spring")
+            self.assertIsNone(game.event_runner)
+            self.assertTrue(game._load_from_slot(1))
+            while game.fade.is_active:
+                game._update_fade()
+            self.assertIsNone(game.debug_dungeon_scene)
+            normal = self.game(LaunchMode.NORMAL)
+            normal.save_repository = game.save_repository
+            self.assertFalse(normal._load_from_slot(1))
+
+    def test_playthrough_exit_applies_world_map_recovery_without_reviving(self):
+        game = self.playthrough()
+        game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+        game._apply_debug_dungeon()
+        self.assertFalse(game.debug_dungeon_scene.confirm_exit_recovery)
+        alive, dead = game.party
+        alive.hp, alive.mp, alive.poisoned = 1, 0, True
+        dead.hp, dead.mp = 0, 0
+        game._begin_screen_change(GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY)
+        game._apply_pending_screen_change()
+        self.assertEqual((alive.hp, alive.mp, alive.poisoned), (alive.max_hp, alive.max_mp, False))
+        self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
+        self.assertIsNone(game.debug_dungeon_scene)
 
 
 if __name__ == "__main__":
