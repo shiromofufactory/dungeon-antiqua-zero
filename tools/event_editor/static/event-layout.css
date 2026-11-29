@@ -182,14 +182,161 @@
 }
 
 .command {
-  margin: 4px 0;
+  margin: 1px 0;
+  padding: 5px 7px;
 }
 
-.command-title {
+.command-row,
+.condition-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+
+.command-controls,
+.condition-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.command-kind {
+  display: flex;
+  flex: 0 1 13.5rem;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.command-kind option {
+  color: var(--text);
+}
+
+.command-controls > .field,
+.condition-fields > .field {
+  flex: 1 1 10rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.command-controls > .field > label,
+.condition-fields > .field > label {
+  flex: none;
+  max-width: 55%;
+  overflow-wrap: anywhere;
+}
+
+.command-controls select,
+.command-controls input:not([type="checkbox"]),
+.command-controls textarea,
+.condition-fields select,
+.condition-fields input {
+  padding: 4px 6px;
+}
+
+.command-controls > .field:has(input[type="number"], input[type="checkbox"]),
+.condition-fields > .field:has(input[type="number"]) {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.command-controls input[type="number"],
+.condition-fields input[type="number"] {
+  width: 4.5rem;
+}
+
+.command-controls input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.command-controls > .field:has(input[type="checkbox"]) > label {
+  max-width: none;
+}
+
+.command-controls > .field:has(textarea, .message-preview) {
+  flex-basis: 16rem;
+  align-items: start;
+}
+
+.command-controls > .field:has(textarea, .message-preview) > label {
+  padding-top: 6px;
+}
+
+.command-row > .drag-handle {
+  margin-top: 2px;
+}
+
+.command-row > .icon {
+  min-height: 28px;
+}
+
+.condition {
+  padding: 5px 7px;
+}
+
+.command > .condition {
+  margin: 5px 0 0;
+}
+
+.condition-fields > .field:first-child {
+  flex: 0 1 12rem;
+}
+
+.condition-children {
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 5px;
+}
+
+.condition-children .condition {
+  margin: 0;
+}
+
+.condition-child {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.condition-children > button {
+  justify-self: start;
+}
+
+.branch {
+  margin-top: 5px;
+  padding-left: 6px;
+}
+
+.branch-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.branch-heading h3 {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.branch-heading .add-row {
+  display: block;
+  margin: 0;
+}
+
+.branch-heading button {
+  padding: 3px 7px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .drag-handle {
@@ -216,15 +363,11 @@
   opacity: .38;
 }
 
-.command-description {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
 .message-preview {
-  min-height: 34px;
-  padding: 7px 9px;
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 6px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: #0f120e;
@@ -342,15 +485,14 @@
 }
 
 .command-drop-zone {
-  min-height: 5px;
+  min-height: 2px;
   border: 1px solid transparent;
   border-radius: 6px;
   transition: min-height .12s, border-color .12s, background .12s;
 }
 
 .command-drop-zone.empty-list {
-  min-height: 68px;
-  padding: 22px 10px;
+  padding: 5px 8px;
   border-color: var(--line);
   border-style: dashed;
   color: var(--muted);

@@ -72,9 +72,7 @@ function detail(entry) {
   } else if (entry.type === "healing_spring") {
     html = '<p class="hint">パーティのHP・MPを全快します。</p>';
   } else if (entry.type === "simple_event") {
-    const events = (catalogs.simple_events || []).map(({id, note}) => [
-      id, note ? `${simpleEventLabel(id)} — ${note}` : simpleEventLabel(id),
-    ]);
+    const events = (catalogs.simple_events || []).map(({id}) => [id, simpleEventLabel(id)]);
     if (entry.event_id && !events.some(([id]) => id === entry.event_id)) events.push([entry.event_id, `${entry.event_id}（未登録）`]);
     html = selectField("event_id", "簡易イベント", [["", "選択してください"], ...events], entry.event_id);
   }

@@ -259,7 +259,7 @@ class EventRunner:
                 return None
             if command_type == "leave_party":
                 self._require_field(command_type)
-                self.party.leave(str(command["character_key"]))
+                self.party.leave(str(command["character_key"]), inventory=self.inventory)
                 return None
             if command_type == "replace_npc_equipment":
                 self._require_field(command_type)

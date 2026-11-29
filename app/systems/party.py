@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 if __package__ == "systems":
     from item import Item
@@ -12,6 +13,9 @@ else:
     from ..item import Item
     from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, Member
     from ..skill import Skill
+
+if TYPE_CHECKING:
+    from .inventory import InventorySystem
 
 
 class PartySystemError(ValueError):
@@ -113,7 +117,9 @@ class PartySystem:
         self._active_party = (*self._active_party, member)
         return True
 
-    def leave(self, character_key: str) -> bool:
+    def leave(
+        self, character_key: str, *, inventory: InventorySystem | None = None,
+    ) -> bool:
         self._require_character(character_key)
         if character_key == FIORA_CHARACTER_KEY:
             raise PartySystemError("Fiora cannot leave the party")
@@ -126,7 +132,14 @@ class PartySystem:
         )
         if not remaining:
             raise PartySystemError("party must not be empty")
-        self._character_states[character_key].record_departure()
+        member = self._character_states[character_key]
+        if (
+            inventory is not None
+            and member.is_npc
+            and not inventory.return_removable_equipment(member)
+        ):
+            raise PartySystemError("item capacity exceeded")
+        member.record_departure()
         self._active_party = remaining
         return True
 

@@ -4,14 +4,71 @@
     {
       "id": "menu_1",
       "type": "simple_event",
-      "target_id": "dry_run.event_1"
+      "target_id": "dry_run.event_1",
+      "condition": {
+        "type": "not",
+        "condition": {
+          "type": "flag_set",
+          "flag_id": "hydra_cave.event_3"
+        }
+      }
+    },
+    {
+      "id": "menu_2",
+      "type": "dungeon",
+      "target_id": "dungeon_068f8bed83a8401297966b9ff7efd6ac",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_1"
+          },
+          {
+            "type": "not",
+            "condition": {
+              "type": "flag_set",
+              "flag_id": "hydra_cave.event_3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_3",
+      "type": "dungeon",
+      "target_id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_2"
+          },
+          {
+            "type": "not",
+            "condition": {
+              "type": "flag_set",
+              "flag_id": "hydra_cave.event_3"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_4",
+      "type": "simple_event",
+      "target_id": "dry_run.event_4"
     }
   ],
   "events": [
     {
       "id": "dry_run.event_1",
-      "note": "",
       "commands": [
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-town"
+        },
         {
           "command": "branch",
           "condition": {
@@ -20,6 +77,9 @@
           },
           "then": [],
           "else": [
+            {
+              "command": "recover_party"
+            },
             {
               "command": "set_flag",
               "flag_id": "fairy_village.event_1"
@@ -40,11 +100,122 @@
           ]
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "forest_nector.event_5"
+              },
+              {
+                "type": "not",
+                "condition": {
+                  "type": "flag_set",
+                  "flag_id": "fairy_village.event_2"
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "長老にネクターを届けました",
+                "次はヒュドラの洞窟です"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "fairy_village.event_2"
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "FAIRY_HAMLET_ITEMS"
+        },
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-field"
         }
       ],
       "name": "妖精の里"
+    },
+    {
+      "id": "dry_run.event_2",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "forest_nector.event_6"
+          },
+          "then": [
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "join_party",
+          "character_key": "Alvan"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "アルヴァンが加入しました"
+          ]
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "forest_nector.event_5"
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "forest_nector.event_6"
+        },
+        {
+          "command": "start_battle",
+          "battle_id": "battle_2"
+        }
+      ],
+      "name": "アルヴァン加入"
+    },
+    {
+      "id": "dry_run.event_3",
+      "commands": [
+        {
+          "command": "leave_party",
+          "character_key": "Alvan"
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "eisental_mine.boss_1"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "アルヴァンがパーティから離脱しました"
+          ]
+        }
+      ],
+      "name": "アルヴァン離脱"
+    },
+    {
+      "id": "dry_run.event_4",
+      "name": "シルヴァリア",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "SILVALIA_ARMORY"
+        }
+      ]
     }
   ]
 }

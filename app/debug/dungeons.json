@@ -103,10 +103,9 @@
           "type": "healing_spring"
         },
         {
-          "id": "event_battle_53dde14c4a224b269c4f021e6f056382",
-          "type": "event_battle",
-          "battle_id": "battle_2",
-          "flag_id": "forest_nector.event_5"
+          "id": "simple_event_a81c7d6db80e42618cb0687ef1c459cc",
+          "type": "simple_event",
+          "event_id": "dry_run.event_2"
         },
         {
           "id": "healing_spring_5db35ca682314609b478e49329385d2e",
@@ -202,7 +201,8 @@
         {
           "id": "event_battle_8595a8ddb7f34919a511b5e96f8ba360",
           "type": "event_battle",
-          "battle_id": "battle_3"
+          "battle_id": "battle_3",
+          "flag_id": "hydra_cave.event_1"
         },
         {
           "id": "healing_spring_05cf16a1a1cb4ccbb59dfadff64ab977",
@@ -846,7 +846,7 @@
           "id": "event_battle_11e95956a064494484fc76535a8b0945",
           "type": "event_battle",
           "battle_id": "battle_17",
-          "flag_id": "lorewick.seasrea_unlocked"
+          "flag_id": "lorewick.seaarea_unlocked"
         }
       ]
     },

@@ -14,7 +14,7 @@ const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds',
   'field', 'options', 'noteSummary', 'flagOptions', 'renderCommand', 'renderDropZone',
-  'renderCommandList', 'addCommand', 'defaultCondition', 'defaultCommand',
+  'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
   'currentMenuEntry', 'menuTargets', 'renderMenuEditor', 'renderEventEditor',
@@ -65,6 +65,23 @@ test('reserved flags can be selected for set_flag and conditions', () => {
   );
 });
 
+test('both event editors render a single command heading and group the branch condition fields', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    const command = {
+      command: 'branch', condition: {type: 'flag_set', flag_id: 'story.done'},
+      then: [{command: 'end_event'}], else: [],
+    };
+    const html = context.renderCommand(command, '0', '', 0);
+
+    assert.match(html, /class="command-kind">.*<select[^>]+data-command-type="0">/);
+    assert.match(html, /class="condition-fields">.*data-cond-field="type".*data-cond-field="flag_id"/);
+    assert.match(html, /class="branch-heading"><h3>else<\/h3>.*data-action="add-command" data-list-path="0\/else"/);
+    assert.match(html, /data-drop-list-path="0\/else" data-drop-index="0"/);
+    assert.doesNotMatch(html, /<code>|<label>コマンド<\/label>|後続のコマンドを実行しません/);
+  }
+});
+
 test('simple events enter Japanese text directly and edit the dynamic monster level', () => {
   const { context, handlers, state } = editor(true);
   context.addDefaultCommand('');
@@ -112,6 +129,41 @@ test('simple field shows destination names and keeps the referenced ID when an e
   assert.match(editorNode.innerHTML, /value="wood" selected>北の森<\/option>/);
 });
 
+test('the production note field is only shown for regular events', () => {
+  for (const isPlaythrough of [true, false]) {
+    const { context, state, editorNode } = editor(isPlaythrough);
+    state.data.events[0].note = '制作時のメモ';
+    context.renderEventEditor();
+    assert.equal(editorNode.innerHTML.includes('制作メモ'), !isPlaythrough);
+    assert.equal(editorNode.innerHTML.includes('data-event-field="note"'), !isPlaythrough);
+  }
+});
+
+test('battle start shows notes in both editors and saves the chosen battle ID', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    state.battles = [
+      {battle_id: 'guard', note: ' 門番との戦闘 '},
+      {battle_id: 'boss', note: '洞窟のボス'},
+      {battle_id: 'unnamed', note: '  '},
+    ];
+    const command = {command: 'start_battle', battle_id: 'guard'};
+    state.data.events[0].commands.push(command);
+
+    const html = context.renderCommand(command, '0');
+    assert.match(html, /value="guard" selected>門番との戦闘<\/option>/);
+    assert.match(html, /value="boss" >洞窟のボス<\/option>/);
+    assert.match(html, /value="unnamed" >unnamed<\/option>/);
+    assert.doesNotMatch(html, /敵編成は/);
+
+    handlers.get('change')({target: {
+      dataset: {commandField: 'battle_id', commandPath: '0'}, value: 'boss',
+    }});
+    assert.equal(JSON.parse(context.requestBody()).data.events[0].commands[0].battle_id, 'boss');
+    assert.match(context.renderCommand(command, '0'), /value="boss" selected>洞窟のボス<\/option>/);
+  }
+});
+
 test('event battle defeat event selects field events, clears the reference and supports undo', () => {
   const { state, context, handlers, editorNode } = editor();
   state.data.events.push({ id: 'sample.opening', battle_start_id: 'guard', commands: [] });
@@ -146,7 +198,7 @@ test('add button creates a message command with its fields and permits changing 
   const initialHtml = context.renderCommandList(state.data.events[0].commands, '', 'なし');
   assert.match(initialHtml, /data-command-field="message_id"/);
   assert.match(initialHtml, /<option value="message" selected>メッセージを表示<\/option>/);
-  assert.match(initialHtml, /<code>1\. メッセージを表示<\/code>/);
+  assert.match(initialHtml, /class="command-kind"><span[^>]*>1\.<\/span><select[^>]*data-command-type="0"/);
   assert.match(initialHtml, /<option value="stop_bgm"\s*>BGM停止<\/option>/);
   assert.match(initialHtml, /<option value="face_actor"\s*>アクターの向きを変更<\/option>/);
   assert.doesNotMatch(context.renderCommandList(state.data.events[0].commands, '', 'なし'), /data-command-field="battle_id"/);
@@ -291,7 +343,8 @@ test('BGM stop replaces track selection, saves without attributes and permits un
   context.changeCommandType('0', 'stop_bgm');
   assert.deepEqual(JSON.parse(context.requestBody()).data.events[0].commands[0], {command:'stop_bgm'});
   const html = context.renderCommand(state.data.events[0].commands[0], '0', '', 0);
-  assert.match(html, /フェードアウトして停止/);
+  assert.match(html, /value="stop_bgm" selected>BGM停止<\/option>/);
+  assert.doesNotMatch(html, /フェードアウトして停止/);
   assert.doesNotMatch(html, /data-command-field="bgm_id"/);
   context.undo();
   assert.equal(state.data.events[0].commands[0].command, 'change_bgm');
@@ -309,7 +362,7 @@ test('game reset is named in Japanese, saves without attributes and supports und
   assert.deepEqual(JSON.parse(context.requestBody()).data.events[0].commands[0], {command: 'reset_game'});
   const html = context.renderCommand(state.data.events[0].commands[0], '0', '', 0);
   assert.match(html, /ゲームをリセット/);
-  assert.match(html, /タイトル画面に戻ります/);
+  assert.doesNotMatch(html, /タイトル画面に戻ります/);
   assert.doesNotMatch(html, /data-command-field=/);
   context.undo();
   assert.equal(state.data.events[0].commands[0].command, 'change_bgm');

@@ -54,7 +54,7 @@ def _valid_name(name: object) -> bool:
 
 
 def normalize_playthrough_source(document: object) -> object:
-    """Migrate legacy menu labels into unnamed events before validating or saving."""
+    """Migrate legacy menu labels and omit obsolete event notes."""
 
     if (
         not isinstance(document, dict)
@@ -75,9 +75,11 @@ def normalize_playthrough_source(document: object) -> object:
 
     events = []
     for event in document["events"]:
-        if isinstance(event, dict) and "name" not in event and isinstance(event.get("id"), str):
-            event_id = event["id"]
-            event = {**event, "name": legacy_names.get(event_id, event_id[:PLAYTHROUGH_NAME_MAX_LENGTH])}
+        if isinstance(event, dict):
+            event = {key: value for key, value in event.items() if key != "note"}
+            if "name" not in event and isinstance(event.get("id"), str):
+                event_id = event["id"]
+                event["name"] = legacy_names.get(event_id, event_id[:PLAYTHROUGH_NAME_MAX_LENGTH])
         events.append(event)
     return {**document, "menu": menu, "events": events}
 
@@ -97,11 +99,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
     events = {}
     for index, event in enumerate(document["events"]):
         path = f"events[{index}]"
-        if (
-            not isinstance(event, dict)
-            or not {"id", "name", "commands"} <= set(event)
-            or set(event) - {"id", "name", "commands", "note"}
-        ):
+        if not isinstance(event, dict) or set(event) != {"id", "name", "commands"}:
             raise ValueError(f"{path}: id・name・commandsを指定してください。")
         event_id = event["id"]
         if (
@@ -112,8 +110,6 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
             raise ValueError(f"{path}: 重複しない完全IDを指定してください。")
         if not _valid_name(event["name"]):
             raise ValueError(f"{path}.name: {PLAYTHROUGH_NAME_MAX_LENGTH}文字以内の1行で指定してください。")
-        if "note" in event and not isinstance(event["note"], str):
-            raise ValueError(f"{path}.note: 制作メモは文字列で指定してください。")
         if not _commands_are_valid(event["commands"], simple=True):
             raise ValueError(f"{path}.commands: 簡易イベントのコマンドを確認してください。")
         events[event_id] = PlaythroughEvent(

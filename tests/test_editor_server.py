@@ -173,7 +173,7 @@ class EditorServerTest(unittest.TestCase):
         self.assertEqual(loaded["catalogs"]["dungeons"], [{"id": "trial", "name": "試行"}])
         dungeon_catalog = self.get_json("/dungeon/api/document?token=shared-token")["catalogs"]
         self.assertEqual(dungeon_catalog["simple_events"], [
-            {"id": "trial.intro", "name": "出発の案内", "note": ""},
+            {"id": "trial.intro", "name": "出発の案内"},
         ])
 
         dungeon["steps"].append({"id": "intro", "type": "simple_event", "event_id": "trial.intro"})
@@ -196,18 +196,26 @@ class EditorServerTest(unittest.TestCase):
             item["code"] for item in invalid_commands["diagnostics"]
         })
 
-    def test_playthrough_editor_migrates_old_menu_labels_to_event_names(self):
+    def test_playthrough_editor_migrates_old_menu_labels_and_omits_event_notes(self):
         source = self.event_application.app_root / "debug" / "playthrough.json"
         source.parent.mkdir(parents=True)
         legacy = {
             "format_version": 1,
-            "events": [{"id": "trial.intro", "commands": []}, {"id": "trial.hidden", "commands": []}],
+            "events": [
+                {"id": "trial.intro", "note": "旧メモ", "commands": []},
+                {"id": "trial.hidden", "commands": []},
+            ],
             "menu": [{"id": "go", "name": "案内", "type": "simple_event", "target_id": "trial.intro",
                       "condition": {"type": "any_member_dead"}}],
         }
         source.write_text(json.dumps(legacy), encoding="utf-8")
         loaded = self.get_json("/playthrough/api/document?token=shared-token")["data"]
-        self.assertEqual([event["name"] for event in loaded["events"]], ["案内", "trial.hidden"])
+        expected_events = [
+            {"id": "trial.intro", "name": "案内", "commands": []},
+            {"id": "trial.hidden", "name": "trial.hidden", "commands": []},
+        ]
+        self.assertEqual(loaded["events"], expected_events)
+        self.assertEqual(json.loads(source.read_text(encoding="utf-8")), legacy)
         self.assertEqual(loaded["menu"], [{
             "id": "go", "type": "simple_event", "target_id": "trial.intro",
             "condition": {"type": "any_member_dead"},
@@ -216,7 +224,9 @@ class EditorServerTest(unittest.TestCase):
             loaded["events"][0]["name"] = name
             self.assertFalse(self.post_json("/playthrough/api/save", {"data": loaded}, "X-Event-Editor-Token")["saved"])
         self.assertTrue(self.post_json("/playthrough/api/save", {"data": legacy}, "X-Event-Editor-Token")["saved"])
-        self.assertEqual(json.loads(source.read_text(encoding="utf-8"))["menu"], loaded["menu"])
+        self.assertEqual(json.loads(source.read_text(encoding="utf-8")), {
+            "format_version": 1, "events": expected_events, "menu": loaded["menu"],
+        })
 
     def test_dungeon_is_the_third_playthrough_tab_and_old_bookmarks_redirect(self) -> None:
         for path in ("/map/", "/tileset/", "/event/", "/playthrough/", "/playthrough/dungeon/"):

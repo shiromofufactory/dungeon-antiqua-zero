@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from copy import copy
 from types import MappingProxyType
@@ -238,6 +239,28 @@ class InventorySystem:
                 raise ValueError(
                     f"total item quantity exceeds stack limit {limit}: {key!r}"
                 )
+
+    def return_removable_equipment(self, member: Member) -> bool:
+        """Return all equipped copies in non-fixed slots as a single transfer."""
+
+        replacements: dict[EquipmentSlot, Item | None] = {}
+        returned: Counter[str] = Counter()
+        for slot in EquipmentSlot:
+            item = member.equipment.item_at(slot)
+            if item is not None and not member.is_equipment_fixed(slot):
+                replacements[slot] = None
+                returned[item.key] += 1
+        if not returned:
+            return True
+
+        # The copies are already owned, so only the loose quantities increase.
+        if any(not self.can_add(key, quantity) for key, quantity in returned.items()):
+            return False
+
+        member.equipment = member.equipment.replaced(replacements)
+        for key, quantity in returned.items():
+            self._increase(key, quantity)
+        return True
 
     def replace_npc_equipment(
         self,

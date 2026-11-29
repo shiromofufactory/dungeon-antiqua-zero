@@ -689,6 +689,63 @@ class EventRunnerTest(unittest.TestCase):
             "slot": "RIGHT", "item_key": "NEW SWORD",
         }
 
+    def test_leaving_npc_returns_removable_equipment_and_keeps_fixed_equipment(self) -> None:
+        self.items["CAP"] = item_record("CAP", equip_type="HEAD")
+        self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
+        command = self.prepare_npc_equipment({"SHIELD": 9, "ARMOR": 1})
+        join = {"command": "join_party", "character_key": "Alvan"}
+        leave = {"command": "leave_party", "character_key": "Alvan"}
+        self.runner([join, {**command, "slot": "HEAD", "item_key": "CAP"}]).advance()
+        alvan = self.party.active_party[-1]
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.LEFT, self.items["SHIELD"]))
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.BODY, self.items["ARMOR"]))
+
+        self.runner([leave, leave]).advance()
+
+        self.assertFalse(self.party.contains("Alvan"))
+        self.assertEqual(alvan.equipment.equipped_items(), (self.items["NPC SWORD"], self.items["CAP"]))
+        self.assertEqual(dict(self.inventory.quantities), {"SHIELD": 9, "ARMOR": 1})
+        for slot in (EquipmentSlot.RIGHT, EquipmentSlot.HEAD):
+            self.assertTrue(alvan.is_equipment_fixed(slot))
+        self.runner([join]).advance()
+        self.assertIs(self.party.active_party[-1], alvan)
+        self.assertIsNone(alvan.equipment.item_at(EquipmentSlot.LEFT))
+        self.assertIsNone(alvan.equipment.item_at(EquipmentSlot.BODY))
+
+    def test_leaving_npc_with_overfull_inventory_preserves_party_and_equipment(self) -> None:
+        self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
+        self.prepare_npc_equipment({"SHIELD": 1, "ARMOR": 9})
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.LEFT, self.items["SHIELD"]))
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.BODY, self.items["ARMOR"]))
+        alvan.take_damage(alvan.hp)
+        original = alvan.equipment
+        # Simulate inventory that has reached its loose limit independently of equipment.
+        self.assertTrue(self.inventory.add("ARMOR"))
+
+        with self.assertRaisesRegex(EventRuntimeError, "item capacity exceeded"):
+            self.runner([{"command": "leave_party", "character_key": "Alvan"}]).advance()
+
+        self.assertTrue(self.party.contains("Alvan"))
+        self.assertIs(alvan.equipment, original)
+        self.assertIsNone(alvan.departure_level)
+        self.assertEqual(alvan.hp, 0)
+        self.assertEqual(dict(self.inventory.quantities), {"ARMOR": 9})
+
+    def test_leaving_non_npc_keeps_equipped_items(self) -> None:
+        sword = item_record("SWORD", equip_type="RIGHT", subtype="SWORD")
+        self.inventory = InventorySystem({**self.items, sword.key: sword}, {sword.key: 1})
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.RIGHT, sword))
+
+        self.runner([{"command": "leave_party", "character_key": "Alvan"}]).advance()
+
+        self.assertFalse(self.party.contains("Alvan"))
+        self.assertIs(alvan.equipment.item_at(EquipmentSlot.RIGHT), sword)
+        self.assertEqual(self.inventory.quantity(sword), 0)
+
     def test_event_equipment_replaces_fixed_gear_and_returns_player_gear(self) -> None:
         command = self.prepare_npc_equipment({"SHIELD": 1})
         self.runner([{"command": "join_party", "character_key": "Alvan"}]).advance()

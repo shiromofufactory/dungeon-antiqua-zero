@@ -100,7 +100,8 @@ test('mission messages are created separately and inline editing targets the ref
   context.newMissionMessage(mission);
   assert.notEqual(mission.message_id, firstId);
   context.renderMissionEditor();
-  assert.match(node.innerHTML, /data-message-field="text_ja"/);
+  assert.doesNotMatch(node.innerHTML, /日本語プレビュー/);
+  assert.match(node.innerHTML, /<textarea[^>]+data-message-field="text_ja">ミッションの内容<\/textarea>/);
   assert.match(node.innerHTML, /data-message-field="text_en"/);
   assert.match(node.innerHTML, /data-message-field="text_zhcn"/);
   mission.message_id = 'mission.second';

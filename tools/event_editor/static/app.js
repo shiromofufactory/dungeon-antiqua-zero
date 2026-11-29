@@ -660,7 +660,7 @@ function renderLists() {
       <button type="button" class="list-item-select" data-action="select-event" data-index="${index}">
         <strong>${esc(isPlaythrough ? event.name || event.id : event.id)}</strong>
         ${isPlaythrough ? `<small>${esc(event.id)}</small>` : ""}
-        <small>${event.commands?.length || 0} commands · ${esc(event.note || "メモなし")}</small>
+        <small>${event.commands?.length || 0} commands${isPlaythrough ? "" : ` · ${esc(event.note || "メモなし")}`}</small>
       </button>
     </div>
   `).join("") + listEnd("event", events, "イベントはありません。");
@@ -776,38 +776,42 @@ function conditionAt(command, path) {
 
 function renderCondition(condition, commandPath, path) {
   const type = condition?.type || "flag_set";
+  const attr = (name) => `data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="${name}"`;
   let fields = "";
+  let children = "";
   if (type === "launch_mode") {
-    fields = field("起動モード", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="mode">${[["normal", "通常モード"], ["exhibition", "試遊版モード"], ["demo", "体験版モード"], ["beta", "βテスト版モード"], ["playthrough", "通しテストモード"]].map(([value, label]) => `<option value="${value}" ${value === condition.mode ? "selected" : ""}>${label}</option>`).join("")}</select>`, true);
+    fields = field("起動モード", `<select ${attr("mode")}>${[["normal", "通常モード"], ["exhibition", "試遊版モード"], ["demo", "体験版モード"], ["beta", "βテスト版モード"], ["playthrough", "通しテストモード"]].map(([value, label]) => `<option value="${value}" ${value === condition.mode ? "selected" : ""}>${label}</option>`).join("")}</select>`);
   } else if (type === "flag_set") {
-    fields = field("フラグ", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="flag_id">${flagOptions(condition.flag_id)}</select>`, true);
+    fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(condition.flag_id)}</select>`);
   } else if (type === "member_in_party") {
-    fields = field("メンバー", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="character_key">${options(state.catalogs.character_keys || [], condition.character_key)}</select>`, true);
+    fields = field("メンバー", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], condition.character_key)}</select>`);
   } else if (type === "item_at_least") {
-    fields = field("アイテム", `<select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="item_key">${options(state.catalogs.item_keys || [], condition.item_key)}</select>`)
-      + field("個数", `<input type="number" min="1" value="${Number(condition.quantity) || 1}" data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="quantity">`);
+    fields = field("アイテム", `<select ${attr("item_key")}>${options(state.catalogs.item_keys || [], condition.item_key)}</select>`)
+      + field("個数", `<input type="number" min="1" value="${Number(condition.quantity) || 1}" ${attr("quantity")}>`);
   } else if (type === "not") {
-    fields = `<div class="condition-children">${renderCondition(condition.condition, commandPath, `${path}/condition`)}</div>`;
+    children = `<div class="condition-children">${renderCondition(condition.condition, commandPath, `${path}/condition`)}</div>`;
   } else if (type === "all" || type === "any") {
-    fields = `<div class="condition-children">${(condition.conditions || []).map((child, index) => `
-      <div>${renderCondition(child, commandPath, `${path}/conditions/${index}`)}<button class="danger icon" data-action="delete-condition" data-command-path="${commandPath}" data-condition-path="${path}" data-index="${index}">条件を削除</button></div>
+    children = `<div class="condition-children">${(condition.conditions || []).map((child, index) => `
+      <div class="condition-child">${renderCondition(child, commandPath, `${path}/conditions/${index}`)}<button class="danger icon" data-action="delete-condition" data-command-path="${commandPath}" data-condition-path="${path}" data-index="${index}">条件を削除</button></div>
     `).join("")}<button class="icon" data-action="add-condition" data-command-path="${commandPath}" data-condition-path="${path}">子条件を追加</button></div>`;
   }
   const types = ["flag_set", "member_in_party", "any_member_dead", "item_at_least", "launch_mode", "all", "any", "not"];
+  const typeOptions = types.map((value) => `<option value="${value}" ${value === type ? "selected" : ""}>${value === "any_member_dead" ? "誰かが死亡状態のとき" : value === "launch_mode" ? "起動モード" : value}</option>`).join("");
   return `<div class="condition">
-    <div class="field"><label>条件</label><select data-cond-command="${commandPath}" data-cond-path="${path}" data-cond-field="type">${types.map((value) => `<option value="${value}" ${value === type ? "selected" : ""}>${value === "any_member_dead" ? "誰かが死亡状態のとき" : value === "launch_mode" ? "起動モード" : value}</option>`).join("")}</select></div>
-    <div class="command-fields compact">${fields}</div>
+    <div class="condition-fields">${field("条件", `<select ${attr("type")}>${typeOptions}</select>`)}${fields}</div>
+    ${children}
   </div>`;
 }
 
 function renderCommand(command, path, listPath, index) {
   const type = command.command;
   let fields = "";
+  let details = "";
   const attr = (name) => `data-command-path="${path}" data-command-field="${name}"`;
   if (type === "set_flag") {
-    fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id)}</select>`, true);
+    fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id)}</select>`);
   } else if (type === "join_party" || type === "leave_party") {
-    fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`, true);
+    fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
   } else if (type === "replace_npc_equipment") {
     const slots = {RIGHT: "右手", LEFT: "左手", HEAD: "頭", BODY: "体", ARM: "腕"};
     const items = state.catalogs.equipment_item_keys_by_slot?.[command.slot] || [];
@@ -822,35 +826,30 @@ function renderCommand(command, path, listPath, index) {
     }
   } else if (type === "message") {
     fields = isPlaythrough
-      ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`, true)
+      ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`)
       : field("メッセージID", `<select ${attr("message_id")}>${options(messageIds(), command.message_id)}</select>`)
         + renderMessagePreview(command.message_id);
   } else if (type === "set_monster_level") {
-    fields = field("変動モンスターレベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`, true);
+    fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
   } else if (type === "play_se") {
-    fields = field("SE", `<select ${attr("se_id")}>${options(state.catalogs.se_ids || [], command.se_id)}</select>`, true);
+    fields = field("SE", `<select ${attr("se_id")}>${options(state.catalogs.se_ids || [], command.se_id)}</select>`);
   } else if (type === "change_bgm") {
-    fields = field("BGM", `<select ${attr("bgm_id")}>${options(state.catalogs.bgm_ids || [], command.bgm_id)}</select>`, true);
-  } else if (type === "stop_bgm") {
-    fields = '<p class="command-description full">BGMをフェードアウトして停止します。</p>';
-  } else if (type === "reset_game") {
-    fields = '<p class="command-description full">現在のプレイを終了してタイトル画面に戻ります。後続のコマンドは実行しません。</p>';
+    fields = field("BGM", `<select ${attr("bgm_id")}>${options(state.catalogs.bgm_ids || [], command.bgm_id)}</select>`);
   } else if (type === "flash_screen") {
-    fields = field("色", `<select ${attr("color")}>${options(["white"], command.color)}</select>`, true);
+    fields = field("色", `<select ${attr("color")}>${options(["white"], command.color)}</select>`);
   } else if (type === "change_brightness") {
-    fields = field("明るさ", `<select ${attr("percent")}>${[0, 25, 50, 75, 100].map((value) => `<option value="${value}" ${command.percent === value ? "selected" : ""}>${value}%</option>`).join("")}</select>`, true);
+    fields = field("明るさ", `<select ${attr("percent")}>${[0, 25, 50, 75, 100].map((value) => `<option value="${value}" ${command.percent === value ? "selected" : ""}>${value}%</option>`).join("")}</select>`);
   } else if (type === "wait" || type === "shake_screen") {
     const label = type === "wait" ? "待機時間" : "振動時間";
-    fields = field(`${label}（フレーム・6フレーム単位）`, `<input type="number" min="6" step="6" value="${Number(command.frames) || 6}" ${attr("frames")}>`, true);
-  } else if (type === "recover_party") {
-    fields = '<p class="command-description full">死亡者も含めて、パーティ全員のHP・MPを最大まで回復し、状態異常を解除します。</p>';
-  } else if (type === "recover_party_without_revive") {
-    fields = '<p class="command-description full">生存中のパーティメンバーのHP・MPを最大まで回復し、状態異常を解除します。</p>';
+    fields = field(`${label}（フレーム）`, `<input type="number" min="6" step="6" value="${Number(command.frames) || 6}" ${attr("frames")}>`);
   } else if (type === "open_shop") {
-    fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`, true);
+    fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`);
   } else if (type === "start_battle") {
-    fields = field("バトルID", `<select ${attr("battle_id")}>${options(battleIds(), command.battle_id)}</select>`, true)
-      + `<p class="compact full">敵編成は「イベントバトル」タブで登録・編集します。</p>`;
+    const notes = new Map(state.battles.map(({battle_id, note}) => [
+      battle_id, typeof note === "string" ? note.trim() : "",
+    ]));
+    const choices = options(battleIds(), command.battle_id, "選択してください", (id) => notes.get(id) || id);
+    fields = field("イベントバトル", `<select ${attr("battle_id")}>${choices}</select>`);
   } else if (["move_party", "move_actor", "face_party", "face_actor"].includes(type)) {
     fields = (type.endsWith("_actor") ? field("actor ID", `<select ${attr("actor_id")}>${options(state.catalogs.actor_ids || [], command.actor_id)}</select>`) : "")
       + field("方向", `<select ${attr("direction")}>${options(["up", "right", "down", "left"], command.direction)}</select>`);
@@ -858,9 +857,8 @@ function renderCommand(command, path, listPath, index) {
       fields += field("歩数", `<input type="number" min="1" max="255" value="${Number(command.steps) || 1}" ${attr("steps")}>`);
     }
   } else if (type === "branch") {
-    fields = `<div class="full">${renderCondition(command.condition, path, "condition")}${renderBranch(command.then, path, "then")}${renderBranch(command.else, path, "else")}</div>`;
-  } else if (type === "end_event") {
-    fields = '<p class="command-description full">ここでイベント全体を終了し、後続のコマンドを実行しません。</p>';
+    details = renderCondition(command.condition, path, "condition")
+      + renderBranch(command.then, path, "then") + renderBranch(command.else, path, "else");
   }
   const label = COMMAND_OPTIONS.find(([value]) => value === type)?.[1] || type;
   const typeOptions = (COMMAND_OPTIONS.some(([value]) => value === type)
@@ -869,14 +867,21 @@ function renderCommand(command, path, listPath, index) {
     `<option value="${value}" ${value === type ? "selected" : ""}>${name}</option>`,
   ).join("");
   return `<article class="command" data-command-path="${esc(path)}">
-    <div class="command-head"><div class="command-title"><span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="ドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span><code>${index + 1}. ${esc(label)}</code></div><button class="danger icon" data-action="delete-command" data-list-path="${esc(listPath)}" data-index="${index}">削除</button></div>
-    <div class="command-fields">${field("コマンド", `<select data-command-type="${esc(path)}">${typeOptions}</select>`, true)}${fields}</div>
+    <div class="command-row">
+      <span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="ドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span>
+      <div class="command-controls">
+        <div class="command-kind"><span aria-hidden="true">${index + 1}.</span><select aria-label="コマンド ${index + 1}" data-command-type="${esc(path)}">${typeOptions}</select></div>
+        ${fields}
+      </div>
+      <button class="danger icon" data-action="delete-command" data-list-path="${esc(listPath)}" data-index="${index}">削除</button>
+    </div>
+    ${details}
   </article>`;
 }
 
 function renderBranch(commands, parentPath, name) {
   const path = `${parentPath}/${name}`;
-  return `<div class="branch"><h3>${name}</h3>${renderCommandList(commands, path, "コマンドなし")}${addCommand(path)}</div>`;
+  return `<div class="branch"><div class="branch-heading"><h3>${name}</h3>${addCommand(path)}</div>${renderCommandList(commands, path)}</div>`;
 }
 
 function renderDropZone(listPath, index, emptyMessage = "") {
@@ -902,11 +907,12 @@ function renderEventEditor() {
     return;
   }
   $("event-editor").className = "";
-  const note = field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`, isPlaythrough);
-  const name = field("イベント名", `<input data-event-field="name" maxlength="24" value="${esc(event.name || "")}">`);
+  const eventLabel = isPlaythrough
+    ? field("イベント名", `<input data-event-field="name" maxlength="24" value="${esc(event.name || "")}">`)
+    : field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`);
   $("event-editor").innerHTML = `
-    <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${isPlaythrough ? name : note}<button class="danger" data-action="delete-event">イベントを削除</button></div>
-    ${isPlaythrough ? `<div class="event-meta">${note}</div>` : `<div class="event-meta">${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}${event.battle_start_id !== undefined ? field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`) : ""}</div>`}
+    <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${eventLabel}<button class="danger" data-action="delete-event">イベントを削除</button></div>
+    ${isPlaythrough ? "" : `<div class="event-meta">${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}${event.battle_start_id !== undefined ? field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`) : ""}</div>`}
     <div class="heading"><h2>${isPlaythrough ? "コマンド" : esc(event.id)}</h2><span class="pill">${event.commands.length} commands</span></div>
     ${renderCommandList(event.commands, "", "コマンドはありません。")}
     ${addCommand()}
@@ -967,7 +973,6 @@ function renderMissionEditor() {
     ${mission.condition ? renderCondition(mission.condition, "mission", "condition") : '<p class="compact">常に表示します。</p>'}
     <div class="heading compact"><h2>メッセージ</h2><button data-action="new-mission-message">専用メッセージを新規作成</button></div>
     ${field("メッセージID（イベントと共通）", `<select data-mission-field="message_id">${options(messageIds(), mission.message_id)}</select>`, true)}
-    ${renderMessagePreview(mission.message_id)}
     ${message ? `<div class="message-form compact">${[
       ["text_ja", "日本語"], ["text_en", "英語（未翻訳なら空欄）"], ["text_zhcn", "簡体字中国語（未翻訳なら空欄）"],
     ].map(([key, label]) => field(label + "（1行ごとにゲーム内の1行）", `<textarea rows="5" data-message-field="${key}">${esc((message[key] || []).join("\n"))}</textarea>`, true)).join("")}</div>` : ""}
@@ -1062,8 +1067,8 @@ function render() {
 function addEvent(linkToPendingActor = false) {
   let createdEvent = null;
   commit(() => {
-    createdEvent = {id: uniqueId(`${eventIdPrefix()}.event`, state.data.events), note: "", commands: []};
-    if (isPlaythrough) createdEvent.name = "新しいイベント";
+    const id = uniqueId(`${eventIdPrefix()}.event`, state.data.events);
+    createdEvent = isPlaythrough ? {id, name: "新しいイベント", commands: []} : {id, note: "", commands: []};
     insertListItem("event", createdEvent);
     state.mode = "event";
     if (linkToPendingActor) state.pendingActorEventId = createdEvent.id;

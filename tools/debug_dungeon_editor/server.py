@@ -30,7 +30,7 @@ class DebugDungeonEditorApplication:
         result["flags"] = load_event_flags(self.content_root)
         source = read_playthrough_source(self.source_path.with_name("playthrough.json"))
         result["simple_events"] = [
-            {"id": event["id"], "name": event["name"], "note": event.get("note", "")}
+            {"id": event["id"], "name": event["name"]}
             for event in source["events"]
         ]
         return result
