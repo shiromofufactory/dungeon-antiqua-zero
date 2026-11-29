@@ -358,7 +358,7 @@ class BattleProgressionTest(unittest.TestCase):
         progression.settle(SaveData(), (member,))
 
         proficiency = member.proficiency(ProficiencyKind.SWORD)
-        self.assertEqual((proficiency.level, proficiency.progress), (2, 1))
+        self.assertEqual((proficiency.level, proficiency.progress), (2, 10))
 
     def test_victory_and_escape_cap_weapon_and_spell_growth_but_preserve_npcs(self) -> None:
         for limit in (2, 4):
@@ -458,11 +458,11 @@ class BattleProgressionTest(unittest.TestCase):
         )
         progression.settle(SaveData(), (member,))
 
-        # Highest LV 7 + two species + any critical 1 + aptitude 1 - weapon LV 1.
+        # (Base 1 + two species + one critical bonus) × (aptitude 1 + target LV 7 + 1 - weapon LV 1).
         proficiency = member.proficiency(ProficiencyKind.SWORD)
-        self.assertEqual((proficiency.level, proficiency.progress), (1, 10))
+        self.assertEqual((proficiency.level, proficiency.progress), (1, 32))
 
-    def test_coyotes_and_cobras_award_four_for_two_defeated_species(self) -> None:
+    def test_coyotes_and_cobras_award_nine_for_two_defeated_species(self) -> None:
         for simultaneous in (False, True):
             with self.subTest(simultaneous=simultaneous):
                 record = {**member_record("Fighter"), "eq_sword": 2}
@@ -487,9 +487,9 @@ class BattleProgressionTest(unittest.TestCase):
                 progression.settle(SaveData(), (member,))
 
                 proficiency = member.proficiency(ProficiencyKind.SWORD)
-                self.assertEqual((proficiency.level, proficiency.progress), (2, 4))
+                self.assertEqual((proficiency.level, proficiency.progress), (2, 9))
 
-    def test_attacking_only_a_coyote_without_defeating_it_awards_one(self) -> None:
+    def test_attacking_only_a_coyote_without_defeating_it_awards_two(self) -> None:
         record = {**member_record("Fighter"), "eq_sword": 2}
         member = Member.from_record(record)
         member.proficiency(ProficiencyKind.SWORD).level = 2
@@ -503,7 +503,7 @@ class BattleProgressionTest(unittest.TestCase):
         progression.settle_escape(SaveData(), (member,))
 
         proficiency = member.proficiency(ProficiencyKind.SWORD)
-        self.assertEqual((proficiency.level, proficiency.progress), (2, 1))
+        self.assertEqual((proficiency.level, proficiency.progress), (2, 2))
 
     def test_weapon_facts_are_separate_by_member_and_weapon_kind(self) -> None:
         member = Member.from_record({**member_record("Fighter"), "eq_axe": 1})
@@ -520,18 +520,21 @@ class BattleProgressionTest(unittest.TestCase):
         progression.record_weapon_action(other, (self.sword,), (4,))
         progression.settle(SaveData(), (member, other))
 
-        self.assertEqual(member.proficiency(ProficiencyKind.SWORD).progress, 4)
-        self.assertEqual(member.proficiency(ProficiencyKind.AXE).progress, 4)
-        self.assertEqual(other.proficiency(ProficiencyKind.SWORD).progress, 4)
+        self.assertEqual(member.proficiency(ProficiencyKind.SWORD).progress, 8)
+        self.assertEqual(member.proficiency(ProficiencyKind.AXE).progress, 9)
+        self.assertEqual(other.proficiency(ProficiencyKind.SWORD).progress, 5)
 
     def test_weapon_formula_uses_settlement_level_and_never_awards_negative_progress(self) -> None:
-        for final_level, expected in ((1, 2), (8, 0)):
+        for final_level, expected in ((1, 20), (5, 4), (6, 0), (8, 0)):
             with self.subTest(final_level=final_level):
                 member = Member.from_record(member_record("Fighter"))
                 proficiency = member.proficiency(ProficiencyKind.SWORD)
                 proficiency.level = 5
-                progression = BattleProgression((EnemyProgressionData(2, 0, 1, 0),))
-                progression.record_weapon_action(member, (self.sword,), (2,))
+                progression = BattleProgression((EnemyProgressionData(4, 0, 1, 0),))
+                progression.record_weapon_action(
+                    member, (self.sword,), (4,),
+                    defeated_enemy_keys=("Coyote", "Cobra"), critical=True,
+                )
                 proficiency.level = final_level
                 progression.settle(SaveData(), (member,))
                 self.assertEqual((proficiency.level, proficiency.progress), (final_level, expected))

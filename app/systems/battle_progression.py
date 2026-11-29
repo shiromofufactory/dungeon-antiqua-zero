@@ -451,13 +451,14 @@ class BattleProgression:
                 continue
             for kind, usage in self._weapon_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
-                amount = (
+                usage_points = 1 + len(usage.defeated_enemy_keys) + int(usage.critical)
+                level_factor = (
                     usage.maximum_enemy_level
-                    + len(usage.defeated_enemy_keys)
-                    + int(usage.critical)
+                    + 1
                     + int(proficiency.aptitude)
                     - proficiency.level
                 )
+                amount = usage_points * level_factor
                 proficiency.add_progress(
                     min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
                     level_limit=proficiency_level_limit,
