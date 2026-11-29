@@ -7,7 +7,7 @@ from unittest.mock import Mock, call, patch
 from tools._bootstrap import APP_ROOT
 from game_data import create_party, load_items, load_skills, load_spells
 
-from input import InputButton, InputState
+from input import InputButton, InputDevice, InputState
 from member import EquipmentSlot, ProficiencyKind, required_experience_for_level
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
 from resources import FontResources, TRANSPARENT_INDEX
@@ -19,11 +19,14 @@ from ui.battle_result import (
     RESULT_AILMENT_SPRITE_SOURCE_X,
     RESULT_ANIMATION_FRAME_COUNT,
     RESULT_INCREMENT_SE_ID,
+    RESULT_SPELL_GRID_Y,
     RESULT_WAIT_FRAME_COUNT,
+    RESULT_WEAPON_GRID_Y,
     BattleResultOverlay,
     member_battle_sprite_region,
     result_window_grid,
 )
+from ui.tagged_text import tagged_text_width
 
 
 class BattleResultOverlayTest(unittest.TestCase):
@@ -179,6 +182,138 @@ class BattleResultOverlayTest(unittest.TestCase):
             self.overlay.update(InputState(confirm=InputButton(triggered=True)))
         )
 
+    def test_cancel_switches_formats_without_changing_hp_mp_or_replaying_growth(self) -> None:
+        overlay = self.overlay
+        cancel = InputState(cancel=InputButton(triggered=True, held=True))
+        self.assertFalse(overlay.update(cancel))
+        for _ in range(RESULT_WAIT_FRAME_COUNT - 1):
+            overlay.update(InputState())
+        for _ in range(RESULT_ANIMATION_FRAME_COUNT):
+            self.assertFalse(overlay.update(cancel))
+        self.assertFalse(overlay.show_proficiency_gains)
+        self.play_se.reset_mock()
+
+        window = overlay.windows[0]
+        normal = window.texts
+        self.assertEqual(normal[3].text, "%COL_POSITIVE%%KNIFE%１－０２%COL_END%")
+        self.assertFalse(overlay.update(cancel))
+        self.assertTrue(overlay.show_proficiency_gains)
+        self.assertEqual(window.texts[:3], normal[:3])
+        self.assertEqual(window.texts[3].text, "%KNIFE%　　＋３")
+        self.assertEqual(window.texts[4].text, "%MYSTIC%　　　－　%NETHER%　　　－")
+        self.assertFalse(overlay.update(InputState(cancel=InputButton(held=True))))
+        self.assertTrue(overlay.show_proficiency_gains)
+        self.assertFalse(overlay.update(cancel))
+        self.assertEqual(window.texts, normal)
+        self.assertFalse(overlay.update(cancel))
+        self.assertTrue(overlay.update(InputState(confirm=InputButton(triggered=True))))
+        self.play_se.assert_not_called()
+
+    def test_earned_view_shows_the_actual_increase_after_the_mode_cap(self) -> None:
+        member = self.party[0]
+        mystical = member.proficiency(ProficiencyKind.MYSTIC)
+        mystical.level, mystical.progress = 2, 98
+        progression = BattleProgression((EnemyProgressionData(9, 0, 1, 0),))
+        progression.record_spell_use(member, ProficiencyKind.MYSTIC, (9,), mp_spent=4)
+        growth = progression.settle_escape(SaveData(), self.party, proficiency_level_limit=2)
+        overlay = BattleResultOverlay(
+            party=self.party, growth=growth, settings=Settings(), fonts=FontResources(),
+            character_sprites=object(), palette_shifter=self.palette_shifter,
+        )
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+        overlay.update(InputState(cancel=InputButton(triggered=True)))
+
+        lines = {text.y: text.text for text in overlay.windows[0].texts}
+        self.assertEqual(lines[RESULT_WEAPON_GRID_Y], "%KNIFE%　　　－")
+        self.assertEqual(lines[RESULT_SPELL_GRID_Y], "%MYSTIC%　　＋１　%NETHER%　　　－")
+
+    def test_earned_view_includes_a_weapon_consumed_in_the_battle(self) -> None:
+        member = self.party[0]
+        member.equipment = member.equipment.replaced({EquipmentSlot.RIGHT: None})
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            self.overlay.update(InputState())
+        window = self.overlay.windows[0]
+        self.assertFalse(any(text.y == RESULT_WEAPON_GRID_Y for text in window.texts))
+
+        self.overlay.update(InputState(cancel=InputButton(triggered=True)))
+
+        weapon_line = next(text for text in window.texts if text.y == RESULT_WEAPON_GRID_Y)
+        self.assertEqual(weapon_line.text, "%KNIFE%　　＋３")
+
+    def test_three_spell_schools_fit_and_show_a_three_digit_gain(self) -> None:
+        party = create_party(load_items(), load_skills(), character_keys=("Cress",))
+        member = party[0]
+        nether = member.proficiency(ProficiencyKind.NETHER)
+        nether.level, nether.progress = 1, 20
+        progression = BattleProgression((EnemyProgressionData(9, 0, 1, 0),))
+        progression.record_spell_use(member, ProficiencyKind.NETHER, (9,), mp_spent=121)
+        growth = progression.settle_escape(SaveData(), party)
+        overlay = BattleResultOverlay(
+            party=party, growth=growth, settings=Settings(), fonts=FontResources(),
+            character_sprites=object(), palette_shifter=self.palette_shifter,
+        )
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+        window = overlay.windows[0]
+
+        def spell_line():
+            return next(text for text in window.texts if text.y == RESULT_SPELL_GRID_Y)
+
+        normal = spell_line()
+        overlay.update(InputState(cancel=InputButton(triggered=True)))
+        earned = spell_line()
+        self.assertEqual(normal.x, earned.x)
+        self.assertEqual(earned.text, "%MYSTIC%　　　－%SACRED%　　　－%NETHER%＋１００")
+        for placement in (normal, earned):
+            right = window.text_position(placement)[0] + tagged_text_width(
+                placement.text, placement.font,
+            )
+            self.assertLessEqual(right, window.pixel_width - 4)
+
+    def test_right_aligned_guide_tracks_device_and_is_hidden_only_for_six_members(self) -> None:
+        texts = TextCatalog.from_json(APP_ROOT / "data" / "texts.json")
+        keys = ("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Dain")
+        for count in (5, 6):
+            with self.subTest(count=count):
+                party = create_party(load_items(), load_skills(), character_keys=keys[:count])
+                progression = BattleProgression((EnemyProgressionData(1, 0, 1, 0),))
+                growth = progression.settle_escape(SaveData(), party)
+                overlay = BattleResultOverlay(
+                    party=party, growth=growth, settings=Settings(), fonts=FontResources(),
+                    character_sprites=object(), palette_shifter=self.palette_shifter,
+                    texts=texts, input_device=InputDevice.GAMEPAD,
+                )
+                if count == 5:
+                    self.assertEqual(overlay.toggle_guide_window.texts[0].text, "%GAMEPAD_B%：きりかえ")
+                else:
+                    self.assertIsNone(overlay.toggle_guide_window)
+                for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+                    overlay.update(InputState(device=InputDevice.GAMEPAD))
+                self.assertFalse(overlay.update(InputState(cancel=InputButton(triggered=True))))
+                self.assertTrue(overlay.show_proficiency_gains)
+
+                guide = overlay.toggle_guide_window
+                if count == 6:
+                    self.assertIsNone(guide)
+                else:
+                    placement, = guide.texts
+                    self.assertTrue(guide.transparent)
+                    self.assertEqual(placement.text, "%KEY_X%：きりかえ")
+                    x, y = guide.text_position(placement)
+                    self.assertEqual(x + tagged_text_width(placement.text, placement.font), 248)
+                    self.assertGreaterEqual(y, 224)
+                with (
+                    patch("ui.battle_result.pyxel.cls"),
+                    patch("ui.battle_result.pyxel.blt"),
+                    patch.object(type(overlay.windows[0]), "draw", autospec=True) as draw_window,
+                ):
+                    overlay.draw()
+                self.assertEqual(draw_window.call_args_list, [
+                    *(call(window) for window in overlay.windows),
+                    *([call(guide)] if guide is not None else []),
+                ])
+
     def test_new_spell_notices_precede_result_completion(self) -> None:
         before = self.overlay.growth.before[0]
         after = self.overlay.growth.after[0]
@@ -214,12 +349,15 @@ class BattleResultOverlayTest(unittest.TestCase):
         cancel = InputState(cancel=InputButton(triggered=True, held=True))
         self.assertFalse(overlay.update(cancel))
         self.assertEqual(overlay.spell_learned_popup.index, 1)
+        self.assertFalse(overlay.show_proficiency_gains)
         self.assertFalse(overlay.update(InputState(cancel=InputButton(held=True))))
         self.assertEqual(overlay.spell_learned_popup.index, 1)
         confirm = InputState(confirm=InputButton(triggered=True))
         self.assertFalse(overlay.update(confirm))
         self.assertIsNone(overlay.spell_learned_popup)
+        self.assertFalse(overlay.show_proficiency_gains)
         self.assertFalse(overlay.update(cancel))
+        self.assertTrue(overlay.show_proficiency_gains)
         self.assertTrue(overlay.update(confirm))
 
     def test_marks_level_and_max_hp_growth_with_positive_color(self) -> None:

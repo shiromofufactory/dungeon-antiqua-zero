@@ -84,7 +84,7 @@ app/
 │   ├── settings.py           # 端末設定の読込と原子的な永続化
 │   └── travel.py             # 拠点への入場、テレポート候補と到着地点参照
 ├── ui/
-│   ├── battle_result.py      # 6人リザルト、待機、数値補間、増加SE
+│   ├── battle_result.py      # 6人リザルト、数値補間、増加SE、熟練度表示切り替え
 │   ├── input_icons.py        # 論理操作と入力種別から表示タグを選択
 │   ├── start_menu.py         # タイトル後のロード・削除Overlay
 │   ├── control_guide.py      # タイトル後の操作説明・入力リリース・入力種別変更

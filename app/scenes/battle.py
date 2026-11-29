@@ -2821,6 +2821,8 @@ class BattleScene:
             return
         if getattr(self, "phase", None) is BattlePhase.RESULT_TRANSITION:
             self.input_device = input_state.device
+            if self.result_overlay is not None:
+                self.result_overlay.set_input_device(input_state.device)
             self._update_result_transition()
             return
         if getattr(self, "phase", None) is BattlePhase.RESULT:
@@ -8670,6 +8672,7 @@ class BattleScene:
             palette_shifter=self.palette_shifter,
             spells=tuple(self.spells.values()),
             texts=self.texts,
+            input_device=self.input_device,
         )
         self.escape_fade = FadeThroughBlack(DEFAULT_FADE_FRAME_COUNT)
         self.result_transition_fade = FadeThroughBlack(DEFAULT_FADE_FRAME_COUNT)
@@ -8784,6 +8787,7 @@ class BattleScene:
             spells=tuple(self.spells.values()),
             texts=self.texts,
             growth_member_keys=getattr(self, "knockout_participant_keys", None),
+            input_device=input_state.device,
         )
         self.result_transition_fade = FadeThroughBlack(DEFAULT_FADE_FRAME_COUNT)
         self.result_transition_fade.start()

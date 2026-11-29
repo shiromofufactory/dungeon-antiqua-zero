@@ -58,7 +58,11 @@
     {
       "id": "menu_4",
       "type": "simple_event",
-      "target_id": "dry_run.event_4"
+      "target_id": "dry_run.event_4",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "hydra_cave.event_3"
+      }
     }
   ],
   "events": [

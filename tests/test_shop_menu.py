@@ -183,7 +183,7 @@ class ShopMenuTest(unittest.TestCase):
 
         self.assertIs(self.screen.phase, ShopPhase.ITEM)
         self.assertEqual(self.inventory.quantity("POTION"), before_count + 3)
-        self.assertEqual(self.save_data.gold, before_gold - 150)
+        self.assertEqual(self.save_data.gold, before_gold - 300)
         self.assertIsNotNone(self.screen.completion_message_window)
         self.assertIs(
             self.screen.windows[-1],
@@ -329,7 +329,7 @@ class ShopMenuTest(unittest.TestCase):
                 ("こすう", QUANTITY_FIRST_Y),
                 ("１", QUANTITY_FIRST_Y),
                 ("ごうけい", QUANTITY_TOTAL_Y),
-                ("　　　　５０　Ｇｏｌｄ", QUANTITY_TOTAL_Y),
+                ("　　　１００　Ｇｏｌｄ", QUANTITY_TOTAL_Y),
                 (
                     "%KEY_Z%：けってい　%KEY_X%：キャンセル",
                     QUANTITY_GUIDE_Y,
@@ -411,7 +411,7 @@ class ShopMenuTest(unittest.TestCase):
         self.assertEqual(self.screen.quantity_window.texts[1].text, "１０")
         self.assertEqual(
             self.screen.quantity_window.texts[3].text,
-            "　　　５００　Ｇｏｌｄ",
+            "　　１０００　Ｇｏｌｄ",
         )
         quantity_text = self.screen.quantity_value_text
         total_text = self.screen.quantity_window.texts[3]
@@ -446,7 +446,7 @@ class ShopMenuTest(unittest.TestCase):
         )
         self.assertEqual(
             list_texts[(SHOP_BUY_PRICE_X, SHOP_BUY_PRICE_Y)],
-            "　　　　５０　Ｇｏｌｄ",
+            "　　　１００　Ｇｏｌｄ",
         )
         self.assertEqual(
             list_texts[(SHOP_BUY_OWNED_X, SHOP_BUY_OWNED_Y)],
@@ -631,7 +631,7 @@ class ShopMenuTest(unittest.TestCase):
             SHOP_SELL_PRICE_TEXT_Y,
         ))
         self.assertTrue(sale_text.text.startswith("うりね　"))
-        self.assertTrue(sale_text.text.endswith("２５Ｇ"))
+        self.assertTrue(sale_text.text.endswith("５０Ｇ"))
 
         self.screen.update(InputState(navigation=Direction.DOWN))
 

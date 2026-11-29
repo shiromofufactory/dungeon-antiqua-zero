@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from dataclasses import replace
 from types import MappingProxyType
 
 import pyxel
 
-from input import InputState
+from input import InputAction, InputDevice, InputState
 from localization import Localizer
 from member import EquipmentSlot, Member, ProficiencyKind
 from resources import FontResources, TRANSPARENT_INDEX, play_se
@@ -22,10 +23,12 @@ from systems.battle_progression import (
     ProficiencySnapshot,
 )
 
+from .input_icons import input_icon_tag
 from .localized_text import LocalizedWindowTextFactory
 from .spell_learned import SpellLearnedPopup, newly_learned_spells
+from .tagged_text import tagged_text_width
 from .text_format import pad
-from .window import Window, WindowFactory, WindowText
+from .window import TEXT_GRID_X, Window, WindowFactory
 
 RESULT_ANIMATION_FRAME_COUNT = 30
 RESULT_WAIT_FRAME_COUNT = 12
@@ -44,6 +47,8 @@ RESULT_HP_GRID_Y = 5
 RESULT_MP_GRID_Y = 8
 RESULT_WEAPON_GRID_Y = 13
 RESULT_SPELL_GRID_Y = 16
+RESULT_TOGGLE_GUIDE_GRID = (32, 56, 32, 4)
+RESULT_TOGGLE_GUIDE_RIGHT_MARGIN = 8
 WEAPON_HAND_ORDER = (EquipmentSlot.LEFT, EquipmentSlot.RIGHT)
 SPELL_PROFICIENCY_ORDER = (
     ProficiencyKind.MYSTIC,
@@ -105,8 +110,23 @@ def _weapon_kind(member: Member, slot: EquipmentSlot) -> ProficiencyKind | None:
         raise ValueError(f"unsupported weapon proficiency: {weapon.subtype}") from error
 
 
+def _equipped_weapon_kinds(member: Member) -> tuple[ProficiencyKind, ...]:
+    return tuple(
+        kind
+        for slot in WEAPON_HAND_ORDER
+        if (kind := _weapon_kind(member, slot)) is not None
+    )
+
+
+def _available_spell_kinds(member: Member) -> tuple[ProficiencyKind, ...]:
+    return tuple(
+        kind for kind in SPELL_PROFICIENCY_ORDER
+        if member.proficiency(kind).max_level > 0
+    )
+
+
 class BattleResultOverlay:
-    """Own result windows, interpolation state, and confirm-only completion."""
+    """Own result windows, interpolation, and the proficiency display mode."""
 
     def __init__(
         self,
@@ -120,6 +140,7 @@ class BattleResultOverlay:
         spells: tuple[Spell, ...] = (),
         texts: TextCatalog | None = None,
         growth_member_keys: set[str] | None = None,
+        input_device: InputDevice = InputDevice.KEYBOARD,
     ) -> None:
         if not party or len(party) > 6:
             raise ValueError("result party must contain from 1 to 6 members")
@@ -132,6 +153,7 @@ class BattleResultOverlay:
         self.frame = 0
         self.wait_frame = 0
         self.victory_motion_frame = 0
+        self.show_proficiency_gains = False
         self.celebrating_members = tuple(
             (growth_member_keys is None or member.definition.key in growth_member_keys)
             and (
@@ -150,11 +172,20 @@ class BattleResultOverlay:
             fonts,
             settings.language,
         )
+        self.fonts = fonts
         windows = WindowFactory(fonts.font_for(Language.JAPANESE))
         self.windows: tuple[Window, ...] = tuple(
             windows.create(*result_window_grid(index), ())
             for index in range(len(party))
         )
+        self._toggle_guide_template = (
+            texts.text("battle.result.toggle_guide", self.localizer)
+            if texts is not None and len(party) < 6
+            else ""
+        )
+        self._toggle_guide_device: InputDevice | None = None
+        self.toggle_guide_window: Window | None = None
+        self.set_input_device(input_device)
         self._refresh()
         learned = tuple(
             (member, spell)
@@ -177,11 +208,36 @@ class BattleResultOverlay:
     def animation_complete(self) -> bool:
         return self.frame >= RESULT_ANIMATION_FRAME_COUNT
 
+    def set_input_device(self, device: InputDevice) -> None:
+        """Refresh the guide for the current device, including during fades."""
+
+        if not self._toggle_guide_template or self._toggle_guide_device is device:
+            return
+        label = self._toggle_guide_template.replace(
+            "%CANCEL%", input_icon_tag(InputAction.CANCEL, device),
+        )
+        placement = self.localized_texts.create(label, 0, 0)
+        width = tagged_text_width(
+            placement.text, placement.font, font_spans=placement.font_spans,
+        )
+        left = (
+            RESULT_TOGGLE_GUIDE_GRID[2] * TEXT_GRID_X
+            - RESULT_TOGGLE_GUIDE_RIGHT_MARGIN - width
+        )
+        x, pixel_offset_x = divmod(left, TEXT_GRID_X)
+        self.toggle_guide_window = WindowFactory(self.localized_texts.font).create(
+            *RESULT_TOGGLE_GUIDE_GRID,
+            (replace(placement, x=x, pixel_offset_x=pixel_offset_x),),
+            transparent=True,
+        )
+        self._toggle_guide_device = device
+
     def update(self, input_state: InputState) -> bool:
         """Advance numbers and return true on a new confirm after completion."""
 
         if not isinstance(input_state, InputState):
             raise TypeError("input_state must be an InputState")
+        self.set_input_device(input_state.device)
         if self.wait_frame < RESULT_WAIT_FRAME_COUNT:
             self.wait_frame += 1
             return False
@@ -204,22 +260,19 @@ class BattleResultOverlay:
             if self.spell_learned_popup.update(input_state):
                 self.spell_learned_popup = None
             return False
-        return input_state.confirm.triggered
+        if input_state.confirm.triggered:
+            return True
+        if input_state.cancel.triggered:
+            self.show_proficiency_gains = not self.show_proficiency_gains
+            self._refresh()
+        return False
 
     def _displayed_numbers(self, index: int) -> tuple[int, ...]:
         snapshot = self._snapshot(index)
         member = self.party[index]
         proficiency_kinds = (
-            *(
-                kind
-                for slot in WEAPON_HAND_ORDER
-                if (kind := _weapon_kind(member, slot)) is not None
-            ),
-            *(
-                kind
-                for kind in SPELL_PROFICIENCY_ORDER
-                if member.proficiency(kind).max_level > 0
-            ),
+            *_equipped_weapon_kinds(member),
+            *_available_spell_kinds(member),
         )
         return (
             snapshot.hp,
@@ -286,53 +339,57 @@ class BattleResultOverlay:
                 RESULT_TEXT_GRID_X,
                 RESULT_MP_GRID_Y,
             )
-            weapon_text = self._proficiency_line(
-                index,
-                tuple(
-                    kind
-                    for slot in WEAPON_HAND_ORDER
-                    if (kind := _weapon_kind(member, slot)) is not None
-                ),
-            )
-            if weapon_text:
-                window.add_text(
-                    weapon_text,
-                    RESULT_TEXT_GRID_X,
-                    RESULT_WEAPON_GRID_Y,
+            weapon_kinds = _equipped_weapon_kinds(member)
+            if self.show_proficiency_gains:
+                # A weapon consumed as an item can still have earned proficiency.
+                weapon_kinds += tuple(
+                    kind for kind in ProficiencyKind
+                    if kind not in SPELL_PROFICIENCY_ORDER
+                    and kind not in weapon_kinds
+                    and current.proficiencies[kind].total > before.proficiencies[kind].total
                 )
-            spell_text = self._proficiency_line(
-                index,
-                tuple(
-                    kind
-                    for kind in SPELL_PROFICIENCY_ORDER
-                    if member.proficiency(kind).max_level > 0
-                ),
+            self._add_proficiency_line(
+                window, index, current, weapon_kinds, RESULT_WEAPON_GRID_Y,
             )
-            if spell_text:
-                window.add_text(
-                    spell_text,
-                    RESULT_TEXT_GRID_X,
-                    RESULT_SPELL_GRID_Y,
-                )
+            self._add_proficiency_line(
+                window, index, current, _available_spell_kinds(member), RESULT_SPELL_GRID_Y,
+            )
 
-    def _proficiency_line(
+    def _add_proficiency_line(
         self,
+        window: Window,
         member_index: int,
+        current: MemberGrowthSnapshot,
         kinds: tuple[ProficiencyKind, ...],
-    ) -> str:
+        y: int,
+    ) -> None:
+        if not kinds:
+            return
         before = self.growth.before[member_index]
         after = self.growth.after[member_index]
-        current = self._snapshot(member_index)
         displays: list[str] = []
         for kind in kinds:
             old = before.proficiencies[kind]
             new = after.proficiencies[kind]
+            if self.show_proficiency_gains:
+                gain = new.total - old.total
+                signed_gain = f"+{gain}" if gain > 0 else "-"
+                displays.append(f"%{kind.name}%{pad(signed_gain, 4)}")
+                continue
             color = "%COL_POSITIVE%" if new.level > old.level else ""
             end = "%COL_END%" if color else ""
             displays.append(
                 f"{color}%{kind.name}%{_proficiency_display(current.proficiencies[kind].total)}{end}"
             )
-        return "　".join(displays)
+        if len(kinds) > 2:
+            # Three 32px entries need the space up to the 4px right frame.
+            window.add_text(
+                "".join(displays), RESULT_TEXT_GRID_X - 1, y,
+                font=self.fonts.font_for(Language.ENGLISH),
+                baseline_offset=self.fonts.baseline_offset_for(Language.ENGLISH),
+            )
+        else:
+            window.add_text("　".join(displays), RESULT_TEXT_GRID_X, y)
 
     def draw(self) -> None:
         pyxel.cls(0)
@@ -360,6 +417,8 @@ class BattleResultOverlay:
                     *source,
                     TRANSPARENT_INDEX,
                 )
+        if self.toggle_guide_window is not None:
+            self.toggle_guide_window.draw()
         if self.animation_complete and self.spell_learned_popup is not None:
             self.spell_learned_popup.draw()
 

@@ -20,7 +20,7 @@ from game import (
     ENCOUNTER_JINGLE_ID,
     Game,
 )
-from input import Direction, InputButton, InputState
+from input import Direction, InputButton, InputDevice, InputState
 from localization import Localizer
 from member import FormationRow
 from battle_layout import MONSTER_AREA_BOTTOM, monster_layout
@@ -1179,17 +1179,20 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene.result_transition_fade.start()
         scene.result_transition_covered = False
         scene.palette_shifter = Mock(base_colors=(0,))
+        scene.result_overlay = Mock()
 
         for _frame in range(DEFAULT_FADE_FRAME_COUNT):
-            scene._update_result_transition()
+            scene._update_battle(InputState())
 
         self.assertTrue(scene.result_transition_covered)
         self.assertIs(scene.phase, BattlePhase.RESULT_TRANSITION)
 
         for _frame in range(DEFAULT_FADE_FRAME_COUNT):
-            scene._update_result_transition()
+            scene._update_battle(InputState(device=InputDevice.GAMEPAD))
 
         self.assertIs(scene.phase, BattlePhase.RESULT)
+        scene.result_overlay.set_input_device.assert_called_with(InputDevice.GAMEPAD)
+        scene.result_overlay.update.assert_not_called()
         scene.palette_shifter.set_global_mix.assert_called_with(
             base_rate=1.0,
             target_color=0,
@@ -1213,6 +1216,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene.return_bgm_id = "da3-field"
         scene.return_bgm_start_sec = 12.5
         scene.escape_fade = FadeThroughBlack(DEFAULT_FADE_FRAME_COUNT)
+        scene.input_device = InputDevice.GAMEPAD
 
         with patch("scenes.battle.BattleResultOverlay") as overlay:
             scene._begin_escape_result()
@@ -1226,6 +1230,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene.bgm.set_fade_rate.assert_called_once_with(1.0)
         scene.bgm.transition_to.assert_called_once_with("da3-field", start_sec=12.5)
         self.assertIs(overlay.call_args.kwargs["palette_shifter"], scene.palette_shifter)
+        self.assertIs(overlay.call_args.kwargs["input_device"], InputDevice.GAMEPAD)
         self.assertIs(scene.result_overlay, overlay.return_value)
         self.assertIs(scene.result_outcome, BattleResult.ESCAPED)
         self.assertIs(scene.phase, BattlePhase.RESULT_TRANSITION)

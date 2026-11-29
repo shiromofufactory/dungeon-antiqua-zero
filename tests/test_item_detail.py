@@ -259,7 +259,7 @@ class ItemDetailTest(unittest.TestCase):
 
         self.assertIsNone(menu.price)
         self.assertIsNone(menu.source)
-        self.assertEqual(shop.price, 50)
+        self.assertEqual(shop.price, 100)
         self.assertEqual(shop.source, "店売り")
         self.assertIsNone(battle.price)
         self.assertIsNone(battle.source)
