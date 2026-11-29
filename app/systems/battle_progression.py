@@ -25,6 +25,7 @@ else:
 
 
 TREASURE_RATE_DENOMINATOR = 16
+MAX_BATTLE_PROFICIENCY_GAIN = 100
 
 
 @dataclass(frozen=True)
@@ -450,28 +451,29 @@ class BattleProgression:
                 continue
             for kind, usage in self._weapon_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
-                amount = max(
-                    0,
+                amount = (
                     usage.maximum_enemy_level
                     + len(usage.defeated_enemy_keys)
                     + int(usage.critical)
                     + int(proficiency.aptitude)
-                    - proficiency.level,
+                    - proficiency.level
                 )
                 proficiency.add_progress(
-                    amount, level_limit=proficiency_level_limit
+                    min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
+                    level_limit=proficiency_level_limit,
                 )
             for kind, usage in self._spell_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
-                amount = max(
-                    0,
+                level_factor = (
                     usage.maximum_enemy_level
+                    + 1
                     + int(proficiency.aptitude)
                     - proficiency.level
-                    + isqrt(usage.total_mp),
                 )
+                amount = isqrt(usage.total_mp) * level_factor
                 proficiency.add_progress(
-                    amount, level_limit=proficiency_level_limit
+                    min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
+                    level_limit=proficiency_level_limit,
                 )
 
         ordered = sorted(

@@ -57,6 +57,9 @@ class AutoRecoveryTest(unittest.TestCase):
         fiora.hp = 0
         revive = self.spells["REVIVE2"]
         cerion.mp = revive.mp
+        sacred = cerion.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 1, 0
+        cerion.proficiency(ProficiencyKind.SPEAR).level = 9
         inventory = InventorySystem(self.items)
         with patch("ui.auto_recovery.play_se"), patch("ui.window.pyxel"):
             overlay = AutoRecoveryOverlay(
@@ -71,6 +74,7 @@ class AutoRecoveryTest(unittest.TestCase):
         self.assertGreater(fiora.hp, 0)
         self.assertEqual(fiora.hp, fiora.max_hp)
         self.assertEqual(cerion.mp, 0)
+        self.assertEqual((sacred.level, sacred.progress), (1, 40))
 
     def test_threshold_is_strict_and_includes_reserve(self) -> None:
         reserve = self.party[5]
@@ -164,26 +168,23 @@ class AutoRecoveryTest(unittest.TestCase):
                 self.assertEqual(overlay.result.proficiency_growths, {})
                 self.assertEqual(overlay.proficiency_windows, {})
 
-    def test_multiple_casts_aggregate_proficiency_growth_per_caster(self) -> None:
-        self.party[5].hp = 20
+    def test_multiple_casts_recalculate_after_a_level_up_and_aggregate_growth(self) -> None:
+        self.party[0].poisoned = self.party[5].poisoned = True
         healer = self.party[1]
         proficiency = healer.proficiency(ProficiencyKind.SACRED)
-        before_total = proficiency.level * 100 + proficiency.progress
+        proficiency.level, proficiency.progress = 2, 96
+        healer.proficiency(ProficiencyKind.SPEAR).level = 5
         result = execute_auto_recovery(
             self.party,
-            self.spells,
+            {"CURE": self.spells["CURE"]},
             InventorySystem(self.items),
             AutoRecoveryConfig(100, AutoRecoveryMethod.SPELLS, healer.definition.key),
-            random_factor=lambda: 0.5,
         )
-        self.assertGreater(result.actions, 1)
+        self.assertEqual(result.actions, 2)
         self.assertEqual(tuple(result.proficiency_growths), (1,))
         growth = result.proficiency_growths[1]
-        self.assertEqual(growth.before_total, before_total)
-        self.assertEqual(
-            growth.after_total,
-            proficiency.level * 100 + proficiency.progress,
-        )
+        self.assertEqual((growth.before_total, growth.after_total), (296, 305))
+        self.assertEqual((proficiency.level, proficiency.progress), (3, 5))
 
     def test_cure_without_hp_gain_does_not_mark_hp_as_recovered(self) -> None:
         self.party[0].poisoned = True

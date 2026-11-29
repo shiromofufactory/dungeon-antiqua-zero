@@ -553,18 +553,69 @@ class BattleProgressionTest(unittest.TestCase):
     def test_spell_uses_highest_enemy_level_and_cumulative_paid_mp(self) -> None:
         member = Member.from_record(member_record("Mage"))
         member.proficiency(ProficiencyKind.MYSTIC).progress = 95
-        progression = BattleProgression((EnemyProgressionData(1, 0, 1, 0),))
+        progression = BattleProgression(
+            tuple(EnemyProgressionData(level, 0, 1, 0) for level in (4, 3))
+        )
 
         progression.record_spell_use(
-            member, ProficiencyKind.MYSTIC, (3,), mp_spent=4
+            member, ProficiencyKind.MYSTIC, (4,), mp_spent=4
         )
         progression.record_spell_use(
-            member, ProficiencyKind.MYSTIC, (4,), mp_spent=5
+            member, ProficiencyKind.MYSTIC, (3,), mp_spent=5
         )
         progression.settle(SaveData(), (member,))
 
         proficiency = member.proficiency(ProficiencyKind.MYSTIC)
-        self.assertEqual((proficiency.level, proficiency.progress), (2, 2))
+        self.assertEqual((proficiency.level, proficiency.progress), (2, 10))
+
+    def test_spell_growth_stops_at_zero_for_low_targets_or_no_mp_spent(self) -> None:
+        cases = ((2, 10, 0), (3, 10, 0), (4, 10, 3), (9, 0, 0))
+        for enemy_level, mp_spent, expected in cases:
+            with self.subTest(enemy_level=enemy_level, mp_spent=mp_spent):
+                member = Member.from_record(member_record("Mage"))
+                proficiency = member.proficiency(ProficiencyKind.MYSTIC)
+                proficiency.level, proficiency.progress = 5, 40
+                progression = BattleProgression(
+                    (EnemyProgressionData(enemy_level, 0, 1, 0),)
+                )
+                progression.record_spell_use(
+                    member, ProficiencyKind.MYSTIC, (enemy_level,), mp_spent=mp_spent
+                )
+
+                progression.settle(SaveData(), (member,))
+
+                self.assertEqual(
+                    (proficiency.level, proficiency.progress), (5, 40 + expected)
+                )
+
+    def test_victory_and_escape_cap_each_weapon_and_spell_gain_at_one_hundred(self) -> None:
+        axe = next(item for item in self.items.values() if item.subtype == "AXE")
+        spell_kinds = (ProficiencyKind.MYSTIC, ProficiencyKind.SACRED)
+        kinds = (ProficiencyKind.SWORD, ProficiencyKind.AXE, *spell_kinds)
+        for escape in (False, True):
+            with self.subTest(escape=escape):
+                member = Member.from_record(
+                    {**member_record("Fighter"), "eq_axe": 1, "sp_sacred": 1}
+                )
+                for kind in kinds:
+                    member.proficiency(kind).progress = 95
+                progression = BattleProgression(
+                    tuple(EnemyProgressionData(99, 0, 1, 0) for _ in range(2))
+                )
+                progression.record_weapon_action(
+                    member, (self.sword, axe), (99, 99),
+                    defeated_enemy_keys=("Coyote", "Cobra"), critical=True,
+                )
+                for kind in spell_kinds:
+                    progression.record_spell_use(member, kind, (99,), mp_spent=9)
+
+                settle = progression.settle_escape if escape else progression.settle
+                settle(SaveData(), (member,))
+
+                for kind in kinds:
+                    with self.subTest(kind=kind):
+                        proficiency = member.proficiency(kind)
+                        self.assertEqual((proficiency.level, proficiency.progress), (2, 95))
 
     def test_escape_settles_proficiencies_and_mp_without_rewards_or_hp(self) -> None:
         save_data = SaveData(experience=30, gold=40)

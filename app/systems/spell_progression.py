@@ -6,16 +6,19 @@ from dataclasses import dataclass
 from math import isqrt
 
 if __package__ == "systems":
-    from member import Member, ProficiencyKind
+    from member import (
+        SPELL_PROFICIENCY_KINDS,
+        WEAPON_PROFICIENCY_KINDS,
+        Member,
+        ProficiencyKind,
+    )
 else:
-    from ..member import Member, ProficiencyKind
-
-
-SPELL_PROFICIENCY_KINDS = (
-    ProficiencyKind.MYSTIC,
-    ProficiencyKind.SACRED,
-    ProficiencyKind.NETHER,
-)
+    from ..member import (
+        SPELL_PROFICIENCY_KINDS,
+        WEAPON_PROFICIENCY_KINDS,
+        Member,
+        ProficiencyKind,
+    )
 
 
 @dataclass(frozen=True)
@@ -53,16 +56,13 @@ def menu_spell_proficiency_gain(
     proficiency = member.proficiency(kind)
     highest_other_level = max(
         member.proficiency(other_kind).level
-        for other_kind in SPELL_PROFICIENCY_KINDS
-        if other_kind is not kind
+        for other_kind in WEAPON_PROFICIENCY_KINDS | SPELL_PROFICIENCY_KINDS
+        if other_kind is not ProficiencyKind.SACRED
     )
-    return max(
-        0,
-        isqrt(mp_spent)
-        + int(proficiency.aptitude)
-        + highest_other_level
-        - proficiency.level,
+    level_factor = (
+        int(proficiency.aptitude) + highest_other_level - proficiency.level
     )
+    return max(0, isqrt(mp_spent) * level_factor)
 
 
 def apply_menu_spell_proficiency_growth(

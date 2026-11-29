@@ -572,9 +572,11 @@ BattleSceneは全画面フラッシュを `PaletteShifter.set_screen_flash()` �
 レベル1から9の呪文はMemberの対応する元素・神聖・暗黒熟練度以下を習得済みとし、
 レベル0は通常成長から除外してイベント習得キーがある場合だけ習得済みとする。呪文メニューOverlayは
 この判定結果を描画するだけとし、イベント習得状態や呪文効果を画面固有状態へ埋め込まない。
-メニューから発動したFADEとTELEPORT以外の呪文の熟練度は、Pyxel非依存の `systems/spell_progression.py` が
-`floor(√実消費MP) + 使用種別の適性 + 他の呪文種別の最高LV - 使用種別のLV` を0以上へ丸めて
-確定し、レベル上昇時は `Member` の共通成長規則で最大MPを1段分だけ理論値へ近づける。`ui/spell_proficiency.py` は
+フィールドの呪文メニューとオート回復は、回復・治療・蘇生呪文を発動するたびに
+Pyxel非依存の `systems/spell_progression.py` で [熟練度加算](./features/field.md#メインメニュー) を行う。
+参照するLVは `Member` の武器種と呪文種の定義を使い、セイクリッドを除いて最高値を求める。
+熟練度の繰り上げと上限は `Member` の熟練度モデルを使い、レベル上昇時は共通成長規則で最大MPを
+1段分だけ理論値へ近づける。`ui/spell_proficiency.py` は
 呪文メニューとオート回復で使う小Windowの文言・補間規則を共有し、各Overlayが配置と表示期間を所有する。
 補間時間は [フィールド](./features/field.md) を参照する。呪文自体のSEとの競合を避けるため、
 このメニュー経路の数字変化SEは再生しない。
@@ -1042,7 +1044,8 @@ GameはDomain Modelの必要経験値計算を使って初期共有経験値を�
 呪文・自動回復Overlayへ渡す。Scene／Overlayは上限値だけを成長Systemへ渡し、Systemや
 Domain ModelにGameや起動モードへの参照を持たせない。`Proficiency.add_progress()` は
 適性と実行時の上限を併用し、既存値を引き下げずに追加分を制限する。BattleProgressionは
-共有経験値の追加分も制限し、実際の獲得値を結果へ返す。Gameは同じ上限値をメインメニューの
+キャラクターごとに各武器種・各呪文系統の1戦の熟練度加算を100までに収めてから熟練度モデルに渡す。
+共有経験値の追加分も制限し、実際の獲得値を結果へ返す。Gameは同じ経験値上限をメインメニューの
 経験値到達色の判定にも使う。上限はSettings／SaveDataに保存しない。
 
 イベントRunnerと共通条件評価器はGameへの逆参照を持たず、`LaunchMode` の値だけを受け取る。

@@ -372,13 +372,13 @@ class SpellMenuTest(unittest.TestCase):
         sacred = mock.member.proficiency(ProficiencyKind.SACRED)
         sacred.level = 1
         sacred.progress = 95
-        mock.member.proficiency(ProficiencyKind.MYSTIC).level = 5
+        mock.member.proficiency(ProficiencyKind.KNIFE).level = 5
 
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.update(InputState(confirm=InputButton(True, True)))
 
-        self.assertEqual((sacred.level, sacred.progress), (2, 2))
+        self.assertEqual((sacred.level, sacred.progress), (2, 1))
         self.assertEqual(mock.proficiency_window.texts[0].text, "%SACRED%１－９５")
         self.assertIs(mock.phase, SpellSelectionPhase.TARGET)
         play_se.assert_called_once_with("spell_healing1")
@@ -386,11 +386,12 @@ class SpellMenuTest(unittest.TestCase):
         for _frame in range(5):
             mock.update(InputState())
 
-        self.assertNotEqual(mock.proficiency_window.texts[0].text, "%SACRED%２－０２")
+        final_text = "%SACRED%%COL_POSITIVE%２－０１%COL_END%"
+        self.assertNotEqual(mock.proficiency_window.texts[0].text, final_text)
         mock.update(InputState())
         self.assertEqual(
             mock.proficiency_window.texts[0].text,
-            "%SACRED%%COL_POSITIVE%２－０２%COL_END%",
+            final_text,
         )
         level_up_jingle.assert_called_once_with()
         play_se.assert_called_once_with("spell_healing1")
@@ -408,7 +409,7 @@ class SpellMenuTest(unittest.TestCase):
         level_up_jingle.assert_called_once_with()
         self.assertEqual(
             mock.proficiency_window.texts[0].text,
-            "%SACRED%%COL_POSITIVE%２－０２%COL_END%",
+            final_text,
         )
 
     @patch("ui.spell_menu.play_se")
@@ -425,6 +426,7 @@ class SpellMenuTest(unittest.TestCase):
                 )
                 sacred = overlay.member.proficiency(ProficiencyKind.SACRED)
                 sacred.level, sacred.progress = limit, 99
+                overlay.member.proficiency(ProficiencyKind.SPEAR).level = limit + 1
                 target = overlay.party[0]
                 target.hp = target.max_hp - 1
                 mp_before = overlay.member.mp
@@ -464,6 +466,8 @@ class SpellMenuTest(unittest.TestCase):
         mock = SpellMenuHarness(member_index=1, palette_shifter=palette_shifter)
         proficiency = mock.member.proficiency(ProficiencyKind.SACRED)
         proficiency.level = 3
+        progress_before = proficiency.progress
+        mock.member.proficiency(ProficiencyKind.SPEAR).level = 5
         mock._build_windows()
         target = mock.party[0]
         initial_hp = target.hp
@@ -509,7 +513,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(target.confused, 0)
         self.assertTrue(target.stunned)
         self.assertEqual(mock.member.mp, initial_mp - mock.spells["CURE"].mp)
-        self.assertEqual(proficiency.progress, 79)
+        self.assertEqual(proficiency.progress, progress_before + 4)
         random_value.assert_not_called()
         play_se.assert_called_once_with("spell_healing1")
 
@@ -642,15 +646,16 @@ class SpellMenuTest(unittest.TestCase):
         random_value: Mock,
         play_se: Mock,
     ) -> None:
-        cases = (("REVIVE1", 25, ()), ("REVIVE2", 100, {"REVIVE2"}))
-        for spell_key, percentage, event_spell_keys in cases:
+        cases = (("REVIVE1", 25, (), 12), ("REVIVE2", 100, {"REVIVE2"}, 16))
+        for spell_key, percentage, event_spell_keys, expected_growth in cases:
             with self.subTest(spell_key=spell_key):
                 mock = SpellMenuHarness(
                     member_index=1,
                     event_spell_keys=event_spell_keys,
                 )
                 sacred = mock.member.proficiency(ProficiencyKind.SACRED)
-                sacred.level = 5
+                sacred.level, sacred.progress = 5, 0
+                mock.member.proficiency(ProficiencyKind.SPEAR).level = 7
                 mock.member.mp = max(mock.member.mp, mock.spells[spell_key].mp)
                 mock._build_windows()
                 target = mock.party[0]
@@ -675,6 +680,7 @@ class SpellMenuTest(unittest.TestCase):
                 )
                 self.assertFalse(target.stunned)
                 self.assertEqual(mock.member.mp, initial_mp - mock.spells[spell_key].mp)
+                self.assertEqual((sacred.level, sacred.progress), (5, expected_growth))
 
         random_value.assert_not_called()
         self.assertEqual(play_se.call_count, len(cases))
