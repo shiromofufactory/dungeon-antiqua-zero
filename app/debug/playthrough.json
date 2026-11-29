@@ -1,5 +1,50 @@
 {
   "format_version": 1,
-  "menu": [],
-  "events": []
+  "menu": [
+    {
+      "id": "menu_1",
+      "type": "simple_event",
+      "target_id": "dry_run.event_1"
+    }
+  ],
+  "events": [
+    {
+      "id": "dry_run.event_1",
+      "note": "",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_1"
+          },
+          "then": [],
+          "else": [
+            {
+              "command": "set_flag",
+              "flag_id": "fairy_village.event_1"
+            },
+            {
+              "command": "give_item",
+              "item_key": "POTION",
+              "quantity": 3,
+              "show_message": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "傷薬を3つもらった",
+                "ネクターの森に行きましょう"
+              ]
+            }
+          ]
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "FAIRY_HAMLET_ITEMS"
+        }
+      ],
+      "name": "妖精の里"
+    }
+  ]
 }

@@ -271,6 +271,12 @@ class EditorServerTest(unittest.TestCase):
             header_css = self.get_text(f"/{editor}/editor-header.css")
             self.assertIn("--editor-header-height", header_css)
             self.assertIn(".app-header .editor-switch", header_css)
+        dungeon_page = self.get_text("/dungeon/")
+        self.assertIn('href="/event/editor-header.css"', dungeon_page)
+        self.assertIn('href="/event/event-layout.css"', dungeon_page)
+        self.assertIn('class="app-header"', dungeon_page)
+        self.assertIn('id="editor-switch" class="editor-switch"', dungeon_page)
+        self.assertIn('id="unsaved-navigation-dialog"', dungeon_page)
         self.assertIn(
             ".namespace-dialog",
             self.get_text("/event/event-layout.css"),

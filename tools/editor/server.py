@@ -69,12 +69,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="マップチップ、マップ、イベント、簡易ダンジョン、通しテストのエディタをまとめて起動します。"
     )
     parser.add_argument(
-        "--editor",
-        choices=("tileset", "map", "event", "dungeon", "playthrough"),
-        default="map",
-        help="最初に表示するエディタ（既定: map）",
-    )
-    parser.add_argument(
         "--map", default="worldmap", dest="map_id", help="マップID（既定: worldmap）"
     )
     parser.add_argument(
@@ -526,8 +520,7 @@ def create_server(
 
 
 def main(argv: list[str] | None = None) -> int:
-    raw_argv = list(sys.argv[1:] if argv is None else argv)
-    args = parse_args(raw_argv)
+    args = parse_args(argv)
     token = secrets.token_urlsafe(24)
     try:
         map_application = MapEditorApplication(
@@ -548,15 +541,11 @@ def main(argv: list[str] | None = None) -> int:
             token=token,
             app_root=args.app_root,
         )
-        metadata_tileset_id = args.tileset
-        if args.editor == "map":
-            map_data, _is_new = map_application.load_source()
-            current_tileset_id = map_data.get("tileset_id")
-            if isinstance(current_tileset_id, str):
-                metadata_tileset_id = current_tileset_id
+        map_data, _is_new = map_application.load_source()
+        current_tileset_id = map_data.get("tileset_id")
         metadata_application = MetadataApplication(
             args.content_root,
-            metadata_tileset_id,
+            current_tileset_id if isinstance(current_tileset_id, str) else args.tileset,
             token=token,
             palette_path=args.palette,
             runtime_root=args.map_runtime_root,
@@ -573,7 +562,7 @@ def main(argv: list[str] | None = None) -> int:
     actual_port = server.server_address[1]
     query = {"token": token}
     url = (
-        f"http://{DEFAULT_HOST}:{actual_port}/{args.editor}/?"
+        f"http://{DEFAULT_HOST}:{actual_port}/map/?"
         f"{urlencode(query)}"
     )
     print("Dungeon Antiqua ZERO Editorを起動しました。")

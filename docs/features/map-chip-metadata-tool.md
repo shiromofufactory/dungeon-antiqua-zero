@@ -634,13 +634,11 @@ UIから独立したPythonモジュールとし、後続のマップエディタ
 起動と検証はリポジトリルートから行う。
 
 ```sh
-npm run tools:editor -- --editor tileset
-npm run tools:mapchip-metadata
+npm run editor
 npm run maps:validate
 ```
 
-`tools:mapchip-metadata` は同じ統合エディタをマップチップ画面から開く互換入口である。ヘッダーから
-マップ、イベントへ切り替えられ、保存・検証は従来どおり本ツール固有のApplicationが処理する。
+ヘッダーの「マップチップ」から編集する。保存・検証は本ツール固有のApplicationが処理する。
 
 ## 後続設計へ残す事項
 

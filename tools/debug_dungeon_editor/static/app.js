@@ -100,16 +100,19 @@ function renderDropZone(index) {
 
 function render(rebuild = true) {
   if (!history) return;
-  byId("save-state").textContent = saving ? "保存中…" : history.dirty || pendingEdit ? "未保存の変更あり" : "保存済み";
+  const dirty = history.dirty || pendingEdit;
+  const saveState = byId("save-state");
+  saveState.textContent = saving ? "保存中…" : dirty ? "未保存" : "保存済み";
+  saveState.className = saving ? "pill" : dirty ? "pill dirty" : "pill saved";
   byId("undo").disabled = !history.past.length || saving;
   byId("redo").disabled = !history.future.length || saving;
-  byId("save").disabled = !(history.dirty || pendingEdit) || saving;
+  byId("save").disabled = !dirty || saving;
   byId("add-dungeon").disabled = saving;
   if (!rebuild) {
     // Keep focused controls and a clicked button alive while an input commits on blur.
     document.querySelectorAll("[data-dungeon]").forEach((button) => {
       const entry = state().data.dungeons.find((candidate) => candidate.id === button.dataset.dungeon);
-      if (entry) button.textContent = entry.name;
+      if (entry) button.querySelector("strong").textContent = entry.name;
     });
     document.querySelectorAll("[data-step]").forEach((button) => {
       const index = dungeon()?.steps.findIndex((candidate) => candidate.id === button.dataset.step);
@@ -122,14 +125,14 @@ function render(rebuild = true) {
   const dungeonRows = dungeons.map((entry, index) => {
     const id = escapeHtml(entry.id);
     return `${renderDropZone(index)}
-      <div class="dungeon-row ${entry.id === state().dungeonId ? "selected" : ""}" data-reorder-row>
+      <div class="list-item reorderable-list-item ${entry.id === state().dungeonId ? "active" : ""}" data-reorder-row>
         ${renderDragHandle(id, "dungeon", dungeons.length)}
-        <button id="dungeon-${id}" data-dungeon="${id}">${escapeHtml(entry.name)}</button>
+        <button class="list-item-select" id="dungeon-${id}" data-dungeon="${id}"><strong>${escapeHtml(entry.name)}</strong></button>
       </div>`;
   }).join("");
   byId("dungeons").innerHTML = dungeonRows
     ? dungeonRows + renderDropZone(dungeons.length)
-    : '<p class="hint">「＋ 新規」でダンジョンを作成します。</p>';
+    : '<p class="empty">簡易ダンジョンはありません。</p>';
   const d = dungeon();
   if (!d) { byId("workspace").innerHTML = '<p class="empty">ダンジョンを選択してください。</p>'; return; }
   const ranges = stepRanges(d);
@@ -137,24 +140,30 @@ function render(rebuild = true) {
     const id = escapeHtml(entry.id);
     const selected = entry.id === state().stepId;
     return `${renderDropZone(index)}
-      <article class="step ${selected ? "selected" : ""}" data-reorder-row>
+      <article class="command step ${selected ? "active" : ""}" data-reorder-row>
         ${renderDragHandle(id, "step", d.steps.length)}
         <button class="step-title" id="step-${id}" data-step="${id}">${stepLabel(ranges[index])}. ${labels[entry.type]} <span class="muted">${escapeHtml(summary(entry))}</span></button>
-        <div class="toolbar"><button data-action="delete-step" data-id="${id}">削除</button></div>
+        <div class="toolbar"><button class="danger icon" data-action="delete-step" data-id="${id}">削除</button></div>
         ${selected ? `<div class="step-detail">${detail(entry)}</div>` : ""}
       </article>`;
   }).join("");
   byId("workspace").innerHTML = `<div class="heading"><h2>入口から最奥部まで</h2><button data-action="delete-dungeon" class="danger">ダンジョンを削除</button></div>
-    <div class="metadata"><label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}<span class="muted source-id">ID: ${d.id}</span></div>
+    <div class="event-meta"><label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}<span class="source-id">ID: ${escapeHtml(d.id)}</span></div>
     <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button></div>
     <div data-reorder-list="step">${stepRows ? stepRows + renderDropZone(d.steps.length) : '<p class="empty">戦闘や宝箱を追加してください。</p>'}</div>`;
 }
 
 function showIssues(issues) {
+  byId("issue-count").textContent = String(issues.length);
   byId("issues").replaceChildren(...issues.map((issue) => {
-    const p = document.createElement("p"); p.className = "error"; p.textContent = issue.message; return p;
+    const item = document.createElement("div");
+    item.className = "issue error";
+    const message = document.createElement("p");
+    message.textContent = issue.message;
+    item.append(message);
+    return item;
   }));
-  if (!issues.length) byId("issues").textContent = "問題はありません。";
+  if (!issues.length) byId("issues").innerHTML = '<div class="empty">問題はありません。</div>';
 }
 function changed(edit, rebuild = true) {
   history.change(edit);
@@ -182,18 +191,18 @@ async function save() {
 document.addEventListener("click", (event) => {
   const target = event.target.closest("button,a");
   if (!target || target.disabled) return;
-  if (target.dataset.editor) {
+  if (target.dataset.editorLink) {
     event.preventDefault();
-    if (target.dataset.editor === "dungeon") return;
+    if (target.dataset.editorLink === "dungeon") return;
     if (!history?.dirty) location.assign(target.href);
-    else { navigationUrl = target.href; byId("navigation-dialog").showModal(); }
+    else { navigationUrl = target.href; byId("unsaved-navigation-dialog").showModal(); }
     return;
   }
-  if (target.dataset.navigation) {
+  if (target.dataset.navigationChoice) {
     void (async () => {
-      const action = target.dataset.navigation;
+      const action = target.dataset.navigationChoice;
       if (action === "save" && !await save()) return;
-      byId("navigation-dialog").close();
+      byId("unsaved-navigation-dialog").close();
       if (action !== "cancel") { history.markSaved(state().data); location.assign(navigationUrl); }
     })();
     return;
@@ -314,7 +323,13 @@ async function initialize() {
     // A restarted local server can issue a fresh token to its own editor UI.
     const response = await fetch("/dungeon/api/session-token", {headers:{"X-Dungeon-Editor-Client":"dungeon-editor-ui"}});
     if (response.ok) token = (await response.json()).token;
-    document.querySelectorAll("[data-editor]").forEach((link) => { const url = new URL(`/${link.dataset.editor}/`,location.origin); url.searchParams.set("token",token); link.href = url.href; });
+    const navigation = byId("editor-switch");
+    navigation.querySelectorAll("[data-editor-link]").forEach((link) => {
+      const url = new URL(`/${link.dataset.editorLink}/`, location.origin);
+      url.searchParams.set("token", token);
+      link.href = url.href;
+    });
+    navigation.hidden = false;
     const payload = await api("document");
     catalogs = payload.catalogs;
     const battles = Array.isArray(catalogs.battles) ? catalogs.battles : [];

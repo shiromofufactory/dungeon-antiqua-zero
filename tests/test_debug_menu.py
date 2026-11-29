@@ -151,10 +151,10 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.assertEqual(
             [(target.key, target.y) for target in self.screen.main_cursor.targets],
             [
-                ("encounter", 9), ("dungeon", 12), ("teleport", 15), ("shop", 18),
-                ("party_level", 24), ("gold", 27), ("items", 30),
-                ("members", 33), ("member_status", 36), ("event_flags", 39),
-                ("monster_level", 45),
+                ("encounter", 9), ("teleport", 12), ("shop", 15),
+                ("party_level", 21), ("gold", 24), ("items", 27),
+                ("members", 30), ("member_status", 33), ("event_flags", 36),
+                ("monster_level", 42),
             ],
         )
         self.assertEqual(self.screen.main_cursor.selected_key, "encounter")
@@ -176,13 +176,13 @@ class DebugMenuOverlayTest(unittest.TestCase):
             [(text.text, text.x, text.y) for text in self.screen.main_window.texts
              if text.x in (31, 34)],
             [
-                ("：", 31, 24), (format_number(self.editor.baseline_level), 34, 24),
-                ("：", 31, 42), (format_number(12345), 34, 42),
-                ("：", 31, 45), ("２", 34, 45),
+                ("：", 31, 21), (format_number(self.editor.baseline_level), 34, 21),
+                ("：", 31, 39), (format_number(12345), 34, 39),
+                ("：", 31, 42), ("２", 34, 42),
             ],
         )
         self.assertIn(
-            ("しょうりすう", 6, 42),
+            ("しょうりすう", 6, 39),
             [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
         )
         self.assertIsNone(self.screen.numeric_entry)
@@ -195,7 +195,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
 
     def test_victory_count_is_zero_initially_and_refreshed_when_reopened(self) -> None:
         self.assertIn(
-            ("０", 34, 42),
+            ("０", 34, 39),
             [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
         )
         self.save_data.battle_count = 7
@@ -205,7 +205,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             fonts=self.screen.fonts, alert=self.alert,
         )
         self.assertIn(
-            ("７", 34, 42),
+            ("７", 34, 39),
             [(text.text, text.x, text.y) for text in reopened.main_window.texts],
         )
 
@@ -244,7 +244,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
                 self.assertEqual(self.screen.encounter_system.dynamic_monster_level(self.save_data), level)
                 self.assertEqual(self.save_data.monster_level, level)
                 self.assertIn(
-                    (format_number(level), 34, 45),
+                    (format_number(level), 34, 42),
                     [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
                 )
 
@@ -287,7 +287,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             fonts=self.screen.fonts, alert=self.alert,
         )
         self.assertIn(
-            ("９", 34, 45),
+            ("９", 34, 42),
             [(text.text, text.x, text.y) for text in reopened.main_window.texts],
         )
 
@@ -318,7 +318,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
                         fonts=self.screen.fonts, alert=self.alert,
                     )
                     self.assertIn(
-                        ("８", 34, 45),
+                        ("８", 34, 42),
                         [(text.text, text.x, text.y) for text in reopened.main_window.texts],
                     )
                     self.assertEqual(

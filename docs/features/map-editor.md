@@ -507,17 +507,14 @@ actorの部分表示・選択・範囲外への移動と寸法変更後の保持
 ## 起動と非対話生成
 
 ```sh
-npm run tools:editor
-npm run tools:editor -- --map field_01 --tileset dungeon --profile dungeon
-npm run tools:editor -- --editor tileset --tileset dungeon
-npm run editor -- --editor event
+npm run editor
+npm run editor -- --map field_01 --tileset dungeon --profile dungeon
 npm run maps:validate
 npm run maps:build
 ```
 
-`tools:mapchip-metadata`、`tools:map-editor`、`tools:event-editor` は、最初に表示する画面だけを
-指定する互換入口として残す。どの入口から起動しても、同じ認証セッションのヘッダーから
-マップチップ、マップ、イベントの3画面へ切り替えられる。各画面の編集中状態と保存・検証処理は
+統合エディタはマップ画面から開く。同じ認証セッションのヘッダーから
+マップチップ、マップ、イベント、簡易ダンジョン、通しテストへ切り替えられる。各画面の編集中状態と保存・検証処理は
 独立させ、画面切り替え時に未保存変更があれば前述の独自ダイアログを表示する。
 
 新規マップは既定で32×24セルとする。`--width`、`--height` で初期寸法を変更できる。

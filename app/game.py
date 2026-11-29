@@ -28,7 +28,7 @@ from ui.auto_recovery import AutoRecoveryOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
-from debug_dungeon import DebugDungeon, DebugDungeonDataError, DungeonProgress, DungeonStep, load_dungeons, reset_treasures
+from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
 from resources.maps import MapRandomEncounter
@@ -432,7 +432,6 @@ class GameScreenChange(Enum):
     START_GAME = auto()
     START_DEBUG_DUNGEON = auto()
     EXIT_DEBUG_DUNGEON = auto()
-    EXIT_DEBUG_DUNGEON_WITH_RECOVERY = auto()
 
 
 class MenuAlertEffect:
@@ -2310,7 +2309,7 @@ class Game:
         raise ValueError(f"settings key has no value: {key}")
 
     def _settings_rows(self) -> tuple[tuple[str, int], ...]:
-        if self.launch_mode is LaunchMode.NORMAL and getattr(self, "debug_dungeon_scene", None) is None:
+        if self.launch_mode is LaunchMode.NORMAL:
             return SETTINGS_ROWS
         return tuple((key, y) for key, y in SETTINGS_ROWS if key != "debug")
 
@@ -2448,15 +2447,8 @@ class Game:
         self._build_settings_window()
 
     def _start_debug_menu(self) -> None:
-        if (self.launch_mode is not LaunchMode.NORMAL or self.settings_cursor is None
-                or getattr(self, "debug_dungeon_scene", None) is not None):
+        if self.launch_mode is not LaunchMode.NORMAL or self.settings_cursor is None:
             return
-        dungeon_error = None
-        try:
-            dungeons = self._load_debug_dungeons()
-        except DebugDungeonDataError as error:
-            dungeon_error = str(error)
-            dungeons = ()
         self.settings_cursor.active = False
         editor = DebugPartyEditor(
             self.character_records,
@@ -2482,9 +2474,6 @@ class Game:
             encounter_system=self.encounter_system,
             on_encounter=self._start_debug_encounter,
             flag_ids=self.event_catalog.flag_ids,
-            dungeons=dungeons, on_dungeon=self._start_debug_dungeon,
-            on_dungeon_reset=lambda dungeon: reset_treasures(dungeon, self.save_data.opened_treasures),
-            dungeon_error=dungeon_error,
         )
 
     def _exploration_bgm_id(self) -> str:
@@ -2496,29 +2485,12 @@ class Game:
         return self.current_map.bgm_id
 
     def _load_debug_dungeons(self) -> tuple[DebugDungeon, ...]:
-        playthrough_mode = self.launch_mode is LaunchMode.PLAYTHROUGH
-        playthrough = self.playthrough_catalog if playthrough_mode else None
-        dungeons = load_dungeons(
+        return load_dungeons(
             item_keys=self.items, battle_ids=self.event_catalog.battle_ids,
             flag_ids=self.event_catalog.flag_ids,
             bgm_ids={path.stem for path in (APP_ROOT / "audio").glob("*.ogg")},
-            simple_event_ids=playthrough.events.keys() if playthrough is not None else None,
+            simple_event_ids=self.playthrough_catalog.events.keys(),
         )
-        if not playthrough_mode:
-            event_ids = {
-                step.event_id for dungeon in dungeons for step in dungeon.steps
-                if step.type == "simple_event"
-            }
-            if event_ids:
-                try:
-                    playthrough = parse_playthrough(read_playthrough_source())
-                except (OSError, ValueError) as error:
-                    raise DebugDungeonDataError(str(error)) from error
-                missing = event_ids - playthrough.events.keys()
-                if missing:
-                    raise DebugDungeonDataError(f"未登録の簡易イベントです: {', '.join(sorted(missing))}")
-                self.playthrough_catalog = playthrough
-        return dungeons
 
     def _refresh_playthrough_menu(self) -> None:
         scene = getattr(self, "playthrough_scene", None)
@@ -2538,17 +2510,14 @@ class Game:
 
     def _select_playthrough_entry(self, entry: PlaythroughEntry) -> None:
         if entry.type == "dungeon":
-            self._start_debug_dungeon(self.playthrough_dungeons[entry.target_id])
+            self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]
+            self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
         else:
             self._start_simple_event(entry.target_id)
 
-    def _start_debug_dungeon(self, dungeon: DebugDungeon) -> None:
-        self.pending_debug_dungeon = dungeon
-        if self.launch_mode is not LaunchMode.PLAYTHROUGH:
-            self._finish_debug_menu(resume_settings=False)
-        self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
-
     def _apply_debug_dungeon(self) -> None:
+        if self.launch_mode is not LaunchMode.PLAYTHROUGH:
+            raise RuntimeError("simple dungeons require playthrough mode")
         if self.pending_debug_dungeon is None:
             raise RuntimeError("debug dungeon transition has no selected dungeon")
         self.debug_dungeon_scene = DebugDungeonScene(
@@ -2558,13 +2527,8 @@ class Game:
             on_battle=self._start_debug_dungeon_battle,
             on_event=self._start_field_event,
             on_simple_event=self._start_simple_event,
-            confirm_exit_recovery=self.launch_mode is not LaunchMode.PLAYTHROUGH,
             on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
-            on_exit=lambda recover: self._begin_screen_change(
-                GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY
-                if recover
-                else GameScreenChange.EXIT_DEBUG_DUNGEON
-            ),
+            on_exit=lambda: self._begin_screen_change(GameScreenChange.EXIT_DEBUG_DUNGEON),
             alert=self.alert,
         )
         self.pending_debug_dungeon = None
@@ -3009,16 +2973,9 @@ class Game:
             self._apply_start_game()
         elif change is GameScreenChange.START_DEBUG_DUNGEON:
             self._apply_debug_dungeon()
-        elif change in (
-            GameScreenChange.EXIT_DEBUG_DUNGEON,
-            GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY,
-        ):
-            if change is GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY:
-                if self.launch_mode is LaunchMode.PLAYTHROUGH:
-                    for member in self.party:
-                        member.recover_world_map_entry_ailments()
-                else:
-                    self.party_system.recover_all(revive=False)
+        elif change is GameScreenChange.EXIT_DEBUG_DUNGEON:
+            for member in self.party:
+                member.recover_world_map_entry_ailments()
             self._finish_debug_dungeon()
         elif change is GameScreenChange.SHOW_START_MENU:
             self._show_start_menu()
@@ -3204,17 +3161,13 @@ class Game:
                 return False
             checkpoint = loaded.debug_dungeon
             dungeon = None
-            if checkpoint is not None:
-                if playthrough:
-                    dungeon = self.playthrough_dungeons.get(checkpoint.dungeon_id)
-                elif self.launch_mode is LaunchMode.NORMAL:
-                    dungeon = next((entry for entry in self._load_debug_dungeons()
-                                    if entry.id == checkpoint.dungeon_id), None)
-                else:
-                    return False
+            if playthrough and checkpoint is not None:
+                dungeon = self.playthrough_dungeons.get(checkpoint.dungeon_id)
                 if dungeon is None:
                     return False
                 DungeonProgress.from_checkpoint(dungeon, checkpoint)
+            elif checkpoint is not None and self.launch_mode is not LaunchMode.NORMAL:
+                return False
             target_map = target_field = target_renderer = None
             if not playthrough:
                 target_map = self.map_resources.map(loaded.map_id)
@@ -3328,7 +3281,7 @@ class Game:
             self._refresh_playthrough_menu()
         else:
             self._refresh_site_name_label(force=True)
-        if loaded is not None and loaded.debug_dungeon is not None:
+        if playthrough and loaded is not None and loaded.debug_dungeon is not None:
             self._apply_debug_dungeon()
             self.debug_dungeon_scene.resume(loaded.debug_dungeon)
         else:

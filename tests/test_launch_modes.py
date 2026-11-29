@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
-from debug_dungeon import DebugDungeon, DungeonStep
+from debug_dungeon import DebugDungeon, DungeonCheckpoint, DungeonStep
 from field import FieldPosition
 from game import (
     GAME_SETTINGS_ENV, SETTINGS_GUIDE_Y, SETTINGS_VALUE_X,
@@ -751,15 +751,38 @@ class LaunchModeGameTest(unittest.TestCase):
         game = self.playthrough()
         game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
         game._apply_debug_dungeon()
-        self.assertFalse(game.debug_dungeon_scene.confirm_exit_recovery)
+        scene = game.debug_dungeon_scene
+        scene.resume(scene.progress.checkpoint())
         alive, dead = game.party
         alive.hp, alive.mp, alive.poisoned = 1, 0, True
         dead.hp, dead.mp = 0, 0
-        game._begin_screen_change(GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY)
+        scene.cursor.select_key("exit")
+        scene.update(InputState(confirm=InputButton(True, True)))
+        self.assertIs(game.pending_screen_change, GameScreenChange.EXIT_DEBUG_DUNGEON)
         game._apply_pending_screen_change()
         self.assertEqual((alive.hp, alive.mp, alive.poisoned), (alive.max_hp, alive.max_mp, False))
         self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
         self.assertIsNone(game.debug_dungeon_scene)
+
+    def test_legacy_normal_dungeon_save_loads_at_the_recorded_field(self):
+        game = self.game(LaunchMode.NORMAL)
+        game.save_repository = Mock()
+        game.save_data.gold = 100
+        game.party[0].hp = 1
+        position = FieldPosition(39, 43)
+        game.save_repository.load.return_value = create_save_document(
+            save_data=game.save_data, active_party=game.party,
+            character_states=game.character_states, inventory=game.inventory_system,
+            map_id=NEW_GAME_MAP_ID, position=position, facing=Direction.UP,
+            debug_dungeon=DungeonCheckpoint("old_trial", "old_step", 0, False),
+        )
+        self.assertTrue(game._load_from_slot(1))
+        self.assertIsNone(game.pending_debug_dungeon)
+        self.assertEqual(game.pending_loaded_state.position, position)
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertEqual((game.save_data.gold, game.party[0].hp), (100, 1))
 
 
 if __name__ == "__main__":

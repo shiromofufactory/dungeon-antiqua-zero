@@ -270,7 +270,3 @@ class DungeonProgress:
     def skip_random_battle(self) -> bool:
         return bool(self.current and self.current.type == "random_encounter"
                     and self.fade_active and self.random.randrange(2) == 0)
-
-
-def reset_treasures(dungeon: DebugDungeon, opened: set[tuple[str, str]]) -> None:
-    opened.difference_update(pair for pair in tuple(opened) if pair[0] == dungeon.treasure_map_id)

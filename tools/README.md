@@ -22,17 +22,12 @@ Mac配布物はルートの `build.sh` または `npm run build:mac`、Windows�
 ## 簡易ダンジョンエディタ
 
 マップ素材なしで戦闘・宝箱・イベント戦闘の並びを制作する開発用Webエディタ。
-統合エディタの簡易ダンジョンタブ、または次のコマンドで開く。
+`npm run editor` で起動し、ヘッダーの「簡易ダンジョン」を開く。
 
-```sh
-npm run editor -- --editor dungeon
-```
-
-制作元は `app/debug/dungeons.json`。保存後、ゲーム内のデバッグメニューを開き直して
-「簡易ダンジョン」から実行する。詳細は
+制作元は `app/debug/dungeons.json`。保存後、通しテストを起動し、簡易フィールドから選択する。詳細は
 [`docs/features/debug-dungeons.md`](../docs/features/debug-dungeons.md)を参照する。
 
-簡易フィールドと簡易イベントは `npm run editor -- --editor playthrough` で編集する。
+簡易フィールドと簡易イベントはヘッダーの「通しテスト」で編集する。
 制作手順は [通しテストモード](../docs/features/playthrough.md) を参照する。
 
 ## 音声変換
@@ -181,7 +176,7 @@ npm run image-build
 切り替える。各画面の未保存変更は別画面への移動前にブラウザが確認する。
 
 ```sh
-npm run tools:editor
+npm run editor
 ```
 
 以下の各コマンドは、最初に表示する画面を変える互換入口である。どの入口から起動しても、
@@ -256,9 +251,7 @@ npm run tools:map-editor -- --map field_01 --tileset dungeon --profile dungeon
 作成するローカルWebツールである。仕様は
 [`docs/features/events.md`](../docs/features/events.md)を参照する。
 
-```sh
-npm run editor -- --editor event
-```
+`npm run editor` で起動し、ヘッダーの「イベント」を開く。
 
 全イベントを `content/events/events.json` にまとめ、`common.event_0` のような完全IDで編集する。
 ヘッダーの「IDフィルタ」はフラグ・イベント・ミッション・メッセージ・イベントバトルの5タブに共通で、

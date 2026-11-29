@@ -10,20 +10,18 @@ from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT
 from debug_dungeon import (
-    DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document, reset_treasures,
+    DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
-from game import FIRST_DEFEAT_RESTART_HINT_ID, TELEPORT_SE_ID, Game, GameScreenChange
+from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange
 from input import Direction, InputButton, InputState
 from resources import EventCatalog, FontResources
 from scenes import BattleEncounter, BattlePhase, BattleResult
 from scenes.debug_dungeon import DebugDungeonScene
-from state import Language, LaunchMode, SaveData, Settings
+from state import LaunchMode, SaveData, Settings
 from systems import InventorySystem, PartySystem, TreasureSystem, create_save_document, restore_save_document
 from text_catalog import TextCatalog
 from tools.debug_dungeon_editor.server import DebugDungeonEditorApplication
 from tools.screen_mocks._fixtures import load_mock_character_records, load_mock_items, load_mock_party, load_mock_skills
-from ui import LocalizedWindowTextFactory, WindowFactory
-from ui.debug_dungeon import DebugDungeonOverlay
 from ui.debug_text import DEBUG_TEXT
 
 
@@ -207,29 +205,16 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertIn("ステップ　２／４", texts)
         self.assertFalse(any("ランダム戦闘" in text or "残り戦闘" in text for text in texts))
 
-    def test_exit_confirmation_is_japanese_and_cancel_returns_to_the_same_step(self):
-        self.settings = Settings(language=Language.ENGLISH)
+    def test_exit_selection_leaves_without_advancing_the_dungeon(self):
         scene = self.scene()
         checkpoint = DungeonCheckpoint(scene.dungeon.id, "random_1", 1, True)
         scene.resume(checkpoint)
         scene.update(InputState(navigation=Direction.DOWN))
         scene.update(InputState(confirm=InputButton(True, True)))
 
-        confirmation = scene.exit_confirmation
-        self.assertEqual([text.text for text in confirmation.window.texts],
-                         ["脱出時に回復しますか？", "はい", "いいえ"])
-        self.assertEqual(confirmation.cursor.selected_key, "yes")
-        self.assertFalse(scene.cursor.active)
-        scene.update(InputState(menu=InputButton(True, True)))
-        scene.update(InputState(navigation=Direction.DOWN))
-        self.assertEqual(confirmation.cursor.selected_key, "no")
-        scene.update(InputState(cancel=InputButton(True, True)))
-
-        self.exit.assert_not_called()
-        self.menu.assert_not_called()
-        self.assertIsNone(scene.exit_confirmation)
-        self.assertTrue(scene.cursor.active)
         self.assertEqual(scene.cursor.selected_key, "exit")
+        self.exit.assert_called_once_with()
+        self.menu.assert_not_called()
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
 
     def test_healing_spring_calls_common_event_and_waits_before_completing(self):
@@ -430,7 +415,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertFalse(scene.waiting_for_battle)
         scene.alert.start.assert_called_once()
 
-    def test_reset_and_save_roundtrip_preserve_other_dungeons_and_game_progress(self):
+    def test_save_roundtrip_preserves_treasure_records_across_locations(self):
         dungeon = parse_dungeons(source())[0]
         self.save_data.event_flags.add("trial.guard")
         self.save_data.opened_treasures = {(dungeon.treasure_map_id, "chest_1"),
@@ -445,9 +430,6 @@ class DebugDungeonSceneTest(unittest.TestCase):
                                        items=self.items, skills=self.skills)
         self.assertEqual(loaded.save_data.opened_treasures, self.save_data.opened_treasures)
         self.assertEqual(loaded.save_data.event_flags, {"trial.guard"})
-        reset_treasures(dungeon, self.save_data.opened_treasures)
-        self.assertEqual(self.save_data.event_flags, {"trial.guard"})
-        self.assertEqual(self.save_data.opened_treasures, {("real_map", "chest_1"), ("debug_dungeon.other", "chest_2")})
 
 
 class DebugDungeonGameTest(unittest.TestCase):
@@ -506,10 +488,10 @@ class DebugDungeonGameTest(unittest.TestCase):
 
     def game(self):
         game = Game.__new__(Game)
-        game.launch_mode = LaunchMode.NORMAL
+        game.launch_mode = LaunchMode.PLAYTHROUGH
         game.debug_dungeon_scene = Mock()
         game.save_data = SaveData()
-        game.current_map = SimpleNamespace(bgm_id="original", map_id="real_map")
+        game.palette_shifter = Mock(base_colors=(0,))
         game.bgm = Mock()
         game.field = Mock()
         game.field_renderer = Mock()
@@ -547,7 +529,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.debug_dungeon_scene.progress.activate_fade.return_value = True
         self.assertTrue(game._activate_field_fade())
 
-    def test_manual_save_keeps_trial_results_and_original_field_location(self):
+    def test_manual_save_keeps_trial_results_and_playthrough_location(self):
         items = load_mock_items()
         skills = load_mock_skills()
         party = load_mock_party(items, skills)
@@ -565,9 +547,6 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.save_data.battle_count = 7
         game.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
         game.party[0].hp = 1
-        from field import FieldPosition
-        game.field.position = FieldPosition(3, 4)
-        game.field.facing = Direction.LEFT
         with TemporaryDirectory() as directory:
             from systems import SaveRepository
             game.save_repository = SaveRepository(Path(directory))
@@ -575,8 +554,8 @@ class DebugDungeonGameTest(unittest.TestCase):
             self.assertEqual(game.current_save_slot, 2)
             restored = restore_save_document(game.save_repository.load(2),
                 character_records=load_mock_character_records(), items=items, skills=skills)
-        self.assertEqual((restored.map_id, restored.position, restored.facing),
-                         ("real_map", FieldPosition(3, 4), Direction.LEFT))
+        self.assertTrue(restored.playthrough)
+        self.assertIsNone(restored.map_id)
         self.assertEqual(restored.debug_dungeon, game.debug_dungeon_scene.progress.checkpoint())
         self.assertEqual(restored.active_party[0].hp, 1)
         self.assertEqual(restored.save_data.gold, 345)
@@ -594,9 +573,9 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.items = {}
         game.skills = {}
         game.save_repository = Mock()
-        game._load_debug_dungeons = Mock(return_value=())
+        game.playthrough_dungeons = {}
         game._begin_screen_change = Mock()
-        loaded = SimpleNamespace(playthrough=False, debug_dungeon=DungeonCheckpoint("missing", "step", 0, False))
+        loaded = SimpleNamespace(playthrough=True, debug_dungeon=DungeonCheckpoint("missing", "step", 0, False))
         with patch("game.restore_save_document", return_value=loaded):
             self.assertFalse(game._load_from_slot(1))
         game._begin_screen_change.assert_not_called()
@@ -612,7 +591,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         with patch("game.restore_save_document", return_value=loaded):
             self.assertFalse(game._load_from_slot(1))
 
-    def test_victory_and_escape_return_to_progress_and_preserve_original_map(self):
+    def test_victory_and_escape_return_to_dungeon_progress(self):
         for result in (BattleResult.VICTORY, BattleResult.ESCAPED):
             with self.subTest(result=result):
                 game = self.game()
@@ -626,48 +605,6 @@ class DebugDungeonGameTest(unittest.TestCase):
                 game.bgm.transition_to.assert_called_once_with(simulation.dungeon.bgm_id, start_sec=12.5)
                 self.assertIsNone(game.battle_scene)
 
-    def test_leaving_the_trial_recovers_only_living_members_when_requested(self):
-        for recover in (False, True):
-            with self.subTest(recover=recover):
-                game = self.game_with_party()
-                field = game.field
-                game.pending_debug_dungeon = parse_dungeons(source())[0]
-                game.settings = Settings()
-                game.fonts = FontResources()
-                game.texts = Mock()
-                game.treasure_system = Mock()
-                game.alert = Mock()
-                dead, living, *_ = game.party
-                dead.hp = dead.mp = 0
-                living.hp, living.mp = 1, 0
-                living.poisoned = living.paralyzed = True
-                game._apply_debug_dungeon()
-                scene = game.debug_dungeon_scene
-                scene.resume(scene.progress.checkpoint())
-
-                scene.update(InputState(navigation=Direction.DOWN))
-                scene.update(InputState(confirm=InputButton(True, True)))
-                self.assertIsNone(getattr(game, "pending_screen_change", None))
-                if not recover:
-                    scene.update(InputState(navigation=Direction.DOWN))
-                scene.update(InputState(confirm=InputButton(True, True)))
-                expected_change = (GameScreenChange.EXIT_DEBUG_DUNGEON_WITH_RECOVERY if recover
-                                   else GameScreenChange.EXIT_DEBUG_DUNGEON)
-                self.assertIs(game.pending_screen_change, expected_change)
-                self.assertEqual((living.hp, living.mp, living.poisoned, living.paralyzed), (1, 0, True, True))
-                game.bgm.play.assert_called_once_with(scene.dungeon.bgm_id)
-
-                game._apply_pending_screen_change()
-
-                self.assertEqual((dead.hp, dead.mp), (0, 0))
-                expected = (living.max_hp, living.max_mp, False, False) if recover else (1, 0, True, True)
-                self.assertEqual((living.hp, living.mp, living.poisoned, living.paralyzed), expected)
-                self.assertIsNone(game.debug_dungeon_scene)
-                self.assertIs(game.field, field)
-                self.assertTrue(game.showing_field)
-                self.assertEqual(game.bgm.play.call_count, 2)
-                game.bgm.play.assert_called_with("original")
-
     def test_defeat_exits_and_revives_without_resolving_a_real_dungeon_exit(self):
         game = self.game_with_party()
         for member in game.party:
@@ -680,8 +617,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         for member in game.party:
             self.assertEqual((member.hp, member.mp), (member.max_hp, member.max_mp))
         game.encounter_system.defeat_return.assert_not_called()
-        self.assertEqual(game.current_map.map_id, "real_map")
-        game.bgm.play.assert_called_once_with("original")
+        game.bgm.play.assert_called_once_with(PLAYTHROUGH_BGM_ID)
 
     @patch("game.pyxel.play_pos", return_value=None)
     @patch("game.play_se")
@@ -804,34 +740,6 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.debug_dungeon_scene.refresh.assert_called_once()
         game.debug_dungeon_scene.complete_battle.assert_not_called()
         self.assertTrue(game.showing_field)
-
-
-class DebugDungeonSelectorTest(unittest.TestCase):
-    def test_reset_requires_confirmation_and_list_scrolls(self):
-        fonts = FontResources()
-        texts = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
-        d = parse_dungeons(source())[0]
-        start, reset = Mock(), Mock()
-        overlay = DebugDungeonOverlay(dungeons=(d,) * 12, texts=texts,
-            windows=WindowFactory(fonts.font_for(Language.JAPANESE)), guide=texts.create("",4,49),
-            on_start=start, on_reset=reset)
-        for _ in range(10):
-            overlay.update(InputState(navigation=Direction.DOWN))
-        self.assertEqual(overlay.index, 10)
-        self.assertEqual(len(overlay.cursor.targets), 2)
-        confirm = InputState(confirm=InputButton(True,True))
-        overlay.update(confirm)
-        overlay.cursor.select_key("reset")
-        overlay.update(confirm)
-        reset.assert_not_called()
-        overlay.update(confirm)  # The default choice cancels reset.
-        reset.assert_not_called()
-        overlay.cursor.select_key("reset")
-        overlay.update(confirm)
-        overlay.cursor.select_key("yes")
-        overlay.update(confirm)
-        reset.assert_called_once_with(d)
-        start.assert_not_called()
 
 
 class DebugDungeonEditorTest(unittest.TestCase):

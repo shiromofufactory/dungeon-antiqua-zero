@@ -2,6 +2,147 @@
   "format_version": 1,
   "dungeons": [
     {
+      "id": "dungeon_068f8bed83a8401297966b9ff7efd6ac",
+      "name": "ネクターの森",
+      "bgm_id": "da3-forest",
+      "steps": [
+        {
+          "id": "random_encounter_1d286ee5a010485a813483f74fe7439f",
+          "type": "random_encounter",
+          "count": 2,
+          "encounter": {
+            "monster_level": 1,
+            "danger": "low",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "event_battle_d7b3c970a19c41239e25b8c10b50a21f",
+          "type": "event_battle",
+          "battle_id": "battle_1",
+          "flag_id": "forest_nector.event_2"
+        },
+        {
+          "id": "healing_spring_04b90e2737924c43a2ce9d20e10a2c8f",
+          "type": "healing_spring"
+        },
+        {
+          "id": "treasure_e25127a9db7e44e0bf9df7657caca625",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BOOK of SLEEP"
+          }
+        },
+        {
+          "id": "random_encounter_f013d341f69a40b9af86e80799dbbe34",
+          "type": "random_encounter",
+          "count": 3,
+          "encounter": {
+            "monster_level": 1,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_6cd6da97d53f431aaa9bd62bcaebabcb",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "POTION"
+          }
+        },
+        {
+          "id": "treasure_bfe7cc192e9a4eaeb11b6c8f3064a231",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BOOK of DUNES"
+          }
+        },
+        {
+          "id": "random_encounter_dc2e05dd704343a580a17fb9ce43f4b5",
+          "type": "random_encounter",
+          "count": 3,
+          "encounter": {
+            "monster_level": 1,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_dc982fcd1a5943f8a12487536ac18ef7",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BOOK of SPARK"
+          }
+        },
+        {
+          "id": "treasure_11593c7e06464a90be8a6bac6f71ecc9",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "MAGNIFIER"
+          }
+        },
+        {
+          "id": "healing_spring_1e2ff74f5a66473c86f172ad430fd4e7",
+          "type": "healing_spring"
+        },
+        {
+          "id": "event_battle_53dde14c4a224b269c4f021e6f056382",
+          "type": "event_battle",
+          "battle_id": "battle_2",
+          "flag_id": "forest_nector.event_5"
+        },
+        {
+          "id": "healing_spring_5db35ca682314609b478e49329385d2e",
+          "type": "healing_spring"
+        },
+        {
+          "id": "random_encounter_0439ea60114e49a5a87e21cc02def373",
+          "type": "random_encounter",
+          "count": 6,
+          "encounter": {
+            "monster_level": 1,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "random_encounter_454672ce15c24401a7ce1d60607849a9",
+          "type": "random_encounter",
+          "count": 2,
+          "encounter": {
+            "monster_level": 1,
+            "danger": "low",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        }
+      ]
+    },
+    {
       "id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
       "name": "ヒュドラの洞窟",
       "bgm_id": "da3-dungeon1",
