@@ -178,6 +178,9 @@ def make_handler(
 
         @staticmethod
         def _editor_route(path: str) -> tuple[str, str] | None:
+            dungeon_prefix = "/playthrough/dungeon"
+            if path == dungeon_prefix or path.startswith(f"{dungeon_prefix}/"):
+                return "dungeon", path[len(dungeon_prefix) :]
             for editor in applications:
                 prefix = f"/{editor}"
                 if path == prefix:
@@ -214,9 +217,12 @@ def make_handler(
 
         def do_GET(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)
+            query_suffix = f"?{parsed.query}" if parsed.query else ""
             if parsed.path == "/":
-                query = f"?{parsed.query}" if parsed.query else ""
-                self._redirect(f"/map/{query}")
+                self._redirect(f"/map/{query_suffix}")
+                return
+            if parsed.path in ("/dungeon", "/dungeon/", "/dungeon/index.html"):
+                self._redirect(f"/playthrough/dungeon/{query_suffix}")
                 return
             route = self._editor_route(parsed.path)
             if route is None:
@@ -224,8 +230,7 @@ def make_handler(
                 return
             editor, path = route
             if not path:
-                query = f"?{parsed.query}" if parsed.query else ""
-                self._redirect(f"/{editor}/{query}")
+                self._redirect(f"{parsed.path}/{query_suffix}")
                 return
             application = applications[editor]
             if path == "/api/session-token":

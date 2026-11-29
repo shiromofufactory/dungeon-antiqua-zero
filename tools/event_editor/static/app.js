@@ -6,7 +6,7 @@ const CLIENT = "event-editor-ui";
 const editorRoute = location.pathname.match(/^\/(tileset|map|event|playthrough)(?:\/|$)/)?.[1] || null;
 const isPlaythrough = editorRoute === "playthrough";
 const UI_STORAGE_KEY = isPlaythrough ? "da0.playthrough-editor.ui.v1" : "da0.event-editor.ui.v1";
-const LIST_TABS = isPlaythrough ? ["event", "menu"] : ["flag", "event", "mission", "message", "battle"];
+const LIST_TABS = isPlaythrough ? ["menu", "event"] : ["flag", "event", "mission", "message", "battle"];
 const FIELD_COMMAND_OPTIONS = [
   ["message", "メッセージを表示"],
   ["set_flag", "フラグを立てる"],
@@ -57,7 +57,7 @@ const state = {
   selectedReservedFlag: null,
   selectedEvent: 0,
   selectedMessage: 0,
-  mode: "event",
+  mode: isPlaythrough ? "menu" : "event",
   dirty: false,
   history: [],
   future: [],
@@ -130,6 +130,11 @@ function configureEditorNavigation() {
       map: pendingActorEventDraft?.data?.map_id || actorEventReturnMapId,
     });
   });
+  if (isPlaythrough) {
+    const dungeonTab = $("playthrough-dungeon-tab");
+    dungeonTab.href = editorUrl("playthrough/dungeon");
+    dungeonTab.hidden = false;
+  }
 }
 
 function loadPendingActorEventDraft() {
@@ -202,6 +207,13 @@ function navigateToEditor(url) {
   }
   pendingEditorNavigationUrl = url;
   $("unsaved-navigation-dialog").showModal();
+}
+
+function guardEditorNavigation(event) {
+  const link = event.target.closest("a[href]");
+  if (!link || !state.dirty) return;
+  event.preventDefault();
+  navigateToEditor(link.href);
 }
 
 function closeNavigationDialog() {
@@ -351,7 +363,7 @@ function normalize() {
   if (!Array.isArray(state.data.events)) state.data.events = [];
   if (isPlaythrough) state.selectedMenu = Math.max(0, Math.min(state.selectedMenu, state.data.menu.length - 1));
   if (!Array.isArray(state.messages)) state.messages = [];
-  if (!LIST_TABS.includes(state.mode)) state.mode = "event";
+  if (!LIST_TABS.includes(state.mode)) state.mode = isPlaythrough ? "menu" : "event";
   state.selectedEvent = Math.max(
     0,
     Math.min(state.selectedEvent, state.data.events.length - 1),
@@ -1178,7 +1190,7 @@ async function save() {
   }
 }
 
-function applyDocument(payload, selectedEventId = null, selectedListTab = "event") {
+function applyDocument(payload, selectedEventId = null, selectedListTab = null) {
   clearTimeout(state.timer);
   state.revision += 1;
   state.data = payload.data;
@@ -1201,15 +1213,14 @@ function applyDocument(payload, selectedEventId = null, selectedListTab = "event
   state.selectedFlag = 0;
   state.selectedReservedFlag = null;
   state.pendingActorEventId = null;
-  state.mode = selectedEventId !== null || !LIST_TABS.includes(selectedListTab)
-    ? "event"
-    : selectedListTab;
+  state.mode = selectedEventId !== null ? "event" : selectedListTab;
   state.dirty = payload.is_new;
   state.history = [];
   state.future = [];
   normalize();
   const url = new URL(location.href);
   url.searchParams.delete("namespace");
+  url.searchParams.delete("tab");
   if (requestedEventIndex >= 0) url.searchParams.set("event", selectedEventId);
   else url.searchParams.delete("event");
   history.replaceState(null, "", url);
@@ -1537,12 +1548,8 @@ $("undo").addEventListener("click", undo);
 $("redo").addEventListener("click", redo);
 $("save").addEventListener("click", save);
 $("id-filter").addEventListener("input", (event) => setIdFilter(event.target.value));
-$("editor-switch").addEventListener("click", (event) => {
-  const link = event.target.closest("a");
-  if (!link || !state.dirty) return;
-  event.preventDefault();
-  navigateToEditor(link.href);
-});
+$("editor-switch").addEventListener("click", guardEditorNavigation);
+$("playthrough-dungeon-tab").addEventListener("click", guardEditorNavigation);
 $("unsaved-navigation-dialog").addEventListener("click", (event) => {
   const choice = event.target.closest("[data-navigation-choice]")?.dataset.navigationChoice;
   if (choice) handleNavigationChoice(choice);
@@ -1586,7 +1593,7 @@ if (isPlaythrough) {
     const namespace = parameters.get("namespace");
     const event = parameters.get("event");
     const requestedEvent = event && namespace && !event.includes(".") ? `${namespace}.${event}` : event;
-    const requestedListTab = requestedEvent ? "event" : uiSettings.listTab;
+    const requestedListTab = parameters.get("tab") ?? uiSettings.listTab;
     state.filterText = "";
     applyDocument(await api("/api/document"), requestedEvent, requestedListTab);
     if (pendingActorEventDraftId) {

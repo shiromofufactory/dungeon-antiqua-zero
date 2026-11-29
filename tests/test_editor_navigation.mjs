@@ -124,6 +124,7 @@ function navigation(editor, dirty = true) {
     discardPendingActorEventDraft: () => { discardedDrafts += 1; },
   });
   for (const name of ["navigateToEditor", "closeNavigationDialog", "handleNavigationChoice",
+    ...(editor === "event_editor" ? ["guardEditorNavigation"] : []),
     ...(editor === "map_editor" ? ["switchMapDocument", "requestMapSwitch"] : []),
     ...(editor === "mapchip_metadata" ? ["switchTilesetDocument", "requestTilesetSwitch"] : [])]) {
     const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
@@ -152,9 +153,9 @@ function navigation(editor, dirty = true) {
     const tilesetEnd = source.indexOf('\n});', tilesetStart);
     vm.runInContext(source.slice(tilesetStart, tilesetEnd + '\n});'.length), context);
   }
-  const clickLink = (url) => {
+  const clickLink = (url, id = "editor-switch") => {
     let prevented = false;
-    callbacks.get("editor-switch:click")({
+    callbacks.get(`${id}:click`)({
       target: { closest: () => ({ href: url }) },
       preventDefault: () => { prevented = true; },
     });
@@ -169,6 +170,21 @@ function navigation(editor, dirty = true) {
     changeArea: (mapId) => callbacks.get("area-select:change")({ target: { value: mapId } }),
     changeTileset: (tilesetId) => callbacks.get("tileset-select:change")({ target: { value: tilesetId } }) };
 }
+
+test("playthrough: opening the dungeon tab uses the unsaved changes dialog", async () => {
+  const page = navigation("event_editor");
+  const dungeonUrl = "/playthrough/dungeon/";
+  assert.equal(page.clickLink(dungeonUrl, "playthrough-dungeon-tab"), true);
+  assert.equal(page.dialog.open, true);
+  await page.clickChoice("cancel");
+  assert.equal(page.state.dirty, true);
+  assert.deepEqual(page.assignments, []);
+
+  page.clickLink(dungeonUrl, "playthrough-dungeon-tab");
+  await page.context.handleNavigationChoice("save");
+  assert.equal(page.saves(), 1);
+  assert.deepEqual(page.assignments, [dungeonUrl]);
+});
 
 test("tileset switch: dirty selection prompts and focuses save, cancel keeps the current document", async () => {
   const app = navigation("mapchip_metadata");

@@ -218,6 +218,26 @@ class EditorServerTest(unittest.TestCase):
         self.assertTrue(self.post_json("/playthrough/api/save", {"data": legacy}, "X-Event-Editor-Token")["saved"])
         self.assertEqual(json.loads(source.read_text(encoding="utf-8"))["menu"], loaded["menu"])
 
+    def test_dungeon_is_the_third_playthrough_tab_and_old_bookmarks_redirect(self) -> None:
+        for path in ("/map/", "/tileset/", "/event/", "/playthrough/", "/playthrough/dungeon/"):
+            with self.subTest(path=path):
+                header = self.get_text(path).split("</header>", 1)[0]
+                self.assertIn('data-editor-link="playthrough"', header)
+                self.assertNotIn('data-editor-link="dungeon"', header)
+        playthrough = self.get_text("/playthrough/")
+        self.assertLess(playthrough.index('id="list-tab-menu"'), playthrough.index('id="list-tab-event"'))
+        self.assertLess(playthrough.index('id="list-tab-event"'), playthrough.index('id="playthrough-dungeon-tab"'))
+
+        dungeon = self.get_text("/playthrough/dungeon/")
+        self.assertIn('data-editor-link="playthrough" aria-current="page"', dungeon)
+        self.assertLess(dungeon.index('data-playthrough-tab="menu"'), dungeon.index('data-playthrough-tab="event"'))
+        self.assertLess(dungeon.index('data-playthrough-tab="event"'), dungeon.index('id="list-tab-dungeon"'))
+        self.assertIn("export class History", self.get_text("/playthrough/dungeon/model.js"))
+        payload = self.get_json("/playthrough/dungeon/api/document?token=shared-token")
+        self.assertEqual(payload["data"]["dungeons"], [])
+        with urlopen(f"{self.base_url}/dungeon/?token=shared-token", timeout=3) as response:
+            self.assertEqual(response.geturl(), f"{self.base_url}/playthrough/dungeon/?token=shared-token")
+
     def test_serves_all_editors_and_their_static_assets(self) -> None:
         map_page = self.get_text("/map/?token=shared-token")
         event_page = self.get_text("/event/?token=shared-token")
@@ -271,7 +291,7 @@ class EditorServerTest(unittest.TestCase):
             header_css = self.get_text(f"/{editor}/editor-header.css")
             self.assertIn("--editor-header-height", header_css)
             self.assertIn(".app-header .editor-switch", header_css)
-        dungeon_page = self.get_text("/dungeon/")
+        dungeon_page = self.get_text("/playthrough/dungeon/")
         self.assertIn('href="/event/editor-header.css"', dungeon_page)
         self.assertIn('href="/event/event-layout.css"', dungeon_page)
         self.assertIn('class="app-header"', dungeon_page)

@@ -12,7 +12,7 @@ const step = () => dungeon()?.steps.find((entry) => entry.id === state().stepId)
 const labels = { random_encounter: "ランダムエンカウント", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント" };
 
 async function api(path, data) {
-  const response = await fetch(`/dungeon/api/${path}`, {
+  const response = await fetch(`api/${path}`, {
     method: data === undefined ? "GET" : "POST",
     headers: { "X-Dungeon-Editor-Token": token, "Content-Type": "application/json" },
     body: data === undefined ? undefined : JSON.stringify({ data }),
@@ -191,9 +191,8 @@ async function save() {
 document.addEventListener("click", (event) => {
   const target = event.target.closest("button,a");
   if (!target || target.disabled) return;
-  if (target.dataset.editorLink) {
+  if (target.dataset.editorLink || target.dataset.playthroughTab) {
     event.preventDefault();
-    if (target.dataset.editorLink === "dungeon") return;
     if (!history?.dirty) location.assign(target.href);
     else { navigationUrl = target.href; byId("unsaved-navigation-dialog").showModal(); }
     return;
@@ -201,9 +200,13 @@ document.addEventListener("click", (event) => {
   if (target.dataset.navigationChoice) {
     void (async () => {
       const action = target.dataset.navigationChoice;
+      const dialog = byId("unsaved-navigation-dialog");
+      const url = navigationUrl;
       if (action === "save" && !await save()) return;
-      byId("unsaved-navigation-dialog").close();
-      if (action !== "cancel") { history.markSaved(state().data); location.assign(navigationUrl); }
+      if (!dialog.open || navigationUrl !== url) return;
+      dialog.close();
+      if (action === "discard") history.markSaved(state().data);
+      if (action !== "cancel") location.assign(url);
     })();
     return;
   }
@@ -316,17 +319,19 @@ document.addEventListener("keydown", (event) => {
   if (key === "z" && !["INPUT","TEXTAREA"].includes(event.target.tagName) && !saving) { event.preventDefault(); history[event.shiftKey ? "redo" : "undo"](); changed(() => {}); }
 });
 document.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
+byId("unsaved-navigation-dialog").addEventListener("close", () => { navigationUrl = null; });
 window.addEventListener("beforeunload", (event) => { if (history?.dirty || pendingEdit) { event.preventDefault(); event.returnValue = ""; } });
 
 async function initialize() {
   try {
     // A restarted local server can issue a fresh token to its own editor UI.
-    const response = await fetch("/dungeon/api/session-token", {headers:{"X-Dungeon-Editor-Client":"dungeon-editor-ui"}});
+    const response = await fetch("api/session-token", {headers:{"X-Dungeon-Editor-Client":"dungeon-editor-ui"}});
     if (response.ok) token = (await response.json()).token;
     const navigation = byId("editor-switch");
-    navigation.querySelectorAll("[data-editor-link]").forEach((link) => {
-      const url = new URL(`/${link.dataset.editorLink}/`, location.origin);
+    document.querySelectorAll("[data-editor-link], [data-playthrough-tab]").forEach((link) => {
+      const url = new URL(`/${link.dataset.editorLink || "playthrough"}/`, location.origin);
       url.searchParams.set("token", token);
+      if (link.dataset.playthroughTab) url.searchParams.set("tab", link.dataset.playthroughTab);
       link.href = url.href;
     });
     navigation.hidden = false;

@@ -3,22 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DA ZERO — 簡易ダンジョンエディタ</title>
+  <title>DA ZERO — 通しテストエディタ</title>
   <link rel="stylesheet" href="/event/styles.css">
   <link rel="stylesheet" href="/event/editor-header.css">
   <link rel="stylesheet" href="/event/event-layout.css">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="playthrough-editor">
   <header class="app-header">
     <div class="header-identity">
-      <div class="brand"><div><h1>簡易ダンジョンエディタ</h1></div></div>
+      <div class="brand"><div><h1>通しテストエディタ</h1></div></div>
       <nav id="editor-switch" class="editor-switch" aria-label="エディタ切り替え" hidden>
         <a data-editor-link="tileset">マップチップ</a>
         <a data-editor-link="map">マップ</a>
         <a data-editor-link="event">イベント</a>
-        <a data-editor-link="dungeon" aria-current="page">簡易ダンジョン</a>
-        <a data-editor-link="playthrough">通しテスト</a>
+        <a data-editor-link="playthrough" aria-current="page">通しテスト</a>
       </nav>
     </div>
     <div class="header-actions">
@@ -31,7 +30,12 @@
   </header>
   <main class="event-workspace dungeon-workspace">
     <aside class="panel sidebar">
-      <section>
+      <nav class="sidebar-tabs" role="tablist" aria-label="編集対象">
+        <a class="sidebar-tab" role="tab" aria-selected="false" data-playthrough-tab="menu">簡易フィールド</a>
+        <a class="sidebar-tab" role="tab" aria-selected="false" data-playthrough-tab="event">簡易イベント</a>
+        <button id="list-tab-dungeon" class="sidebar-tab active" type="button" role="tab" aria-controls="list-panel-dungeon" aria-selected="true">簡易ダンジョン</button>
+      </nav>
+      <section id="list-panel-dungeon" role="tabpanel" aria-labelledby="list-tab-dungeon">
         <div class="heading"><h2>簡易ダンジョン</h2><button id="add-dungeon" disabled>追加</button></div>
         <div id="dungeons" class="list" data-reorder-list="dungeon"></div>
       </section>
