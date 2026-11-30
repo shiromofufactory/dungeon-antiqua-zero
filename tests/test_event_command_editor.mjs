@@ -6,10 +6,10 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
 const optionStart = source.indexOf('const FIELD_COMMAND_OPTIONS = [');
 const optionEnd = source.indexOf('let token', optionStart);
-const changeHandlerStart = source.indexOf('$("event-editor").addEventListener("change",');
-const changeHandlerEnd = source.indexOf('\nfunction clearCommandDrag(', changeHandlerStart + 1);
-assert.notEqual(changeHandlerStart, -1);
-assert.notEqual(changeHandlerEnd, -1);
+const handlerStart = source.indexOf('document.body.addEventListener("click",');
+const handlerEnd = source.indexOf('\nfunction clearCommandDrag(', handlerStart + 1);
+assert.notEqual(handlerStart, -1);
+assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds',
@@ -17,7 +17,7 @@ const names = [
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
-  'currentMenuEntry', 'menuTargets', 'renderMenuEditor', 'renderEventEditor',
+  'currentMenuEntry', 'menuTargets', 'menuConditions', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -40,13 +40,13 @@ function editor(isPlaythrough = false) {
   const editorNode = { addEventListener: (event, handler) => handlers.set(event, handler) };
   const context = vm.createContext({
     state, isPlaythrough, LIST_TABS: ['flag', 'event', 'mission', 'message'],
-    document: { querySelector: () => ({ focus: () => { focused += 1; } }) },
+    document: { body: editorNode, querySelector: () => ({ focus: () => { focused += 1; } }) },
     $: () => editorNode,
     CSS: { escape: (value) => value },
     render() {}, schedule() {}, renderMessagePreview: () => '', esc: (value) => String(value ?? ''),
   });
   vm.runInContext(`${source.slice(optionStart, optionEnd)}\n${declarations}`, context);
-  vm.runInContext(source.slice(changeHandlerStart, changeHandlerEnd), context);
+  vm.runInContext(source.slice(handlerStart, handlerEnd), context);
   return { state, context, handlers, editorNode, focused: () => focused };
 }
 
@@ -63,6 +63,34 @@ test('reserved flags can be selected for set_flag and conditions', () => {
     context.renderCondition({type: 'flag_set', flag_id: flagId}, '0', ''),
     /value="progress.teleport_unsealed" selected>.*予約済み/,
   );
+});
+
+test('both event editors can select, edit and undo a clear flag command', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    const flagId = 'progress.teleport_unsealed';
+    state.reservedFlags = [
+      {flag_id: 'progress.fiora_awakened', clearable: false},
+      {flag_id: flagId, note: 'テレポートを解放', clearable: true},
+    ];
+    const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
+    context.addDefaultCommand('');
+    change({commandType: '0'}, 'clear_flag');
+    assert.deepEqual(savedCommand(), {command: 'clear_flag', flag_id: 'story.done'});
+
+    const html = context.renderCommand(savedCommand(), '0', '', 0);
+    assert.match(html, /value="clear_flag" selected>フラグを消す/);
+    assert.match(html, /data-command-field="flag_id"/);
+    assert.match(html, /value="progress.teleport_unsealed".*予約済み/);
+    assert.doesNotMatch(html, /progress\.fiora_awakened/);
+    change({commandPath: '0', commandField: 'flag_id'}, flagId);
+    assert.deepEqual(savedCommand(), {command: 'clear_flag', flag_id: flagId});
+    context.undo();
+    assert.equal(savedCommand().flag_id, 'story.done');
+    context.redo();
+    assert.equal(savedCommand().flag_id, flagId);
+  }
 });
 
 test('both event editors render a single command heading and group the branch condition fields', () => {
@@ -127,6 +155,70 @@ test('simple field shows destination names and keeps the referenced ID when an e
   change({menuField: 'type'}, 'dungeon');
   context.renderMenuEditor();
   assert.match(editorNode.innerHTML, /value="wood" selected>北の森<\/option>/);
+});
+
+test('simple field adds and removes top-level conditions under an implicit all', () => {
+  const { context, handlers, state, editorNode } = editor(true);
+  state.flags.push({flag_id: 'story.closed'});
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
+  const click = (action, index) => handlers.get('click')({
+    target: {closest: () => ({dataset: {action, index}})},
+  });
+  const changeCondition = (index, condField, value) => handlers.get('change')({
+    target: {dataset: {condCommand: 'menu', condPath: `condition/conditions/${index}`, condField}, value},
+  });
+  const savedCondition = () => JSON.parse(context.requestBody()).data.menu[0].condition;
+
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /常に表示します/);
+  click('add-menu-condition');
+  click('add-menu-condition');
+  changeCondition(0, 'flag_id', 'story.done');
+  changeCondition(1, 'flag_id', 'story.closed');
+  changeCondition(1, 'type', 'flag_not_set');
+
+  const both = {type: 'all', conditions: [
+    {type: 'flag_set', flag_id: 'story.done'},
+    {type: 'flag_not_set', flag_id: 'story.closed'},
+  ]};
+  assert.deepEqual(savedCondition(), both);
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /選択条件（すべて満たす）/);
+  assert.match(editorNode.innerHTML, /data-cond-path="condition\/conditions\/0"/);
+  assert.match(editorNode.innerHTML, /data-cond-path="condition\/conditions\/1"/);
+  assert.doesNotMatch(editorNode.innerHTML, /data-cond-path="condition"|子条件を追加/);
+
+  click('delete-menu-condition', '0');
+  assert.deepEqual(savedCondition(), {type: 'all', conditions: [both.conditions[1]]});
+  click('delete-menu-condition', '0');
+  assert.equal(savedCondition(), undefined);
+  context.undo();
+  context.undo();
+  assert.deepEqual(savedCondition(), both);
+  context.redo();
+  context.redo();
+  assert.equal(savedCondition(), undefined);
+});
+
+test('simple field keeps a legacy any group together when another condition is added', () => {
+  const { context, handlers, state, editorNode } = editor(true);
+  const existing = {type: 'any', conditions: [
+    {type: 'flag_set', flag_id: 'story.done'}, {type: 'any_member_dead'},
+  ]};
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run', condition: existing});
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="any" selected/);
+  handlers.get('click')({target: {closest: () => ({dataset: {action: 'add-menu-condition'}})}});
+  assert.deepEqual(JSON.parse(context.requestBody()).data.menu[0].condition, {
+    type: 'all', conditions: [existing, {type: 'flag_set', flag_id: 'story.done'}],
+  });
+  context.undo();
+  handlers.get('change')({target: {
+    dataset: {condCommand: 'menu', condPath: 'condition', condField: 'type'}, value: 'all',
+  }});
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /data-cond-path="condition\/conditions\/0"[^>]*data-cond-field="type"/);
+  assert.match(editorNode.innerHTML, /value="all" selected/);
 });
 
 test('the production note field is only shown for regular events', () => {

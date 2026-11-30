@@ -15,6 +15,7 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
     REVIVE2_UNSEALED: "大雪原で聖術の封印を解き、リヴァイヴ2を解放",
     ABYSS_NOVA_UNSEALED: "漆黒の森で冥術の封印を解き、アビスノヴァを解放",
 })
+PERMANENT_EVENT_FLAGS = frozenset({FIORA_AWAKENED})
 
 _SPELL_KEY_BY_FLAG = {
     TELEPORT_UNSEALED: "TELEPORT",

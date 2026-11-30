@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import unittest
 
+from app.event_flags import FIORA_AWAKENED
 from scripts.event_pipeline import compile_event_sources, validate_event_sources
 from app.resources.events import EventCatalog, EventResourceError
 
@@ -51,6 +52,26 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_clear_flag_compiles_in_battle_and_rejects_unknown_or_permanent_flags(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        event["battle_start_id"] = "guard"
+        command = {"command": "clear_flag", "flag_id": "story.met_alvan"}
+        event["commands"] = [command]
+        catalogs = {**CATALOGS, "flag_ids": CATALOGS["flag_ids"] | {FIORA_AWAKENED}}
+
+        compiled = compile_event_sources({"sample": source}, **catalogs)
+        self.assertEqual(EventCatalog.from_document(compiled).event("sample.greeting").commands, (command,))
+
+        for flag_id, code in (("story.unknown", "unknown_flag"), (FIORA_AWAKENED, "permanent_flag")):
+            with self.subTest(flag_id=flag_id):
+                command["flag_id"] = flag_id
+                diagnostics = validate_event_sources({"sample": source}, **catalogs)
+                self.assertEqual([item.code for item in diagnostics], [code])
+        compiled["events"]["sample.greeting"]["commands"][0]["flag_id"] = FIORA_AWAKENED
+        with self.assertRaises(EventResourceError):
+            EventCatalog.from_document(compiled)
+
     def test_join_party_compiles_only_boolean_optional_values(self) -> None:
         source = sample_source()
         event = source["events"][0]

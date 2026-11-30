@@ -500,24 +500,38 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(runner.is_complete)
         self.assertEqual(self.inventory.quantity("POTION"), 0)
 
-    def test_flag_not_set_rechecks_flag_after_it_is_set_in_field_and_battle(self) -> None:
+    def test_flag_not_set_rechecks_flag_after_setting_and_clearing_in_field_and_battle(self) -> None:
         branch = {
             "command": "branch", "condition": {"type": "flag_not_set", "flag_id": "sample.done"},
             "then": [{"command": "message", "message_id": "sample.unset"}],
             "else": [{"command": "message", "message_id": "sample.set"}],
         }
+        flags = self.save_data.event_flags
         for context in EventContext:
             with self.subTest(context=context):
-                self.save_data.event_flags.clear()
-                runner = self.runner([branch, {"command": "set_flag", "flag_id": "sample.done"}, branch])
+                flags.clear()
+                flags.add("sample.other")
+                clear = {"command": "clear_flag", "flag_id": "sample.done"}
+                runner = self.runner([
+                    branch, {"command": "set_flag", "flag_id": "sample.done"}, branch,
+                    clear, clear, branch,
+                ])
                 runner.context = context
 
                 effect = runner.advance()
                 self.assertEqual(effect, MessageEffect("sample.unset"))
-                self.assertEqual(self.save_data.event_flags, set())
+                self.assertEqual(flags, {"sample.other"})
                 runner.complete_effect(effect)
-                self.assertEqual(runner.advance(), MessageEffect("sample.set"))
-                self.assertEqual(self.save_data.event_flags, {"sample.done"})
+                effect = runner.advance()
+                self.assertEqual(effect, MessageEffect("sample.set"))
+                self.assertEqual(flags, {"sample.done", "sample.other"})
+                runner.complete_effect(effect)
+                effect = runner.advance()
+                self.assertEqual(effect, MessageEffect("sample.unset"))
+                self.assertEqual(flags, {"sample.other"})
+                runner.complete_effect(effect)
+                self.assertIsNone(runner.advance())
+                self.assertTrue(runner.is_complete)
 
     def test_branch_detects_dead_active_members_in_field_and_battle(self) -> None:
         self.party.join("Alvan")

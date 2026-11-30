@@ -1,12 +1,12 @@
-"""Apply permanent gameplay changes when an event flag is set."""
+"""Update event flags and apply their progression rules."""
 
 from collections.abc import Iterable
 
 if __package__ == "systems":
-    from event_flags import FIORA_AWAKENED
+    from event_flags import FIORA_AWAKENED, PERMANENT_EVENT_FLAGS
     from member import FIORA_CHARACTER_KEY, Member
 else:
-    from ..event_flags import FIORA_AWAKENED
+    from ..event_flags import FIORA_AWAKENED, PERMANENT_EVENT_FLAGS
     from ..member import FIORA_CHARACTER_KEY, Member
 
 
@@ -19,3 +19,10 @@ def set_event_flag(
                 member.awaken()
                 break
     event_flags.add(flag_id)
+
+
+def clear_event_flag(flag_id: str, event_flags: set[str]) -> bool:
+    if flag_id in PERMANENT_EVENT_FLAGS:
+        return False
+    event_flags.discard(flag_id)
+    return True

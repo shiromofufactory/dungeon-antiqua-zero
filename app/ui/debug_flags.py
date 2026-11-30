@@ -2,12 +2,11 @@
 
 from collections.abc import Iterable, Sequence
 
-from event_flags import FIORA_AWAKENED
 from input import Direction, InputAction, InputDevice, InputState
 from member import Member
 from resources import FontResources
 from state import Language, SaveData
-from systems.event_progression import set_event_flag
+from systems.event_progression import clear_event_flag, set_event_flag
 from ui import (
     DISABLED_COLOR,
     CursorTarget,
@@ -123,10 +122,9 @@ class DebugFlagsOverlay:
             else:
                 flag_id = self.cursor.selected_key
                 if flag_id in self.save_data.event_flags:
-                    if flag_id == FIORA_AWAKENED:
+                    if not clear_event_flag(flag_id, self.save_data.event_flags):
                         self.alert.start()
                         return False
-                    self.save_data.event_flags.remove(flag_id)
                 else:
                     set_event_flag(flag_id, self.save_data.event_flags, self.party)
                 self._build_window()

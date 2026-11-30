@@ -6,11 +6,8 @@
       "type": "simple_event",
       "target_id": "dry_run.event_1",
       "condition": {
-        "type": "not",
-        "condition": {
-          "type": "flag_set",
-          "flag_id": "hydra_cave.event_3"
-        }
+        "type": "flag_not_set",
+        "flag_id": "hydra_cave.event_3"
       }
     },
     {
@@ -25,11 +22,8 @@
             "flag_id": "fairy_village.event_1"
           },
           {
-            "type": "not",
-            "condition": {
-              "type": "flag_set",
-              "flag_id": "hydra_cave.event_3"
-            }
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_3"
           }
         ]
       }
@@ -46,11 +40,8 @@
             "flag_id": "fairy_village.event_2"
           },
           {
-            "type": "not",
-            "condition": {
-              "type": "flag_set",
-              "flag_id": "hydra_cave.event_3"
-            }
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_3"
           }
         ]
       }
@@ -60,8 +51,17 @@
       "type": "simple_event",
       "target_id": "dry_run.event_4",
       "condition": {
-        "type": "flag_set",
-        "flag_id": "hydra_cave.event_3"
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "hydra_cave.event_3"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
       }
     },
     {
@@ -69,22 +69,53 @@
       "type": "simple_event",
       "target_id": "dry_run.event_5",
       "condition": {
-        "type": "flag_set",
-        "flag_id": "silvalia.event_1"
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
       }
     },
     {
       "id": "menu_6",
       "type": "dungeon",
-      "target_id": "dungeon_b8071247a1f64307980f6f768c338410"
+      "target_id": "dungeon_b8071247a1f64307980f6f768c338410",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
+      }
     },
     {
       "id": "menu_9",
       "type": "simple_event",
       "target_id": "dry_run.event_7",
       "condition": {
-        "type": "flag_set",
-        "flag_id": "silvalia.event_2"
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
       }
     },
     {
@@ -92,8 +123,17 @@
       "type": "simple_event",
       "target_id": "dry_run.event_8",
       "condition": {
-        "type": "flag_set",
-        "flag_id": "silvalia.event_2"
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
       }
     },
     {
@@ -101,8 +141,22 @@
       "type": "dungeon",
       "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
       "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_10",
+      "type": "simple_event",
+      "target_id": "dry_run.event_10",
+      "condition": {
         "type": "flag_set",
-        "flag_id": "silvalia.event_2"
+        "flag_id": "forest_black.test_1"
       }
     }
   ],
@@ -184,6 +238,26 @@
         }
       ],
       "name": "妖精の里"
+    },
+    {
+      "id": "dry_run.event_10",
+      "name": "イザヨイの村",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "冒険者を襲う忍者集団の",
+            "噂を聞きました"
+          ]
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "IZAYOI_ARMORY"
+        }
+      ]
     },
     {
       "id": "dry_run.event_2",
@@ -529,6 +603,31 @@
           "command": "join_party",
           "character_key": "Liza",
           "optional": true
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_9",
+      "name": "漆黒の森を抜ける",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "forest_black.test_1"
+          },
+          "then": [
+            {
+              "command": "clear_flag",
+              "flag_id": "eisental_mine.boss_1"
+            }
+          ],
+          "else": [
+            {
+              "command": "set_flag",
+              "flag_id": "forest_black.test_1"
+            }
+          ]
         }
       ]
     }

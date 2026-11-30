@@ -10,6 +10,7 @@ const LIST_TABS = isPlaythrough ? ["menu", "event"] : ["flag", "event", "mission
 const FIELD_COMMAND_OPTIONS = [
   ["message", "メッセージを表示"],
   ["set_flag", "フラグを立てる"],
+  ["clear_flag", "フラグを消す"],
   ["branch", "条件分岐"],
   ["end_event", "イベント終了"],
   ["join_party", "パーティに加入"],
@@ -506,8 +507,11 @@ function noteSummary(note) {
   return characters.slice(0, 20).join("") + (characters.length > 20 ? "…" : "");
 }
 
-function flagOptions(selected) {
-  const records = [...state.flags, ...state.reservedFlags];
+function flagOptions(selected, {clearableOnly = false} = {}) {
+  const reservedFlags = clearableOnly
+    ? state.reservedFlags.filter((flag) => flag.clearable !== false)
+    : state.reservedFlags;
+  const records = [...state.flags, ...reservedFlags];
   return options(fullFlags(records), selected, "選択してください", (id) => {
     const summary = noteSummary(records.find((flag) => flag.flag_id === id)?.note);
     const label = state.reservedFlags.some((flag) => flag.flag_id === id) ? `${id}（予約済み）` : id;
@@ -808,8 +812,8 @@ function renderCommand(command, path, listPath, index) {
   let fields = "";
   let details = "";
   const attr = (name) => `data-command-path="${path}" data-command-field="${name}"`;
-  if (type === "set_flag") {
-    fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id)}</select>`);
+  if (type === "set_flag" || type === "clear_flag") {
+    fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id, {clearableOnly: type === "clear_flag"})}</select>`);
   } else if (type === "join_party" || type === "leave_party") {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
     if (type === "join_party") {
@@ -922,6 +926,12 @@ function renderEventEditor() {
   `;
 }
 
+function menuConditions(entry) {
+  const condition = entry.condition;
+  if (condition?.type === "all") return condition.conditions || [];
+  return condition ? [condition] : [];
+}
+
 function renderMenuEditor() {
   const entry = currentMenuEntry();
   $("event-editor").className = entry ? "" : "empty";
@@ -931,14 +941,22 @@ function renderMenuEditor() {
   }
   const targets = menuTargets(entry.type);
   const targetNames = new Map(targets.map(({id, name}) => [id, name]));
+  const conditions = menuConditions(entry);
+  const rows = conditions.map((condition, index) => {
+    const path = entry.condition.type === "all" ? `condition/conditions/${index}` : "condition";
+    return `<div class="condition-child">
+      ${renderCondition(condition, "menu", path)}
+      <button class="danger icon" data-action="delete-menu-condition" data-index="${index}">条件を削除</button>
+    </div>`;
+  }).join("");
   $("event-editor").innerHTML = `
     <div class="event-meta">
     ${field("項目ID", `<input data-menu-field="id" value="${esc(entry.id)}">`)}
     ${field("種類", `<select data-menu-field="type">${options(["simple_event", "dungeon"], entry.type, "種類を選択", (type) => type === "dungeon" ? "簡易ダンジョン" : "簡易イベント")}</select>`)}
     <button class="danger" data-action="delete-menu">項目を削除</button></div>
     <div class="event-meta">${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}</div>
-    <div class="heading"><h2>選択条件</h2><button data-action="toggle-menu-condition">${entry.condition ? "条件を外す" : "条件を設定"}</button></div>
-    ${entry.condition ? renderCondition(entry.condition, "menu", "condition") : '<p class="compact">常に表示します。</p>'}
+    <div class="heading"><h2>選択条件（すべて満たす）</h2><button data-action="add-menu-condition">条件を追加</button></div>
+    ${rows ? `<div class="menu-conditions">${rows}</div>` : '<p class="compact">常に表示します。</p>'}
   `;
 }
 
@@ -1091,7 +1109,7 @@ function defaultCondition(type = "flag_set") {
 
 function defaultCommand(type) {
   const one = (key, values) => ({command: type, [key]: values?.[0] || ""});
-  if (type === "set_flag") return one("flag_id", fullFlags());
+  if (type === "set_flag" || type === "clear_flag") return one("flag_id", fullFlags());
   if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
   if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};
@@ -1254,11 +1272,18 @@ document.body.addEventListener("click", (event) => {
     render();
   } else if (action === "delete-menu") {
     commit(() => state.data.menu.splice(state.selectedMenu, 1));
-  } else if (action === "toggle-menu-condition") {
+  } else if (action === "add-menu-condition") {
     commit(() => {
       const entry = currentMenuEntry();
-      if (entry.condition) delete entry.condition;
-      else entry.condition = defaultCondition();
+      entry.condition = {type: "all", conditions: [...menuConditions(entry), defaultCondition()]};
+    });
+  } else if (action === "delete-menu-condition") {
+    commit(() => {
+      const entry = currentMenuEntry();
+      const index = Number(target.dataset.index);
+      const conditions = menuConditions(entry).filter((_, currentIndex) => currentIndex !== index);
+      if (conditions.length) entry.condition = {type: "all", conditions};
+      else delete entry.condition;
     });
   } else if (action === "add-flag") {
     commit(() => {
@@ -1433,16 +1458,20 @@ $("event-editor").addEventListener("change", (event) => {
     });
   } else if (target.dataset.condField) {
     commit(() => {
-      const command = commandAt(target.dataset.condCommand);
-      const condition = conditionAt(command, target.dataset.condPath);
-      const fieldName = target.dataset.condField;
+      const {condCommand, condPath, condField: fieldName} = target.dataset;
+      const command = commandAt(condCommand);
+      const condition = conditionAt(command, condPath);
       if (fieldName === "type") {
         const replacement = defaultCondition(target.value);
         if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
           replacement.flag_id = condition.flag_id;
         }
-        Object.keys(condition).forEach((key) => delete condition[key]);
-        Object.assign(condition, replacement);
+        if (condCommand === "menu" && condPath === "condition" && replacement.type === "all") {
+          command.condition = {type: "all", conditions: [replacement]};
+        } else {
+          Object.keys(condition).forEach((key) => delete condition[key]);
+          Object.assign(condition, replacement);
+        }
       } else {
         condition[fieldName] = fieldName === "quantity" ? Number(target.value) : target.value;
       }

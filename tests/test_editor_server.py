@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 from PIL import Image
 
+from app.event_flags import TELEPORT_UNSEALED
 from scripts.map_pipeline import initial_worldmap_tileset, load_map_source, save_tileset
 from tools.editor.server import create_server, make_handler
 from tools.event_editor.server import EventEditorApplication
@@ -162,9 +163,13 @@ class EditorServerTest(unittest.TestCase):
             "events": [{"id": "trial.intro", "name": "出発の案内", "commands": [
                 {"command": "message", "text_ja": ["出発します。"]},
                 {"command": "set_monster_level", "level": 4},
+                {"command": "clear_flag", "flag_id": TELEPORT_UNSEALED},
             ]}],
             "menu": [{"id": "go", "type": "dungeon", "target_id": "trial",
-                      "condition": {"type": "not", "condition": {"type": "any_member_dead"}}}],
+                      "condition": {"type": "all", "conditions": [
+                          {"type": "launch_mode", "mode": "playthrough"},
+                          {"type": "not", "condition": {"type": "any_member_dead"}},
+                      ]}}],
         }
         self.assertTrue(self.post_json(save, {"data": playthrough}, headers)["saved"])
         self.assertEqual(self.event_application.source_path.read_bytes(), original_events)

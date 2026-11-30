@@ -8,7 +8,7 @@ import re
 import tempfile
 from typing import Mapping, Sequence
 
-from app.event_flags import RESERVED_EVENT_FLAGS
+from app.event_flags import PERMANENT_EVENT_FLAGS, RESERVED_EVENT_FLAGS
 
 from .events import EventDiagnostic, EventSourceError
 
@@ -132,9 +132,9 @@ def registered_event_flag_ids(value: object) -> set[str]:
     return event_flag_ids(value) | RESERVED_EVENT_FLAGS.keys()
 
 
-def reserved_event_flag_options() -> list[dict[str, str]]:
+def reserved_event_flag_options() -> list[dict[str, str | bool]]:
     return [
-        {"flag_id": flag_id, "note": note}
+        {"flag_id": flag_id, "note": note, "clearable": flag_id not in PERMANENT_EVENT_FLAGS}
         for flag_id, note in RESERVED_EVENT_FLAGS.items()
     ]
 

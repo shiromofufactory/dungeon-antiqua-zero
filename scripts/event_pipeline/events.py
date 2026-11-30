@@ -10,6 +10,7 @@ import re
 import tempfile
 from typing import Any, Iterable, Mapping, Sequence
 
+from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import EquipmentSlot
 from app.resources.events import SIMPLE_EVENT_EXCLUDED_COMMANDS, simple_message_is_valid, valid_monster_level
 from app.state import LaunchMode
@@ -219,11 +220,13 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
         if defeat_context and command_type in ("open_shop", "start_battle"):
             _diagnostic(diagnostics, "error", "transition_during_defeat", f"{command_path}.command", f"全滅時イベントでは使用できないコマンドです: {command_type}")
-        if command_type == "set_flag":
+        if command_type in ("set_flag", "clear_flag"):
             _known_fields(command, {"command", "flag_id"}, diagnostics, command_path)
             flag_id = command.get("flag_id")
             if not isinstance(flag_id, str) or flag_id not in flag_ids:
                 _diagnostic(diagnostics, "error", "unknown_flag", f"{command_path}.flag_id", f"宣言されていないフラグです: {flag_id}")
+            elif command_type == "clear_flag" and flag_id in PERMANENT_EVENT_FLAGS:
+                _diagnostic(diagnostics, "error", "permanent_flag", f"{command_path}.flag_id", f"解除できないフラグです: {flag_id}")
         elif command_type in ("join_party", "leave_party"):
             fields = {"command", "character_key"}
             if command_type == "join_party":

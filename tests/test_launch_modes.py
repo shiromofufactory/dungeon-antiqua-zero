@@ -644,12 +644,16 @@ class LaunchModeGameTest(unittest.TestCase):
             "menu": [
                 {"id": "open", "type": "simple_event", "target_id": "test.open"},
                 {"id": "trial", "type": "dungeon", "target_id": "trial",
-                 "condition": {"type": "flag_set", "flag_id": "test.opened"}},
+                 "condition": {"type": "all", "conditions": [
+                     {"type": "flag_set", "flag_id": "test.opened"},
+                     {"type": "flag_not_set", "flag_id": "test.defeated"},
+                 ]}},
             ],
             "events": [
                 {"id": "test.open", "name": "通行許可", "commands": [
                     {"command": "set_monster_level", "level": 6},
                     {"command": "set_flag", "flag_id": "test.opened"},
+                    {"command": "clear_flag", "flag_id": "test.defeated"},
                 ]},
                 {"id": "test.challenge", "name": "門番との戦闘", "commands": [
                     {"command": "start_battle", "battle_id": "guard"},
@@ -773,6 +777,12 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(game.save_data.monster_level, 6)
         self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
                          [("open", "通行許可"), ("trial", "森の入口")])
+        game.save_data.event_flags.add("test.defeated")
+        game._refresh_playthrough_menu()
+        self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open"])
+        game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
+        self.assertEqual(game.save_data.event_flags, {"test.opened"})
+        self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open", "trial"])
 
     def test_playthrough_recovers_without_reviving_when_simple_event_returns_to_field(self):
         game = self.playthrough()

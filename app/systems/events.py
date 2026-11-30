@@ -20,7 +20,7 @@ else:
     from ..state import LaunchMode, SaveData
 
 from .conditions import evaluate_condition
-from .event_progression import set_event_flag
+from .event_progression import clear_event_flag, set_event_flag
 from .inventory import InventorySystem
 from .party import PartySystem, PartySystemError
 
@@ -273,6 +273,11 @@ class EventRunner:
                     str(command["flag_id"]), self.save_data.event_flags,
                     self.party.active_party,
                 )
+                return None
+            if command_type == "clear_flag":
+                flag_id = str(command["flag_id"])
+                if not clear_event_flag(flag_id, self.save_data.event_flags):
+                    raise ValueError(f"cannot clear a permanent flag: {flag_id}")
                 return None
             if command_type == "join_party":
                 self._require_field(command_type)

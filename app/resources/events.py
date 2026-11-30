@@ -10,9 +10,11 @@ from types import MappingProxyType
 from typing import Mapping
 
 if __package__ == "resources":
+    from event_flags import PERMANENT_EVENT_FLAGS
     from item import EquipmentSlot
     from state import LaunchMode
 else:
+    from ..event_flags import PERMANENT_EVENT_FLAGS
     from ..item import EquipmentSlot
     from ..state import LaunchMode
 
@@ -106,10 +108,14 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
         command_type = command.get("command")
         if simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
             return False
-        if command_type == "set_flag":
-            if set(command) != {"command", "flag_id"} or not isinstance(
-                command.get("flag_id"), str
-            ) or FLAG_ID_PATTERN.fullmatch(command["flag_id"]) is None:
+        if command_type in ("set_flag", "clear_flag"):
+            flag_id = command.get("flag_id")
+            if (
+                set(command) != {"command", "flag_id"}
+                or not isinstance(flag_id, str)
+                or FLAG_ID_PATTERN.fullmatch(flag_id) is None
+                or (command_type == "clear_flag" and flag_id in PERMANENT_EVENT_FLAGS)
+            ):
                 return False
         elif command_type in ("join_party", "leave_party"):
             fields = {"command", "character_key"}

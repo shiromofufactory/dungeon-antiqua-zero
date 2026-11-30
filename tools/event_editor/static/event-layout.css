@@ -297,7 +297,13 @@
   padding-left: 5px;
 }
 
-.condition-children .condition {
+.menu-conditions {
+  display: grid;
+  gap: 4px;
+}
+
+.condition-children .condition,
+.menu-conditions .condition {
   margin: 0;
 }
 
