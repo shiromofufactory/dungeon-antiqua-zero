@@ -230,6 +230,42 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_15",
+      "type": "dungeon",
+      "target_id": "dungeon_8398dc7b8a87473481aad37e33213d05",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "snowfield.event_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_16",
+      "type": "dungeon",
+      "target_id": "dungeon_367fd9f2203249e4add0029b051b536a",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "eisental_mine.boss_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
