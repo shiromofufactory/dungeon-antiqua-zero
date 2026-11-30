@@ -114,7 +114,7 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
 - 図鑑No.
 - 現在言語のモンスター名
 - `term.monster_tribe.*` から解決した種族名
-- `monsters.json.lv` の実際のモンスターレベル
+- グレード（`monsters.json.lv` の値）
 - HPとMPの `？？？？`
 
 `profile` と全 `ResistanceType` が `revealed_field_keys` に揃った場合を完全識別とする。
@@ -128,12 +128,12 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
 
 - 耐性と弱点のアイコン列。該当属性は通常アイコン、非該当属性はdisabledアイコンにする。
   未判明属性はアイコンを描画せず、8pxの属性枠を空ける。判明済み属性は耐性・弱点の両方へ表示する。
-  DA2の9属性にないZEROの `STUN` は表示しない。
+  麻痺（`PARALIZE`）とスタン（`STUN`）の枠は設けない。
 - `treasure_identified` または `treasure_acquired` がある場合は `treasure_item` が参照する
   現在言語のアイテム名、どちらもない場合は
   `monster_book.treasure_unknown`
 
-LVはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。「おたから」「たいせい」
+グレードはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。「おたから」「たいせい」
 「じゃくてん」は開示状態や内容にかかわらず通常色で表示する。
 
 画像は `image_id` の `monsters/{image_id}` を使い、詳細Window内のDA2相当位置へ原寸表示する。
@@ -174,7 +174,7 @@ LVはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。
 - 情報サブメニューからモンスター図鑑を開き、キャンセルで情報サブメニュー、さらにキャンセルで
   メインメニューへ戻れる。
 - 一覧に遭遇済みモンスターだけがマスター順で表示され、No.は未遭遇分を詰めない。
-- 不完全記録でもLVは実値を表示し、HP・MPは未開示とする。お宝・相性は個別の判明状態で表示する。
+- 不完全記録でもグレードは実値を表示し、HP・MPは未開示とする。お宝・相性は個別の判明状態で表示する。
 - 未完全識別のメッセージを表示せず、縦96pxの画像が弱点アイコン列と重ならない。
 - 完全識別後は最大HPを表示する。`is_boss=2` は識別済み個体を撃破するまでは `？？？？` と表示する。
 - お宝名はアイテム図鑑ではなく、そのモンスターの `treasure_identified` または

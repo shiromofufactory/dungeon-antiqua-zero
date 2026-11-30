@@ -90,15 +90,12 @@ MONSTER_IMAGE_CENTER_X = 58
 MONSTER_IMAGE_CENTER_Y = 180
 UNKNOWN_VALUE = "？？？？"
 
-# DA2's bestiary has one icon position for each of these nine affinities.
-# STUN is a battle-control rule and is intentionally omitted from the display.
 MONSTER_BOOK_ICON_TYPES = (
     ResistanceType.FIRE,
     ResistanceType.FREEZE,
     ResistanceType.DARK,
     ResistanceType.SLEEP,
     ResistanceType.POISON,
-    ResistanceType.PARALIZE,
     ResistanceType.CONFUSE,
     ResistanceType.SILENCE,
     ResistanceType.DEATH,
@@ -136,7 +133,7 @@ class InformationMenuDataError(RuntimeError):
 def monster_affinity_icon_row(
     affinities: frozenset[ResistanceType],
 ) -> str:
-    """Build DA2's enabled/disabled affinity icon strip."""
+    """Build the enabled/disabled affinity icon strip for monster details."""
 
     if not isinstance(affinities, frozenset) or not all(
         isinstance(value, ResistanceType) for value in affinities

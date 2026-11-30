@@ -411,7 +411,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
 
         self.assertEqual(detail[0], "Ｎｏ：　１")
         self.assertEqual(detail[1], monster.localized_name(overlay.localizer))
-        self.assertTrue(detail[3].startswith("ＬＶ"))
+        self.assertTrue(detail[3].startswith("グレード"))
         self.assertTrue(detail[3].endswith("１"))
         self.assertIn("？？？？", detail[4])
         self.assertIn("？？？？", detail[5])
@@ -428,7 +428,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
         for language in Language:
             with self.subTest(language=language):
                 overlay = self.create_overlay(
-                    {monster.key: {"FIRE", "DARK"}}, language=language,
+                    {monster.key: {"FIRE", "PARALIZE", "CONFUSE"}}, language=language,
                 )
                 self.open_monster_book(overlay)
                 icons = [
@@ -436,10 +436,10 @@ class InformationMenuOverlayTest(unittest.TestCase):
                     if text.text.startswith("%")
                 ]
                 self.assertEqual(len(icons), 4)
-                self.assertEqual([text.x for text in icons], [4, 8, 4, 8])
+                self.assertEqual([text.x for text in icons], [4, 14, 4, 14])
                 for text, resistance in zip(icons, (
-                    ResistanceType.FIRE, ResistanceType.DARK,
-                    ResistanceType.FIRE, ResistanceType.DARK,
+                    ResistanceType.FIRE, ResistanceType.CONFUSE,
+                    ResistanceType.FIRE, ResistanceType.CONFUSE,
                 )):
                     affinities = monster.resistances if text.y == 26 else monster.weaknesses
                     suffix = "" if resistance in affinities else "_DISABLED"
@@ -460,7 +460,7 @@ class InformationMenuOverlayTest(unittest.TestCase):
                 self.assertIn("？？？？", detail[4])
                 self.assertFalse(any(text.startswith("%") for text in detail))
 
-    def test_complete_record_shows_level_stats_affinities_and_unknown_treasure(
+    def test_complete_record_shows_grade_stats_affinities_and_unknown_treasure(
         self,
     ) -> None:
         monster = load_fixture_monsters()[0]
@@ -478,18 +478,18 @@ class InformationMenuOverlayTest(unittest.TestCase):
             any(text.startswith("ＭＰ") and text.endswith("０") for text in detail)
         )
         self.assertTrue(
-            any(text.startswith("ＬＶ") and text.endswith("１") for text in detail)
+            any(text.startswith("グレード") and text.endswith("１") for text in detail)
         )
-        level_index = next(i for i, text in enumerate(detail) if text.startswith("ＬＶ"))
+        grade_index = next(i for i, text in enumerate(detail) if text.startswith("グレード"))
         hp_index = next(i for i, text in enumerate(detail) if text.startswith("ＨＰ"))
         mp_index = next(i for i, text in enumerate(detail) if text.startswith("ＭＰ"))
-        self.assertLess(level_index, hp_index)
+        self.assertLess(grade_index, hp_index)
         self.assertLess(hp_index, mp_index)
         self.assertEqual(
-            len(detail[level_index]),
+            len(detail[grade_index]),
             len(detail[hp_index]),
         )
-        self.assertEqual(len(detail[level_index]), len(detail[mp_index]))
+        self.assertEqual(len(detail[grade_index]), len(detail[mp_index]))
         self.assertIn("おたから：？？？？", detail)
         self.assertIn(monster_affinity_icon_row(monster.resistances), detail)
         self.assertIn(monster_affinity_icon_row(monster.weaknesses), detail)
@@ -639,6 +639,7 @@ class MonsterAffinityIconRowTest(unittest.TestCase):
                 (
                     ResistanceType.FIRE,
                     ResistanceType.POISON,
+                    ResistanceType.PARALIZE,
                     ResistanceType.STUN,
                 )
             )
@@ -648,6 +649,7 @@ class MonsterAffinityIconRowTest(unittest.TestCase):
         self.assertIn("%POISON%", row)
         self.assertIn("%FREEZE_DISABLED%", row)
         self.assertIn("%DEATH_DISABLED%", row)
+        self.assertNotIn("PARALIZE", row)
         self.assertNotIn("STUN", row)
         self.assertNotIn("止", row)
 

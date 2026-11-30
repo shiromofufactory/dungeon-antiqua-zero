@@ -5100,7 +5100,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     )
                     self.assertEqual("%FLY%" in detail[1].text, bool(shadow and revealed))
 
-    def test_identify_result_draws_monster_image_and_its_matching_number(self) -> None:
+    def test_identify_result_draws_monster_image_without_placement_numbers(self) -> None:
         record = load_fixture_records("monsters.json")[0]
         monster = BattleMockMonster.from_record(record, is_front_row=True)
         other = BattleMockMonster.from_record(record, is_front_row=True)
@@ -5126,7 +5126,7 @@ class BattleScreenMockTest(unittest.TestCase):
             mock._draw_identify_result()
 
         window.draw.assert_called_once_with()
-        mock._draw_monster_name_number.assert_called_once_with(1, window, window.texts[1])
+        mock._draw_monster_name_number.assert_not_called()
         blt.assert_called_once_with(
             window.content_x + IDENTIFY_DETAIL_SMALL_IMAGE_X,
             window.content_y + IDENTIFY_DETAIL_IMAGE_Y,
@@ -5143,7 +5143,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._draw_small_text_with_edge = Mock()
         with patch("scenes.battle.pyxel.blt"), patch("scenes.battle.pyxel.rect"):
             mock._draw_timeline()
-        mock._draw_small_text_with_edge.assert_called_once_with(81, 229, "2", DEFAULT_TEXT_COLOR)
+        mock._draw_small_text_with_edge.assert_not_called()
 
     def test_identified_monster_keeps_showing_current_hp_below_image(self) -> None:
         monster = _damage_test_monster(hp=25)

@@ -12470,9 +12470,6 @@ class BattleScene:
             definition.height,
             TRANSPARENT_INDEX,
         )
-        if target.is_alive:
-            # The detail window puts the bestiary No. on the line above the name.
-            self._draw_monster_name_number(target_index, window, window.texts[1])
 
     def _draw_background(self) -> None:
         presentation = getattr(self, "action_presentation", None)
@@ -14706,17 +14703,13 @@ class BattleScene:
             return
 
         show_monster_names = self._show_monster_names()
-        identified_index = self._visible_identify_target_index()
-        identified_monster = (
-            self.monsters[identified_index] if identified_index is not None else None
-        )
         for index, entry in enumerate(self.timeline[:TIMELINE_VISIBLE_ENTRY_COUNT]):
             x = TIMELINE_BASE_X + index * TIMELINE_SLOT_SPACING
             self._draw_timeline_entry(entry, x, TIMELINE_BASE_Y)
             if (
                 isinstance(entry, BattleMonster)
                 and entry.is_alive
-                and (show_monster_names or entry is identified_monster)
+                and show_monster_names
             ):
                 self._draw_small_text_with_edge(
                     x + TIMELINE_ICON_SIZE - pyxel.FONT_WIDTH - 1,
