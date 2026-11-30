@@ -77,6 +77,24 @@
       "id": "menu_6",
       "type": "dungeon",
       "target_id": "dungeon_b8071247a1f64307980f6f768c338410"
+    },
+    {
+      "id": "menu_7",
+      "type": "simple_event",
+      "target_id": "dry_run.event_8",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
+      }
+    },
+    {
+      "id": "menu_8",
+      "type": "dungeon",
+      "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
+      }
     }
   ],
   "events": [
@@ -157,6 +175,16 @@
         }
       ],
       "name": "妖精の里"
+    },
+    {
+      "id": "dry_run.event_8",
+      "name": "ハルウェル",
+      "commands": [
+        {
+          "command": "open_shop",
+          "shop_key": "HALWELL_ARMORY"
+        }
+      ]
     },
     {
       "id": "dry_run.event_2",
@@ -256,6 +284,43 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "silvalia.event_2"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "sages_shrine.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "silvalia.event_2"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Dain"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "隣のリアンノンが悪魔に攻撃されており",
+                "エルフには余裕がないそうです",
+                "エランから人間やドワーフの力を",
+                "借りるよう助言されます",
+                "ダインが離脱しました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "join_party",
           "character_key": "Sylpha",
           "optional": true
@@ -275,8 +340,62 @@
           "bgm_id": "da3-city"
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "lorewick.event_1"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Bartholome",
+              "optional": false
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Sylpha"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "バルトロメが加入しました",
+                "シルファがいる場合、離脱しました",
+                "大雪原に行けるようになります"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "lorewick.event_1"
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "LOREWICK_WEAPONS"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_2"
+          },
+          "then": [
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_ARMORS"
+            }
+          ],
+          "else": []
         },
         {
           "command": "change_bgm",
@@ -314,6 +433,10 @@
           },
           "then": [
             {
+              "command": "set_flag",
+              "flag_id": "sages_shrine.event_2"
+            },
+            {
               "command": "message",
               "text_ja": [
                 "クレスと会いました",
@@ -322,6 +445,63 @@
             }
           ],
           "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_7",
+      "name": "リアンノル",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "riannor.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "リアンノルに悪魔が襲ってきました",
+                "エルフを救うために戦います"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_5"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_6"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_7"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "riannor.event_1"
+            },
+            {
+              "command": "give_item",
+              "item_key": "ELVEN'S ARCANUM",
+              "quantity": 1,
+              "show_message": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "悪魔を撃退しました",
+                "お礼にエルフの飲み薬をもらいました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "join_party",
+          "character_key": "Liza",
+          "optional": false
         }
       ]
     }

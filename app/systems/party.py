@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 
 if __package__ == "systems":
     from item import Item
-    from member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, Member
+    from member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, FormationRow, Member
     from skill import Skill
 else:
     from ..item import Item
-    from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, Member
+    from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, FormationRow, Member
     from ..skill import Skill
 
 if TYPE_CHECKING:
@@ -174,6 +174,12 @@ class PartySystem:
         ):
             raise PartySystemError("item capacity exceeded")
         member.record_departure()
+        if not any(member.is_front_row for member in remaining):
+            promoted = next(
+                (member for member in remaining if member.is_alive and not member.paralyzed),
+                remaining[0],
+            )
+            promoted.formation_row = FormationRow.FRONT
         self._active_party = remaining
         return True
 

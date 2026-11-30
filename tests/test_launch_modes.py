@@ -843,6 +843,48 @@ class LaunchModeGameTest(unittest.TestCase):
             normal.save_repository = game.save_repository
             self.assertFalse(normal._load_from_slot(1))
 
+    def test_playthrough_saves_and_restores_front_row_after_event_departure(self):
+        cases = (
+            ("back", "back", "Fiora"),
+            ("dead", "back", "Cerion"),
+            ("paralyzed", "back", "Cerion"),
+            ("dead", "paralyzed", "Fiora"),
+            ("back", "front", "Cerion"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for fiora_state, cerion_state, front_key in cases:
+                with self.subTest(fiora=fiora_state, cerion=cerion_state):
+                    game = self.playthrough()
+                    game.save_repository = SaveRepository(Path(directory))
+                    states = {"Fiora": fiora_state, "Cerion": cerion_state}
+                    game.party = create_fixture_party(
+                        game.items, game.skills, character_keys=("Fiora", "Cerion", "Dain"),
+                        back_row_character_keys=[key for key, state in states.items() if state != "front"],
+                    )
+                    game.character_states = {member.definition.key: member for member in game.party}
+                    for key, state in states.items():
+                        member = game.character_states[key]
+                        if state == "dead":
+                            member.hp = 0
+                        member.paralyzed = state == "paralyzed"
+                    game.playthrough_catalog = parse_playthrough({
+                        "format_version": 1, "menu": [],
+                        "events": [{"id": "test.leave", "name": "離脱", "commands": [
+                            {"command": "leave_party", "character_key": "Dain"},
+                        ]}],
+                    })
+
+                    self.assertTrue(game._start_simple_event("test.leave"))
+                    self.assertIsNone(game.event_runner)
+                    self.assertIsNotNone(game._save_to_slot(1))
+                    self.assertTrue(game._load_from_slot(1))
+                    while game.fade.is_active:
+                        game._update_fade()
+
+                    self.assertEqual(tuple(member.definition.key for member in game.party), ("Fiora", "Cerion"))
+                    self.assertEqual([member.definition.key for member in game.party if member.is_front_row], [front_key])
+                    self.assertIsNotNone(game.character_states["Dain"].departure_level)
+
     def test_playthrough_exit_applies_world_map_recovery_without_reviving(self):
         game = self.playthrough()
         game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
