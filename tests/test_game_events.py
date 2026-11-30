@@ -32,6 +32,7 @@ from rendering import FadeThroughBlack, ScreenBrightness
 from rendering.field import FieldRenderer
 from resources.playthrough import parse_playthrough
 from scenes.battle import BattleEncounter, BattlePhase, BattleResult
+from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import DISABLED_COLOR
@@ -145,6 +146,82 @@ def game_for(
 
 
 class GameEventTriggerTest(unittest.TestCase):
+    def test_simple_blacksmith_skips_without_stock_and_opens_after_forging(self) -> None:
+        game = game_for(None)
+        game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.selected_member_index = 0
+        game._refresh_playthrough_menu = Mock()
+        game.alert = Mock()
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.texts = TextCatalog.from_records([
+            {"text_key": "blacksmith.choose_ore", "text_ja": "鉱石を選ぶ"},
+            {"text_key": "blacksmith.choose_product", "text_ja": "製造品を選ぶ"},
+            {"text_key": "blacksmith.forged", "text_ja": "できあがった"},
+        ])
+        items, skills = load_mock_items(), load_mock_skills()
+        game.party = load_mock_party(items, skills, character_keys=("Fiora",))
+        ore = replace(items["POTION"], key="RED ORE", names={"name_ja": "赤い鉱石"})
+        spear = replace(items["DAGGER"], key="FIRE SPEAR", names={"name_ja": "炎の槍"})
+        ring = replace(items["ROBE"], key="FLAME RING", names={"name_ja": "炎の指輪"})
+        items.update({item.key: item for item in (ore, spear, ring)})
+        game.inventory_system = InventorySystem(items)
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(),
+            items=items, skills=skills, active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring))
+        game.shops = (shop,)
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.blacksmith", "name": "鍛冶屋", "commands": [
+                    {"command": "open_blacksmith"},
+                    {"command": "open_shop", "shop_key": shop.key},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ],
+            }],
+        })
+        self.assertTrue(game._start_simple_event("sample.blacksmith"))
+        self.assertIsNone(game.event_runner)
+        self.assertIn("sample.done", game.save_data.event_flags)
+        game._begin_screen_change.assert_not_called()
+        game.save_data.event_flags.clear()
+
+        self.assertTrue(game.inventory_system.add(ore, 3))
+        self.assertTrue(game._start_simple_event("sample.blacksmith"))
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+        game._update_event(confirm)
+        game._update_event(cancel)
+        self.assertEqual(game.inventory_system.quantity(ore), 3)
+        self.assertFalse(game.save_data.forged_item_keys)
+        game._update_event(confirm)
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertEqual(game.inventory_system.quantity(ore), 2)
+        self.assertEqual(game.inventory_system.quantity(ring), 1)
+        game._begin_screen_change.assert_not_called()
+        for _ in range(60):
+            game._update_event(InputState())
+        game._update_event(confirm)
+
+        game._update_event(confirm)
+        self.assertEqual(
+            tuple(target.key for target in game.event_message.cursor.targets), (spear,),
+        )
+        game._update_event(confirm)
+        self.assertEqual(game.inventory_system.quantity(ore), 1)
+        self.assertEqual(game.inventory_system.quantity(spear), 1)
+        for _ in range(60):
+            game._update_event(InputState())
+        game._update_event(confirm)
+
+        self.assertIs(game.pending_shop, shop)
+        self.assertIsNone(game.event_message)
+        game._begin_screen_change.assert_called_once_with(GameScreenChange.OPEN_SHOP)
+        self.assertNotIn("sample.done", game.save_data.event_flags)
+
     def test_playthrough_shows_the_sub_pc_limit_message_and_ends_the_event(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH

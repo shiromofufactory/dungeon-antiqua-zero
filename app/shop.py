@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 if __package__ == "":
     from item import Item
 else:
     from .item import Item
+
+
+BLACKSMITH_SHOP_KEY = "EISENTAL_BLACKSMITH"
 
 
 class ShopDataError(ValueError):
@@ -22,6 +25,11 @@ class Shop:
     key: str
     items: tuple[Item, ...]
     note: str = ""
+
+    def buyable_items(self, forged_item_keys: Collection[str]) -> tuple[Item, ...]:
+        if self.key == BLACKSMITH_SHOP_KEY:
+            return tuple(item for item in self.items if item.key in forged_item_keys)
+        return self.items
 
     @classmethod
     def from_record(
@@ -59,4 +67,4 @@ class Shop:
         return cls(key=key, items=products, note=note)
 
 
-__all__ = ["Shop", "ShopDataError"]
+__all__ = ["BLACKSMITH_SHOP_KEY", "Shop", "ShopDataError"]

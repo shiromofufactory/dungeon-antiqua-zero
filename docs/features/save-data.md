@@ -151,6 +151,7 @@ SaveSystemは再開情報の形を検証し、Gameは通しテストのロード
     ]
   },
   "event_flags": [],
+  "forged_item_keys": [],
   "visited_site_ids": [],
   "opened_treasures": [],
   "monster_records": {
@@ -195,6 +196,7 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 | `location` | object | 必須 | ロード後に再開するフィールド位置 |
 | `party` | object | 必須 | 現在パーティと全キャラクター状態 |
 | `inventory` | object | 必須 | 未装備品の数量とアイテム図鑑 |
+| `forged_item_keys` | string[] | 旧データでは省略可 | 鍛冶屋で製造済みのアイテムキー |
 | `event_flags` | string[] | 必須 | 成立済み・選択済みイベント状態 |
 | `visited_site_ids` | string[] | 必須 | テレポート候補に使う訪問済み拠点ID |
 | `opened_treasures` | object[] | 必須 | 取得済み宝箱のマップIDと宝箱ID |
@@ -389,6 +391,9 @@ Sceneのカーソル座標・選択中の未確定行動を保存せず、確認
 `inventory.recorded_item_keys` はアイテム図鑑で開示済みのアイテムキーを、重複のない配列として
 保持する。現在所持している品と、全キャラクターが装備している品はこの配列にも含まれていなければ
 ならない。所持数が0になっても図鑑記録は削除しない。
+
+`forged_item_keys` は鍛冶屋で製造に成功したアイテムキーを、重複のない配列として保持する。
+現行セーブは空の配列も書き出す。項目のない旧セーブは製造履歴を空として読み込む。
 
 重要アイテムも `inventory.quantities` と `inventory.recorded_item_keys` で保存し、専用の配列は
 設けない。重要アイテムの取得、使用、喪失によってイベント条件が変化する場合は、

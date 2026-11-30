@@ -319,6 +319,7 @@ class SaveData:
     logs: list[dict[str, object]] = field(default_factory=list)
     auto_battle: AutoBattleConfig = field(default_factory=AutoBattleConfig)
     sub_pc_limit: int = INITIAL_SUB_PC_LIMIT
+    forged_item_keys: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         for name in (
@@ -357,6 +358,10 @@ class SaveData:
             for site_id in self.visited_site_ids
         ):
             raise TypeError("visited_site_ids must be a set of stable IDs")
+        if not isinstance(self.forged_item_keys, set) or not all(
+            isinstance(key, str) and key for key in self.forged_item_keys
+        ):
+            raise TypeError("forged_item_keys must be a set of item keys")
         if not isinstance(self.opened_treasures, set) or not all(
             isinstance(value, tuple)
             and len(value) == 2

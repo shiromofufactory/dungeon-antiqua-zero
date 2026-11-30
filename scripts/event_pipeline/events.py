@@ -348,6 +348,8 @@ def _validate_command_list(
             shop_key = command.get("shop_key")
             if not isinstance(shop_key, str) or shop_key not in shop_keys:
                 _diagnostic(diagnostics, "error", "unknown_shop", f"{command_path}.shop_key", f"存在しないショップです: {shop_key}")
+        elif simple_context and command_type == "open_blacksmith":
+            _known_fields(command, {"command"}, diagnostics, command_path)
         elif command_type == "start_battle":
             _known_fields(command, {"command", "battle_id"}, diagnostics, command_path)
             battle_id = command.get("battle_id")

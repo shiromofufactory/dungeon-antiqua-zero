@@ -37,6 +37,28 @@ from systems import (
 
 
 class SaveSystemTest(unittest.TestCase):
+    def test_forged_item_history_round_trips_and_defaults_for_old_saves(self):
+        items = self.items
+        catalog = {"character_records": load_mock_character_records(), "items": items, "skills": self.skills}
+        document = self.save_document()
+        self.assertEqual(document.pop("forged_item_keys"), [])
+        loaded = restore_save_document(document, **catalog)
+        self.assertEqual(loaded.save_data.forged_item_keys, set())
+
+        loaded.save_data.forged_item_keys.update({"FIRE SPEAR", "FLAME RING"})
+        document = create_save_document(
+            save_data=loaded.save_data,
+            active_party=loaded.active_party,
+            character_states=loaded.character_states,
+            inventory=loaded.inventory,
+            map_id=loaded.map_id,
+            position=loaded.position,
+            facing=loaded.facing,
+        )
+        self.assertEqual(document["forged_item_keys"], ["FIRE SPEAR", "FLAME RING"])
+        loaded = restore_save_document(document, **catalog)
+        self.assertEqual(loaded.save_data.forged_item_keys, {"FIRE SPEAR", "FLAME RING"})
+
     def test_event_progression_round_trips_awakened_level_nine(self):
         catalog = {
             "character_records": load_mock_character_records(),

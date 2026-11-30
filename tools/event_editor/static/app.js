@@ -38,7 +38,11 @@ const FIELD_COMMAND_OPTIONS = [
 ];
 const SIMPLE_EXCLUDED = ["flash_screen", "change_brightness", "shake_screen", "wait", "move_party", "move_actor", "face_party", "face_actor"];
 const COMMAND_OPTIONS = isPlaythrough
-  ? [...FIELD_COMMAND_OPTIONS.filter(([key]) => !SIMPLE_EXCLUDED.includes(key)), ["set_monster_level", "変動モンスターレベルを変更"]]
+  ? [
+    ...FIELD_COMMAND_OPTIONS.filter(([key]) => !SIMPLE_EXCLUDED.includes(key)),
+    ["set_monster_level", "変動モンスターレベルを変更"],
+    ["open_blacksmith", "鍛冶屋【簡易イベント用】"],
+  ]
   : FIELD_COMMAND_OPTIONS;
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
@@ -1138,7 +1142,7 @@ function defaultCommand(type) {
   if (type === "move_actor") return {command: type, actor_id: state.catalogs.actor_ids?.[0] || "", direction: "down", steps: 1};
   if (type === "face_party") return {command: type, direction: "down"};
   if (type === "face_actor") return {command: type, actor_id: state.catalogs.actor_ids?.[0] || "", direction: "down"};
-  if (type === "end_event") return {command: type};
+  if (type === "end_event" || type === "open_blacksmith") return {command: type};
   return {command: "branch", condition: defaultCondition(), then: [], else: []};
 }
 

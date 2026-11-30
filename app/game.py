@@ -28,6 +28,7 @@ from ui.auto_recovery import AutoRecoveryOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
+from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
@@ -38,7 +39,8 @@ from resources.playthrough import (
     PlaythroughCatalog, PlaythroughEntry, parse_playthrough, read_playthrough_source,
     validate_menu_dungeons,
 )
-from systems.events import SimpleMessageEffect, SubPcLimitReachedEffect
+from systems.blacksmith import BlacksmithSystem
+from systems.events import OpenBlacksmithEffect, SimpleMessageEffect, SubPcLimitReachedEffect
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
@@ -149,7 +151,7 @@ from scenes import (
     TitleScene,
 )
 from skill import SkillDataError
-from shop import ShopDataError
+from shop import BLACKSMITH_SHOP_KEY, Shop, ShopDataError
 from spell import SpellDataError
 from spell_effect import SpellEffectDataError
 from state import DisplayMode, Difficulty, Language, LaunchMode, SaveData, Settings
@@ -632,7 +634,7 @@ class Game:
         self._reset_field_actors()
         self.event_runner: EventRunner | None = None
         self.event_effect = None
-        self.event_message: MessageOverlay | JoinPartyOverlay | None = None
+        self.event_message: MessageOverlay | JoinPartyOverlay | BlacksmithOverlay | None = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
         self.field_party_annihilated_pending = False
@@ -2650,13 +2652,18 @@ class Game:
         """Stage a debug-selected shop and open the production shop overlay."""
 
         shop = next((shop for shop in self.shops if shop.key == shop_key), None)
-        if shop is None:
+        if shop is None or not self._can_open_shop(shop):
             return False
         self._apply_debug_party_changes()
         self.pending_shop = shop
         self.shop_return_to_debug = True
         self._begin_screen_change(GameScreenChange.OPEN_SHOP)
         return True
+
+    def _can_open_shop(self, shop: Shop) -> bool:
+        return shop.key != BLACKSMITH_SHOP_KEY or bool(
+            shop.buyable_items(self.save_data.forged_item_keys)
+        )
 
     def _start_debug_teleport(self, site_id: str) -> bool:
         """Stage one debug-selected destination through the shared travel path."""
@@ -3332,7 +3339,7 @@ class Game:
         self.shop_system = ShopSystem(
             shops=self.shops,
             inventory=self.inventory_system,
-            party=self.party,
+            party=self.character_states.values(),
             save_data=self.save_data,
         )
         self.shop_screen = ShopOverlay(
@@ -3785,6 +3792,22 @@ class Game:
             if isinstance(effect, StartBattleEffect):
                 self._begin_event_battle(effect)
                 return
+            if isinstance(effect, OpenBlacksmithEffect):
+                blacksmith = BlacksmithSystem(
+                    self.inventory_system, self.save_data, self.character_states.values(),
+                )
+                if not blacksmith.available_ores():
+                    runner.complete_effect(effect)
+                    self.event_effect = None
+                    continue
+                self.event_message = BlacksmithOverlay(
+                    blacksmith,
+                    settings=self.settings,
+                    texts=self.texts,
+                    fonts=self.fonts,
+                    on_invalid_action=self.alert.start,
+                )
+                return
             if isinstance(effect, OpenShopEffect):
                 shop = next(
                     (shop for shop in self.shops if shop.key == effect.shop_key),
@@ -3796,6 +3819,10 @@ class Game:
                         "effect",
                         f"shop is not available: {effect.shop_key}",
                     )
+                if not self._can_open_shop(shop):
+                    runner.complete_effect(effect)
+                    self.event_effect = None
+                    continue
                 self.pending_shop = shop
                 self.shop_return_to_debug = False
                 self._begin_screen_change(GameScreenChange.OPEN_SHOP)
@@ -3932,6 +3959,7 @@ class Game:
                 return
             if isinstance(effect, (
                 MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SubPcLimitReachedEffect,
+                OpenBlacksmithEffect,
             )):
                 if self.event_message is not None and self.event_message.update(
                     input_state

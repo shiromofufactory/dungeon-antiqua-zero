@@ -4,9 +4,10 @@ import unittest
 
 from app.item import Item
 from app.member import EquipmentSlot
-from app.shop import Shop
+from app.shop import BLACKSMITH_SHOP_KEY, Shop
 from app.state import SaveData
 from app.systems import MAX_GOLD, InventorySystem, ShopSystem
+from app.systems.blacksmith import BlacksmithSystem
 from tests.test_inventory import member
 
 
@@ -62,6 +63,53 @@ class ShopSystemTest(unittest.TestCase):
         self.assertFalse(self.system.buy(self.shop, self.potion, 16))
         self.assertEqual(self.inventory.quantity(self.potion), 5)
         self.assertEqual(self.save_data.gold, 750)
+
+    def test_blacksmith_only_sells_forged_registered_goods(self) -> None:
+        ore = make_item("RED ORE", price=0)
+        spear = make_item("FIRE SPEAR", price=150, equip_type="RIGHT")
+        ring = make_item("FLAME RING", price=100, equip_type="ARM")
+        items = {item.key: item for item in (ore, spear, ring)}
+        inventory = InventorySystem(items, {ore.key: 3, spear.key: 1})
+        shop = Shop(BLACKSMITH_SHOP_KEY, (spear,))
+        system = ShopSystem(
+            shops=(shop,), inventory=inventory, party=self.party, save_data=self.save_data,
+        )
+        blacksmith = BlacksmithSystem(inventory, self.save_data, self.party)
+
+        self.assertEqual(system.buyable_items(shop), ())
+        self.assertEqual(system.max_buy_quantity(shop, spear), 0)
+        self.assertFalse(system.buy(shop, spear, 1))
+        self.assertEqual(self.save_data.gold, 1_000)
+        self.assertTrue(blacksmith.forge(ore.key, ring.key))
+        self.assertEqual(system.buyable_items(shop), ())
+        self.assertTrue(inventory.remove(ring))
+        self.assertFalse(blacksmith.forge(ore.key, ring.key))
+        self.assertEqual(inventory.quantity(ore), 2)
+        self.assertEqual(inventory.quantity(ring), 0)
+        self.assertEqual(blacksmith.products_for(ore.key), (spear,))
+
+        self.assertTrue(blacksmith.forge(ore.key, spear.key))
+        self.assertEqual(inventory.quantity(ore), 1)
+        self.assertEqual(blacksmith.available_ores(), ())
+        self.assertEqual(inventory.quantity(spear), 2)
+        self.assertEqual(self.save_data.forged_item_keys, {ring.key, spear.key})
+        self.assertTrue(inventory.remove(spear, 2))
+        self.assertEqual(system.buyable_items(shop), (spear,))
+        self.assertTrue(system.buy(shop, spear, 1))
+
+    def test_forging_at_the_equipped_ownership_limit_keeps_the_ore(self) -> None:
+        ore = make_item("RED ORE", price=0)
+        spear = make_item("FIRE SPEAR", price=150, equip_type="RIGHT")
+        inventory = InventorySystem(
+            {ore.key: ore, spear.key: spear}, {ore.key: 1, spear.key: 8},
+        )
+        equipped = member(initial={EquipmentSlot.RIGHT: spear})
+        blacksmith = BlacksmithSystem(inventory, self.save_data, (equipped,))
+
+        self.assertFalse(blacksmith.forge(ore.key, spear.key))
+        self.assertEqual(inventory.quantity(ore), 1)
+        self.assertEqual(inventory.quantity(spear), 8)
+        self.assertEqual(self.save_data.forged_item_keys, set())
 
     def test_equipped_item_reduces_purchase_capacity(self) -> None:
         equipped_party = (member(initial={EquipmentSlot.RIGHT: self.dagger}),)

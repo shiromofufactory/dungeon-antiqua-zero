@@ -811,6 +811,13 @@
           "command": "recover_party"
         },
         {
+          "command": "open_blacksmith"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "EISENTAL_BLACKSMITH"
+        },
+        {
           "command": "open_shop",
           "shop_key": "EISENTAL_ITEMS"
         }

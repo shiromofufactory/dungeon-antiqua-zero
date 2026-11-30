@@ -224,6 +224,7 @@ def restore_save_document(
         auto_recovery=_restore_auto_recovery(document.get("auto_recovery")),
         auto_battle=_restore_auto_battle(document.get("auto_battle", {})),
         event_flags=_string_set(document.get("event_flags"), "event_flags"),
+        forged_item_keys=_string_set(document.get("forged_item_keys", []), "forged_item_keys"),
         visited_site_ids=_string_set(
             document.get("visited_site_ids"),
             "visited_site_ids",
@@ -916,6 +917,7 @@ def create_save_document(
             "recorded_item_keys": sorted(recorded_item_keys),
         },
         "event_flags": sorted(save_data.event_flags),
+        "forged_item_keys": sorted(save_data.forged_item_keys),
         "visited_site_ids": sorted(save_data.visited_site_ids),
         "opened_treasures": _serialize_opened_treasures(
             save_data.opened_treasures

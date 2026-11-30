@@ -64,8 +64,13 @@ class ShopSystem:
             raise TypeError("item must be an Item")
         return item.price // 2
 
+    def buyable_items(self, shop: Shop) -> tuple[Item, ...]:
+        return shop.buyable_items(self.save_data.forged_item_keys)
+
     def max_buy_quantity(self, shop: Shop, item: Item) -> int:
         self._validate_shop_item(shop, item)
+        if item not in self.buyable_items(shop):
+            return 0
         capacity = self.inventory.remaining_capacity(item, self.party)
         if item.price == 0:
             return capacity

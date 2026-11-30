@@ -135,6 +135,23 @@ test('simple events enter Japanese text directly and edit the dynamic monster le
   assert.equal(state.data.events[0].commands[1].level, 2);
 });
 
+test('the blacksmith command can be authored and undone in simple events', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'open_blacksmith');
+    if (isPlaythrough) {
+      assert.deepEqual(savedCommand(), {command: 'open_blacksmith'});
+      assert.match(context.renderCommand(savedCommand(), '0', '', 0), /value="open_blacksmith" selected>鍛冶屋【簡易イベント用】/);
+      context.undo();
+    } else {
+      assert.doesNotMatch(context.renderCommand(savedCommand(), '0', '', 0), /open_blacksmith/);
+    }
+    assert.equal(savedCommand().command, 'message');
+  }
+});
+
 test('both event editors can change the sub PC limit and undo the edit', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers } = editor(isPlaythrough);

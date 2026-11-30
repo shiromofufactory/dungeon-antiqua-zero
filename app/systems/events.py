@@ -112,6 +112,11 @@ class OpenShopEffect:
 
 
 @dataclass(frozen=True)
+class OpenBlacksmithEffect:
+    pass
+
+
+@dataclass(frozen=True)
 class StartBattleEffect:
     battle_id: str
 
@@ -155,6 +160,7 @@ EventEffect = (
     | ChangeBrightnessEffect
     | ShakeScreenEffect
     | OpenShopEffect
+    | OpenBlacksmithEffect
     | StartBattleEffect
     | FacePartyEffect
     | FaceActorEffect
@@ -405,6 +411,9 @@ class EventRunner:
             if command_type == "open_shop":
                 self._require_field(command_type)
                 return OpenShopEffect(str(command["shop_key"]))
+            if command_type == "open_blacksmith" and self.definition.simple:
+                self._require_field(command_type)
+                return OpenBlacksmithEffect()
             if command_type == "start_battle":
                 self._require_field(command_type)
                 return StartBattleEffect(str(command["battle_id"]))
@@ -465,6 +474,7 @@ __all__ = [
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",
+    "OpenBlacksmithEffect",
     "PlaySeEffect",
     "StartBattleEffect",
     "WaitEffect",

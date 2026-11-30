@@ -191,7 +191,7 @@ class ShopOverlay:
     @property
     def available_items(self) -> tuple[Item, ...]:
         if self.mode is ShopMode.BUY:
-            return self.shop.items
+            return self.shop_system.buyable_items(self.shop)
         return tuple(item for item in self.inventory_system.items if item.price > 0)
 
     @property

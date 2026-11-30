@@ -184,6 +184,9 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
         elif simple and command_type == "set_monster_level":
             if set(command) != {"command", "level"} or not valid_monster_level(command.get("level")):
                 return False
+        elif simple and command_type == "open_blacksmith":
+            if set(command) != {"command"}:
+                return False
         elif command_type == "set_sub_pc_limit":
             if set(command) != {"command", "limit"} or not valid_sub_pc_limit(command.get("limit")):
                 return False
