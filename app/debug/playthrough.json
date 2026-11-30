@@ -79,6 +79,15 @@
       "target_id": "dungeon_b8071247a1f64307980f6f768c338410"
     },
     {
+      "id": "menu_9",
+      "type": "simple_event",
+      "target_id": "dry_run.event_7",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
+      }
+    },
+    {
       "id": "menu_7",
       "type": "simple_event",
       "target_id": "dry_run.event_8",
@@ -175,16 +184,6 @@
         }
       ],
       "name": "妖精の里"
-    },
-    {
-      "id": "dry_run.event_8",
-      "name": "ハルウェル",
-      "commands": [
-        {
-          "command": "open_shop",
-          "shop_key": "HALWELL_ARMORY"
-        }
-      ]
     },
     {
       "id": "dry_run.event_2",
@@ -328,6 +327,10 @@
         {
           "command": "open_shop",
           "shop_key": "SILVALIA_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "SILVALIA_ITEMS"
         }
       ]
     },
@@ -338,6 +341,9 @@
         {
           "command": "change_bgm",
           "bgm_id": "da3-city"
+        },
+        {
+          "command": "recover_party"
         },
         {
           "command": "branch",
@@ -398,8 +404,29 @@
           "else": []
         },
         {
+          "command": "open_shop",
+          "shop_key": "LOREWICK_ITEMS"
+        },
+        {
           "command": "change_bgm",
           "bgm_id": "da3-field"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_8",
+      "name": "ハルウェル",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "HALWELL_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "HALWELL_MAGICSHOP"
         }
       ]
     },
@@ -501,7 +528,7 @@
         {
           "command": "join_party",
           "character_key": "Liza",
-          "optional": false
+          "optional": true
         }
       ]
     }

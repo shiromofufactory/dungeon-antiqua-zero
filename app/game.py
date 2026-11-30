@@ -1939,6 +1939,10 @@ class Game:
         self.pending_target_arrival = arrival
         return True
 
+    def _apply_world_map_recovery(self) -> None:
+        for member in self.party:
+            member.recover_world_map_entry_ailments()
+
     def _apply_pending_map_destination(self) -> None:
         """Replace the field using the destination resolved before fading."""
 
@@ -1953,8 +1957,7 @@ class Game:
             and getattr(previous_map, "profile", None) in ("town", "dungeon")
         )
         if target_map is getattr(self, "world_map", None):
-            for member in self.party:
-                member.recover_world_map_entry_ailments()
+            self._apply_world_map_recovery()
         self.current_map = target_map
         self.current_sites = WorldSiteCatalog(target_map.sites)
         self.field = FieldMovement(
@@ -2984,8 +2987,7 @@ class Game:
         elif change is GameScreenChange.START_DEBUG_DUNGEON:
             self._apply_debug_dungeon()
         elif change is GameScreenChange.EXIT_DEBUG_DUNGEON:
-            for member in self.party:
-                member.recover_world_map_entry_ailments()
+            self._apply_world_map_recovery()
             self._finish_debug_dungeon()
         elif change is GameScreenChange.SHOW_START_MENU:
             self._show_start_menu()
@@ -3691,6 +3693,11 @@ class Game:
                     if battle_event_finished:
                         self._show_hint_once(FIRST_BATTLE_HINT_ID)
                     elif self.launch_mode is LaunchMode.PLAYTHROUGH:
+                        if (
+                            runner.definition.simple
+                            and getattr(self, "debug_dungeon_scene", None) is None
+                        ):
+                            self._apply_world_map_recovery()
                         self._refresh_playthrough_menu()
                 return
             self.event_effect = effect

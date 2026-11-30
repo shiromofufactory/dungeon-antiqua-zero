@@ -774,6 +774,29 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
                          [("open", "通行許可"), ("trial", "森の入口")])
 
+    def test_playthrough_recovers_without_reviving_when_simple_event_returns_to_field(self):
+        game = self.playthrough()
+        alive, dead = game.party
+        alive.hp, alive.mp, alive.poisoned, alive.paralyzed = 1, 0, True, True
+        dead.hp, dead.mp = 0, 0
+
+        self.assertTrue(game._start_simple_event("test.challenge"))
+        game._start_battle_event(game.event_catalog.battle_start_event("guard"))
+        game.battle_return_result = BattleResult.VICTORY
+        game._apply_battle_return()
+        self.assertEqual((alive.hp, alive.mp, alive.poisoned, alive.paralyzed), (1, 0, True, True))
+        self.assertEqual((dead.hp, dead.mp), (0, 0))
+
+        game._resume_event_after_battle(BattleResult.VICTORY)
+
+        self.assertIn("test.won", game.save_data.event_flags)
+        self.assertIsNone(game.event_runner)
+        self.assertEqual(
+            (alive.hp, alive.mp, alive.poisoned, alive.paralyzed),
+            (alive.max_hp, alive.max_mp, False, False),
+        )
+        self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
+
     def test_playthrough_dungeon_event_resumes_after_registered_battle(self):
         game = self.playthrough()
         game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
@@ -788,6 +811,8 @@ class LaunchModeGameTest(unittest.TestCase):
         game.battle_return_result = BattleResult.VICTORY
         game._apply_battle_return()
         self.assertEqual(scene.progress.current.id, "challenge")
+        member = game.party[0]
+        member.hp, member.mp, member.poisoned = 1, 0, True
         game._resume_event_after_battle(BattleResult.VICTORY)
         self.assertIn("test.won", game.save_data.event_flags)
         self.assertEqual(game.save_data.battle_count, 1)
@@ -796,6 +821,7 @@ class LaunchModeGameTest(unittest.TestCase):
         game.input_reader.poll.return_value = InputState()
         game.update()
         self.assertEqual(scene.progress.current.id, "spring")
+        self.assertEqual((member.hp, member.mp, member.poisoned), (1, 0, True))
 
     @patch("game.play_se")
     def test_playthrough_dungeon_defeat_runs_registered_event_and_abandons_caller(self, _play_se):
