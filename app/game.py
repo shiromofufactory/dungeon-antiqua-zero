@@ -38,7 +38,7 @@ from resources.playthrough import (
     PlaythroughCatalog, PlaythroughEntry, parse_playthrough, read_playthrough_source,
     validate_menu_dungeons,
 )
-from systems.events import SimpleMessageEffect
+from systems.events import SimpleMessageEffect, SubPcLimitReachedEffect
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
@@ -272,6 +272,7 @@ TREASURE_ITEM_TEXT_KEY = "treasure.found_item"
 TREASURE_GOLD_RECEIVED_TEXT_KEY = "treasure.received_gold"
 TREASURE_ITEM_RECEIVED_TEXT_KEY = "treasure.received_item"
 EVENT_ITEM_RECEIVED_TEXT_KEY = "event.received_item"
+EVENT_SUB_PC_LIMIT_TEXT_KEY = "event.join_party.sub_pc_limit_reached"
 TREASURE_CAPACITY_TEXT_KEY = "treasure.capacity_exceeded"
 TREASURE_OPEN_SE_ID = "treasure_open"
 FIELD_POISON_SE_ID = "field_poison"
@@ -3847,6 +3848,15 @@ class Game:
                     fonts=self.fonts,
                 )
                 return
+            if isinstance(effect, SubPcLimitReachedEffect):
+                self.event_message = MessageOverlay(
+                    lines=(self.texts.text(
+                        EVENT_SUB_PC_LIMIT_TEXT_KEY, Localizer(Language.JAPANESE),
+                    ),),
+                    settings=self.settings.with_language(Language.JAPANESE),
+                    fonts=self.fonts,
+                )
+                return
             if isinstance(effect, (MovePartyEffect, MoveActorEffect)):
                 self.event_move_remaining = effect.steps
                 return
@@ -3920,7 +3930,9 @@ class Game:
                     self.event_release_direction = input_state.held_direction
                     self._continue_event()
                 return
-            if isinstance(effect, (MessageEffect, SimpleMessageEffect, ItemReceivedEffect)):
+            if isinstance(effect, (
+                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SubPcLimitReachedEffect,
+            )):
                 if self.event_message is not None and self.event_message.update(
                     input_state
                 ):

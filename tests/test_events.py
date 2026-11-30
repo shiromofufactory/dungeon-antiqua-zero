@@ -37,6 +37,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
+from app.systems.events import SubPcLimitReachedEffect
 
 
 def item_record(
@@ -394,6 +395,46 @@ class EventRunnerTest(unittest.TestCase):
             inventory=self.inventory,
             launch_mode=launch_mode,
         )
+
+    def test_sub_pc_limit_counts_active_subs_and_can_be_changed_by_events(self) -> None:
+        records = (*self.records, *(
+            character_record(key, "SUB") for key in ("Cerion", "A", "B", "C", "D")
+        ), character_record("Guest", "NPC"))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={},
+            active_party=self.party.active_party,
+        )
+
+        def join(key, **options):
+            return {"command": "join_party", "character_key": key, **options}
+
+        self.runner([join(key) for key in ("Cerion", "A", "B", "Guest")]).advance()
+        self.assertEqual(len(self.party.active_party), 5)
+        runner = self.runner([
+            join("Cerion"), join("C", limit_message_id="sample.full"),
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+        message = runner.advance()
+        self.assertEqual(message, MessageEffect("sample.full"))
+        runner.complete_effect(message)
+        self.assertIsNone(runner.advance())
+        self.assertNotIn("C", self.party.character_states)
+        self.assertFalse(self.save_data.event_flags)
+
+        self.runner([{"command": "leave_party", "character_key": "Guest"},
+                     {"command": "set_sub_pc_limit", "limit": 5}, join("C"), join("D")]).advance()
+        self.assertEqual(len(self.party.active_party), 6)
+        self.assertEqual(self.save_data.sub_pc_limit, 5)
+        self.runner([{"command": "set_sub_pc_limit", "limit": 4},
+                     {"command": "leave_party", "character_key": "D"}]).advance()
+        departed = self.party.character_states["D"]
+        runner = self.runner([join("D", optional=True)], launch_mode=LaunchMode.PLAYTHROUGH)
+        choice = runner.advance()
+        self.assertIsInstance(choice, JoinPartyChoiceEffect)
+        runner.complete_join_choice(choice, accepted=True)
+        self.assertIsInstance(runner.advance(), SubPcLimitReachedEffect)
+        self.assertFalse(self.party.contains("D"))
+        self.assertIsNotNone(departed.departure_level)
 
     def test_mutates_state_and_waits_for_external_effects_in_order(self) -> None:
         runner = self.runner(

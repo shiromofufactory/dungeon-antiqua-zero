@@ -336,7 +336,8 @@ npm run events-build
 |---|---|---|---|
 | `set_flag` | `flag_id` | フラグを集合へ追加。同じ値は成功扱いのno-op | field / battle |
 | `clear_flag` | `flag_id` | 指定フラグを集合から削除。未設定でも成功扱いで後続コマンドへ進む | field / battle |
-| `join_party` | `character_key`（任意: `optional`） | キャラクターをパーティ末尾へ加入。任意加入では選択を待機 | fieldのみ |
+| `join_party` | `character_key`（任意は `optional`、本編では `limit_message_id` も指定可） | キャラクターをパーティ末尾へ加入。任意加入では選択を待機 | fieldのみ |
+| `set_sub_pc_limit` | `limit` | セーブするサブPC加入可能数を2〜5人の指定値に変更 | field / battle |
 | `leave_party` | `character_key` | 活動パーティから外し、NPCの着脱可能な装備を所持品へ戻す。成長状態は保持 | fieldのみ |
 | `replace_npc_equipment` | `character_key`, `slot`, `item_key` | 加入済みNPCの指定部位に固定装備を付与し、同フレームで完了 | fieldのみ |
 | `give_item` | `item_key`, `quantity`（任意: `show_message`） | 全数量を一括で追加。通知ONなら閉じるまで待機 | field / battle |
@@ -394,6 +395,11 @@ npm run events-build
   対象とし、未装備の所持数は増やさない。離脱しても記録を維持し、再加入や同じ品で重複登録しない。
 - 活動パーティは1〜6人で、戦闘参加は先頭5人とする。6人時に即時加入を実行するか
   任意加入で「仲間に加える」を選ぶと、状態を変更せずイベントを中断する。
+- サブPCの初加入・再加入では、同行中の `type=SUB` が `sub_pc_limit` に達していれば加入できない。
+  セリオンや控えも、同行中の `type=SUB` として数える。上限を下げた時点で同行中のメンバーはそのままとする。
+  加入できない場合、通しテストは `event.join_party.sub_pc_limit_reached`、本編は指定した
+  `limit_message_id` を表示し、閉じるとイベントを終了する。本編でメッセージIDを省略した場合はそのまま終了する。
+  いずれの場合も加入状態と取得記録は変更せず、後続コマンドは実行しない。
 - `leave_party` は不在なら成功扱いのno-opとする。フィオラと最後の1人は離脱できない。
   本編・簡易イベントともに、離脱で前列が空いたら、残った生存かつ麻痺していないメンバーのうち
   並び順で最初の1人を前列へ繰り上げる。該当者がいない場合は、残った先頭メンバーを前列にする。

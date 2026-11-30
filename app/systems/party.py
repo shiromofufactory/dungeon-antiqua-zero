@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING
 
 if __package__ == "systems":
     from item import Item
-    from member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, FormationRow, Member
+    from member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, CharacterType, FormationRow, Member
     from skill import Skill
+    from state import INITIAL_SUB_PC_LIMIT
 else:
     from ..item import Item
-    from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, FormationRow, Member
+    from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, CharacterType, FormationRow, Member
     from ..skill import Skill
+    from ..state import INITIAL_SUB_PC_LIMIT
 
 if TYPE_CHECKING:
     from .inventory import InventorySystem
@@ -21,6 +23,10 @@ if TYPE_CHECKING:
 
 class PartySystemError(ValueError):
     """Raised when an event requests an invalid membership change."""
+
+
+class SubPcLimitReached(PartySystemError):
+    """Raised when recruiting another SUB would exceed the current limit."""
 
 
 class PartySystem:
@@ -83,6 +89,7 @@ class PartySystem:
         *,
         shared_experience: int = 0,
         proficiency_level_limit: int | None = None,
+        sub_pc_limit: int = INITIAL_SUB_PC_LIMIT,
     ) -> bool:
         if isinstance(shared_experience, bool) or not isinstance(
             shared_experience, int
@@ -93,6 +100,13 @@ class PartySystem:
         self._require_character(character_key)
         if self.contains(character_key):
             return False
+        if self._records[character_key].get("type") == CharacterType.SUB:
+            sub_pc_count = sum(
+                member.definition.character_type is CharacterType.SUB
+                for member in self._active_party
+            )
+            if sub_pc_count >= sub_pc_limit:
+                raise SubPcLimitReached("sub PC recruitment limit reached")
         if len(self._active_party) >= MAX_PARTY_MEMBER_COUNT:
             raise PartySystemError("party is full")
         member = self._prepare_joining_member(
@@ -197,4 +211,4 @@ class PartySystem:
             raise PartySystemError(f"unknown character: {character_key}")
 
 
-__all__ = ["PartySystem", "PartySystemError"]
+__all__ = ["PartySystem", "PartySystemError", "SubPcLimitReached"]

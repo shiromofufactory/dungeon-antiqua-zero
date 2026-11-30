@@ -135,6 +135,40 @@ test('simple events enter Japanese text directly and edit the dynamic monster le
   assert.equal(state.data.events[0].commands[1].level, 2);
 });
 
+test('both event editors can change the sub PC limit and undo the edit', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers } = editor(isPlaythrough);
+    const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'set_sub_pc_limit');
+    assert.deepEqual(savedCommand(), {command: 'set_sub_pc_limit', limit: 3});
+    const html = context.renderCommand(savedCommand(), '0', '', 0);
+    assert.match(html, /value="set_sub_pc_limit" selected>サブPC加入可能数を変更/);
+    assert.match(html, /min="2" max="5"[^>]+data-command-field="limit"/);
+    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'limit'}, value: '2'}});
+    assert.equal(savedCommand().limit, 2);
+    context.undo();
+    assert.equal(savedCommand().limit, 3);
+  }
+});
+
+test('recruitment failure messages can be selected and cleared in story events', () => {
+  const { context, handlers, state } = editor();
+  state.messages = [{message_id: 'sample.full'}];
+  context.addDefaultCommand('');
+  context.changeCommandType('0', 'join_party');
+  const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+  const html = context.renderCommand(savedCommand(), '0', '', 0);
+  assert.match(html, /data-command-field="limit_message_id"[^>]*>.*value="sample.full"/);
+  const change = (value) => handlers.get('change')({
+    target: {dataset: {commandPath: '0', commandField: 'limit_message_id'}, value},
+  });
+  change('sample.full');
+  assert.equal(savedCommand().limit_message_id, 'sample.full');
+  change('');
+  assert.equal(Object.hasOwn(savedCommand(), 'limit_message_id'), false);
+});
+
 test('simple field shows destination names and keeps the referenced ID when an event is renamed', () => {
   const { context, handlers, state, editorNode } = editor(true);
   state.data.events[0].name = '門番との会話';

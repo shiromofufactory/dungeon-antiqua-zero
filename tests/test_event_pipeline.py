@@ -93,6 +93,26 @@ class EventPipelineTest(unittest.TestCase):
             {"unknown_field"},
         )
 
+    def test_sub_pc_limit_and_recruitment_message_compile_and_validate(self) -> None:
+        source = sample_source()
+        limit = {"command": "set_sub_pc_limit", "limit": 2}
+        join = {"command": "join_party", "character_key": "Alvan", "limit_message_id": "sample.greeting"}
+        source["events"][0]["commands"] = [limit, join]
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(compiled).event("sample.greeting").commands, (limit, join))
+        for value in (None, True, 1, "4", 4.0, 6):
+            with self.subTest(value=value):
+                limit["limit"] = value
+                issues = validate_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual([issue.code for issue in issues], ["invalid_sub_pc_limit"])
+                compiled["events"]["sample.greeting"]["commands"][0]["limit"] = value
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
+        limit["limit"] = 4
+        join["limit_message_id"] = "sample.missing"
+        issues = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual([issue.code for issue in issues], ["unknown_message"])
+
     def test_nested_npc_equipment_compiles_and_is_field_only(self) -> None:
         source = sample_source()
         command = {

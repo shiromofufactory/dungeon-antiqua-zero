@@ -12,11 +12,11 @@ from typing import Mapping
 if __package__ == "resources":
     from event_flags import PERMANENT_EVENT_FLAGS
     from item import EquipmentSlot
-    from state import LaunchMode
+    from state import LaunchMode, valid_sub_pc_limit
 else:
     from ..event_flags import PERMANENT_EVENT_FLAGS
     from ..item import EquipmentSlot
-    from ..state import LaunchMode
+    from ..state import LaunchMode, valid_sub_pc_limit
 
 
 EVENT_FORMAT_VERSION = 1
@@ -121,6 +121,11 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
             fields = {"command", "character_key"}
             if command_type == "join_party" and "optional" in command:
                 fields.add("optional")
+            if command_type == "join_party" and not simple and "limit_message_id" in command:
+                fields.add("limit_message_id")
+                message_id = command["limit_message_id"]
+                if not isinstance(message_id, str) or MESSAGE_ID_PATTERN.fullmatch(message_id) is None:
+                    return False
             if (
                 set(command) != fields
                 or not isinstance(command.get("character_key"), str)
@@ -178,6 +183,9 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 return False
         elif simple and command_type == "set_monster_level":
             if set(command) != {"command", "level"} or not valid_monster_level(command.get("level")):
+                return False
+        elif command_type == "set_sub_pc_limit":
+            if set(command) != {"command", "limit"} or not valid_sub_pc_limit(command.get("limit")):
                 return False
         elif command_type in ("play_se", "change_bgm"):
             key = "se_id" if command_type == "play_se" else "bgm_id"

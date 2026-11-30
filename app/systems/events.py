@@ -11,18 +11,18 @@ if __package__ == "systems":
     from item import EquipmentSlot
     from member import Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
-    from state import LaunchMode, SaveData
+    from state import LaunchMode, SaveData, valid_sub_pc_limit
 else:
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
-    from ..state import LaunchMode, SaveData
+    from ..state import LaunchMode, SaveData, valid_sub_pc_limit
 
 from .conditions import evaluate_condition
 from .event_progression import clear_event_flag, set_event_flag
 from .inventory import InventorySystem
-from .party import PartySystem, PartySystemError
+from .party import PartySystem, SubPcLimitReached
 
 
 class EventContext(StrEnum):
@@ -58,6 +58,12 @@ class ItemReceivedEffect:
 class JoinPartyChoiceEffect:
     candidate: Member
     command_path: str
+    limit_message_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SubPcLimitReachedEffect:
+    pass
 
 
 @dataclass(frozen=True)
@@ -139,6 +145,7 @@ EventEffect = (
     | SimpleMessageEffect
     | ItemReceivedEffect
     | JoinPartyChoiceEffect
+    | SubPcLimitReachedEffect
     | PlaySeEffect
     | ChangeBgmEffect
     | StopBgmEffect
@@ -244,22 +251,39 @@ class EventRunner:
     def complete_join_choice(self, effect: JoinPartyChoiceEffect, *, accepted: bool) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
+        next_effect = None
         if accepted:
             try:
-                self._join_party(effect.candidate.definition.key)
+                next_effect = self._join_party(
+                    effect.candidate.definition.key, effect.limit_message_id,
+                )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
+        self._waiting_effect = next_effect
 
-    def _join_party(self, character_key: str) -> None:
-        if self.party.join(
-            character_key,
-            shared_experience=self.save_data.experience,
-            proficiency_level_limit=self.launch_mode.proficiency_level_limit,
-        ):
+    def _join_party(
+        self, character_key: str, limit_message_id: str | None,
+    ) -> MessageEffect | SubPcLimitReachedEffect | None:
+        try:
+            joined = self.party.join(
+                character_key,
+                shared_experience=self.save_data.experience,
+                proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                sub_pc_limit=self.save_data.sub_pc_limit,
+            )
+        except SubPcLimitReached:
+            self._stack.clear()
+            if self.launch_mode is LaunchMode.PLAYTHROUGH:
+                return SubPcLimitReachedEffect()
+            if limit_message_id is not None:
+                return MessageEffect(limit_message_id)
+            return None
+        if joined:
             self.inventory.record_equipment(
                 (self.party.character_states[character_key],)
             )
+        return None
 
     def _execute(
         self,
@@ -282,6 +306,7 @@ class EventRunner:
             if command_type == "join_party":
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
+                limit_message_id = command.get("limit_message_id")
                 if command.get("optional", False):
                     if self.party.contains(character_key):
                         return None
@@ -292,9 +317,9 @@ class EventRunner:
                             proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                         ),
                         command_path=path,
+                        limit_message_id=limit_message_id,
                     )
-                self._join_party(character_key)
-                return None
+                return self._join_party(character_key, limit_message_id)
             if command_type == "leave_party":
                 self._require_field(command_type)
                 self.party.leave(str(command["character_key"]), inventory=self.inventory)
@@ -354,6 +379,12 @@ class EventRunner:
                     raise ValueError("dynamic monster level must be from 2 to 9")
                 self.save_data.monster_level = level
                 return None
+            if command_type == "set_sub_pc_limit":
+                limit = command["limit"]
+                if not valid_sub_pc_limit(limit):
+                    raise ValueError("sub PC recruitment limit must be from 2 to 5")
+                self.save_data.sub_pc_limit = limit
+                return None
             if command_type == "play_se":
                 return PlaySeEffect(str(command["se_id"]))
             if command_type == "change_bgm":
@@ -391,7 +422,7 @@ class EventRunner:
                 return MoveActorEffect(str(command["actor_id"]), self._direction(command["direction"]), int(command["steps"]))
         except EventRuntimeError:
             raise
-        except (KeyError, TypeError, ValueError, PartySystemError) as error:
+        except (KeyError, TypeError, ValueError) as error:
             raise EventRuntimeError(self.event_id, path, str(error)) from error
         raise EventRuntimeError(self.event_id, path, f"unsupported command: {command_type}")
 
@@ -430,6 +461,7 @@ __all__ = [
     "MessageEffect",
     "ItemReceivedEffect",
     "JoinPartyChoiceEffect",
+    "SubPcLimitReachedEffect",
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",

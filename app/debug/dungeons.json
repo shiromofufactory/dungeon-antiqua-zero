@@ -481,7 +481,7 @@
     },
     {
       "id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
-      "name": "大雪原",
+      "name": "大雪原（東）",
       "bgm_id": "da3-snowfield",
       "steps": [
         {
@@ -527,6 +527,67 @@
             "allow_giants": true,
             "allow_large_animals": true
           }
+        },
+        {
+          "id": "simple_event_f214055dafab4dbba7f8ba3691f9f772",
+          "type": "simple_event",
+          "event_id": "dry_run.event_11"
+        }
+      ]
+    },
+    {
+      "id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
+      "name": "大雪原（西）",
+      "bgm_id": "da3-snowfield",
+      "steps": [
+        {
+          "id": "random_encounter_96ceadb9cd0b4647ab7aac6a90f1312d",
+          "type": "random_encounter",
+          "count": 4,
+          "encounter": {
+            "monster_level": "dynamic",
+            "danger": "high",
+            "polarity": "yin",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_c29f1ee48d94440ab1f3ca312c5e3c55",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "PANACEA"
+          }
+        },
+        {
+          "id": "treasure_001aeeb0043e41cca9c316c81724f9aa",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "MANA DROP"
+          }
+        },
+        {
+          "id": "random_encounter_c128bbdf40534126ab5576b1336ecd29",
+          "type": "random_encounter",
+          "count": 4,
+          "encounter": {
+            "monster_level": "dynamic",
+            "danger": "high",
+            "polarity": "yin",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "simple_event_b3944a25debc471d81362c22d39d7eeb",
+          "type": "simple_event",
+          "event_id": "dry_run.event_12"
         }
       ]
     },

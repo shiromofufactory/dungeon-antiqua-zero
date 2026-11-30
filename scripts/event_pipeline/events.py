@@ -13,7 +13,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import EquipmentSlot
 from app.resources.events import SIMPLE_EVENT_EXCLUDED_COMMANDS, simple_message_is_valid, valid_monster_level
-from app.state import LaunchMode
+from app.state import LaunchMode, valid_sub_pc_limit
 
 
 EVENT_SOURCE_FORMAT_VERSION = 1
@@ -233,6 +233,11 @@ def _validate_command_list(
                 fields.add("optional")
                 if not isinstance(command.get("optional", False), bool):
                     _diagnostic(diagnostics, "error", "invalid_optional_join", f"{command_path}.optional", "任意加入はtrueかfalseで指定してください。")
+                if not simple_context and "limit_message_id" in command:
+                    fields.add("limit_message_id")
+                    message_id = command["limit_message_id"]
+                    if not isinstance(message_id, str) or message_id not in message_ids:
+                        _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.limit_message_id", f"存在しないイベントメッセージです: {message_id}")
             _known_fields(command, fields, diagnostics, command_path)
             key = command.get("character_key")
             if not isinstance(key, str) or key not in character_keys:
@@ -309,6 +314,10 @@ def _validate_command_list(
             _known_fields(command, {"command", "level"}, diagnostics, command_path)
             if not valid_monster_level(command.get("level")):
                 _diagnostic(diagnostics, "error", "invalid_monster_level", f"{command_path}.level", "変動モンスターレベルは2〜9の整数で指定してください。")
+        elif command_type == "set_sub_pc_limit":
+            _known_fields(command, {"command", "limit"}, diagnostics, command_path)
+            if not valid_sub_pc_limit(command.get("limit")):
+                _diagnostic(diagnostics, "error", "invalid_sub_pc_limit", f"{command_path}.limit", "サブPC加入可能数は2〜5の整数で指定してください。")
         elif command_type == "play_se":
             _known_fields(command, {"command", "se_id"}, diagnostics, command_path)
             se_id = command.get("se_id")

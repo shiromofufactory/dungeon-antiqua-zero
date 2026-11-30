@@ -35,6 +35,17 @@ UNDEAD_GOBLIN_TRIBES = frozenset(
     (MonsterTribe.UNDEAD, MonsterTribe.GOBLIN)
 )
 HUMAN_MAGE_TRIBES = frozenset((MonsterTribe.HUMAN, MonsterTribe.MAGE))
+_TRIBE_PLACEMENT_PRIORITY = {
+    MonsterTribe.DEMON: 1,
+    MonsterTribe.ANIMATED: 1,
+    MonsterTribe.HUMAN: 2,
+    MonsterTribe.MAGE: 2,
+    MonsterTribe.DRAGON: 3,
+    MonsterTribe.ANIMAL: 4,
+    MonsterTribe.UNDEAD: 4,
+    MonsterTribe.GOBLIN: 4,
+    MonsterTribe.GIANT: 4,
+}
 
 
 class EncounterGenerationError(RuntimeError):
@@ -212,6 +223,7 @@ class EncounterSystem:
             if self._random.randrange(2) == 0:
                 current_level = max(1, current_level - 1)
 
+        selected_monsters.sort(key=lambda monster: _TRIBE_PLACEMENT_PRIORITY[monster.tribe])
         placed_indexes = monster_layout(selected_monsters).monster_indexes
         if not placed_indexes:
             raise EncounterGenerationError("no enemy image fits the battle screen")

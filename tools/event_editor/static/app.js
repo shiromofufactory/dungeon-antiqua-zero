@@ -14,6 +14,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["branch", "条件分岐"],
   ["end_event", "イベント終了"],
   ["join_party", "パーティに加入"],
+  ["set_sub_pc_limit", "サブPC加入可能数を変更"],
   ["leave_party", "パーティから離脱"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
   ["give_item", "アイテムを渡す"],
@@ -818,6 +819,10 @@ function renderCommand(command, path, listPath, index) {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
     if (type === "join_party") {
       fields += field("任意加入", `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
+      if (!isPlaythrough) {
+        fields += field("サブPC上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
+        if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
+      }
     }
   } else if (type === "replace_npc_equipment") {
     const slots = {RIGHT: "右手", LEFT: "左手", HEAD: "頭", BODY: "体", ARM: "腕"};
@@ -838,6 +843,8 @@ function renderCommand(command, path, listPath, index) {
         + renderMessagePreview(command.message_id);
   } else if (type === "set_monster_level") {
     fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
+  } else if (type === "set_sub_pc_limit") {
+    fields = field("加入可能数（2〜5人）", `<input type="number" min="2" max="5" value="${esc(command.limit)}" ${attr("limit")}>`);
   } else if (type === "play_se") {
     fields = field("SE", `<select ${attr("se_id")}>${options(state.catalogs.se_ids || [], command.se_id)}</select>`);
   } else if (type === "change_bgm") {
@@ -1117,6 +1124,7 @@ function defaultCommand(type) {
   if (type === "take_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1};
   if (type === "message") return isPlaythrough ? {command: type, text_ja: []} : one("message_id", messageIds());
   if (type === "set_monster_level") return {command: type, level: 2};
+  if (type === "set_sub_pc_limit") return {command: type, limit: 3};
   if (type === "play_se") return one("se_id", state.catalogs.se_ids);
   if (type === "change_bgm") return one("bgm_id", state.catalogs.bgm_ids);
   if (type === "stop_bgm" || type === "reset_game") return {command: type};
@@ -1446,9 +1454,13 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
+      if (fieldName === "limit_message_id" && !target.value) {
+        delete command.limit_message_id;
+        return;
+      }
       command[fieldName] = ["show_message", "optional"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
-        : ["quantity", "steps", "frames", "percent", "level"].includes(fieldName)
+        : ["quantity", "steps", "frames", "percent", "level", "limit"].includes(fieldName)
         ? Number(target.value)
         : target.value;
       if (command.command === "replace_npc_equipment" && fieldName === "slot") {

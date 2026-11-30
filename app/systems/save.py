@@ -33,12 +33,14 @@ if __package__ == "systems":
         required_experience_for_level,
     )
     from state import (
+        INITIAL_SUB_PC_LIMIT,
         MAX_EXPERIENCE,
         AutoBattleConfig,
         AutoRecoveryConfig,
         AutoRecoveryMethod,
         Difficulty,
         SaveData,
+        valid_sub_pc_limit,
     )
     from systems.inventory import InventorySystem
 else:
@@ -66,12 +68,14 @@ else:
         required_experience_for_level,
     )
     from ..state import (
+        INITIAL_SUB_PC_LIMIT,
         MAX_EXPERIENCE,
         AutoBattleConfig,
         AutoRecoveryConfig,
         AutoRecoveryMethod,
         Difficulty,
         SaveData,
+        valid_sub_pc_limit,
     )
     from .inventory import InventorySystem
 
@@ -204,6 +208,7 @@ def restore_save_document(
         experience=_non_negative_int(progress, "experience", "progress"),
         battle_count=_non_negative_int(progress, "battle_count", "progress"),
         monster_level=_restore_monster_level(progress.get("monster_level", 2)),
+        sub_pc_limit=_validated_sub_pc_limit(progress.get("sub_pc_limit", INITIAL_SUB_PC_LIMIT)),
         encounter_count=_optional_non_negative_int(
             progress,
             "encounter_count",
@@ -681,6 +686,12 @@ def _restore_monster_level(value: object) -> int:
     return value
 
 
+def _validated_sub_pc_limit(value: object) -> int:
+    if not valid_sub_pc_limit(value):
+        raise SaveSystemError("progress.sub_pc_limit must be an integer from 2 to 5")
+    return value
+
+
 def _optional_non_negative_int(
     value: Mapping[str, object],
     key: str,
@@ -887,6 +898,7 @@ def create_save_document(
             "battle_count": save_data.battle_count,
             "encounter_count": save_data.encounter_count,
             "monster_level": _restore_monster_level(save_data.monster_level),
+            "sub_pc_limit": _validated_sub_pc_limit(save_data.sub_pc_limit),
             "difficulty": save_data.difficulty.value,
             "play_time_frames": save_data.play_time_frames,
         },

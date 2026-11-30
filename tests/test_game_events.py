@@ -8,7 +8,10 @@ import unittest
 from unittest.mock import ANY, Mock, call, patch
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
-from game import EVENT_ITEM_RECEIVED_TEXT_KEY, FIRST_DEFEAT_RESTART_HINT_ID, TELEPORT_SE_ID, Game, GameScreenChange
+from game import (
+    EVENT_ITEM_RECEIVED_TEXT_KEY, EVENT_SUB_PC_LIMIT_TEXT_KEY,
+    FIRST_DEFEAT_RESTART_HINT_ID, TELEPORT_SE_ID, Game, GameScreenChange,
+)
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
 from member import EquipmentSlot
@@ -142,6 +145,50 @@ def game_for(
 
 
 class GameEventTriggerTest(unittest.TestCase):
+    def test_playthrough_shows_the_sub_pc_limit_message_and_ends_the_event(self) -> None:
+        game = game_for(None)
+        game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.selected_member_index = 0
+        game._refresh_playthrough_menu = Mock()
+        items, skills = load_mock_items(), load_mock_skills()
+        game.party = load_mock_party(
+            items, skills, character_keys=("Fiora", "Cerion", "Liza"),
+        )
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(),
+            items=items, skills=skills, active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        game.inventory_system = InventorySystem(items)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        message = "これ以上仲間を増やせません"
+        game.texts = TextCatalog.from_records([
+            {"text_key": EVENT_SUB_PC_LIMIT_TEXT_KEY, "text_ja": message},
+        ])
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.join", "name": "仲間を加える", "commands": [
+                    {"command": "set_sub_pc_limit", "limit": 2},
+                    {"command": "join_party", "character_key": "Grim"},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ],
+            }],
+        })
+
+        self.assertTrue(game._start_simple_event("sample.join"))
+        self.assertEqual(game.save_data.sub_pc_limit, 2)
+        original_party = game.party
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, message)
+        game._update_event(InputState(confirm=InputButton(triggered=True, held=True)))
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.last_event_error)
+        self.assertEqual(game.party, original_party)
+        self.assertNotIn("Grim", game.character_states)
+        self.assertFalse(game.save_data.event_flags)
+
     def test_optional_recruitment_previews_and_resumes_field_and_simple_events(self) -> None:
         for simple in (False, True):
             with self.subTest(simple=simple):

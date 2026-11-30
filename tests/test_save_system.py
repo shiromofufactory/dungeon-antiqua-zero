@@ -104,7 +104,9 @@ class SaveSystemTest(unittest.TestCase):
         cls.skills = load_mock_skills()
         cls.all_members = load_mock_party(cls.items, cls.skills)
 
-    def save_document(self, memory=None, *, monster_level=7, auto_battle=AutoBattleConfig()) -> dict[str, object]:
+    def save_document(
+        self, memory=None, *, monster_level=7, sub_pc_limit=3, auto_battle=AutoBattleConfig(),
+    ) -> dict[str, object]:
         inventory = InventorySystem(self.items)
         party = self.all_members[:2]
         character_states = {
@@ -117,6 +119,7 @@ class SaveSystemTest(unittest.TestCase):
                 battle_count=7,
                 encounter_count=83,
                 monster_level=monster_level,
+                sub_pc_limit=sub_pc_limit,
                 auto_battle=auto_battle,
                 difficulty=Difficulty.HARD,
                 play_time_frames=890,
@@ -424,6 +427,7 @@ class SaveSystemTest(unittest.TestCase):
                 "battle_count": 7,
                 "encounter_count": 83,
                 "monster_level": 7,
+                "sub_pc_limit": 3,
                 "difficulty": "hard",
                 "play_time_frames": 890,
             },
@@ -786,6 +790,27 @@ class SaveSystemTest(unittest.TestCase):
                 )
                 self.assertEqual(restored.save_data.monster_level, 2)
                 self.assertNotIn("monster_level", document["progress"])
+
+    def test_sub_pc_limit_round_trips_and_defaults_for_existing_saves(self) -> None:
+        def restore(data):
+            return restore_save_document(
+                data, character_records=load_mock_character_records(),
+                items=self.items, skills=self.skills,
+            )
+
+        document = self.save_document()
+        del document["progress"]["sub_pc_limit"]
+        self.assertEqual(restore(document).save_data.sub_pc_limit, 3)
+        with tempfile.TemporaryDirectory() as directory:
+            repository = SaveRepository(Path(directory))
+            for slot, limit in ((AUTO_SAVE_SLOT, 2), (1, 5)):
+                repository.save(slot, self.save_document(sub_pc_limit=limit))
+                self.assertEqual(restore(repository.load(slot)).save_data.sub_pc_limit, limit)
+        for value in (None, True, "3", 3.0, 1, 6):
+            with self.subTest(value=value):
+                document["progress"]["sub_pc_limit"] = value
+                with self.assertRaisesRegex(SaveSystemError, "progress.sub_pc_limit"):
+                    restore(document)
 
     def test_invalid_saved_monster_levels_are_rejected(self) -> None:
         for value in (None, True, "2", 2.0, -1, 0, 1, 10):

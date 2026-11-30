@@ -542,6 +542,49 @@ class EncounterSystemTest(unittest.TestCase):
 
         self.assertEqual(formation.monster_keys, ("Boar",) * 3)
 
+    def test_formation_sorts_by_tribe_and_preserves_draw_order_within_a_priority(self) -> None:
+        cases = (
+            (
+                ("ANIMAL", "MAGE", "DRAGON", "ANIMATED", "HUMAN"),
+                ("ANIMATED", "MAGE", "HUMAN", "DRAGON", "ANIMAL"),
+            ),
+            (
+                ("GIANT", "GOBLIN", "DEMON", "UNDEAD", "ANIMATED"),
+                ("DEMON", "ANIMATED", "GIANT", "GOBLIN", "UNDEAD"),
+            ),
+        )
+        for draw_order, expected_order in cases:
+            with self.subTest(draw_order=draw_order):
+                random_source = ScriptedRandom(
+                    randrange_values=(0, 1, 0, 1, 0, 1, 0, 1, 0),
+                    randint_values=(1,) * 10,
+                )
+                system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+
+                formation = system.generate_formation(
+                    tuple(monster(tribe, tribe=tribe) for tribe in draw_order),
+                    encounter_settings(), monster_level=3, living_member_count=3,
+                )
+
+                self.assertEqual(formation.monster_keys, expected_order)
+
+    def test_tribe_priority_applies_before_trimming_a_large_square_formation(self) -> None:
+        random_source = ScriptedRandom(
+            randrange_values=(0, 1, 0, 1, 0), randint_values=(1, 1, 1, 1, 1, 5),
+        )
+        system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+
+        formation = system.generate_formation(
+            (
+                monster("Animal"),
+                monster("Dragon", tribe="DRAGON", width=96, height=96),
+                monster("Demon", tribe="DEMON"),
+            ),
+            encounter_settings(), monster_level=3, living_member_count=3,
+        )
+
+        self.assertEqual(formation.monster_keys, ("Demon", "Dragon"))
+
     def test_level_reduction_does_not_go_below_one(self) -> None:
         random_source = ScriptedRandom(
             randrange_values=(0, 0, 0),

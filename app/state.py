@@ -9,6 +9,17 @@ from typing import Mapping
 
 
 MAX_EXPERIENCE = 999_999
+MIN_SUB_PC_LIMIT = 2
+INITIAL_SUB_PC_LIMIT = 3
+MAX_SUB_PC_LIMIT = 5
+
+
+def valid_sub_pc_limit(value: object) -> bool:
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and MIN_SUB_PC_LIMIT <= value <= MAX_SUB_PC_LIMIT
+    )
 
 
 class Language(StrEnum):
@@ -307,6 +318,7 @@ class SaveData:
     monster_records: dict[str, set[str]] = field(default_factory=dict)
     logs: list[dict[str, object]] = field(default_factory=list)
     auto_battle: AutoBattleConfig = field(default_factory=AutoBattleConfig)
+    sub_pc_limit: int = INITIAL_SUB_PC_LIMIT
 
     def __post_init__(self) -> None:
         for name in (
@@ -327,6 +339,8 @@ class SaveData:
             raise TypeError("monster_level must be an integer")
         if not 2 <= self.monster_level <= 9:
             raise ValueError("monster_level must be from 2 to 9")
+        if not valid_sub_pc_limit(self.sub_pc_limit):
+            raise ValueError("sub_pc_limit must be an integer from 2 to 5")
         if not isinstance(self.auto_battle, AutoBattleConfig):
             raise TypeError("auto_battle must be AutoBattleConfig")
         if not isinstance(self.auto_recovery, AutoRecoveryConfig):

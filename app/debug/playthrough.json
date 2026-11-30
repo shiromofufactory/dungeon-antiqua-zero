@@ -158,6 +158,78 @@
         "type": "flag_set",
         "flag_id": "forest_black.test_1"
       }
+    },
+    {
+      "id": "menu_11",
+      "type": "dungeon",
+      "target_id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "lorewick.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_12",
+      "type": "simple_event",
+      "target_id": "dry_run.event_13",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "snowfield.event_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_14",
+      "type": "simple_event",
+      "target_id": "dry_run.event_14",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "snowfield.event_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_13",
+      "type": "dungeon",
+      "target_id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "snowfield.event_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -238,26 +310,6 @@
         }
       ],
       "name": "妖精の里"
-    },
-    {
-      "id": "dry_run.event_10",
-      "name": "イザヨイの村",
-      "commands": [
-        {
-          "command": "recover_party"
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "冒険者を襲う忍者集団の",
-            "噂を聞きました"
-          ]
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "IZAYOI_ARMORY"
-        }
-      ]
     },
     {
       "id": "dry_run.event_2",
@@ -394,9 +446,19 @@
           "else": []
         },
         {
-          "command": "join_party",
-          "character_key": "Sylpha",
-          "optional": true
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "lorewick.event_1"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Sylpha",
+              "optional": true
+            }
+          ],
+          "else": []
         },
         {
           "command": "open_shop",
@@ -619,7 +681,33 @@
           "then": [
             {
               "command": "clear_flag",
-              "flag_id": "eisental_mine.boss_1"
+              "flag_id": "forest_black.test_1"
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "not",
+                "condition": {
+                  "type": "flag_set",
+                  "flag_id": "forest_black.event_1"
+                }
+              },
+              "then": [
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_19"
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "forest_black.event_1"
+                }
+              ],
+              "else": []
+            },
+            {
+              "command": "join_party",
+              "character_key": "Kasumi",
+              "optional": true
             }
           ],
           "else": [
@@ -628,6 +716,95 @@
               "flag_id": "forest_black.test_1"
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_10",
+      "name": "イザヨイの村",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "冒険者を襲う忍者集団の",
+                "噂を聞きました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "IZAYOI_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "IZAYOI_ITEMS"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_11",
+      "name": "大雪原（東）走破",
+      "commands": [
+        {
+          "command": "set_flag",
+          "flag_id": "snowfield.event_1"
+        },
+        {
+          "command": "set_monster_level",
+          "level": 4
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_13",
+      "name": "アイゼンタール",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "EISENTAL_ITEMS"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_12",
+      "name": "大雪原（西）走破",
+      "commands": [
+        {
+          "command": "set_flag",
+          "flag_id": "snowfield.event_2"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_14",
+      "name": "スタインガルド",
+      "commands": [
+        {
+          "command": "message",
+          "text_ja": [
+            "悪魔に襲撃されて壊滅した村です",
+            "ドワーフたちが復興活動しています"
+          ]
+        },
+        {
+          "command": "join_party",
+          "character_key": "Grim",
+          "optional": true
         }
       ]
     }

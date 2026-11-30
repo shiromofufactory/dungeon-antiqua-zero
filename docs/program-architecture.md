@@ -1414,6 +1414,9 @@ NPCの固定装備を決定して交換しようとした場合は候補一覧�
 離脱時の内部LV保存と復活を `Member.record_departure()` に委ねる。再加入時は
 `Member.refresh_rejoining_growth()` で [再加入時の規則](./features/events.md#パーティとアイテム) を適用する。
 `ProficiencyAptitude` は初加入と再加入で共通の内部LVあたりの熟練度係数を提供する。
+サブPC加入上限は `SaveData.sub_pc_limit` が所有する。EventRunnerは加入時に現在値を `PartySystem` へ渡し、
+`PartySystem` はメンバーを新規生成・再加入処理する前に活動パーティの `type=SUB` の人数を検査する。
+EventRunnerは上限超過時に起動モードとコマンドの設定に応じて表示効果を返し、GameがOverlayを開く。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。
 交換の詳細は [イベント仕様](./features/events.md#パーティとアイテム) を参照する。
