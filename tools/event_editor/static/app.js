@@ -812,6 +812,9 @@ function renderCommand(command, path, listPath, index) {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id)}</select>`);
   } else if (type === "join_party" || type === "leave_party") {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
+    if (type === "join_party") {
+      fields += field("任意加入", `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
+    }
   } else if (type === "replace_npc_equipment") {
     const slots = {RIGHT: "右手", LEFT: "左手", HEAD: "頭", BODY: "体", ARM: "腕"};
     const items = state.catalogs.equipment_item_keys_by_slot?.[command.slot] || [];
@@ -1089,7 +1092,8 @@ function defaultCondition(type = "flag_set") {
 function defaultCommand(type) {
   const one = (key, values) => ({command: type, [key]: values?.[0] || ""});
   if (type === "set_flag") return one("flag_id", fullFlags());
-  if (type === "join_party" || type === "leave_party") return one("character_key", state.catalogs.character_keys);
+  if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
+  if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};
   if (type === "give_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1, show_message: false};
   if (type === "take_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1};
@@ -1417,7 +1421,7 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
-      command[fieldName] = fieldName === "show_message" ? target.checked
+      command[fieldName] = ["show_message", "optional"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
         : ["quantity", "steps", "frames", "percent", "level"].includes(fieldName)
         ? Number(target.value)

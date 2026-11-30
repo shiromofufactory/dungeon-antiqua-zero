@@ -9,11 +9,13 @@ from typing import Mapping
 if __package__ == "systems":
     from input import Direction
     from item import EquipmentSlot
+    from member import Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from state import LaunchMode, SaveData
 else:
     from ..input import Direction
     from ..item import EquipmentSlot
+    from ..member import Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..state import LaunchMode, SaveData
 
@@ -50,6 +52,12 @@ class SimpleMessageEffect:
 @dataclass(frozen=True)
 class ItemReceivedEffect:
     item_key: str
+
+
+@dataclass(frozen=True)
+class JoinPartyChoiceEffect:
+    candidate: Member
+    command_path: str
 
 
 @dataclass(frozen=True)
@@ -130,6 +138,7 @@ EventEffect = (
     MessageEffect
     | SimpleMessageEffect
     | ItemReceivedEffect
+    | JoinPartyChoiceEffect
     | PlaySeEffect
     | ChangeBgmEffect
     | StopBgmEffect
@@ -232,6 +241,26 @@ class EventRunner:
             raise EventRuntimeError(self.event_id, "effect", "event effect failed")
         self._waiting_effect = None
 
+    def complete_join_choice(self, effect: JoinPartyChoiceEffect, *, accepted: bool) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if accepted:
+            try:
+                self._join_party(effect.candidate.definition.key)
+            except (KeyError, TypeError, ValueError) as error:
+                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
+
+    def _join_party(self, character_key: str) -> None:
+        if self.party.join(
+            character_key,
+            shared_experience=self.save_data.experience,
+            proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+        ):
+            self.inventory.record_equipment(
+                (self.party.character_states[character_key],)
+            )
+
     def _execute(
         self,
         command: Mapping[str, object],
@@ -248,14 +277,18 @@ class EventRunner:
             if command_type == "join_party":
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
-                if self.party.join(
-                    character_key,
-                    shared_experience=self.save_data.experience,
-                    proficiency_level_limit=self.launch_mode.proficiency_level_limit,
-                ):
-                    self.inventory.record_equipment(
-                        (self.party.character_states[character_key],)
+                if command.get("optional", False):
+                    if self.party.contains(character_key):
+                        return None
+                    return JoinPartyChoiceEffect(
+                        candidate=self.party.preview_join(
+                            character_key,
+                            shared_experience=self.save_data.experience,
+                            proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                        ),
+                        command_path=path,
                     )
+                self._join_party(character_key)
                 return None
             if command_type == "leave_party":
                 self._require_field(command_type)
@@ -391,6 +424,7 @@ __all__ = [
     "FlashScreenEffect",
     "MessageEffect",
     "ItemReceivedEffect",
+    "JoinPartyChoiceEffect",
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",

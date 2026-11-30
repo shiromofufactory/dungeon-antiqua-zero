@@ -190,6 +190,7 @@ class StatusMenuOverlay:
         palette_shifter: PaletteShifter | None = None,
         member_index: int = 0,
         input_device: InputDevice = InputDevice.KEYBOARD,
+        show_page_navigation: bool = False,
         window_factory_class: type[WindowFactory] = WindowFactory,
         window_cursor_class: type[WindowCursor] = WindowCursor,
     ) -> None:
@@ -213,6 +214,7 @@ class StatusMenuOverlay:
         self.faces = faces
         self.palette_shifter = palette_shifter
         self.input_device = input_device
+        self.show_page_navigation = show_page_navigation
         self.window_factory_class = window_factory_class
         self.window_cursor_class = window_cursor_class
         self.phase = StatusSelectionPhase.STATUS
@@ -388,7 +390,7 @@ class StatusMenuOverlay:
                     is ProficiencyAptitude.FAVORED
                 ),
             ),
-            horizontal_navigation=len(self.party) > 1,
+            horizontal_navigation=self.show_page_navigation or len(self.party) > 1,
             active=self.phase is StatusSelectionPhase.STATUS,
         )
 

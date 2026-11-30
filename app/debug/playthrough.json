@@ -63,6 +63,20 @@
         "type": "flag_set",
         "flag_id": "hydra_cave.event_3"
       }
+    },
+    {
+      "id": "menu_5",
+      "type": "simple_event",
+      "target_id": "dry_run.event_5",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "silvalia.event_1"
+      }
+    },
+    {
+      "id": "menu_6",
+      "type": "dungeon",
+      "target_id": "dungeon_b8071247a1f64307980f6f768c338410"
     }
   ],
   "events": [
@@ -148,6 +162,39 @@
       "name": "妖精の里"
     },
     {
+      "id": "dry_run.event_6",
+      "name": "クレスのペット",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "eisental_mine.boss_1"
+          },
+          "then": [],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_5",
+      "name": "ローンウィック",
+      "commands": [
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-city"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "LOREWICK_WEAPONS"
+        },
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-field"
+        }
+      ]
+    },
+    {
       "id": "dry_run.event_2",
       "commands": [
         {
@@ -214,6 +261,36 @@
       "commands": [
         {
           "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "silvalia.event_1"
+          },
+          "then": [],
+          "else": [
+            {
+              "command": "join_party",
+              "character_key": "Dain"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "silvalia.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "賢者の祠のクレスを案内されました",
+                "ダインが加入しました"
+              ]
+            }
+          ]
+        },
+        {
+          "command": "join_party",
+          "character_key": "Sylpha",
+          "optional": true
         },
         {
           "command": "open_shop",

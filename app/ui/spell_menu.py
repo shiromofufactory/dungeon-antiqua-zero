@@ -130,6 +130,7 @@ class SpellMenuOverlay:
         on_invalid_action: Callable[[], None] | None = None,
         on_spell_level_up: Callable[[], None] | None = None,
         proficiency_level_limit: int | None = None,
+        read_only: bool = False,
     ) -> None:
         """Build a DA2-style spell view from menu-owned state."""
 
@@ -179,6 +180,7 @@ class SpellMenuOverlay:
         self.on_invalid_action = on_invalid_action
         self.on_spell_level_up = on_spell_level_up
         self.proficiency_level_limit = proficiency_level_limit
+        self.read_only = read_only
         self.phase = SpellSelectionPhase.CASTER
         self._proficiency_animation: _ProficiencyAnimation | None = None
         self._level_growth_before: dict[
@@ -319,7 +321,7 @@ class SpellMenuOverlay:
                     ),
                 ),
             ),
-            horizontal_navigation=len(self.party) > 1,
+            horizontal_navigation=self.read_only or len(self.party) > 1,
             active=self.phase is SpellSelectionPhase.CASTER,
         )
         self.caster_cursor = WindowCursor(
@@ -537,6 +539,8 @@ class SpellMenuOverlay:
     def _is_supported_menu_spell(self, spell: Spell) -> bool:
         """Return whether the currently implemented camp effect can use it."""
 
+        if self.read_only:
+            return False
         return (
             spell.on_camp
             and not spell.to_enemy
@@ -813,18 +817,19 @@ class SpellMenuOverlay:
             self.caster_cursor.update()
             if input_state.cancel.triggered:
                 return True
-            if input_state.previous_page.triggered:
-                self._switch_member(-1)
-                return False
-            if input_state.next_page.triggered:
-                self._switch_member(1)
-                return False
-            if input_state.navigation is not None:
-                if input_state.navigation.dx < 0:
+            if not self.read_only:
+                if input_state.previous_page.triggered:
                     self._switch_member(-1)
-                elif input_state.navigation.dx > 0:
+                    return False
+                if input_state.next_page.triggered:
                     self._switch_member(1)
-                return False
+                    return False
+                if input_state.navigation is not None:
+                    if input_state.navigation.dx < 0:
+                        self._switch_member(-1)
+                    elif input_state.navigation.dx > 0:
+                        self._switch_member(1)
+                    return False
             if input_state.confirm.triggered:
                 self._enter_spell_selection()
             return False
@@ -834,7 +839,8 @@ class SpellMenuOverlay:
                 self._return_to_caster_selection()
                 return False
             if input_state.confirm.triggered:
-                self._enter_target_selection()
+                if not self.read_only:
+                    self._enter_target_selection()
                 return False
             if self.spell_cursor.update(input_state.navigation):
                 self._refresh_guide()

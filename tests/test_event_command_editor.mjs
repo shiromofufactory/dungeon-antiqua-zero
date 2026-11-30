@@ -392,6 +392,35 @@ test('give item message toggle saves boolean ON/OFF and supports undo without a 
   assert.equal('show_message' in state.data.events[0].commands[0], false);
 });
 
+test('both event editors save and undo optional recruitment and show legacy joins unchecked', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { state, context, handlers } = editor(isPlaythrough);
+    state.catalogs.character_keys = ['Sylpha'];
+    const commands = state.data.events[0].commands;
+    commands.push({command: 'join_party', character_key: 'Sylpha'});
+    const render = () => context.renderCommand(state.data.events[0].commands[0], '0', '', 0);
+    const saved = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const setOptional = (checked) => handlers.get('change')({
+      target: {dataset: {commandField: 'optional', commandPath: '0'}, checked},
+    });
+    assert.match(render(), /任意加入/);
+    assert.match(render(), /type="checkbox"[^>]*data-command-field="optional"/);
+    assert.doesNotMatch(render(), /checked/);
+    setOptional(true);
+    assert.deepEqual(saved(), {command: 'join_party', character_key: 'Sylpha', optional: true});
+    assert.match(render(), /data-command-field="optional"[^>]*checked/);
+    context.undo();
+    assert.equal(saved().optional, undefined);
+    context.redo();
+    setOptional(false);
+    assert.equal(saved().optional, false);
+    context.changeCommandType('0', 'leave_party');
+    assert.doesNotMatch(render(), /data-command-field="optional"/);
+    context.changeCommandType('0', 'join_party');
+    assert.equal(saved().optional, false);
+  }
+});
+
 test('wait uses a six-frame input and saves edited duration as an integer with undo', () => {
   const { state, context, handlers } = editor();
   context.addDefaultCommand('');

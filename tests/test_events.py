@@ -30,6 +30,7 @@ from app.systems import (
     InventorySystem,
     MessageEffect,
     ItemReceivedEffect,
+    JoinPartyChoiceEffect,
     MovePartyEffect,
     OpenShopEffect,
     PartySystem,
@@ -418,6 +419,42 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(runner.advance())
         self.assertTrue(runner.is_complete)
         self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_optional_rejoin_previews_growth_and_applies_it_only_on_acceptance(self) -> None:
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        alvan.hp = 1
+        sword = alvan.proficiency(ProficiencyKind.SWORD)
+        sword.progress = 95
+        self.party.leave("Alvan")
+        self.save_data.experience = required_experience_for_level(3)
+        join = {"command": "join_party", "character_key": "Alvan", "optional": True}
+        runner = self.runner([join, {"command": "set_flag", "flag_id": "sample.done"}])
+
+        offer = runner.advance()
+        self.assertIsInstance(offer, JoinPartyChoiceEffect)
+        self.assertIs(runner.advance(), offer)
+        self.assertFalse(self.party.contains("Alvan"))
+        self.assertFalse(self.save_data.event_flags)
+        self.assertEqual((alvan.departure_level, alvan.hp, sword.progress), (1, 1, 95))
+        self.assertEqual(offer.candidate.internal_level, 3)
+        self.assertEqual(offer.candidate.hp, offer.candidate.max_hp)
+        self.assertEqual(offer.candidate.proficiency(ProficiencyKind.SWORD).progress, 5)
+
+        runner.complete_join_choice(offer, accepted=False)
+        self.assertIsNone(runner.advance())
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+        self.assertEqual((alvan.departure_level, alvan.hp, sword.progress), (1, 1, 95))
+        self.assertFalse(self.party.contains("Alvan"))
+
+        runner = self.runner([join, join])
+        offer = runner.advance()
+        runner.complete_join_choice(offer, accepted=True)
+        self.assertIsNone(runner.advance())
+        self.assertIs(self.party.active_party[-1], alvan)
+        self.assertIsNone(alvan.departure_level)
+        self.assertEqual(alvan.hp, offer.candidate.hp)
+        self.assertEqual(sword.progress, 5)
 
     def test_awakening_upgrades_only_fioras_normal_aptitudes(self) -> None:
         fiora = self.party.active_party[0]

@@ -225,7 +225,12 @@ def _validate_command_list(
             if not isinstance(flag_id, str) or flag_id not in flag_ids:
                 _diagnostic(diagnostics, "error", "unknown_flag", f"{command_path}.flag_id", f"宣言されていないフラグです: {flag_id}")
         elif command_type in ("join_party", "leave_party"):
-            _known_fields(command, {"command", "character_key"}, diagnostics, command_path)
+            fields = {"command", "character_key"}
+            if command_type == "join_party":
+                fields.add("optional")
+                if not isinstance(command.get("optional", False), bool):
+                    _diagnostic(diagnostics, "error", "invalid_optional_join", f"{command_path}.optional", "任意加入はtrueかfalseで指定してください。")
+            _known_fields(command, fields, diagnostics, command_path)
             key = command.get("character_key")
             if not isinstance(key, str) or key not in character_keys:
                 _diagnostic(diagnostics, "error", "unknown_character", f"{command_path}.character_key", f"存在しないキャラクターです: {key}")

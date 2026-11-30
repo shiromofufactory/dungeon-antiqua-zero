@@ -28,6 +28,7 @@ from ui.auto_recovery import AutoRecoveryOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
+from ui.join_party import JoinPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
@@ -171,6 +172,7 @@ from systems import (
     LoadedGameState,
     MessageEffect,
     ItemReceivedEffect,
+    JoinPartyChoiceEffect,
     FaceActorEffect,
     FacePartyEffect,
     MoveActorEffect,
@@ -629,7 +631,7 @@ class Game:
         self._reset_field_actors()
         self.event_runner: EventRunner | None = None
         self.event_effect = None
-        self.event_message: MessageOverlay | None = None
+        self.event_message: MessageOverlay | JoinPartyOverlay | None = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
         self.field_party_annihilated_pending = False
@@ -3790,6 +3792,18 @@ class Game:
                 self.shop_return_to_debug = False
                 self._begin_screen_change(GameScreenChange.OPEN_SHOP)
                 return
+            if isinstance(effect, JoinPartyChoiceEffect):
+                self.event_message = JoinPartyOverlay(
+                    candidate=effect.candidate,
+                    spells=self.spells,
+                    event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
+                    settings=self.settings,
+                    texts=self.texts,
+                    fonts=self.fonts,
+                    faces=self.faces,
+                    palette_shifter=self.palette_shifter,
+                )
+                return
             if isinstance(effect, ItemReceivedEffect):
                 localizer = Localizer(self.settings.language)
                 item = self.items[effect.item_key]
@@ -3886,6 +3900,19 @@ class Game:
                     self.event_effect = None
                     self._continue_event()
                 return
+            if isinstance(effect, JoinPartyChoiceEffect):
+                overlay = self.event_message
+                if not isinstance(overlay, JoinPartyOverlay):
+                    raise EventRuntimeError(runner.event_id, effect.command_path, "join choice is not active")
+                accepted = overlay.update(input_state)
+                if accepted is not None:
+                    runner.complete_join_choice(effect, accepted=accepted)
+                    self.event_effect = None
+                    self.event_message = None
+                    self.event_release_confirm = input_state.confirm.held
+                    self.event_release_direction = input_state.held_direction
+                    self._continue_event()
+                return
             if isinstance(effect, (MessageEffect, SimpleMessageEffect, ItemReceivedEffect)):
                 if self.event_message is not None and self.event_message.update(
                     input_state
@@ -3939,6 +3966,8 @@ class Game:
             KeyError,
             EventRuntimeError,
             EventMessageDataError,
+            SpellMenuDataError,
+            StatusMenuDataError,
             AudioResourceError,
             ValueError,
         ) as error:

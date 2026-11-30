@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import copy
 from typing import TYPE_CHECKING
 
 if __package__ == "systems":
@@ -94,6 +95,36 @@ class PartySystem:
             return False
         if len(self._active_party) >= MAX_PARTY_MEMBER_COUNT:
             raise PartySystemError("party is full")
+        member = self._prepare_joining_member(
+            character_key, shared_experience, proficiency_level_limit,
+        )
+        member.has_joined = True
+        self._character_states[character_key] = member
+        self._active_party = (*self._active_party, member)
+        return True
+
+    def preview_join(
+        self,
+        character_key: str,
+        *,
+        shared_experience: int,
+        proficiency_level_limit: int | None = None,
+    ) -> Member:
+        """Calculate the candidate's joining stats without changing party state."""
+
+        self._require_character(character_key)
+        return self._prepare_joining_member(
+            character_key, shared_experience, proficiency_level_limit, preview=True,
+        )
+
+    def _prepare_joining_member(
+        self,
+        character_key: str,
+        shared_experience: int,
+        proficiency_level_limit: int | None,
+        *,
+        preview: bool = False,
+    ) -> Member:
         member = self._character_states.get(character_key)
         if member is None or not member.has_joined:
             fiora = next(
@@ -108,14 +139,17 @@ class PartySystem:
                 fiora_internal_level=fiora.internal_level,
             )
             member.set_joining_experience_offset(shared_experience)
-            self._character_states[character_key] = member
         else:
+            if preview:
+                member = copy(member)
+                member.proficiencies = {
+                    kind: copy(proficiency)
+                    for kind, proficiency in member.proficiencies.items()
+                }
             member.refresh_rejoining_growth(
                 shared_experience, level_limit=proficiency_level_limit,
             )
-        member.has_joined = True
-        self._active_party = (*self._active_party, member)
-        return True
+        return member
 
     def leave(
         self, character_key: str, *, inventory: InventorySystem | None = None,

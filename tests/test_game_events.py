@@ -16,6 +16,8 @@ from resources.maps import MapVisibilityCondition
 from resources import (
     CompiledMap,
     EventCatalog,
+    FontResources,
+    FontRole,
     MapActor,
     MapCell,
     MapEventTrigger,
@@ -25,8 +27,13 @@ from resources import (
 )
 from rendering import FadeThroughBlack, ScreenBrightness
 from rendering.field import FieldRenderer
+from resources.playthrough import parse_playthrough
 from scenes.battle import BattleEncounter, BattlePhase, BattleResult
-from state import LaunchMode, SaveData, Settings
+from state import Language, LaunchMode, SaveData, Settings
+from text_catalog import TextCatalog
+from ui import DISABLED_COLOR
+from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
+from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
 from systems import (
     StopBgmEffect,
     ChangeBrightnessEffect,
@@ -48,10 +55,12 @@ from systems import (
     TreasureSystem,
 )
 from tests.game_data_fixtures import (
+    load_fixture_records,
     load_mock_character_records,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
+    load_mock_spells,
 )
 
 
@@ -133,6 +142,141 @@ def game_for(
 
 
 class GameEventTriggerTest(unittest.TestCase):
+    def test_optional_recruitment_previews_and_resumes_field_and_simple_events(self) -> None:
+        for simple in (False, True):
+            with self.subTest(simple=simple):
+                game = game_for(None)
+                game.launch_mode = LaunchMode.PLAYTHROUGH if simple else LaunchMode.NORMAL
+                game.selected_member_index = 0
+                game.alert = Mock()
+                game._refresh_playthrough_menu = Mock()
+                items, skills = load_mock_items(), load_mock_skills()
+                game.party = load_mock_party(items, skills, character_keys=("Fiora",))
+                game.party_system = PartySystem(
+                    character_records=load_mock_character_records(),
+                    items=items, skills=skills, active_party=game.party,
+                )
+                game.character_states = game.party_system.character_states
+                game.inventory_system = InventorySystem(items)
+                game.spells = load_mock_spells()
+                game.settings = Settings()
+                game.fonts = FontResources()
+                game.faces = object()
+                game.palette_shifter = None
+                game.texts = TextCatalog.from_records([
+                    *load_fixture_records("texts.json"),
+                    {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
+                    {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
+                    {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
+                    {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
+                ])
+                commands = [
+                    {"command": "join_party", "character_key": "Alvan", "optional": True},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ]
+                if simple:
+                    game.playthrough_catalog = parse_playthrough({
+                        "format_version": 1, "menu": [],
+                        "events": [{"id": "sample.join", "name": "任意加入", "commands": commands}],
+                    })
+                    self.assertTrue(game._start_simple_event("sample.join"))
+                else:
+                    game.event_catalog = EventCatalog.from_document({
+                        "format_version": 1, "source_sha256": "0" * 64, "flags": ["sample.done"],
+                        "events": {"sample.join": {"commands": commands}},
+                    })
+                    self.assertTrue(Game._start_field_event(game, "sample.join"))
+
+                overlay = game.event_message
+                self.assertEqual(overlay.message_window.texts[0].text, "アルヴァンをパーティに加えますか？")
+                self.assertEqual(
+                    [text.text for text in overlay.choice_window.texts],
+                    ["仲間に加える", "ステータスを確認", "仲間に加えない"],
+                )
+                dialog_font = game.fonts.font_for(Language.JAPANESE, role=FontRole.LARGE)
+                for window in (overlay.message_window, overlay.choice_window):
+                    for placement in window.texts:
+                        self.assertIs(placement.font, dialog_font)
+                self.assertEqual(overlay.choice_window.pixel_x + overlay.choice_window.pixel_width / 2, 128)
+                self.assertEqual(overlay.choice_window.pixel_y + overlay.choice_window.pixel_height / 2, 120)
+                confirm = InputState(confirm=InputButton(triggered=True, held=True))
+                cancel = InputState(cancel=InputButton(triggered=True, held=True))
+                down = InputState(navigation=Direction.DOWN)
+                game._update_event(down)
+                game._update_event(confirm)
+                candidate = overlay.preview.member
+                self.assertIsInstance(overlay.preview, StatusMenuOverlay)
+                self.assertEqual(candidate.definition.key, "Alvan")
+                game._update_event(confirm)
+                self.assertIs(overlay.preview.phase, StatusSelectionPhase.SKILL)
+                self.assertTrue(overlay.preview.skill_description_window.texts)
+
+                right = InputState(navigation=Direction.RIGHT)
+                left = InputState(navigation=Direction.LEFT)
+                game._update_event(right)
+                self.assertIs(overlay.preview.phase, StatusSelectionPhase.SKILL)
+                game._update_event(cancel)
+                self.assertIsInstance(overlay.preview, StatusMenuOverlay)
+                self.assertIs(overlay.preview.phase, StatusSelectionPhase.STATUS)
+                self.assertIsNone(overlay.preview.skill_description_window)
+
+                game._update_event(right)
+                spells = overlay.preview
+                self.assertIsInstance(spells, SpellMenuOverlay)
+                self.assertIs(spells.member, candidate)
+                self.assertIs(spells.phase, SpellSelectionPhase.CASTER)
+                self.assertTrue(spells.caster_cursor.active)
+                self.assertTrue(spells.member_window.active)
+                self.assertFalse(spells.spell_cursor.active)
+                self.assertFalse(spells.guide_window.texts)
+                self.assertTrue(spells.spell_window.texts)
+                self.assertTrue(all(text.color == DISABLED_COLOR for text in spells.spell_window.texts))
+
+                game._update_event(confirm)
+                self.assertIs(spells.phase, SpellSelectionPhase.SPELL)
+                self.assertFalse(spells.caster_cursor.active)
+                self.assertTrue(spells.spell_cursor.active)
+                spell_before = spells.selected_spell
+                guide_before = spells.guide_window.texts
+                game._update_event(right)
+                self.assertIs(overlay.preview, spells)
+                self.assertIsNot(spells.selected_spell, spell_before)
+                self.assertTrue(spells.guide_window.texts)
+                self.assertNotEqual(spells.guide_window.texts, guide_before)
+                game._update_event(left)
+                self.assertIs(overlay.preview, spells)
+                self.assertIs(spells.selected_spell, spell_before)
+                mp_before = candidate.mp
+                game._update_event(confirm)
+                self.assertEqual(candidate.mp, mp_before)
+                self.assertIs(spells.phase, SpellSelectionPhase.SPELL)
+
+                game._update_event(cancel)
+                self.assertIs(overlay.preview, spells)
+                self.assertIs(spells.phase, SpellSelectionPhase.CASTER)
+                self.assertTrue(spells.caster_cursor.active)
+                self.assertFalse(spells.spell_cursor.active)
+                self.assertFalse(spells.guide_window.texts)
+                game._update_event(left)
+                self.assertIsInstance(overlay.preview, StatusMenuOverlay)
+                if simple:
+                    game._update_event(right)
+                    self.assertIsInstance(overlay.preview, SpellMenuOverlay)
+                game._update_event(cancel)
+                self.assertIsNone(overlay.preview)
+                self.assertEqual(overlay.cursor.selected_index, 1)
+                self.assertNotIn("Alvan", game.character_states)
+                self.assertFalse(game.inventory_system.recorded_items)
+                self.assertFalse(game.save_data.event_flags)
+
+                game._update_event(down if simple else InputState(navigation=Direction.UP))
+                game._update_event(confirm)
+                self.assertIsNone(game.event_runner)
+                self.assertIsNone(game.event_message)
+                self.assertEqual(game.save_data.event_flags, {"sample.done"})
+                self.assertEqual(game.party_system.contains("Alvan"), not simple)
+                self.assertEqual(items["GREAT SWORD"] in game.inventory_system.recorded_items, not simple)
+
     def test_field_event_equips_rejoining_npc_and_preserves_join_on_capacity_failure(self) -> None:
         items = load_mock_items()
         skills = load_mock_skills()

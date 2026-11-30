@@ -112,9 +112,15 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
             ) or FLAG_ID_PATTERN.fullmatch(command["flag_id"]) is None:
                 return False
         elif command_type in ("join_party", "leave_party"):
-            if set(command) != {"command", "character_key"} or not isinstance(
-                command.get("character_key"), str
-            ) or not command["character_key"]:
+            fields = {"command", "character_key"}
+            if command_type == "join_party" and "optional" in command:
+                fields.add("optional")
+            if (
+                set(command) != fields
+                or not isinstance(command.get("character_key"), str)
+                or not command["character_key"]
+                or ("optional" in fields and not isinstance(command["optional"], bool))
+            ):
                 return False
         elif command_type == "replace_npc_equipment":
             if (

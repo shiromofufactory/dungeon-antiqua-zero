@@ -51,6 +51,27 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_join_party_compiles_only_boolean_optional_values(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        for option in ({}, {"optional": False}, {"optional": True}):
+            with self.subTest(option=option):
+                command = {"command": "join_party", "character_key": "Alvan", **option}
+                event["commands"] = [command]
+                document = compile_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, (command,))
+
+        event["commands"] = [{"command": "join_party", "character_key": "Alvan", "optional": "false"}]
+        self.assertEqual(
+            {diagnostic.code for diagnostic in validate_event_sources({"sample": source}, **CATALOGS)},
+            {"invalid_optional_join"},
+        )
+        event["commands"][0].update(command="leave_party", optional=True)
+        self.assertEqual(
+            {diagnostic.code for diagnostic in validate_event_sources({"sample": source}, **CATALOGS)},
+            {"unknown_field"},
+        )
+
     def test_nested_npc_equipment_compiles_and_is_field_only(self) -> None:
         source = sample_source()
         command = {
