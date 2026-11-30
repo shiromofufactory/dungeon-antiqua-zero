@@ -111,7 +111,7 @@ npm run events-build
       "type": "all",
       "conditions": [
         {"type": "flag_set", "flag_id": "quest.started"},
-        {"type": "not", "condition": {"type": "flag_set", "flag_id": "quest.done"}}
+        {"type": "flag_not_set", "flag_id": "quest.done"}
       ]
     },
     "message_id": "mission.explore_nector"
@@ -234,7 +234,7 @@ npm run events-build
 | `progress.revive2_unsealed` | 大雪原の聖術封印解除イベント | リヴァイヴ2を解放 |
 | `progress.abyss_nova_unsealed` | 漆黒の森の冥術封印解除イベント | アビスノヴァを解放 |
 
-- 設定はイベントの `set_flag` を使用し、条件判定は通常の `flag_set` を使用する。
+- 設定はイベントの `set_flag` を使用し、条件判定には通常のフラグ条件を使用する。
   覚醒時の武器・呪文レベルと熟練度は引き継ぐ。適性0の種別は引き続き使用不可となる。
   試遊版・体験版の成長上限も適用する。
 - 封印は3種類が独立している。各呪文は解放時点から、対応する術の適性がある仲間が
@@ -283,6 +283,7 @@ npm run events-build
 | `type` | 必須属性 | 真になる条件 |
 |---|---|---|
 | `flag_set` | `flag_id` | `SaveData.event_flags` にグローバルフラグIDがある |
+| `flag_not_set` | `flag_id` | `SaveData.event_flags` にグローバルフラグIDがない |
 | `member_in_party` | `character_key` | 現在の活動パーティにキャラクターがいる |
 | `any_member_dead` | なし | 現在の活動パーティの誰かが死亡状態（`Member.is_dead`、HPが0）である |
 | `item_at_least` | `item_key`, `quantity` | 装備中を除くインベントリに指定数以上ある |
@@ -291,7 +292,8 @@ npm run events-build
 | `any` | `conditions` | 1件以上のいずれかの子条件が真 |
 | `not` | `condition` | 子条件が偽 |
 
-不在、未所持、未設定は専用の重複conditionを増やさず `not` で表す。
+フラグ未設定は `flag_not_set` で直接指定できる。エディタで `flag_set` と `flag_not_set` を切り替えると、選択中のフラグを引き継ぐ。
+キャラクターの不在やアイテムの未所持には `not` を使う。`not` と `flag_set` を組み合わせた条件も読み込める。
 `any_member_dead` はエディタで「誰かが死亡状態のとき」と表示し、追加の属性を持たない。
 活動パーティ全員を判定し、離脱済みのキャラクターは含めない。全員生存の条件は `not` で表す。
 `launch_mode` はエディタで「起動モード」と表示し、通常・試遊版・体験版・βテスト版・通しテストから選ぶ。
@@ -1113,7 +1115,7 @@ messageコマンドでは、選択中のメッセージの日本語をゲーム�
 - コマンドと各一覧の並べ替えでは、ピンクの挿入枠が表示されている間はカーソルが枠外にあっても、
   エディタ画面内でのドロップをその枠への移動として扱う。別の有効な挿入枠へ重なると移動先を切り替える。
   ドロップまたはドラッグの中断で枠の強調を解除し、branchの子孫など移動できない位置は強調しない。
-- conditionは「すべて／いずれか／否定／フラグ／メンバー／死亡者の有無／アイテム」の部品で組み立てる。
+- conditionは「すべて／いずれか／否定／フラグ設定済み・未設定／メンバー／死亡者の有無／アイテム／起動モード」の部品で組み立てる。
 - ID変更・削除後は同じvalidatorで全参照を検証し、問題一覧へ不整合を表示する。参照先の
   一括変更とセーブ済みフラグIDの移行は初期版では自動化しない。
 - Undo/Redoは1回のコマンド追加、削除、並べ替え、属性変更を単位とする。

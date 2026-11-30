@@ -67,7 +67,7 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
         )
     if condition_type == "any_member_dead":
         return set(value) == {"type"}
-    if condition_type == "flag_set":
+    if condition_type in ("flag_set", "flag_not_set"):
         return set(value) == {"type", "flag_id"} and isinstance(
             value.get("flag_id"), str
         ) and FLAG_ID_PATTERN.fullmatch(value["flag_id"]) is not None

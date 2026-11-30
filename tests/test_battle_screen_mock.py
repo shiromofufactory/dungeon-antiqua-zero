@@ -285,7 +285,7 @@ from rendering import (
     FadeThroughBlack,
     MonsterDeathAnimation,
 )
-from resources import ImageResources, load_record_array
+from resources import FontResources, ImageResources, load_record_array
 from scenes.battle import BattleEncounter
 from ui import CursorTarget, Window, WindowCursor
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
@@ -5100,9 +5100,10 @@ class BattleScreenMockTest(unittest.TestCase):
                     )
                     self.assertEqual("%FLY%" in detail[1].text, bool(shadow and revealed))
 
-    def test_identify_result_uses_da2_monster_image_position(self) -> None:
+    def test_identify_result_draws_monster_image_and_its_matching_number(self) -> None:
         record = load_fixture_records("monsters.json")[0]
         monster = BattleMockMonster.from_record(record, is_front_row=True)
+        other = BattleMockMonster.from_record(record, is_front_row=True)
         definition = MonsterDefinition.from_record(record)
         window = SimpleNamespace(
             content_x=48,
@@ -5114,15 +5115,18 @@ class BattleScreenMockTest(unittest.TestCase):
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.phase = BattleMockPhase.IDENTIFY_RESULT
         mock.identify_detail_window = window
-        mock.identify_target_index = 0
-        mock.monsters = (monster,)
+        mock.identify_target_index = 1
+        mock.monsters = (other, monster)
+        mock.monster_slot_indexes = (0, 1)
         mock.monster_definitions_by_key = {monster.key: definition}
         mock.monster_images = {monster.key: image}
+        mock._draw_monster_name_number = Mock()
 
         with patch("scenes.battle.pyxel.blt") as blt:
             mock._draw_identify_result()
 
         window.draw.assert_called_once_with()
+        mock._draw_monster_name_number.assert_called_once_with(1, window, window.texts[1])
         blt.assert_called_once_with(
             window.content_x + IDENTIFY_DETAIL_SMALL_IMAGE_X,
             window.content_y + IDENTIFY_DETAIL_IMAGE_Y,
@@ -5133,6 +5137,13 @@ class BattleScreenMockTest(unittest.TestCase):
             definition.height,
             1,
         )
+
+        mock.timeline = (monster, other)
+        mock.timeline_animation_phase = None
+        mock._draw_small_text_with_edge = Mock()
+        with patch("scenes.battle.pyxel.blt"), patch("scenes.battle.pyxel.rect"):
+            mock._draw_timeline()
+        mock._draw_small_text_with_edge.assert_called_once_with(81, 229, "2", DEFAULT_TEXT_COLOR)
 
     def test_identified_monster_keeps_showing_current_hp_below_image(self) -> None:
         monster = _damage_test_monster(hp=25)
@@ -11661,6 +11672,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.party_status_windows = []
         mock.monsters = (SimpleNamespace(is_alive=True),)
         mock.monster_name_windows = [monster_name]
+        mock.monster_name_texts = [WindowText("monster", 0, 0)]
         mock._draw_monster_name_number = Mock()
         mock.escape_message_window = Mock()
         mock.escape_started_message_window = Mock()
@@ -11724,15 +11736,15 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._draw_windows()
         mock.action_popup_window.draw.assert_called_once_with()
 
-    def test_global_command_numbers_match_formation_slots_on_names_and_icons(self) -> None:
+    def test_monster_numbers_skip_empty_slots_and_match_when_names_are_visible(self) -> None:
         scene = BattleScreenMock.__new__(BattleScreenMock)
         first, second, outside_timeline, defeated = (
             _damage_test_monster() for _ in range(4)
         )
         self.assertEqual(first, second)
         defeated.state.defeat()
-        scene.monsters = (first, second, outside_timeline, defeated)
-        scene.monster_slot_indexes = (0, 2, 3, 1)
+        scene.monsters = (first, outside_timeline, second, defeated)
+        scene.monster_slot_indexes = (0, 3, 2, 1)
         allies = tuple(
             BattleMockCharacter(Mock(), 16 * index, 16, 0) for index in range(4)
         )
@@ -11741,17 +11753,20 @@ class BattleScreenMockTest(unittest.TestCase):
         scene.windows = []
         scene.party_status_windows = []
         scene.global_command_window = Mock(is_open=True)
-        scene.phase = BattleMockPhase.GLOBAL_COMMAND
+        scene.command_window = Mock(is_closed=True)
+        scene.action_targets_enemy = True
+        scene.settings = Settings(language=Language.JAPANESE)
+        scene.fonts = FontResources()
         name_font = Mock()
         name_font.text_width.side_effect = {"コブラ": 24, "ワイルドボア": 48}.__getitem__
         scene.monster_name_windows = [
             Window(x, y, 20, 4, font=name_font, transparent=True)
-            for x, y in ((3, 25), (19, 17), (19, 33), (3, 41))
+            for x, y in ((3, 25), (19, 33), (19, 17), (3, 41))
         ]
         scene.monster_name_texts = [
             window.add_text(name, 0, 0)
             for window, name in zip(
-                scene.monster_name_windows, ("コブラ", "コブラ", "ワイルドボア", "コブラ")
+                scene.monster_name_windows, ("コブラ", "ワイルドボア", "コブラ", "コブラ")
             )
         ]
 
@@ -11761,37 +11776,46 @@ class BattleScreenMockTest(unittest.TestCase):
             patch("tools.screen_mocks.battle.pyxel.rect", draw.rect),
             patch("tools.screen_mocks.battle.pyxel.text", draw.text),
         ):
-            scene._draw_timeline()
-            scene._draw_windows()
-
-            for icon_x, number in ((90, "3"), (110, "1")):
-                self.assertLess(
-                    draw.mock_calls.index(call.blt(icon_x, 220, 1, 0, 0, 16, 16, 1)),
-                    draw.mock_calls.index(call.text(icon_x + 11, 229, number, DEFAULT_TEXT_COLOR)),
-                )
-            numbers = [args for args, _ in draw.text.call_args_list if len(args) == 4]
             expected = (
-                (101, 229, "3"), (121, 229, "1"),
-                (38, 103, "1"), (102, 71, "3"), (126, 135, "4"),
+                (101, 229, "2"), (121, 229, "1"),
+                (38, 106, "1"), (126, 138, "3"), (102, 74, "2"),
             )
-            for index, (x, y, number) in enumerate(expected):
-                outline = [
-                    (x + dx, y + dy, number, 0)
-                    for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy
-                ]
-                self.assertEqual(numbers[index * 9:(index + 1) * 9], [
-                    *outline, (x, y, number, DEFAULT_TEXT_COLOR),
-                ])
-            self.assertEqual(len(numbers), len(expected) * 9)
-
-            for phase, is_open in (
-                (BattleMockPhase.GLOBAL_COMMAND, False),
-                (BattleMockPhase.COMMAND, True),
-                (BattleMockPhase.TARGET, False),
+            for phase in (
+                BattleMockPhase.GLOBAL_COMMAND, BattleMockPhase.TARGET,
+                BattleMockPhase.ACTION_TARGET, BattleMockPhase.BOSS_INTRO,
+                BattleMockPhase.INITIAL,
             ):
-                with self.subTest(phase=phase, is_open=is_open):
+                with self.subTest(phase=phase):
                     scene.phase = phase
-                    scene.global_command_window.is_open = is_open
+                    draw.reset_mock()
+                    scene._draw_timeline()
+                    scene._draw_windows()
+
+                    for icon_x, number in ((90, "2"), (110, "1")):
+                        self.assertLess(
+                            draw.mock_calls.index(call.blt(icon_x, 220, 1, 0, 0, 16, 16, 1)),
+                            draw.mock_calls.index(call.text(icon_x + 11, 229, number, DEFAULT_TEXT_COLOR)),
+                        )
+                    numbers = [args for args, _ in draw.text.call_args_list if len(args) == 4]
+                    for index, (x, y, number) in enumerate(expected):
+                        outline = [
+                            (x + dx, y + dy, number, 0)
+                            for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dx or dy
+                        ]
+                        self.assertEqual(numbers[index * 9:(index + 1) * 9], [
+                            *outline, (x, y, number, DEFAULT_TEXT_COLOR),
+                        ])
+                    self.assertEqual(len(numbers), len(expected) * 9)
+
+            scene.global_command_window.is_open = False
+            scene.command_window.is_closed = False
+            scene.action_targets_enemy = False
+            for phase in (
+                BattleMockPhase.GLOBAL_COMMAND, BattleMockPhase.COMMAND,
+                BattleMockPhase.ACTION_TARGET, BattleMockPhase.INITIAL,
+            ):
+                with self.subTest(phase=phase, names_visible=False):
+                    scene.phase = phase
                     draw.reset_mock()
                     scene._draw_timeline()
                     scene._draw_windows()

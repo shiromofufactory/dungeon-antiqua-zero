@@ -251,6 +251,32 @@ test('NPC equipment picks compatible gear and restores the selection with undo',
   assert.equal(saved().item_key, '');
 });
 
+test('the unset flag condition preserves the selected flag and can be undone in both editors', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { state, context, handlers } = editor(isPlaythrough);
+    const flagId = 'story.other';
+    state.flags.push({flag_id: flagId});
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'branch');
+    const change = (field, value) => handlers.get('change')({target: {
+      dataset: {condCommand: '0', condPath: 'condition', condField: field}, value,
+    }});
+    const condition = () => JSON.parse(context.requestBody()).data.events[0].commands[0].condition;
+    change('flag_id', flagId);
+    change('type', 'flag_not_set');
+
+    assert.deepEqual(condition(), {type: 'flag_not_set', flag_id: flagId});
+    const html = context.renderCondition(condition(), '0', 'condition');
+    assert.match(html, /value="flag_not_set" selected>flag_not_set<\/option>/);
+    assert.match(html, /data-cond-field="flag_id".*value="story.other" selected/);
+    assert.doesNotMatch(html, /condition-children/);
+    context.undo();
+    assert.deepEqual(condition(), {type: 'flag_set', flag_id: flagId});
+    context.redo();
+    assert.deepEqual(condition(), {type: 'flag_not_set', flag_id: flagId});
+  }
+});
+
 test('branch death condition saves no attributes and switching types supports undo and redo', () => {
   const { state, context, handlers } = editor();
   context.addDefaultCommand('');

@@ -149,6 +149,25 @@ class EventPipelineTest(unittest.TestCase):
                 with self.assertRaises(EventResourceError):
                     EventCatalog.from_document(compiled)
 
+    def test_flag_not_set_compiles_and_checks_flag_reference(self) -> None:
+        source = sample_source()
+        branch = source["events"][0]["commands"][0]
+        condition = {"type": "flag_not_set", "flag_id": "story.met_alvan"}
+        branch["condition"] = condition
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        loaded = EventCatalog.from_document(compiled)
+        self.assertEqual(loaded.event("sample.greeting").commands[0]["condition"], condition)
+
+        branch["condition"] = {**condition, "flag_id": "story.missing"}
+        diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual([item.code for item in diagnostics], ["unknown_flag"])
+
+        for invalid in ({"type": "flag_not_set"}, {**condition, "condition": {}}, {**condition, "flag_id": True}):
+            with self.subTest(condition=invalid):
+                compiled["events"]["sample.greeting"]["commands"][0]["condition"] = invalid
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
+
     def test_death_condition_compiles_and_loads_without_attributes(self) -> None:
         source = sample_source()
         branch = source["events"][0]["commands"][0]

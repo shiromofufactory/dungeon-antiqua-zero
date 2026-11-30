@@ -130,7 +130,7 @@ def _validate_condition(
             _diagnostic(diagnostics, "error", "invalid_launch_mode", f"{path}.mode", "登録済みの起動モードを選択してください。")
     elif condition_type == "any_member_dead":
         _known_fields(value, {"type"}, diagnostics, path)
-    elif condition_type == "flag_set":
+    elif condition_type in ("flag_set", "flag_not_set"):
         _known_fields(value, {"type", "flag_id"}, diagnostics, path)
         flag_id = value.get("flag_id")
         if not isinstance(flag_id, str) or flag_id not in flag_ids:

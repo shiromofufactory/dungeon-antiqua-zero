@@ -25,6 +25,8 @@ def evaluate_condition(
         return launch_mode == LaunchMode(condition["mode"])
     if condition_type == "flag_set":
         return condition["flag_id"] in save_data.event_flags
+    if condition_type == "flag_not_set":
+        return condition["flag_id"] not in save_data.event_flags
     if condition_type == "member_in_party":
         return party.contains(str(condition["character_key"]))
     if condition_type == "any_member_dead":

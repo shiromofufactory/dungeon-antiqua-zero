@@ -403,6 +403,11 @@
             "type": "item",
             "item_key": "IRON KUNAI"
           }
+        },
+        {
+          "id": "simple_event_d453bf8b68ba4fa2b817ae9f2272cdfa",
+          "type": "simple_event",
+          "event_id": "dry_run.event_6"
         }
       ]
     },

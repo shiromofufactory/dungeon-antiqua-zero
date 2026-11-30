@@ -12449,14 +12449,11 @@ class BattleScene:
     def _draw_identify_result(self) -> None:
         """Draw the identified monster in DA2's battle detail window."""
 
-        if (
-            getattr(self, "phase", None) is not BattlePhase.IDENTIFY_RESULT
-            or getattr(self, "identify_detail_window", None) is None
-            or getattr(self, "identify_target_index", None) is None
-        ):
+        target_index = self._visible_identify_target_index()
+        if target_index is None:
             return
         window = self.identify_detail_window
-        target = self.monsters[self.identify_target_index]
+        target = self.monsters[target_index]
         definition = self.monster_definitions_by_key[target.key]
         _window_grid, image_x = identify_detail_layout(
             target,
@@ -12473,6 +12470,9 @@ class BattleScene:
             definition.height,
             TRANSPARENT_INDEX,
         )
+        if target.is_alive:
+            # The detail window puts the bestiary No. on the line above the name.
+            self._draw_monster_name_number(target_index, window, window.texts[1])
 
     def _draw_background(self) -> None:
         presentation = getattr(self, "action_presentation", None)
@@ -14705,14 +14705,18 @@ class BattleScene:
             self._draw_timeline_interrupt()
             return
 
-        show_monster_numbers = self._global_command_is_open()
+        show_monster_names = self._show_monster_names()
+        identified_index = self._visible_identify_target_index()
+        identified_monster = (
+            self.monsters[identified_index] if identified_index is not None else None
+        )
         for index, entry in enumerate(self.timeline[:TIMELINE_VISIBLE_ENTRY_COUNT]):
             x = TIMELINE_BASE_X + index * TIMELINE_SLOT_SPACING
             self._draw_timeline_entry(entry, x, TIMELINE_BASE_Y)
             if (
-                show_monster_numbers
-                and isinstance(entry, BattleMonster)
+                isinstance(entry, BattleMonster)
                 and entry.is_alive
+                and (show_monster_names or entry is identified_monster)
             ):
                 self._draw_small_text_with_edge(
                     x + TIMELINE_ICON_SIZE - pyxel.FONT_WIDTH - 1,
@@ -14876,28 +14880,45 @@ class BattleScene:
         pyxel.rect(x, y + 17, 16, 1, color)
         pyxel.rect(x, y + 18, 16, 1, color - 1)
 
-    def _global_command_is_open(self) -> bool:
-        window = getattr(self, "global_command_window", None)
+    def _show_monster_names(self) -> bool:
+        """Share the visibility of field name labels with the timeline numbers."""
+        if self.phase is BattlePhase.GLOBAL_COMMAND:
+            window = getattr(self, "global_command_window", None)
+            return window is not None and window.is_open
         return (
-            self.phase is BattlePhase.GLOBAL_COMMAND
-            and window is not None
-            and window.is_open
+            self.phase in (BattlePhase.BOSS_INTRO, BattlePhase.TARGET)
+            or (self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy)
+            or (self.phase is BattlePhase.INITIAL and self.command_window.is_closed)
         )
 
-    def _monster_placement_number(self, index: int) -> str:
-        return str(self._monster_slot_index(index) + 1)
+    def _visible_identify_target_index(self) -> int | None:
+        if (
+            getattr(self, "phase", None) is BattlePhase.IDENTIFY_RESULT
+            and getattr(self, "identify_detail_window", None) is not None
+        ):
+            return getattr(self, "identify_target_index", None)
+        return None
 
-    def _draw_monster_name_number(self, index: int, window: Window) -> None:
-        name = self.monster_name_texts[index]
+    def _monster_placement_number(self, index: int) -> str:
+        slot_index = self._monster_slot_index(index)
+        earlier_living_monsters = sum(
+            1
+            for other_index, monster in enumerate(self.monsters)
+            if monster.is_alive and self._monster_slot_index(other_index) < slot_index
+        )
+        return str(earlier_living_monsters + 1)
+
+    def _draw_monster_name_number(self, index: int, window: Window, name: WindowText) -> None:
         x, y = window.text_position(name)
         name_width = tagged_text_width(
             name.text,
             name.font if name.font is not None else window.font,
             font_spans=name.font_spans,
         )
+        name_line_height = self.fonts.line_height_for(self.settings.language)
         self._draw_small_text_with_edge(
             x + name_width + 2,
-            y + 3,
+            y + name.baseline_offset + name_line_height - pyxel.FONT_HEIGHT,
             self._monster_placement_number(index),
             DEFAULT_TEXT_COLOR,
         )
@@ -14938,21 +14959,13 @@ class BattleScene:
                 continue
             window.draw()
         global_command_window = getattr(self, "global_command_window", None)
-        show_monster_numbers = self._global_command_is_open()
-        show_monster_names = (
-            self.phase in (BattlePhase.BOSS_INTRO, BattlePhase.TARGET)
-            or (self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy)
-            or (self.phase is BattlePhase.INITIAL and self.command_window.is_closed)
-            or show_monster_numbers
-        )
-        if show_monster_names:
+        if self._show_monster_names():
             for index, (monster, window) in enumerate(
                 zip(self.monsters, self.monster_name_windows)
             ):
                 if monster.is_alive:
                     window.draw()
-                    if show_monster_numbers:
-                        self._draw_monster_name_number(index, window)
+                    self._draw_monster_name_number(index, window, self.monster_name_texts[index])
         if (
             self.phase is BattlePhase.ESCAPE_CONFIRMATION
             and self.command_window.is_closed

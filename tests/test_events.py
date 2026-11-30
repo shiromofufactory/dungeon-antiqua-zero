@@ -500,6 +500,25 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(runner.is_complete)
         self.assertEqual(self.inventory.quantity("POTION"), 0)
 
+    def test_flag_not_set_rechecks_flag_after_it_is_set_in_field_and_battle(self) -> None:
+        branch = {
+            "command": "branch", "condition": {"type": "flag_not_set", "flag_id": "sample.done"},
+            "then": [{"command": "message", "message_id": "sample.unset"}],
+            "else": [{"command": "message", "message_id": "sample.set"}],
+        }
+        for context in EventContext:
+            with self.subTest(context=context):
+                self.save_data.event_flags.clear()
+                runner = self.runner([branch, {"command": "set_flag", "flag_id": "sample.done"}, branch])
+                runner.context = context
+
+                effect = runner.advance()
+                self.assertEqual(effect, MessageEffect("sample.unset"))
+                self.assertEqual(self.save_data.event_flags, set())
+                runner.complete_effect(effect)
+                self.assertEqual(runner.advance(), MessageEffect("sample.set"))
+                self.assertEqual(self.save_data.event_flags, {"sample.done"})
+
     def test_branch_detects_dead_active_members_in_field_and_battle(self) -> None:
         self.party.join("Alvan")
         fiora, alvan = self.party.active_party

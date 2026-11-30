@@ -90,11 +90,10 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
+            "type": "flag_not_set",
             "flag_id": "fairy_village.event_1"
           },
-          "then": [],
-          "else": [
+          "then": [
             {
               "command": "recover_party"
             },
@@ -115,7 +114,8 @@
                 "ネクターの森に行きましょう"
               ]
             }
-          ]
+          ],
+          "else": []
         },
         {
           "command": "branch",
@@ -127,11 +127,8 @@
                 "flag_id": "forest_nector.event_5"
               },
               {
-                "type": "not",
-                "condition": {
-                  "type": "flag_set",
-                  "flag_id": "fairy_village.event_2"
-                }
+                "type": "flag_not_set",
+                "flag_id": "fairy_village.event_2"
               }
             ]
           },
@@ -160,39 +157,6 @@
         }
       ],
       "name": "妖精の里"
-    },
-    {
-      "id": "dry_run.event_6",
-      "name": "クレスのペット",
-      "commands": [
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "eisental_mine.boss_1"
-          },
-          "then": [],
-          "else": []
-        }
-      ]
-    },
-    {
-      "id": "dry_run.event_5",
-      "name": "ローンウィック",
-      "commands": [
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-city"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "LOREWICK_WEAPONS"
-        },
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-field"
-        }
-      ]
     },
     {
       "id": "dry_run.event_2",
@@ -247,6 +211,10 @@
           "flag_id": "hydra_cave.event_3"
         },
         {
+          "command": "set_monster_level",
+          "level": 3
+        },
+        {
           "command": "message",
           "text_ja": [
             "アルヴァンがパーティから離脱しました"
@@ -265,11 +233,10 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
+            "type": "flag_not_set",
             "flag_id": "silvalia.event_1"
           },
-          "then": [],
-          "else": [
+          "then": [
             {
               "command": "join_party",
               "character_key": "Dain"
@@ -285,7 +252,8 @@
                 "ダインが加入しました"
               ]
             }
-          ]
+          ],
+          "else": []
         },
         {
           "command": "join_party",
@@ -295,6 +263,65 @@
         {
           "command": "open_shop",
           "shop_key": "SILVALIA_ARMORY"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_5",
+      "name": "ローンウィック",
+      "commands": [
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-city"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "LOREWICK_WEAPONS"
+        },
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-field"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_6",
+      "name": "クレスと会う",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "sages_shrine.event_1"
+          },
+          "then": [
+            {
+              "command": "start_battle",
+              "battle_id": "battle_4"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "sages_shrine.event_1"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "sages_shrine.event_2"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "クレスと会いました",
+                "シルヴァリアに帰りましょう"
+              ]
+            }
+          ],
+          "else": []
         }
       ]
     }

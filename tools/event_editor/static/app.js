@@ -781,7 +781,7 @@ function renderCondition(condition, commandPath, path) {
   let children = "";
   if (type === "launch_mode") {
     fields = field("起動モード", `<select ${attr("mode")}>${[["normal", "通常モード"], ["exhibition", "試遊版モード"], ["demo", "体験版モード"], ["beta", "βテスト版モード"], ["playthrough", "通しテストモード"]].map(([value, label]) => `<option value="${value}" ${value === condition.mode ? "selected" : ""}>${label}</option>`).join("")}</select>`);
-  } else if (type === "flag_set") {
+  } else if (type === "flag_set" || type === "flag_not_set") {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(condition.flag_id)}</select>`);
   } else if (type === "member_in_party") {
     fields = field("メンバー", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], condition.character_key)}</select>`);
@@ -795,7 +795,7 @@ function renderCondition(condition, commandPath, path) {
       <div class="condition-child">${renderCondition(child, commandPath, `${path}/conditions/${index}`)}<button class="danger icon" data-action="delete-condition" data-command-path="${commandPath}" data-condition-path="${path}" data-index="${index}">条件を削除</button></div>
     `).join("")}<button class="icon" data-action="add-condition" data-command-path="${commandPath}" data-condition-path="${path}">子条件を追加</button></div>`;
   }
-  const types = ["flag_set", "member_in_party", "any_member_dead", "item_at_least", "launch_mode", "all", "any", "not"];
+  const types = ["flag_set", "flag_not_set", "member_in_party", "any_member_dead", "item_at_least", "launch_mode", "all", "any", "not"];
   const typeOptions = types.map((value) => `<option value="${value}" ${value === type ? "selected" : ""}>${value === "any_member_dead" ? "誰かが死亡状態のとき" : value === "launch_mode" ? "起動モード" : value}</option>`).join("");
   return `<div class="condition">
     <div class="condition-fields">${field("条件", `<select ${attr("type")}>${typeOptions}</select>`)}${fields}</div>
@@ -1082,7 +1082,7 @@ function addEvent(linkToPendingActor = false) {
 function defaultCondition(type = "flag_set") {
   if (type === "launch_mode") return {type, mode: isPlaythrough ? "playthrough" : "normal"};
   if (type === "any_member_dead") return {type};
-  if (type === "flag_set") return {type, flag_id: fullFlags()[0] || ""};
+  if (type === "flag_set" || type === "flag_not_set") return {type, flag_id: fullFlags()[0] || ""};
   if (type === "member_in_party") return {type, character_key: state.catalogs.character_keys?.[0] || ""};
   if (type === "item_at_least") return {type, item_key: state.catalogs.item_keys?.[0] || "", quantity: 1};
   if (type === "not") return {type, condition: defaultCondition()};
@@ -1438,6 +1438,9 @@ $("event-editor").addEventListener("change", (event) => {
       const fieldName = target.dataset.condField;
       if (fieldName === "type") {
         const replacement = defaultCondition(target.value);
+        if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
+          replacement.flag_id = condition.flag_id;
+        }
         Object.keys(condition).forEach((key) => delete condition[key]);
         Object.assign(condition, replacement);
       } else {
