@@ -222,14 +222,14 @@ class GameEventTriggerTest(unittest.TestCase):
         game._begin_screen_change.assert_called_once_with(GameScreenChange.OPEN_SHOP)
         self.assertNotIn("sample.done", game.save_data.event_flags)
 
-    def test_playthrough_shows_the_sub_pc_limit_message_and_ends_the_event(self) -> None:
+    def test_playthrough_sub_pc_limit_choices_abandon_or_replace_a_member(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
         game.selected_member_index = 0
         game._refresh_playthrough_menu = Mock()
         items, skills = load_mock_items(), load_mock_skills()
         game.party = load_mock_party(
-            items, skills, character_keys=("Fiora", "Cerion", "Liza"),
+            items, skills, character_keys=("Fiora", "Cerion", "Liza", "Kasumi"),
         )
         game.party_system = PartySystem(
             character_records=load_mock_character_records(),
@@ -242,11 +242,12 @@ class GameEventTriggerTest(unittest.TestCase):
         message = "これ以上仲間を増やせません"
         game.texts = TextCatalog.from_records([
             {"text_key": EVENT_SUB_PC_LIMIT_TEXT_KEY, "text_ja": message},
+            {"text_key": "event.join_party.abandon", "text_ja": "あきらめる"},
+            {"text_key": "event.join_party.dismiss", "text_ja": "$MEMBER$と別れる"},
         ])
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{
                 "id": "sample.join", "name": "仲間を加える", "commands": [
-                    {"command": "set_sub_pc_limit", "limit": 2},
                     {"command": "join_party", "character_key": "Grim"},
                     {"command": "set_flag", "flag_id": "sample.done"},
                 ],
@@ -254,17 +255,33 @@ class GameEventTriggerTest(unittest.TestCase):
         })
 
         self.assertTrue(game._start_simple_event("sample.join"))
-        self.assertEqual(game.save_data.sub_pc_limit, 2)
         original_party = game.party
         for _ in range(60):
             game._update_event(InputState())
-        self.assertEqual(game.event_message.window.texts[0].text, message)
-        game._update_event(InputState(confirm=InputButton(triggered=True, held=True)))
+        overlay = game.event_message
+        self.assertEqual(overlay.message.window.texts[0].text, message)
+        self.assertEqual(overlay.choice_window.pixel_height, 64)
+        self.assertEqual([text.text for text in overlay.choice_window.texts], [
+            "あきらめる", "ライザと別れる", "カスミと別れる",
+        ])
+        confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        game._update_event(confirm)
         self.assertIsNone(game.event_runner)
         self.assertIsNone(game.last_event_error)
         self.assertEqual(game.party, original_party)
         self.assertNotIn("Grim", game.character_states)
         self.assertFalse(game.save_data.event_flags)
+
+        self.assertTrue(game._start_simple_event("sample.join"))
+        for _ in range(60):
+            game._update_event(InputState())
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.last_event_error)
+        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Kasumi", "Grim"])
+        self.assertIsNotNone(game.character_states["Liza"].departure_level)
+        self.assertEqual(game.save_data.event_flags, {"sample.done"})
 
     def test_optional_recruitment_previews_and_resumes_field_and_simple_events(self) -> None:
         for simple in (False, True):

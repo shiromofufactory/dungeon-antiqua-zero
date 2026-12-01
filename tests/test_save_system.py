@@ -16,7 +16,7 @@ from tests.game_data_fixtures import (
 from battle_command_memory import BattleCommandMemory
 from debug_dungeon import DungeonCheckpoint
 from battle_commands import BattleCommand
-from event_flags import FIORA_AWAKENED, REVIVE2_UNSEALED
+from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from field import FieldPosition
 from input import Direction
 from state import AutoBattleConfig, Difficulty, SaveData
@@ -833,6 +833,33 @@ class SaveSystemTest(unittest.TestCase):
                 document["progress"]["sub_pc_limit"] = value
                 with self.assertRaisesRegex(SaveSystemError, "progress.sub_pc_limit"):
                     restore(document)
+
+    def test_hideout_flag_and_waiting_member_round_trip(self) -> None:
+        catalog = {"character_records": load_mock_character_records(),
+                   "items": self.items, "skills": self.skills}
+        initial = restore_save_document(self.save_document(sub_pc_limit=2), **catalog)
+        self.assertNotIn(HIDEOUT_ENABLED, initial.save_data.event_flags)
+        initial.save_data.event_flags.add(HIDEOUT_ENABLED)
+        party = PartySystem(
+            **catalog, active_party=initial.active_party,
+            character_states=initial.character_states,
+        )
+        for key in ("Liza", "Kasumi"):
+            party.join(
+                key, shared_experience=initial.save_data.experience,
+                sub_pc_limit=initial.save_data.sub_pc_limit, send_overflow_to_hideout=True,
+            )
+        document = create_save_document(
+            save_data=initial.save_data, active_party=party.active_party,
+            character_states=party.character_states, inventory=initial.inventory,
+            map_id=initial.map_id, position=initial.position, facing=initial.facing,
+        )
+        loaded = restore_save_document(document, **catalog)
+        self.assertIn(HIDEOUT_ENABLED, loaded.save_data.event_flags)
+        self.assertEqual([m.definition.key for m in loaded.active_party], ["Fiora", "Cerion", "Liza"])
+        waiting = loaded.character_states["Kasumi"]
+        self.assertTrue(waiting.has_joined)
+        self.assertEqual(waiting.departure_level, party.character_states["Kasumi"].departure_level)
 
     def test_invalid_saved_monster_levels_are_rejected(self) -> None:
         for value in (None, True, "2", 2.0, -1, 0, 1, 10):

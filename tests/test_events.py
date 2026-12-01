@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.event_flags import FIORA_AWAKENED
+from app.event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED
 from app.input import Direction
 from app.item import Item
 from app.member import (
@@ -37,7 +37,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import SubPcLimitReachedEffect
+from app.systems.events import JoinPartyReplacementEffect
 
 
 def item_record(
@@ -414,9 +414,14 @@ class EventRunnerTest(unittest.TestCase):
             join("Cerion"), join("C", limit_message_id="sample.full"),
             {"command": "set_flag", "flag_id": "sample.done"},
         ])
-        message = runner.advance()
-        self.assertEqual(message, MessageEffect("sample.full"))
-        runner.complete_effect(message)
+        replacement = runner.advance()
+        self.assertIsInstance(replacement, JoinPartyReplacementEffect)
+        self.assertEqual(replacement.message_id, "sample.full")
+        self.assertEqual([member.definition.key for member in replacement.candidates], ["A", "B"])
+        with self.assertRaisesRegex(EventRuntimeError, "character cannot be replaced"):
+            runner.complete_join_replacement(replacement, replace_character_key="Cerion")
+        self.assertTrue(self.party.contains("Cerion"))
+        runner.complete_join_replacement(replacement, replace_character_key=None)
         self.assertIsNone(runner.advance())
         self.assertNotIn("C", self.party.character_states)
         self.assertFalse(self.save_data.event_flags)
@@ -432,9 +437,50 @@ class EventRunnerTest(unittest.TestCase):
         choice = runner.advance()
         self.assertIsInstance(choice, JoinPartyChoiceEffect)
         runner.complete_join_choice(choice, accepted=True)
-        self.assertIsInstance(runner.advance(), SubPcLimitReachedEffect)
+        replacement = runner.advance()
+        self.assertIsInstance(replacement, JoinPartyReplacementEffect)
+        self.assertIsNone(replacement.message_id)
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
+
+    def test_hideout_records_overflow_recruitment_as_joined_and_departed(self) -> None:
+        club = item_record("CLUB", equip_type="RIGHT", subtype="SWORD")
+        self.items[club.key] = club
+        self.inventory = InventorySystem(self.items)
+        recruit = character_record("C", "SUB")
+        recruit["equip_right"] = club.key
+        records = (*self.records, character_record("B", "SUB"), recruit)
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={},
+            active_party=self.party.active_party,
+        )
+        self.save_data.sub_pc_limit = 2
+        runner = self.runner([
+            {"command": "set_flag", "flag_id": HIDEOUT_ENABLED},
+            {"command": "join_party", "character_key": "Alvan"},
+            {"command": "join_party", "character_key": "B"},
+            {"command": "join_party", "character_key": "C", "optional": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+
+        choice = runner.advance()
+        self.assertIsInstance(choice, JoinPartyChoiceEffect)
+        self.assertNotIn("C", self.party.character_states)
+        runner.complete_join_choice(choice, accepted=True)
+        self.assertIsNone(runner.advance())
+        self.assertTrue(runner.is_complete)
+        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Alvan", "B"])
+        self.assertEqual(self.save_data.event_flags, {HIDEOUT_ENABLED, "sample.done"})
+        waiting = self.party.character_states["C"]
+        self.assertTrue(waiting.has_joined)
+        self.assertEqual(waiting.departure_level, waiting.internal_level)
+        self.assertIn(club, self.inventory.recorded_items)
+        self.assertEqual(self.inventory.quantity(club.key), 0)
+
+        self.runner([{"command": "leave_party", "character_key": "B"},
+                     {"command": "join_party", "character_key": "C"}]).advance()
+        self.assertIs(self.party.active_party[-1], waiting)
+        self.assertIsNone(waiting.departure_level)
 
     def test_mutates_state_and_waits_for_external_effects_in_order(self) -> None:
         runner = self.runner(

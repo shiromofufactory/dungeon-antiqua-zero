@@ -7,12 +7,14 @@ from enum import StrEnum
 from typing import Mapping
 
 if __package__ == "systems":
+    from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
     from member import Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from state import LaunchMode, SaveData, valid_sub_pc_limit
 else:
+    from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import Member
@@ -62,8 +64,11 @@ class JoinPartyChoiceEffect:
 
 
 @dataclass(frozen=True)
-class SubPcLimitReachedEffect:
-    pass
+class JoinPartyReplacementEffect:
+    character_key: str
+    candidates: tuple[Member, ...]
+    command_path: str
+    message_id: str | None
 
 
 @dataclass(frozen=True)
@@ -150,7 +155,7 @@ EventEffect = (
     | SimpleMessageEffect
     | ItemReceivedEffect
     | JoinPartyChoiceEffect
-    | SubPcLimitReachedEffect
+    | JoinPartyReplacementEffect
     | PlaySeEffect
     | ChangeBgmEffect
     | StopBgmEffect
@@ -261,30 +266,50 @@ class EventRunner:
         if accepted:
             try:
                 next_effect = self._join_party(
-                    effect.candidate.definition.key, effect.limit_message_id,
+                    effect.candidate.definition.key, effect.command_path, effect.limit_message_id,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
         self._waiting_effect = next_effect
 
+    def complete_join_replacement(
+        self, effect: JoinPartyReplacementEffect, *, replace_character_key: str | None,
+    ) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if replace_character_key is None:
+            self._stack.clear()
+        else:
+            try:
+                self._join_party(
+                    effect.character_key, effect.command_path, effect.message_id,
+                    replace_character_key=replace_character_key,
+                )
+            except (KeyError, TypeError, ValueError) as error:
+                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
+
     def _join_party(
-        self, character_key: str, limit_message_id: str | None,
-    ) -> MessageEffect | SubPcLimitReachedEffect | None:
+        self, character_key: str, path: str, limit_message_id: str | None,
+        *, replace_character_key: str | None = None,
+    ) -> JoinPartyReplacementEffect | None:
         try:
             joined = self.party.join(
                 character_key,
                 shared_experience=self.save_data.experience,
                 proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                 sub_pc_limit=self.save_data.sub_pc_limit,
+                send_overflow_to_hideout=HIDEOUT_ENABLED in self.save_data.event_flags,
+                replace_character_key=replace_character_key,
             )
         except SubPcLimitReached:
-            self._stack.clear()
-            if self.launch_mode is LaunchMode.PLAYTHROUGH:
-                return SubPcLimitReachedEffect()
-            if limit_message_id is not None:
-                return MessageEffect(limit_message_id)
-            return None
+            return JoinPartyReplacementEffect(
+                character_key=character_key,
+                candidates=self.party.sub_pc_replacement_candidates(self.save_data.sub_pc_limit),
+                command_path=path,
+                message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
+            )
         if joined:
             self.inventory.record_equipment(
                 (self.party.character_states[character_key],)
@@ -325,7 +350,7 @@ class EventRunner:
                         command_path=path,
                         limit_message_id=limit_message_id,
                     )
-                return self._join_party(character_key, limit_message_id)
+                return self._join_party(character_key, path, limit_message_id)
             if command_type == "leave_party":
                 self._require_field(command_type)
                 self.party.leave(str(command["character_key"]), inventory=self.inventory)
@@ -470,7 +495,7 @@ __all__ = [
     "MessageEffect",
     "ItemReceivedEffect",
     "JoinPartyChoiceEffect",
-    "SubPcLimitReachedEffect",
+    "JoinPartyReplacementEffect",
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",

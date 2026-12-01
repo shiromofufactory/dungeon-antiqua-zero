@@ -132,6 +132,15 @@ class MessageOverlay:
     def _wait_arrow_is_visible(self) -> bool:
         return self._wait_arrow_frame // EVENT_MESSAGE_WAIT_ARROW_BLINK_FRAMES % 2 == 0
 
+    @property
+    def ready_for_choice(self) -> bool:
+        return (
+            self.window.is_open
+            and not self._scroll_offset_y
+            and self._page_index + 1 == len(self._pages)
+            and self._page_is_complete
+        )
+
     def _visible_page_placements(self) -> tuple[WindowText, ...]:
         remaining = self._visible_character_count
         placements: list[WindowText] = []
@@ -216,7 +225,7 @@ class MessageOverlay:
         self._page_placements = self._create_page_placements()
         self._refresh_visible_text()
 
-    def draw(self) -> None:
+    def draw(self, *, show_wait_arrow: bool = True) -> None:
         if self._scroll_offset_y:
             self.window.draw(text_offset_y=-self._scroll_offset_y)
         else:
@@ -235,7 +244,8 @@ class MessageOverlay:
                 TRANSPARENT_INDEX,
             )
         if (
-            not self._scroll_offset_y
+            show_wait_arrow
+            and not self._scroll_offset_y
             and self._page_is_complete
             and self._wait_arrow_is_visible
         ):

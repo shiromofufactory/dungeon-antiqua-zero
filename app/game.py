@@ -29,7 +29,7 @@ from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
-from ui.join_party import JoinPartyOverlay
+from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
@@ -40,7 +40,7 @@ from resources.playthrough import (
     validate_menu_dungeons,
 )
 from systems.blacksmith import BlacksmithSystem
-from systems.events import OpenBlacksmithEffect, SimpleMessageEffect, SubPcLimitReachedEffect
+from systems.events import JoinPartyReplacementEffect, OpenBlacksmithEffect, SimpleMessageEffect
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
@@ -634,7 +634,9 @@ class Game:
         self._reset_field_actors()
         self.event_runner: EventRunner | None = None
         self.event_effect = None
-        self.event_message: MessageOverlay | JoinPartyOverlay | BlacksmithOverlay | None = None
+        self.event_message: (
+            MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | BlacksmithOverlay | None
+        ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
         self.field_party_annihilated_pending = False
@@ -3853,20 +3855,7 @@ class Game:
                 )
                 return
             if isinstance(effect, MessageEffect):
-                self.event_message = EventMessageOverlay(
-                    message_id=effect.message_id,
-                    settings=self.settings,
-                    messages=self.event_messages,
-                    fonts=self.fonts,
-                    faces=self.faces,
-                    face_positions=self.character_face_positions,
-                )
-                entry = {"message_id": effect.message_id, "arguments": {}}
-                self.save_data.logs[:] = [
-                    log for log in self.save_data.logs if log != entry
-                ]
-                self.save_data.logs.insert(0, entry)
-                del self.save_data.logs[20:]
+                self.event_message = self._create_event_message(effect.message_id)
                 return
             if isinstance(effect, SimpleMessageEffect):
                 self.event_message = MessageOverlay(
@@ -3875,13 +3864,22 @@ class Game:
                     fonts=self.fonts,
                 )
                 return
-            if isinstance(effect, SubPcLimitReachedEffect):
-                self.event_message = MessageOverlay(
-                    lines=(self.texts.text(
-                        EVENT_SUB_PC_LIMIT_TEXT_KEY, Localizer(Language.JAPANESE),
-                    ),),
-                    settings=self.settings.with_language(Language.JAPANESE),
-                    fonts=self.fonts,
+            if isinstance(effect, JoinPartyReplacementEffect):
+                settings = self.settings
+                if self.launch_mode is LaunchMode.PLAYTHROUGH:
+                    settings = settings.with_language(Language.JAPANESE)
+                message = (
+                    self._create_event_message(effect.message_id)
+                    if effect.message_id is not None else MessageOverlay(
+                        lines=(self.texts.text(
+                            EVENT_SUB_PC_LIMIT_TEXT_KEY, Localizer(settings.language),
+                        ),),
+                        settings=settings, fonts=self.fonts,
+                    )
+                )
+                self.event_message = JoinPartyReplacementOverlay(
+                    message=message, candidates=effect.candidates,
+                    settings=settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
             if isinstance(effect, (MovePartyEffect, MoveActorEffect)):
@@ -3890,6 +3888,21 @@ class Game:
             raise EventRuntimeError(
                 runner.event_id, "effect", "unsupported event effect"
             )
+
+    def _create_event_message(self, message_id: str) -> EventMessageOverlay:
+        message = EventMessageOverlay(
+            message_id=message_id,
+            settings=self.settings,
+            messages=self.event_messages,
+            fonts=self.fonts,
+            faces=self.faces,
+            face_positions=self.character_face_positions,
+        )
+        entry = {"message_id": message_id, "arguments": {}}
+        self.save_data.logs[:] = [log for log in self.save_data.logs if log != entry]
+        self.save_data.logs.insert(0, entry)
+        del self.save_data.logs[20:]
+        return message
 
     def _update_event(self, input_state: InputState) -> None:
         runner = self.event_runner
@@ -3944,22 +3957,30 @@ class Game:
                     self.event_effect = None
                     self._continue_event()
                 return
-            if isinstance(effect, JoinPartyChoiceEffect):
+            if isinstance(effect, (JoinPartyChoiceEffect, JoinPartyReplacementEffect)):
                 overlay = self.event_message
-                if not isinstance(overlay, JoinPartyOverlay):
-                    raise EventRuntimeError(runner.event_id, effect.command_path, "join choice is not active")
-                accepted = overlay.update(input_state)
-                if accepted is not None:
+                if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
+                    accepted = overlay.update(input_state)
+                    if accepted is None:
+                        return
                     runner.complete_join_choice(effect, accepted=accepted)
-                    self.event_effect = None
-                    self.event_message = None
-                    self.event_release_confirm = input_state.confirm.held
-                    self.event_release_direction = input_state.held_direction
-                    self._continue_event()
+                elif isinstance(effect, JoinPartyReplacementEffect) and isinstance(overlay, JoinPartyReplacementOverlay):
+                    selection = overlay.update(input_state)
+                    if selection is None:
+                        return
+                    runner.complete_join_replacement(
+                        effect, replace_character_key=None if selection is False else selection,
+                    )
+                else:
+                    raise EventRuntimeError(runner.event_id, effect.command_path, "join choice is not active")
+                self.event_effect = None
+                self.event_message = None
+                self.event_release_confirm = input_state.confirm.held
+                self.event_release_direction = input_state.held_direction
+                self._continue_event()
                 return
             if isinstance(effect, (
-                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SubPcLimitReachedEffect,
-                OpenBlacksmithEffect,
+                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, OpenBlacksmithEffect,
             )):
                 if self.event_message is not None and self.event_message.update(
                     input_state

@@ -8,12 +8,18 @@ from typing import TYPE_CHECKING
 
 if __package__ == "systems":
     from item import Item
-    from member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, CharacterType, FormationRow, Member
+    from member import (
+        CERION_CHARACTER_KEY, FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        CharacterType, FormationRow, Member,
+    )
     from skill import Skill
     from state import INITIAL_SUB_PC_LIMIT
 else:
     from ..item import Item
-    from ..member import FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT, CharacterType, FormationRow, Member
+    from ..member import (
+        CERION_CHARACTER_KEY, FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        CharacterType, FormationRow, Member,
+    )
     from ..skill import Skill
     from ..state import INITIAL_SUB_PC_LIMIT
 
@@ -26,7 +32,7 @@ class PartySystemError(ValueError):
 
 
 class SubPcLimitReached(PartySystemError):
-    """Raised when recruiting another SUB would exceed the current limit."""
+    """Raised when recruiting a SUB would exceed either party capacity limit."""
 
 
 class PartySystem:
@@ -90,6 +96,8 @@ class PartySystem:
         shared_experience: int = 0,
         proficiency_level_limit: int | None = None,
         sub_pc_limit: int = INITIAL_SUB_PC_LIMIT,
+        send_overflow_to_hideout: bool = False,
+        replace_character_key: str | None = None,
     ) -> bool:
         if isinstance(shared_experience, bool) or not isinstance(
             shared_experience, int
@@ -100,22 +108,48 @@ class PartySystem:
         self._require_character(character_key)
         if self.contains(character_key):
             return False
-        if self._records[character_key].get("type") == CharacterType.SUB:
-            sub_pc_count = sum(
-                member.definition.character_type is CharacterType.SUB
-                for member in self._active_party
-            )
-            if sub_pc_count >= sub_pc_limit:
-                raise SubPcLimitReached("sub PC recruitment limit reached")
-        if len(self._active_party) >= MAX_PARTY_MEMBER_COUNT:
+        party_full = len(self._active_party) >= MAX_PARTY_MEMBER_COUNT
+        is_sub = self._records[character_key].get("type") == CharacterType.SUB
+        sub_overflow = is_sub and (party_full or self._sub_pc_count() >= sub_pc_limit)
+        wait_at_hideout = sub_overflow and send_overflow_to_hideout
+        if replace_character_key is not None:
+            if not sub_overflow or wait_at_hideout or not any(
+                member.definition.key == replace_character_key
+                for member in self.sub_pc_replacement_candidates(sub_pc_limit)
+            ):
+                raise PartySystemError("character cannot be replaced for this recruitment")
+            self._require_character(replace_character_key)
+        elif sub_overflow and not wait_at_hideout:
+            raise SubPcLimitReached("sub PC recruitment limit reached")
+        elif party_full and not wait_at_hideout:
             raise PartySystemError("party is full")
         member = self._prepare_joining_member(
             character_key, shared_experience, proficiency_level_limit,
         )
         member.has_joined = True
+        if wait_at_hideout:
+            member.record_departure()
+        else:
+            if replace_character_key is not None:
+                self.leave(replace_character_key)
+            self._active_party = (*self._active_party, member)
         self._character_states[character_key] = member
-        self._active_party = (*self._active_party, member)
         return True
+
+    def _sub_pc_count(self) -> int:
+        return sum(
+            member.definition.character_type is CharacterType.SUB
+            for member in self._active_party
+        )
+
+    def sub_pc_replacement_candidates(self, sub_pc_limit: int) -> tuple[Member, ...]:
+        if self._sub_pc_count() > sub_pc_limit:
+            return ()
+        return tuple(
+            member for member in self._active_party
+            if member.definition.character_type is CharacterType.SUB
+            and member.definition.key != CERION_CHARACTER_KEY
+        )
 
     def preview_join(
         self,
