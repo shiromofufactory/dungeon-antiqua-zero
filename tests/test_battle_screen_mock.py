@@ -5070,8 +5070,10 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         lines = [text.text for text in detail]
 
-        hp_line = next(text for text in lines if text.startswith("ＨＰ"))
+        hp_line = next(text for text in lines if text.startswith("さいだいＨＰ"))
+        mp_line = next(text for text in lines if text.startswith("さいだいＭＰ"))
         self.assertIn(ascii_to_fullwidth(str(definition.max_hp)), hp_line)
+        self.assertIn(ascii_to_fullwidth(str(definition.max_mp)), mp_line)
         self.assertNotIn("？？？？", hp_line)
         self.assertTrue(any(text.startswith("おたから：") for text in lines))
         self.assertFalse(any(text == "おたから：？？？？" for text in lines))
@@ -5105,7 +5107,7 @@ class BattleScreenMockTest(unittest.TestCase):
             scene.identify_effect_elapsed_frame = IDENTIFY_EFFECT_FRAME_COUNT - 1
             scene._update_identify_presentation()
             texts = scene.window_factory.create.call_args.args[-1]
-            return next(text.text for text in texts if text.text.startswith("ＨＰ"))
+            return next(text.text for text in texts if text.text.startswith("さいだいＨＰ"))
 
         self.assertIn("？？？？", identify(0))
         self.assertEqual(scene.save_data.monster_records[monster.key], MONSTER_IDENTIFY_FIELD_KEYS)

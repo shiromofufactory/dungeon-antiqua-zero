@@ -587,13 +587,13 @@
     "text_key": "menu.member.mp", "text_ja": "ＭＰ", "text_en": "MP", "text_zhcn": "ＭＰ"
   },
   {
-    "text_key": "monster_book.hp", "text_ja": "HP    $VALUE$", "text_en": "HP    $VALUE$", "text_zhcn": "HP    $VALUE$"
+    "text_key": "monster_book.hp", "text_ja": "さいだいHP $VALUE$", "text_en": "Max HP $VALUE$", "text_zhcn": "最大HP  $VALUE$"
   },
   {
-    "text_key": "monster_book.level", "text_ja": "グレード  $VALUE$", "text_en": "Grade $VALUE$", "text_zhcn": "等级   $VALUE$"
+    "text_key": "monster_book.level", "text_ja": "グレード   $VALUE$", "text_en": "Grade  $VALUE$", "text_zhcn": "等级    $VALUE$"
   },
   {
-    "text_key": "monster_book.mp", "text_ja": "MP    $VALUE$", "text_en": "MP    $VALUE$", "text_zhcn": "MP    $VALUE$"
+    "text_key": "monster_book.mp", "text_ja": "さいだいMP $VALUE$", "text_en": "Max MP $VALUE$", "text_zhcn": "最大MP  $VALUE$"
   },
   {
     "text_key": "monster_book.number", "text_ja": "No: $NUMBER$", "text_en": "No: $NUMBER$", "text_zhcn": "No: $NUMBER$"

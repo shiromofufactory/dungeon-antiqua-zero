@@ -95,7 +95,7 @@ class BattleMonsterRecordTest(unittest.TestCase):
                         scene._draw_target_affinity_indicators()
                     blt.assert_called_once_with(
                         24, MONSTER_POSITIONS[0][1] + 20,
-                        0, VOID_ICON_SOURCE_X, VOID_ICON_SOURCE_Y, 24, 8, TRANSPARENT_INDEX,
+                        0, VOID_ICON_SOURCE_X, VOID_ICON_SOURCE_Y, 16, 8, TRANSPARENT_INDEX,
                     )
                     with (patch("scenes.battle.pyxel.frame_count", TARGET_AFFINITY_VISIBLE_FRAME_COUNT),
                           patch("scenes.battle.pyxel.blt") as blt):

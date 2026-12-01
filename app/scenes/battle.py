@@ -499,6 +499,7 @@ AFFINITY_ICON_WIDTH = 24
 AFFINITY_ICON_HEIGHT = 8
 VOID_ICON_SOURCE_X = 208
 VOID_ICON_SOURCE_Y = 16
+VOID_ICON_WIDTH = 16
 AFFINITY_POPUP_FRAME_COUNT = len(DA2_DAMAGE_VERTICAL_OFFSETS) * FPS // DA2_REFERENCE_FPS
 TARGET_AFFINITY_BLINK_FRAME_COUNT = 15 * FPS // DA2_REFERENCE_FPS
 TARGET_AFFINITY_VISIBLE_FRAME_COUNT = 12 * FPS // DA2_REFERENCE_FPS
@@ -14441,6 +14442,7 @@ class BattleScene:
         for index in self.selectable_target_indexes:
             if spell is not None and self._enemy_spell_is_void(spell, index):
                 source_x, source_y = VOID_ICON_SOURCE_X, VOID_ICON_SOURCE_Y
+                width = VOID_ICON_WIDTH
             else:
                 affinities = self._target_affinities(index)
                 if not affinities:
@@ -14459,6 +14461,7 @@ class BattleScene:
                     if affinity is SpellAffinity.WEAK
                     else RESIST_ICON_SOURCE_Y
                 )
+                width = AFFINITY_ICON_WIDTH
             monster = self.monsters[index]
             _base_x, base_y = self._monster_base_position(index)
             pyxel.blt(
@@ -14469,7 +14472,7 @@ class BattleScene:
                 0,
                 source_x,
                 source_y,
-                AFFINITY_ICON_WIDTH,
+                width,
                 AFFINITY_ICON_HEIGHT,
                 TRANSPARENT_INDEX,
             )

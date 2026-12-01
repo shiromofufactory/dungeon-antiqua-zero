@@ -17,13 +17,15 @@ from member import EquipmentSlot, ProficiencyKind, required_experience_for_level
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
 from resources import FontResources, TRANSPARENT_INDEX
 from rendering.victory_pose import VICTORY_MOTION_LIMIT, VICTORY_SPRITE_SOURCE_X
-from state import SaveData, Settings
+from state import Language, SaveData, Settings
 from systems import BattleProgression, EnemyProgressionData
 from text_catalog import TextCatalog
 from ui.battle_result import (
     RESULT_AILMENT_SPRITE_SOURCE_X,
     RESULT_ANIMATION_FRAME_COUNT,
+    RESULT_HP_GRID_Y,
     RESULT_INCREMENT_SE_ID,
+    RESULT_NAME_GRID_Y,
     RESULT_SPELL_GRID_Y,
     RESULT_WAIT_FRAME_COUNT,
     RESULT_WEAPON_GRID_Y,
@@ -31,6 +33,7 @@ from ui.battle_result import (
     member_battle_sprite_region,
     result_window_grid,
 )
+from ui.colors import NEGATIVE_COLOR
 from ui.tagged_text import tagged_text_width
 
 
@@ -173,6 +176,91 @@ class BattleResultOverlayTest(unittest.TestCase):
 
         self.assertFalse(self.overlay.update(InputState()))
         self.assertTrue(self.overlay.animation_complete)
+
+    def test_shows_localized_conditions_beside_names_in_both_proficiency_views(self) -> None:
+        party = create_fixture_party(
+            load_mock_items(), load_mock_skills(),
+            character_keys=("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Dain"),
+        )
+        party[1].definition = replace(party[1].definition, names={"name_ja": "カスミノミコ"})
+        party[1].poisoned = True
+        party[2].poisoned = party[2].paralyzed = True
+        party[3].sleeping = 1
+        party[4].confused = 1
+        party[5].hp = 0
+        growth = BattleProgression((EnemyProgressionData(1, 0, 1, 0),)).settle_escape(
+            SaveData(), party,
+        )
+        overlay = BattleResultOverlay(
+            party=party, growth=growth, settings=Settings(), fonts=FontResources(),
+            character_sprites=object(), palette_shifter=self.palette_shifter,
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
+        )
+
+        def headings():
+            return tuple(
+                tuple(text for text in window.texts if text.y == RESULT_NAME_GRID_Y)
+                for window in overlay.windows
+            )
+
+        initial = headings()
+        self.assertEqual(len(initial[0]), 1)
+        self.assertEqual(
+            tuple((condition.text, condition.color) for _, condition in initial[1:]),
+            tuple((text, NEGATIVE_COLOR) for text in (
+                "%POISON%どく", "%PARALIZE%まひ", "%SLEEP%ねむり",
+                "%CONFUSE%こんらん", "%DEATH%しぼう",
+            )),
+        )
+        poisoned_window = overlay.windows[1]
+        name, poison = initial[1]
+        self.assertEqual(name.text, "カスミノミコ")
+        hp = next(text for text in poisoned_window.texts if text.y == RESULT_HP_GRID_Y)
+        hp_x = poisoned_window.text_position(hp)[0]
+        current_hp_prefix = hp.text.partition("／")[0] + "／"
+        max_hp_x = hp_x + tagged_text_width(current_hp_prefix, poisoned_window.font)
+        self.assertEqual(poisoned_window.text_position(poison)[0], max_hp_x)
+        name_x = poisoned_window.text_position(name)[0]
+        self.assertLess(name_x + tagged_text_width(name.text, name.font), max_hp_x)
+
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+        self.assertEqual(headings(), initial)
+        overlay.update(InputState(cancel=InputButton(triggered=True)))
+        self.assertTrue(overlay.show_proficiency_gains)
+        self.assertEqual(headings(), initial)
+
+    def test_keeps_long_localized_name_and_condition_inside_result_window(self) -> None:
+        member = self.party[0]
+        member.definition = replace(member.definition, names={"name_en": "Longfighter"})
+        member.paralyzed = True
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+        for language, expected in (
+            (Language.ENGLISH, "%PARALIZE%Ｐａｒａｌｙｚｅ"),
+            (Language.SIMPLIFIED_CHINESE, "%PARALIZE%麻痹"),
+        ):
+            with self.subTest(language=language):
+                overlay = BattleResultOverlay(
+                    party=self.party, growth=self.overlay.growth,
+                    settings=Settings(language=language), fonts=FontResources(),
+                    character_sprites=object(), palette_shifter=self.palette_shifter,
+                    texts=texts,
+                )
+                window = overlay.windows[0]
+                name, condition = (
+                    text for text in window.texts if text.y == RESULT_NAME_GRID_Y
+                )
+                self.assertTrue(name.text.endswith("…"))
+                self.assertEqual(condition.text, expected)
+                name_right = window.text_position(name)[0] + tagged_text_width(
+                    name.text, name.font, font_spans=name.font_spans,
+                )
+                condition_x = window.text_position(condition)[0]
+                condition_right = condition_x + tagged_text_width(
+                    condition.text, condition.font, font_spans=condition.font_spans,
+                )
+                self.assertLess(name_right, condition_x)
+                self.assertLessEqual(condition_right, window.pixel_width - 4)
 
     def test_accepts_only_confirm_after_animation(self) -> None:
         early_confirm = InputState(confirm=InputButton(triggered=True))

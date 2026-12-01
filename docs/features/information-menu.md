@@ -115,7 +115,7 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
 - 現在言語のモンスター名
 - `term.monster_tribe.*` から解決した種族名
 - グレード（`monsters.json.lv` の値）
-- HPとMPの `？？？？`
+- さいだいHPとさいだいMPの `？？？？`
 
 `profile` と全 `ResistanceType` が `revealed_field_keys` に揃った場合を完全識別とする。
 `treasure_identified` と `treasure_acquired` は完全識別の判定へ含めない。完全識別後は
@@ -133,8 +133,9 @@ Settingsと言語で `TextCatalog` または `EventMessageCatalog` から再解�
   現在言語のアイテム名、どちらもない場合は
   `monster_book.treasure_unknown`
 
-グレードはHPの直前へ置き、値をHP・MPと同じ数値欄へ右揃えする。「おたから」「たいせい」
-「じゃくてん」は開示状態や内容にかかわらず通常色で表示する。
+グレードはさいだいHPの直前へ置く。グレード・さいだいHP・さいだいMPの4桁の数値欄は、
+ラベルの左端から56pxの位置に置き、値を右揃えする。「おたから」「たいせい」「じゃくてん」は
+開示状態や内容にかかわらず通常色で表示する。
 
 画像は `image_id` の `monsters/{image_id}` を使い、詳細Window内のDA2相当位置へ原寸表示する。
 表示名や一覧順から画像を推測しない。

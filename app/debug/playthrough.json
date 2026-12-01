@@ -284,6 +284,24 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_18",
+      "type": "simple_event",
+      "target_id": "dry_run.event_16",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "sages_shrine.event_4"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -997,6 +1015,95 @@
         {
           "command": "open_shop",
           "shop_key": "FROSTHEIM_ITEMS"
+        },
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-field"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_16",
+      "name": "ストーンバラ",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "stoneborough.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "門番が問答無用で襲いかかってきました"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_12"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "stoneborough.event_1"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "stoneborough.event_2"
+          },
+          "then": [
+            {
+              "command": "leave_party",
+              "character_key": "Alphard"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Bartholome"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Cress"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Elika",
+              "optional": false
+            },
+            {
+              "command": "join_party",
+              "character_key": "Iris",
+              "optional": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "stoneborough.event_2"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "クレス・バルトロメ・アルファードが離脱",
+                "エリカ・イリスが加入しました",
+                "悪魔に占領されたリンデンの地に向かいます"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "STONEBOROUGH_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "STONEBOROUGH_ITEMS"
         },
         {
           "command": "change_bgm",

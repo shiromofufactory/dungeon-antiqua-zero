@@ -413,8 +413,8 @@ class InformationMenuOverlayTest(unittest.TestCase):
         self.assertEqual(detail[1], monster.localized_name(overlay.localizer))
         self.assertTrue(detail[3].startswith("グレード"))
         self.assertTrue(detail[3].endswith("１"))
-        self.assertIn("？？？？", detail[4])
-        self.assertIn("？？？？", detail[5])
+        self.assertEqual(detail[4], "さいだいＨＰ　？？？？")
+        self.assertEqual(detail[5], "さいだいＭＰ　？？？？")
         self.assertNotIn("しきべつ　されていません", detail)
         self.assertIn("おたから：？？？？", detail)
         self.assertIn("%FIRE_DISABLED%", detail)
@@ -471,25 +471,14 @@ class InformationMenuOverlayTest(unittest.TestCase):
 
         detail = [text.text for text in overlay.monster_detail_window.texts]
 
-        self.assertTrue(
-            any(text.startswith("ＨＰ") and text.endswith("２５") for text in detail)
-        )
-        self.assertTrue(
-            any(text.startswith("ＭＰ") and text.endswith("０") for text in detail)
-        )
-        self.assertTrue(
-            any(text.startswith("グレード") and text.endswith("１") for text in detail)
-        )
-        grade_index = next(i for i, text in enumerate(detail) if text.startswith("グレード"))
-        hp_index = next(i for i, text in enumerate(detail) if text.startswith("ＨＰ"))
-        mp_index = next(i for i, text in enumerate(detail) if text.startswith("ＭＰ"))
-        self.assertLess(grade_index, hp_index)
-        self.assertLess(hp_index, mp_index)
         self.assertEqual(
-            len(detail[grade_index]),
-            len(detail[hp_index]),
+            detail[3:6],
+            [
+                "グレード" + "　" * 6 + "１",
+                "さいだいＨＰ" + "　" * 3 + "２５",
+                "さいだいＭＰ" + "　" * 4 + "０",
+            ],
         )
-        self.assertEqual(len(detail[grade_index]), len(detail[mp_index]))
         self.assertIn("おたから：？？？？", detail)
         self.assertIn(monster_affinity_icon_row(monster.resistances), detail)
         self.assertIn(monster_affinity_icon_row(monster.weaknesses), detail)
@@ -553,14 +542,14 @@ class InformationMenuOverlayTest(unittest.TestCase):
             str.maketrans("0123456789", "０１２３４５６７８９")
         )
         self.assertTrue(detail[0].endswith(fullwidth_number))
-        hp_line = next(text for text in detail if text.startswith("ＨＰ"))
+        hp_line = next(text for text in detail if text.startswith("さいだいＨＰ"))
         fullwidth_hp = str(monster.max_hp).translate(
             str.maketrans("0123456789", "０１２３４５６７８９")
         )
         self.assertNotIn("？？？？", hp_line)
         self.assertTrue(hp_line.endswith(fullwidth_hp))
         self.assertTrue(
-            any("ＭＰ" in text and "？？？？" not in text for text in detail)
+            any(text.startswith("さいだいＭＰ") and "？？？？" not in text for text in detail)
         )
 
     def test_type_two_boss_hp_requires_the_identified_defeat_record(self) -> None:
@@ -573,8 +562,8 @@ class InformationMenuOverlayTest(unittest.TestCase):
                 overlay = self.create_overlay({monster.key: fields})
                 self.open_monster_book(overlay)
                 detail = [text.text for text in overlay.monster_detail_window.texts]
-                hp_line = next(line for line in detail if line.startswith("ＨＰ"))
-                mp_line = next(line for line in detail if line.startswith("ＭＰ"))
+                hp_line = next(line for line in detail if line.startswith("さいだいＨＰ"))
+                mp_line = next(line for line in detail if line.startswith("さいだいＭＰ"))
                 self.assertEqual("？？？？" in hp_line, not unlocked)
                 self.assertNotIn("？？？？", mp_line)
 

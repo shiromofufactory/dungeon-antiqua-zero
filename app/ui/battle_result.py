@@ -9,7 +9,7 @@ from types import MappingProxyType
 import pyxel
 
 from input import InputAction, InputDevice, InputState
-from localization import Localizer
+from localization import LocalizedText, Localizer
 from member import EquipmentSlot, Member, ProficiencyKind
 from resources import FontResources, TRANSPARENT_INDEX, play_se
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
@@ -23,6 +23,7 @@ from systems.battle_progression import (
     ProficiencySnapshot,
 )
 
+from .colors import NEGATIVE_COLOR
 from .input_icons import input_icon_tag
 from .localized_text import LocalizedWindowTextFactory
 from .spell_learned import SpellLearnedPopup, newly_learned_spells
@@ -43,7 +44,10 @@ RESULT_CHARACTER_SPRITE_HEIGHT = 32
 RESULT_AILMENT_SPRITE_SOURCE_X = 16 * 6
 RESULT_TEXT_GRID_X = 8
 RESULT_NAME_GRID_Y = 2
+RESULT_CONDITION_RIGHT_MARGIN = 4
 RESULT_HP_GRID_Y = 5
+# The maximum HP field follows seven 8px glyphs in the HP line.
+RESULT_MAX_HP_GRID_X = RESULT_TEXT_GRID_X + 14
 RESULT_MP_GRID_Y = 8
 RESULT_WEAPON_GRID_Y = 13
 RESULT_SPELL_GRID_Y = 16
@@ -168,6 +172,7 @@ class BattleResultOverlay:
             for member, old, new in zip(party, growth.before, growth.after)
         )
         self.localizer = Localizer(settings.language)
+        self.texts = texts
         self.localized_texts = LocalizedWindowTextFactory.from_language(
             fonts,
             settings.language,
@@ -309,20 +314,7 @@ class BattleResultOverlay:
             before = self.growth.before[index]
             current = self._snapshot(index)
             window.clear_texts()
-            name = member.definition.localized_name(self.localizer)
-            placement = self.localized_texts.create(
-                name,
-                RESULT_TEXT_GRID_X,
-                RESULT_NAME_GRID_Y,
-            )
-            window.add_text(
-                placement.text,
-                placement.x,
-                placement.y,
-                font=placement.font,
-                baseline_offset=placement.baseline_offset,
-                font_spans=placement.font_spans,
-            )
+            self._add_member_heading(window, member)
             hp_max = pad(current.max_hp, 3)
             if current.max_hp > before.max_hp:
                 hp_max = f"%COL_POSITIVE%{hp_max}%COL_END%"
@@ -353,6 +345,44 @@ class BattleResultOverlay:
             )
             self._add_proficiency_line(
                 window, index, current, _available_spell_kinds(member), RESULT_SPELL_GRID_Y,
+            )
+
+    def _add_member_heading(self, window: Window, member: Member) -> None:
+        name = member.definition.localized_name(self.localizer)
+        condition = "" if self.texts is None else member.status(self.localizer, self.texts)
+        if condition:
+            condition_width = self.localized_texts.text_width(condition)
+            condition_x = min(
+                RESULT_MAX_HP_GRID_X,
+                (window.pixel_width - RESULT_CONDITION_RIGHT_MARGIN - condition_width)
+                // TEXT_GRID_X,
+            )
+            max_name_width = (condition_x - RESULT_TEXT_GRID_X - 1) * TEXT_GRID_X
+            if self.localized_texts.text_width(name) > max_name_width:
+                prefers_wide_font = isinstance(name, LocalizedText) and name.prefers_wide_font
+                for end in range(len(name) - 1, -1, -1):
+                    shortened = LocalizedText(
+                        f"{name[:end]}…", prefers_wide_font=prefers_wide_font,
+                    )
+                    if self.localized_texts.text_width(shortened) <= max_name_width:
+                        name = shortened
+                        break
+        placement = self.localized_texts.create(
+            name, RESULT_TEXT_GRID_X, RESULT_NAME_GRID_Y,
+        )
+        window.add_text(
+            placement.text, placement.x, placement.y,
+            font=placement.font, baseline_offset=placement.baseline_offset,
+            font_spans=placement.font_spans,
+        )
+        if condition:
+            placement = self.localized_texts.create(
+                condition, condition_x, RESULT_NAME_GRID_Y, color=NEGATIVE_COLOR,
+            )
+            window.add_text(
+                placement.text, placement.x, placement.y, color=placement.color,
+                font=placement.font, baseline_offset=placement.baseline_offset,
+                font_spans=placement.font_spans,
             )
 
     def _add_proficiency_line(
