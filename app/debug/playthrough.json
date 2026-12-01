@@ -342,6 +342,42 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_21",
+      "type": "simple_event",
+      "target_id": "dry_run.event_19",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "lorewick.seaarea_unlocked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_22",
+      "type": "simple_event",
+      "target_id": "dry_run.event_20",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "lorewick.seaarea_unlocked"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -1261,6 +1297,10 @@
               "character_key": "Iris"
             },
             {
+              "command": "set_sub_pc_limit",
+              "limit": 2
+            },
+            {
               "command": "message",
               "text_ja": [
                 "イリスは海が怖いので",
@@ -1291,6 +1331,77 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_19",
+      "name": "ヴァレンス",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "valens.event_1"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Dain",
+              "optional": false
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Dain",
+              "slot": "RIGHT",
+              "item_key": "ZOMBIE HEWER"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Dain",
+              "slot": "BODY",
+              "item_key": "GOLDEN ARMOR"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "valens.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ダインが再加入しました。",
+                "",
+                "ドラゴンの試練の存在を聞きましたが、",
+                "塔は封印されて入れません。",
+                "一度シルヴァリアに戻りましょう。"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "VALENS_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "VALENS_ITEMS"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_20",
+      "name": "セレノス",
+      "commands": [
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "SERENOS_ITEMS"
         }
       ]
     }
