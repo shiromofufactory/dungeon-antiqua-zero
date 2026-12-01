@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from copy import copy
 from typing import TYPE_CHECKING
 
 if __package__ == "systems":
     from item import Item
     from member import (
-        CERION_CHARACTER_KEY, FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
     from skill import Skill
@@ -17,7 +17,7 @@ if __package__ == "systems":
 else:
     from ..item import Item
     from ..member import (
-        CERION_CHARACTER_KEY, FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
     from ..skill import Skill
@@ -98,6 +98,7 @@ class PartySystem:
         sub_pc_limit: int = INITIAL_SUB_PC_LIMIT,
         send_overflow_to_hideout: bool = False,
         replace_character_key: str | None = None,
+        departure_locked_character_keys: Collection[str] = (),
     ) -> bool:
         if isinstance(shared_experience, bool) or not isinstance(
             shared_experience, int
@@ -115,10 +116,11 @@ class PartySystem:
         if replace_character_key is not None:
             if not sub_overflow or wait_at_hideout or not any(
                 member.definition.key == replace_character_key
-                for member in self.sub_pc_replacement_candidates(sub_pc_limit)
+                for member in self.sub_pc_replacement_candidates(
+                    sub_pc_limit, departure_locked_character_keys,
+                )
             ):
                 raise PartySystemError("character cannot be replaced for this recruitment")
-            self._require_character(replace_character_key)
         elif sub_overflow and not wait_at_hideout:
             raise SubPcLimitReached("sub PC recruitment limit reached")
         elif party_full and not wait_at_hideout:
@@ -131,7 +133,10 @@ class PartySystem:
             member.record_departure()
         else:
             if replace_character_key is not None:
-                self.leave(replace_character_key)
+                self.leave(
+                    replace_character_key,
+                    departure_locked_character_keys=departure_locked_character_keys,
+                )
             self._active_party = (*self._active_party, member)
         self._character_states[character_key] = member
         return True
@@ -142,13 +147,32 @@ class PartySystem:
             for member in self._active_party
         )
 
-    def sub_pc_replacement_candidates(self, sub_pc_limit: int) -> tuple[Member, ...]:
+    def set_departure_lock(
+        self, character_key: str, *, locked: bool, departure_locked_character_keys: set[str],
+    ) -> None:
+        self._require_character(character_key)
+        if not isinstance(locked, bool):
+            raise TypeError("departure lock must be a boolean")
+        if locked:
+            departure_locked_character_keys.add(character_key)
+        else:
+            departure_locked_character_keys.discard(character_key)
+
+    def can_leave_voluntarily(
+        self, character_key: str, departure_locked_character_keys: Collection[str],
+    ) -> bool:
+        self._require_character(character_key)
+        return character_key != FIORA_CHARACTER_KEY and character_key not in departure_locked_character_keys
+
+    def sub_pc_replacement_candidates(
+        self, sub_pc_limit: int, departure_locked_character_keys: Collection[str],
+    ) -> tuple[Member, ...]:
         if self._sub_pc_count() > sub_pc_limit:
             return ()
         return tuple(
             member for member in self._active_party
             if member.definition.character_type is CharacterType.SUB
-            and member.definition.key != CERION_CHARACTER_KEY
+            and self.can_leave_voluntarily(member.definition.key, departure_locked_character_keys)
         )
 
     def preview_join(
@@ -201,12 +225,17 @@ class PartySystem:
 
     def leave(
         self, character_key: str, *, inventory: InventorySystem | None = None,
+        departure_locked_character_keys: Collection[str] | None = None,
     ) -> bool:
         self._require_character(character_key)
         if character_key == FIORA_CHARACTER_KEY:
             raise PartySystemError("Fiora cannot leave the party")
         if not self.contains(character_key):
             return False
+        if departure_locked_character_keys is not None and not self.can_leave_voluntarily(
+            character_key, departure_locked_character_keys,
+        ):
+            raise PartySystemError("character cannot voluntarily leave the party")
         remaining = tuple(
             member
             for member in self._active_party

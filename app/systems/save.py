@@ -26,6 +26,7 @@ if __package__ == "systems":
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
         EquipmentSlot,
+        CharacterDefinition,
         FormationRow,
         Member,
         Proficiency,
@@ -61,6 +62,7 @@ else:
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
         EquipmentSlot,
+        CharacterDefinition,
         FormationRow,
         Member,
         Proficiency,
@@ -250,6 +252,19 @@ def restore_save_document(
         records_by_key[key] = record
 
     party_document = _required_mapping(document, "party", "save")
+    if "departure_locked_character_keys" in party_document:
+        locks = _string_set(
+            party_document["departure_locked_character_keys"],
+            "party.departure_locked_character_keys",
+        )
+        if unknown := locks - records_by_key.keys():
+            raise SaveSystemError(f"party.departure_locked_character_keys has unknown characters: {sorted(unknown)}")
+    else:
+        locks = {
+            key for key, record in records_by_key.items()
+            if CharacterDefinition.read_initial_departure_lock(record)
+        }
+    save_data.departure_locked_character_keys = locks
     active_keys = _string_list(
         party_document.get("active_character_keys"),
         "party.active_character_keys",
@@ -907,6 +922,7 @@ def create_save_document(
         "party": {
             "active_character_keys": list(active_keys),
             "character_states": serialized_states,
+            "departure_locked_character_keys": sorted(save_data.departure_locked_character_keys),
         },
         "inventory": {
             "quantities": {

@@ -225,6 +225,7 @@ class GameEventTriggerTest(unittest.TestCase):
     def test_playthrough_sub_pc_limit_choices_abandon_or_replace_a_member(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.save_data.departure_locked_character_keys.add("Cerion")
         game.selected_member_index = 0
         game._refresh_playthrough_menu = Mock()
         items, skills = load_mock_items(), load_mock_skills()
@@ -282,6 +283,73 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Kasumi", "Grim"])
         self.assertIsNotNone(game.character_states["Liza"].departure_level)
         self.assertEqual(game.save_data.event_flags, {"sample.done"})
+
+    def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
+        game = game_for(None)
+        game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.selected_member_index = 0
+        game._refresh_playthrough_menu = Mock()
+        items, skills = load_mock_items(), load_mock_skills()
+        game.party = load_mock_party(items, skills, character_keys=("Fiora", "Elika", "Cress"))
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(), items=items,
+            skills=skills, active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        game.inventory_system = InventorySystem(items)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.spells = load_mock_spells()
+        game.faces = object()
+        game.palette_shifter = None
+        game.texts = TextCatalog.from_records([
+            {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
+            {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
+            {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
+            {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
+            {"text_key": "event.leave_party.dismiss", "text_ja": "別れる"},
+            {"text_key": "event.leave_party.locked", "text_ja": "今はパーティから外せません"},
+            {"text_key": "event.leave_party.question", "text_ja": "$MEMBER$と別れますか？"},
+            {"text_key": "event.leave_party.stay", "text_ja": "別れない"},
+        ])
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "test.elika", "name": "エリカ", "commands": [
+                    {"command": "set_party_departure_lock", "character_key": "Elika", "locked": True},
+                    {"command": "leave_party", "character_key": "Elika", "optional": True},
+                ]},
+                {"id": "test.cress", "name": "クレス", "commands": [
+                    {"command": "branch", "condition": {"type": "member_in_party", "character_key": "Cress"},
+                     "then": [{"command": "leave_party", "character_key": "Cress", "optional": True}],
+                     "else": [{"command": "join_party", "character_key": "Cress", "optional": True}]},
+                ]},
+            ],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        self.assertTrue(game._start_simple_event("test.elika"))
+        for _ in range(60):
+            game._update_event(InputState())
+        overlay = game.event_message
+        self.assertEqual(overlay.message.window.texts[0].text, "今はパーティから外せません")
+        self.assertIsNone(overlay.choice_window)
+        game._update_event(confirm)
+        self.assertTrue(game.party_system.contains("Elika"))
+        self.assertIsNone(game.event_runner)
+
+        self.assertTrue(game._start_simple_event("test.cress"))
+        for _ in range(60):
+            game._update_event(InputState())
+        overlay = game.event_message
+        self.assertEqual(overlay.message.window.texts[0].text, "クレスと別れますか？")
+        self.assertEqual([text.text for text in overlay.choice_window.texts], ["別れない", "別れる"])
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertFalse(game.party_system.contains("Cress"))
+        self.assertIsNone(game.event_runner)
+        self.assertTrue(game._start_simple_event("test.cress"))
+        game._update_event(confirm)
+        self.assertTrue(game.party_system.contains("Cress"))
+        self.assertIsNone(game.event_runner)
 
     def test_optional_recruitment_previews_and_resumes_field_and_simple_events(self) -> None:
         for simple in (False, True):

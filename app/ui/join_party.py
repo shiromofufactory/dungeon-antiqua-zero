@@ -213,3 +213,48 @@ class JoinPartyReplacementOverlay:
         self.message.draw(show_wait_arrow=not ready)
         if ready:
             self.choice_window.draw()
+
+
+class LeavePartyOverlay:
+    """Ask whether to dismiss a companion, or show that they must stay."""
+
+    def __init__(
+        self, *, member: Member, can_leave: bool,
+        settings: Settings, texts: TextCatalog, fonts: FontResources,
+    ) -> None:
+        localizer = Localizer(settings.language)
+        if can_leave:
+            line = texts.formatted_text(
+                "event.leave_party.question", localizer,
+                {"MEMBER": member.definition.localized_name(localizer)},
+            )
+            dialog_text = LocalizedWindowTextFactory.from_language(
+                fonts, settings.language, role=EVENT_MESSAGE_FONT_ROLE,
+            )
+            self.choice_window, self.cursor = _create_choice_window(dialog_text, {
+                False: texts.text("event.leave_party.stay", localizer),
+                True: texts.text("event.leave_party.dismiss", localizer),
+            })
+        else:
+            line = texts.text("event.leave_party.locked", localizer)
+            self.choice_window = self.cursor = None
+        self.message = MessageOverlay(lines=(line,), settings=settings, fonts=fonts)
+
+    def update(self, input_state: InputState) -> bool | None:
+        if input_state.cancel.triggered:
+            return False
+        if self.choice_window is None:
+            return False if self.message.update(input_state) else None
+        if not self.message.ready_for_choice:
+            self.message.update(input_state)
+            return None
+        if input_state.confirm.triggered:
+            return self.cursor.selected_key is True
+        self.choice_window.update(input_state.navigation)
+        return None
+
+    def draw(self) -> None:
+        ready = self.choice_window is not None and self.message.ready_for_choice
+        self.message.draw(show_wait_arrow=not ready)
+        if ready:
+            self.choice_window.draw()

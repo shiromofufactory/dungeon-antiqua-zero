@@ -37,7 +37,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import JoinPartyReplacementEffect
+from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect
 
 
 def item_record(
@@ -408,7 +408,10 @@ class EventRunnerTest(unittest.TestCase):
         def join(key, **options):
             return {"command": "join_party", "character_key": key, **options}
 
-        self.runner([join(key) for key in ("Cerion", "A", "B", "Guest")]).advance()
+        self.runner([
+            {"command": "set_party_departure_lock", "character_key": "Cerion", "locked": True},
+            *(join(key) for key in ("Cerion", "A", "B", "Guest")),
+        ]).advance()
         self.assertEqual(len(self.party.active_party), 5)
         runner = self.runner([
             join("Cerion"), join("C", limit_message_id="sample.full"),
@@ -426,6 +429,15 @@ class EventRunnerTest(unittest.TestCase):
         self.assertNotIn("C", self.party.character_states)
         self.assertFalse(self.save_data.event_flags)
 
+        unlocked = self.runner([
+            {"command": "set_party_departure_lock", "character_key": "Cerion", "locked": False},
+            join("C"),
+        ])
+        replacement = unlocked.advance()
+        self.assertEqual([member.definition.key for member in replacement.candidates], ["Cerion", "A", "B"])
+        unlocked.complete_join_replacement(replacement, replace_character_key=None)
+        self.assertIsNone(unlocked.advance())
+
         self.runner([{"command": "leave_party", "character_key": "Guest"},
                      {"command": "set_sub_pc_limit", "limit": 5}, join("C"), join("D")]).advance()
         self.assertEqual(len(self.party.active_party), 6)
@@ -442,6 +454,32 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(replacement.message_id)
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
+
+    def test_optional_departure_obeys_scene_lock_and_scripted_departure_still_runs(self) -> None:
+        key = "Alvan"
+        locked = {"command": "set_party_departure_lock", "character_key": key, "locked": True}
+        join = {"command": "join_party", "character_key": key}
+        leave = {"command": "leave_party", "character_key": key}
+        self.runner([locked, join]).advance()
+        blocked = self.runner([{**leave, "optional": True}])
+        choice = blocked.advance()
+        self.assertIsInstance(choice, LeavePartyChoiceEffect)
+        self.assertFalse(choice.can_leave)
+        with self.assertRaisesRegex(EventRuntimeError, "cannot voluntarily leave"):
+            blocked.complete_leave_choice(choice, accepted=True)
+        blocked.complete_leave_choice(choice, accepted=False)
+        self.assertIsNone(blocked.advance())
+        self.assertTrue(self.party.contains(key))
+
+        self.runner([leave, join]).advance()
+        self.assertTrue(self.party.contains(key))
+        self.assertIn(key, self.save_data.departure_locked_character_keys)
+        unlocked = self.runner([{**locked, "locked": False}, {**leave, "optional": True}])
+        choice = unlocked.advance()
+        self.assertTrue(choice.can_leave)
+        unlocked.complete_leave_choice(choice, accepted=True)
+        self.assertIsNone(unlocked.advance())
+        self.assertFalse(self.party.contains(key))
 
     def test_hideout_records_overflow_recruitment_as_joined_and_departed(self) -> None:
         club = item_record("CLUB", equip_type="RIGHT", subtype="SWORD")

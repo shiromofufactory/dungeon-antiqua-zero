@@ -29,7 +29,7 @@ from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
-from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay
+from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
@@ -40,7 +40,9 @@ from resources.playthrough import (
     validate_menu_dungeons,
 )
 from systems.blacksmith import BlacksmithSystem
-from systems.events import JoinPartyReplacementEffect, OpenBlacksmithEffect, SimpleMessageEffect
+from systems.events import (
+    JoinPartyReplacementEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
+)
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
@@ -534,9 +536,17 @@ class Game:
         self.bgm = BgmPlayer(volume=self.settings.bgm_volume)
         self.bgm.play(WELCOME_BGM_ID)
         initial_party_level = 3 if launch_mode is LaunchMode.EXHIBITION else 1
+        self.character_records = load_character_records()
+        character_definitions = tuple(
+            CharacterDefinition.from_record(record) for record in self.character_records
+        )
         self.save_data = SaveData(
             gold=INITIAL_GOLD,
             experience=required_experience_for_level(initial_party_level),
+            departure_locked_character_keys={
+                definition.key for definition in character_definitions
+                if definition.initially_departure_locked
+            },
         )
         self.items = load_items()
         self.monsters = load_monsters()
@@ -560,7 +570,6 @@ class Game:
             save_data=self.save_data,
         )
         self._force_reserve_front()
-        self.character_records = load_character_records()
         self.character_states = {member.definition.key: member for member in self.party}
         self.party_system = PartySystem(
             character_records=self.character_records,
@@ -572,9 +581,6 @@ class Game:
         self.treasure_system = TreasureSystem(
             save_data=self.save_data,
             inventory=self.inventory_system,
-        )
-        character_definitions = tuple(
-            CharacterDefinition.from_record(record) for record in self.character_records
         )
         self.character_face_positions = {
             definition.key: definition.face_position
@@ -635,7 +641,8 @@ class Game:
         self.event_runner: EventRunner | None = None
         self.event_effect = None
         self.event_message: (
-            MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | BlacksmithOverlay | None
+            MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
+            | BlacksmithOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -3841,6 +3848,12 @@ class Game:
                     palette_shifter=self.palette_shifter,
                 )
                 return
+            if isinstance(effect, LeavePartyChoiceEffect):
+                self.event_message = LeavePartyOverlay(
+                    member=effect.member, can_leave=effect.can_leave,
+                    settings=self.settings, texts=self.texts, fonts=self.fonts,
+                )
+                return
             if isinstance(effect, ItemReceivedEffect):
                 localizer = Localizer(self.settings.language)
                 item = self.items[effect.item_key]
@@ -3957,7 +3970,7 @@ class Game:
                     self.event_effect = None
                     self._continue_event()
                 return
-            if isinstance(effect, (JoinPartyChoiceEffect, JoinPartyReplacementEffect)):
+            if isinstance(effect, (JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect)):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
                     accepted = overlay.update(input_state)
@@ -3971,8 +3984,13 @@ class Game:
                     runner.complete_join_replacement(
                         effect, replace_character_key=None if selection is False else selection,
                     )
+                elif isinstance(effect, LeavePartyChoiceEffect) and isinstance(overlay, LeavePartyOverlay):
+                    accepted = overlay.update(input_state)
+                    if accepted is None:
+                        return
+                    runner.complete_leave_choice(effect, accepted=accepted)
                 else:
-                    raise EventRuntimeError(runner.event_id, effect.command_path, "join choice is not active")
+                    raise EventRuntimeError(runner.event_id, effect.command_path, "party choice is not active")
                 self.event_effect = None
                 self.event_message = None
                 self.event_release_confirm = input_state.confirm.held

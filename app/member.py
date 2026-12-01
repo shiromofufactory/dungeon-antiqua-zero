@@ -138,7 +138,6 @@ class ProficiencyAptitude(IntEnum):
 EnumValue = TypeVar("EnumValue", bound=StrEnum)
 
 FIORA_CHARACTER_KEY = "Fiora"
-CERION_CHARACTER_KEY = "Cerion"
 BATTLE_PARTY_MEMBER_COUNT = 5
 MAX_PARTY_MEMBER_COUNT = 6
 MIN_INTERNAL_LEVEL = 1
@@ -659,6 +658,7 @@ class CharacterDefinition:
         ProficiencyAptitude,
     ]
     proficiency_level_adjustments: Mapping[ProficiencyKind, int]
+    initially_departure_locked: bool = False
 
     @classmethod
     def from_record(cls, record: Mapping[str, object]) -> CharacterDefinition:
@@ -729,7 +729,17 @@ class CharacterDefinition:
             MappingProxyType(initial_equipment_keys),
             _proficiency_aptitudes(record),
             _proficiency_level_adjustments(record),
+            cls.read_initial_departure_lock(record),
         )
+
+    @staticmethod
+    def read_initial_departure_lock(record: Mapping[str, object]) -> bool:
+        value = _validate_integer_value(
+            "initial_departure_locked", record.get("initial_departure_locked", 0),
+        )
+        if value not in (0, 1):
+            raise MemberDataError("character.initial_departure_locked must be 0 or 1")
+        return value == 1
 
     def joining_internal_level(self, fiora_internal_level: int) -> int:
         """Return this character's internal level at first recruitment."""

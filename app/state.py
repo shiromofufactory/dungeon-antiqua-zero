@@ -320,6 +320,7 @@ class SaveData:
     auto_battle: AutoBattleConfig = field(default_factory=AutoBattleConfig)
     sub_pc_limit: int = INITIAL_SUB_PC_LIMIT
     forged_item_keys: set[str] = field(default_factory=set)
+    departure_locked_character_keys: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         for name in (
@@ -362,6 +363,10 @@ class SaveData:
             isinstance(key, str) and key for key in self.forged_item_keys
         ):
             raise TypeError("forged_item_keys must be a set of item keys")
+        if not isinstance(self.departure_locked_character_keys, set) or not all(
+            isinstance(key, str) and key for key in self.departure_locked_character_keys
+        ):
+            raise TypeError("departure_locked_character_keys must be a set of character keys")
         if not isinstance(self.opened_treasures, set) or not all(
             isinstance(value, tuple)
             and len(value) == 2

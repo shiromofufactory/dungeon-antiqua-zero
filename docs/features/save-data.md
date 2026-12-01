@@ -92,6 +92,7 @@ SaveSystemは再開情報の形を検証し、Gameは通しテストのロード
     "facing": "down"
   },
   "party": {
+    "departure_locked_character_keys": ["Cerion", "Elika", "Iris"],
     "active_character_keys": [
       "Fiora"
     ],
@@ -270,6 +271,11 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 
 `party.character_states` はキャラクター安定キーをプロパティ名とし、加入済みキャラクターを
 一時離脱中も保持する。未登録のキャラと `has_joined: false` のキャラは未加入とする。
+
+`party.departure_locked_character_keys` は任意離脱不可のキャラクター安定キーの配列とする。
+加入前や離脱中のキャラクターも指定できる。重複と未定義のキーは認めない。
+旧セーブで項目がない場合は `characters.json` の `initial_departure_locked` から復元し、
+空配列が明示されている場合は空の状態を復元する。現行の形式バージョンのまま保存する。
 
 ### キャラクター状態
 

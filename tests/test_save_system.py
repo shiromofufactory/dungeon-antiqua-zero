@@ -834,6 +834,31 @@ class SaveSystemTest(unittest.TestCase):
                 with self.assertRaisesRegex(SaveSystemError, "progress.sub_pc_limit"):
                     restore(document)
 
+    def test_departure_lock_round_trips_and_legacy_saves_use_character_defaults(self) -> None:
+        catalog = {"character_records": load_mock_character_records(),
+                   "items": self.items, "skills": self.skills}
+        document = self.save_document()
+        del document["party"]["departure_locked_character_keys"]
+        initial = restore_save_document(document, **catalog)
+        self.assertEqual(initial.save_data.departure_locked_character_keys, {"Cerion", "Iris", "Elika"})
+        self.assertNotIn("Iris", initial.character_states)
+
+        for keys in ({"Elika", "Cress"}, set()):
+            with self.subTest(keys=keys):
+                initial.save_data.departure_locked_character_keys = keys
+                current = create_save_document(
+                    save_data=initial.save_data, active_party=initial.active_party,
+                    character_states=initial.character_states, inventory=initial.inventory,
+                    map_id=initial.map_id, position=initial.position, facing=initial.facing,
+                )
+                self.assertEqual(current["party"]["departure_locked_character_keys"], sorted(keys))
+                self.assertEqual(restore_save_document(current, **catalog).save_data.departure_locked_character_keys, keys)
+        for value in (None, [1], ["Iris", "Iris"], ["Missing"]):
+            with self.subTest(value=value):
+                document["party"]["departure_locked_character_keys"] = value
+                with self.assertRaisesRegex(SaveSystemError, "party.departure_locked_character_keys"):
+                    restore_save_document(document, **catalog)
+
     def test_hideout_flag_and_waiting_member_round_trip(self) -> None:
         catalog = {"character_records": load_mock_character_records(),
                    "items": self.items, "skills": self.skills}

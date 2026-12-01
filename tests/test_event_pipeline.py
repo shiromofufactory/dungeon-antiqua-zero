@@ -87,11 +87,26 @@ class EventPipelineTest(unittest.TestCase):
             {diagnostic.code for diagnostic in validate_event_sources({"sample": source}, **CATALOGS)},
             {"invalid_optional_join"},
         )
-        event["commands"][0].update(command="leave_party", optional=True)
+        event["commands"][0].update(command="leave_party", optional="false")
         self.assertEqual(
             {diagnostic.code for diagnostic in validate_event_sources({"sample": source}, **CATALOGS)},
-            {"unknown_field"},
+            {"invalid_optional_leave"},
         )
+
+    def test_departure_lock_and_optional_leave_compile_with_character_reference(self) -> None:
+        source = sample_source()
+        lock = {"command": "set_party_departure_lock", "character_key": "Alvan", "locked": False}
+        leave = {"command": "leave_party", "character_key": "Alvan", "optional": True}
+        source["events"][0]["commands"] = [lock, leave]
+        document = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, (lock, leave))
+
+        lock.update(locked=1, character_key="Unknown")
+        diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual({item.code for item in diagnostics}, {"invalid_departure_lock", "unknown_character"})
+        document["events"]["sample.greeting"]["commands"][0]["locked"] = 1
+        with self.assertRaises(EventResourceError):
+            EventCatalog.from_document(document)
 
     def test_sub_pc_limit_and_recruitment_message_compile_and_validate(self) -> None:
         source = sample_source()

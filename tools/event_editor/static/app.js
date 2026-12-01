@@ -16,6 +16,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["join_party", "パーティに加入"],
   ["set_sub_pc_limit", "サブPC加入可能数を変更"],
   ["leave_party", "パーティから離脱"],
+  ["set_party_departure_lock", "任意離脱の可否を変更"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
   ["give_item", "アイテムを渡す"],
   ["take_item", "アイテムを減らす"],
@@ -819,14 +820,17 @@ function renderCommand(command, path, listPath, index) {
   const attr = (name) => `data-command-path="${path}" data-command-field="${name}"`;
   if (type === "set_flag" || type === "clear_flag") {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id, {clearableOnly: type === "clear_flag"})}</select>`);
-  } else if (type === "join_party" || type === "leave_party") {
+  } else if (["join_party", "leave_party", "set_party_departure_lock"].includes(type)) {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
-    if (type === "join_party") {
-      fields += field("任意加入", `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
-      if (!isPlaythrough) {
-        fields += field("サブPC上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
-        if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
-      }
+    if (type === "set_party_departure_lock") {
+      fields += field("任意離脱不可", `<input type="checkbox" ${attr("locked")} ${command.locked === true ? "checked" : ""}>`);
+    } else {
+      const label = type === "join_party" ? "任意加入" : "任意離脱";
+      fields += field(label, `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
+    }
+    if (type === "join_party" && !isPlaythrough) {
+      fields += field("サブPC上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
+      if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
     }
   } else if (type === "replace_npc_equipment") {
     const slots = {RIGHT: "右手", LEFT: "左手", HEAD: "頭", BODY: "体", ARM: "腕"};
@@ -1125,6 +1129,7 @@ function defaultCommand(type) {
   if (type === "set_flag" || type === "clear_flag") return one("flag_id", fullFlags());
   if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
   if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
+  if (type === "set_party_departure_lock") return {...one("character_key", state.catalogs.character_keys), locked: true};
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};
   if (type === "give_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1, show_message: false};
   if (type === "take_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1};
@@ -1464,7 +1469,7 @@ $("event-editor").addEventListener("change", (event) => {
         delete command.limit_message_id;
         return;
       }
-      command[fieldName] = ["show_message", "optional"].includes(fieldName) ? target.checked
+      command[fieldName] = ["show_message", "optional", "locked"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
         : ["quantity", "steps", "frames", "percent", "level", "limit"].includes(fieldName)
         ? Number(target.value)

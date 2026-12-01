@@ -72,6 +72,13 @@ class JoinPartyReplacementEffect:
 
 
 @dataclass(frozen=True)
+class LeavePartyChoiceEffect:
+    member: Member
+    command_path: str
+    can_leave: bool
+
+
+@dataclass(frozen=True)
 class PlaySeEffect:
     se_id: str
 
@@ -156,6 +163,7 @@ EventEffect = (
     | ItemReceivedEffect
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
+    | LeavePartyChoiceEffect
     | PlaySeEffect
     | ChangeBgmEffect
     | StopBgmEffect
@@ -302,11 +310,14 @@ class EventRunner:
                 sub_pc_limit=self.save_data.sub_pc_limit,
                 send_overflow_to_hideout=HIDEOUT_ENABLED in self.save_data.event_flags,
                 replace_character_key=replace_character_key,
+                departure_locked_character_keys=self.save_data.departure_locked_character_keys,
             )
         except SubPcLimitReached:
             return JoinPartyReplacementEffect(
                 character_key=character_key,
-                candidates=self.party.sub_pc_replacement_candidates(self.save_data.sub_pc_limit),
+                candidates=self.party.sub_pc_replacement_candidates(
+                    self.save_data.sub_pc_limit, self.save_data.departure_locked_character_keys,
+                ),
                 command_path=path,
                 message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
             )
@@ -315,6 +326,20 @@ class EventRunner:
                 (self.party.character_states[character_key],)
             )
         return None
+
+    def complete_leave_choice(self, effect: LeavePartyChoiceEffect, *, accepted: bool) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if accepted:
+            try:
+                self.party.leave(
+                    effect.member.definition.key,
+                    inventory=self.inventory,
+                    departure_locked_character_keys=self.save_data.departure_locked_character_keys,
+                )
+            except (KeyError, TypeError, ValueError) as error:
+                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
 
     def _execute(
         self,
@@ -353,7 +378,23 @@ class EventRunner:
                 return self._join_party(character_key, path, limit_message_id)
             if command_type == "leave_party":
                 self._require_field(command_type)
-                self.party.leave(str(command["character_key"]), inventory=self.inventory)
+                character_key = str(command["character_key"])
+                if command.get("optional", False) and self.party.contains(character_key):
+                    can_leave = self.party.can_leave_voluntarily(
+                        character_key, self.save_data.departure_locked_character_keys,
+                    )
+                    if not can_leave:
+                        self._stack.clear()
+                    return LeavePartyChoiceEffect(
+                        self.party.character_states[character_key], path, can_leave,
+                    )
+                self.party.leave(character_key, inventory=self.inventory)
+                return None
+            if command_type == "set_party_departure_lock":
+                self.party.set_departure_lock(
+                    str(command["character_key"]), locked=command["locked"],
+                    departure_locked_character_keys=self.save_data.departure_locked_character_keys,
+                )
                 return None
             if command_type == "replace_npc_equipment":
                 self._require_field(command_type)
@@ -496,6 +537,7 @@ __all__ = [
     "ItemReceivedEffect",
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
+    "LeavePartyChoiceEffect",
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",

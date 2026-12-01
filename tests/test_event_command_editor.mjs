@@ -152,6 +152,30 @@ test('the blacksmith command can be authored and undone in simple events', () =>
   }
 });
 
+test('both event editors save departure locks and optional departures as booleans', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    state.catalogs.character_keys = ['Elika', 'Cress'];
+    const commands = () => JSON.parse(context.requestBody()).data.events[0].commands;
+    const change = (index, commandField, checked) => handlers.get('change')({
+      target: {dataset: {commandPath: String(index), commandField}, checked},
+    });
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'set_party_departure_lock');
+    assert.match(context.renderCommand(commands()[0], '0', '', 0), /data-command-field="locked" checked/);
+    change(0, 'locked', false);
+    assert.deepEqual(commands()[0], {command: 'set_party_departure_lock', character_key: 'Elika', locked: false});
+    context.undo();
+    assert.equal(commands()[0].locked, true);
+
+    context.addDefaultCommand('');
+    context.changeCommandType('1', 'leave_party');
+    assert.match(context.renderCommand(commands()[1], '1', '', 1), /任意離脱/);
+    change(1, 'optional', true);
+    assert.deepEqual(commands()[1], {command: 'leave_party', character_key: 'Elika', optional: true});
+  }
+});
+
 test('both event editors can change the sub PC limit and undo the edit', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers } = editor(isPlaythrough);
@@ -594,7 +618,8 @@ test('both event editors save and undo optional recruitment and show legacy join
     setOptional(false);
     assert.equal(saved().optional, false);
     context.changeCommandType('0', 'leave_party');
-    assert.doesNotMatch(render(), /data-command-field="optional"/);
+    assert.match(render(), /data-command-field="optional"/);
+    assert.doesNotMatch(render(), /data-command-field="optional"[^>]*checked/);
     context.changeCommandType('0', 'join_party');
     assert.equal(saved().optional, false);
   }

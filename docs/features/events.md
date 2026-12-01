@@ -339,7 +339,8 @@ npm run events-build
 | `clear_flag` | `flag_id` | 指定フラグを集合から削除。未設定でも成功扱いで後続コマンドへ進む | field / battle |
 | `join_party` | `character_key`（任意は `optional`、本編では `limit_message_id` も指定可） | キャラクターをパーティ末尾へ加入。任意加入では選択を待機 | fieldのみ |
 | `set_sub_pc_limit` | `limit` | セーブするサブPC加入可能数を2〜5人の指定値に変更 | field / battle |
-| `leave_party` | `character_key` | 活動パーティから外し、NPCの着脱可能な装備を所持品へ戻す。成長状態は保持 | fieldのみ |
+| `leave_party` | `character_key`（任意は `optional`） | 活動パーティから外し、NPCの着脱可能な装備を所持品へ戻す。任意離脱では選択を待機 | fieldのみ |
+| `set_party_departure_lock` | `character_key`, `locked` | キャラの任意離脱不可を切り替える。`true` で禁止、`false` で許可 | field / battle |
 | `replace_npc_equipment` | `character_key`, `slot`, `item_key` | 加入済みNPCの指定部位に固定装備を付与し、同フレームで完了 | fieldのみ |
 | `give_item` | `item_key`, `quantity`（任意: `show_message`） | 全数量を一括で追加。通知ONなら閉じるまで待機 | field / battle |
 | `take_item` | `item_key`, `quantity` | 全数量を一括でインベントリから削除 | field / battle |
@@ -400,13 +401,23 @@ npm run events-build
   本編では指定した `limit_message_id` を表示する。本編で省略した場合は共通文言を使う。
   最終ページの文が表示されたら、3行分の選択枠に `event.join_party.abandon` と、別れる相手の選択肢
   `event.join_party.dismiss` を同行順で最大2名分表示する。候補が3名以上の場合は左右入力でページを切り替える。
-  セリオンは別れる候補から除外する。1人との交代で両方の人数上限に収まる場合だけ、別れる相手を選べる。
+  任意離脱不可の仲間は候補から除外する。1人との交代で両方の人数上限に収まる場合だけ、別れる相手を選べる。
   別れる相手を決定した場合はそのメンバーを通常どおり離脱させ、加入候補を末尾に加えて後続コマンドへ進む。
   あきらめるかキャンセルした場合は、加入状態を変更せずイベントを終了する。
 - `progress.hideout_enabled` がONでサブPCの空き枠がない場合は、選択画面を出さず、加入直後に離脱したのと
   同じ状態を `character_states` に記録して後続コマンドへ進む。加入時の成長、装備取得記録、離脱時の内部LVを保持する。
   NPCが6人のパーティに加入しようとした場合はイベントを中断する。
 - `leave_party` は不在なら成功扱いのno-opとする。フィオラと最後の1人は離脱できない。
+  `optional: true` では任意離脱を確認する。「別れる」を選ぶと離脱する。「別れない」とキャンセルで同行を続ける。
+  どちらを選んでも後続コマンドへ進む。
+  任意離脱不可のメンバーは `event.leave_party.locked` を表示し、イベントを終了する。
+  `optional` の省略または `false` はシナリオによる即時離脱として扱う。
+- `set_party_departure_lock` は加入前・同行中・離脱中のキャラに指定できる。初期値は `characters.json` の
+  `initial_departure_locked` に従い、セリオン・イリス・エリカを任意離脱不可とする。
+  イベントで変更した状態はセーブ・ロードや離脱・再加入をまたいで維持する。
+  ドラゴンの試練などで任意編成させる場合は、その場で選べる各キャラに `member_in_party` で分岐するイベントを用意し、
+  同行中は任意離脱、未同行なら任意加入を指定する。
+- 離脱時は既存の隊列と状態更新を適用する。
   本編・簡易イベントともに、離脱で前列が空いたら、残った生存かつ麻痺していないメンバーのうち
   並び順で最初の1人を前列へ繰り上げる。該当者がいない場合は、残った先頭メンバーを前列にする。
   死亡者は離脱時に最大HPで復活し、MPは維持する。生存者は離脱時のHP・MPを維持する。

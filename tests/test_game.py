@@ -433,6 +433,7 @@ class GameTest(unittest.TestCase):
             mock = Game(settings=Settings(), palette_shifter=palette_shifter)
 
         self.assertIs(mock.input_reader, create_input_reader.return_value)
+        self.assertEqual(mock.save_data.departure_locked_character_keys, {"Cerion", "Iris", "Elika"})
         self.assertIs(mock.palette_shifter, palette_shifter)
         self.assertIsInstance(mock.alert, MenuAlertEffect)
         bgm_player_class.assert_called_once_with(volume=3)
