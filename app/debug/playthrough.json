@@ -634,6 +634,21 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "stoneborough.event_2"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Orwen",
+              "optional": true
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "LOREWICK_WEAPONS"
         },
@@ -667,6 +682,21 @@
       "commands": [
         {
           "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "stoneborough.event_2"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Milia",
+              "optional": true
+            }
+          ],
+          "else": []
         },
         {
           "command": "open_shop",
@@ -1220,8 +1250,14 @@
       "name": "ローンウィック海域",
       "commands": [
         {
+          "command": "leave_party",
+          "character_key": "Iris"
+        },
+        {
           "command": "message",
           "text_ja": [
+            "イリスは海が怖いので",
+            "去っていきました",
             "クラーケンに遭遇しました",
             "退治しましょう"
           ]
