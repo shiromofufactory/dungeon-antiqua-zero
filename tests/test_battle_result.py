@@ -27,6 +27,7 @@ from ui.battle_result import (
     RESULT_INCREMENT_SE_ID,
     RESULT_NAME_GRID_Y,
     RESULT_SPELL_GRID_Y,
+    RESULT_TEXT_GRID_X,
     RESULT_WAIT_FRAME_COUNT,
     RESULT_WEAPON_GRID_Y,
     BattleResultOverlay,
@@ -334,7 +335,7 @@ class BattleResultOverlayTest(unittest.TestCase):
         weapon_line = next(text for text in window.texts if text.y == RESULT_WEAPON_GRID_Y)
         self.assertEqual(weapon_line.text, "%KNIFE%　　＋３")
 
-    def test_three_spell_schools_fit_and_show_a_three_digit_gain(self) -> None:
+    def test_three_spell_schools_use_both_rows_in_both_proficiency_views(self) -> None:
         party = create_fixture_party(load_mock_items(), load_mock_skills(), character_keys=("Cress",))
         member = party[0]
         nether = member.proficiency(ProficiencyKind.NETHER)
@@ -350,17 +351,26 @@ class BattleResultOverlayTest(unittest.TestCase):
             overlay.update(InputState())
         window = overlay.windows[0]
 
-        def spell_line():
-            return next(text for text in window.texts if text.y == RESULT_SPELL_GRID_Y)
+        def proficiency_lines():
+            return tuple(
+                text for text in window.texts
+                if text.y in (RESULT_WEAPON_GRID_Y, RESULT_SPELL_GRID_Y)
+            )
 
-        normal = spell_line()
+        normal_upper, normal_lower = proficiency_lines()
+        self.assertTrue(normal_upper.text.startswith("%ROD%"))
+        self.assertIn("　%MYSTIC%", normal_upper.text)
+        self.assertTrue(normal_lower.text.startswith("%SACRED%"))
+        self.assertIn("　%COL_POSITIVE%%NETHER%２－２０%COL_END%", normal_lower.text)
+
         overlay.update(InputState(cancel=InputButton(triggered=True)))
-        earned = spell_line()
-        self.assertEqual(normal.x, earned.x)
-        self.assertEqual(earned.text, "%MYSTIC%　　　－%SACRED%　　　－%NETHER%＋１００")
-        for placement in (normal, earned):
+        earned_upper, earned_lower = proficiency_lines()
+        self.assertEqual(earned_upper.text, "%ROD%　　　－　%MYSTIC%　　　－")
+        self.assertEqual(earned_lower.text, "%SACRED%　　　－　%NETHER%＋１００")
+        for placement in (normal_upper, normal_lower, earned_upper, earned_lower):
+            self.assertEqual(placement.x, RESULT_TEXT_GRID_X)
             right = window.text_position(placement)[0] + tagged_text_width(
-                placement.text, placement.font,
+                placement.text, placement.font or window.font,
             )
             self.assertLessEqual(right, window.pixel_width - 4)
 

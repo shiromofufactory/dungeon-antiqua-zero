@@ -302,6 +302,46 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_19",
+      "type": "dungeon",
+      "target_id": "dungeon_b40b88c112da45b093dea86e82ffb113",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "stoneborough.event_2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_20",
+      "type": "simple_event",
+      "target_id": "dry_run.event_18",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "linden.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "lorewick.seaarea_unlocked"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -708,6 +748,12 @@
             {
               "command": "set_flag",
               "flag_id": "sages_shrine.event_3"
+            },
+            {
+              "command": "give_item",
+              "item_key": "SLEEP BLADE",
+              "quantity": 1,
+              "show_message": true
             }
           ],
           "else": []
@@ -1073,6 +1119,10 @@
               "character_key": "Cress"
             },
             {
+              "command": "set_sub_pc_limit",
+              "limit": 3
+            },
+            {
               "command": "join_party",
               "character_key": "Elika",
               "optional": false
@@ -1108,6 +1158,77 @@
         {
           "command": "change_bgm",
           "bgm_id": "da3-field"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_17",
+      "name": "リンデン連戦",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "linden.event_1"
+          },
+          "then": [
+            {
+              "command": "start_battle",
+              "battle_id": "battle_13"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_14"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_15"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_16"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Ragna",
+              "optional": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "linden.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ラグナが加入しました",
+                "",
+                "ヴァレンスに渡るため、海域を荒らす魔物",
+                "クラーケンを倒しましょう"
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_18",
+      "name": "ローンウィック海域",
+      "commands": [
+        {
+          "command": "message",
+          "text_ja": [
+            "クラーケンに遭遇しました",
+            "退治しましょう"
+          ]
+        },
+        {
+          "command": "start_battle",
+          "battle_id": "battle_17"
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "lorewick.seaarea_unlocked"
         }
       ]
     }

@@ -468,18 +468,6 @@
       ]
     },
     {
-      "id": "dungeon_894a42e426d346f8bd38d738e43cfa26",
-      "name": "漆黒の森カスミイベント",
-      "bgm_id": "da3-forest",
-      "steps": [
-        {
-          "id": "event_battle_f0fe3003d14b42c0a582a630bb44f6ae",
-          "type": "event_battle",
-          "battle_id": "battle_19"
-        }
-      ]
-    },
-    {
       "id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
       "name": "大雪原（東）",
       "bgm_id": "da3-snowfield",
@@ -703,79 +691,6 @@
       ]
     },
     {
-      "id": "dungeon_43384055f61b4218aa32ac2480184f92",
-      "name": "賢者の祠2回目ボス",
-      "bgm_id": "da3-dungeon2",
-      "steps": [
-        {
-          "id": "event_battle_80d9b41205934eea8541cbcb5f12d55f",
-          "type": "event_battle",
-          "battle_id": "battle_18"
-        },
-        {
-          "id": "treasure_a74916591d834451b7d4400480bce59d",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "SLEEP BLADE"
-          }
-        }
-      ]
-    },
-    {
-      "id": "dungeon_953ae9ae235042deb321e606cc03c308",
-      "name": "ストーンバラ門番",
-      "bgm_id": "da3-city",
-      "steps": [
-        {
-          "id": "event_battle_eab3985a03754c839bfaa4923a45c524",
-          "type": "event_battle",
-          "battle_id": "battle_12"
-        }
-      ]
-    },
-    {
-      "id": "dungeon_b40b88c112da45b093dea86e82ffb113",
-      "name": "リンデン攻防戦",
-      "bgm_id": "da3-battle2",
-      "steps": [
-        {
-          "id": "random_encounter_3b5534fef4014fdc8c13ba93e9442ad4",
-          "type": "random_encounter",
-          "count": 5,
-          "encounter": {
-            "monster_level": 4,
-            "danger": "high",
-            "polarity": "neutral",
-            "allow_demons": true,
-            "allow_humans": false,
-            "allow_giants": false,
-            "allow_large_animals": true
-          }
-        },
-        {
-          "id": "event_battle_f6eb930b0eff4f52adffefe75fea9ec5",
-          "type": "event_battle",
-          "battle_id": "battle_13"
-        },
-        {
-          "id": "event_battle_49ce73a7dd6b4e0cacaf0509107a3d7c",
-          "type": "event_battle",
-          "battle_id": "battle_14"
-        },
-        {
-          "id": "event_battle_a69a43002bbc41289770dd51a3b875ad",
-          "type": "event_battle",
-          "battle_id": "battle_15"
-        },
-        {
-          "id": "event_battle_c7e22cf627344a69bf0c9d7f25c15dc6",
-          "type": "event_battle",
-          "battle_id": "battle_16"
-        }
-      ]
-    },
-    {
       "id": "dungeon_367fd9f2203249e4add0029b051b536a",
       "name": "アイゼンタール鉱山（白）",
       "bgm_id": "da3-dungeon1",
@@ -887,15 +802,139 @@
       ]
     },
     {
-      "id": "dungeon_ba76862718eb4b5aa42f1e2243a56f58",
-      "name": "海域解放",
-      "bgm_id": "da3-city",
+      "id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
+      "name": "アイゼンタール鉱山（黒）",
+      "bgm_id": "da3-dungeon1",
       "steps": [
         {
-          "id": "event_battle_11e95956a064494484fc76535a8b0945",
+          "id": "event_battle_98b44f0331ce411f94658fd739af8ff8",
           "type": "event_battle",
-          "battle_id": "battle_17",
-          "flag_id": "lorewick.seaarea_unlocked"
+          "battle_id": "battle_10",
+          "flag_id": "eisental_mine.boss_3"
+        },
+        {
+          "id": "random_encounter_7f3dd819bcd541dc9c2732607bbd97cf",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 7,
+            "danger": "low",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_973a3aa7eeb34640bff378fbc69d5dad",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "SHISHIGOROSHI"
+          }
+        },
+        {
+          "id": "treasure_bb63280302114126b8f79250411f5e3a",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BOOK of DOOM"
+          }
+        },
+        {
+          "id": "random_encounter_8a354b3a4af54b90804b1f3e05edf058",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 7,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_b664b09bfc814a1fb7ae0eeb89e65893",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BLESSED SHIELD"
+          }
+        },
+        {
+          "id": "treasure_3e48a607cc5f41ce9f5ee8c66051aa20",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "FRUIT of STR"
+          }
+        },
+        {
+          "id": "treasure_b0cf77806de842acac06e872a1024465",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BLACK ORE"
+          }
+        },
+        {
+          "id": "random_encounter_831cd946f5dc4534a156ef3448931ca8",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 7,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": false,
+            "allow_giants": true,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_2903542175e24fdba26bae0c506a3589",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "DIVINE TEAR"
+          }
+        },
+        {
+          "id": "treasure_30b460eca38449b99b9bfe8e3d8358ae",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BLACK ORE"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dungeon_b40b88c112da45b093dea86e82ffb113",
+      "name": "リンデン",
+      "bgm_id": "da3-dungeon1",
+      "steps": [
+        {
+          "id": "random_encounter_3b5534fef4014fdc8c13ba93e9442ad4",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 4,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": true,
+            "allow_humans": false,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "simple_event_fa7d594b4cbd49078b11dcb13bd86e88",
+          "type": "simple_event",
+          "event_id": "dry_run.event_17"
         }
       ]
     },
@@ -1183,117 +1222,6 @@
           "id": "event_battle_f037a8f04e2548cd925fcf17f2c83559",
           "type": "event_battle",
           "battle_id": "battle_22"
-        }
-      ]
-    },
-    {
-      "id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
-      "name": "アイゼンタール鉱山（黒）",
-      "bgm_id": "da3-dungeon1",
-      "steps": [
-        {
-          "id": "event_battle_98b44f0331ce411f94658fd739af8ff8",
-          "type": "event_battle",
-          "battle_id": "battle_10",
-          "flag_id": "eisental_mine.boss_3"
-        },
-        {
-          "id": "random_encounter_7f3dd819bcd541dc9c2732607bbd97cf",
-          "type": "random_encounter",
-          "count": 5,
-          "encounter": {
-            "monster_level": 7,
-            "danger": "low",
-            "polarity": "neutral",
-            "allow_demons": false,
-            "allow_humans": false,
-            "allow_giants": true,
-            "allow_large_animals": true
-          }
-        },
-        {
-          "id": "treasure_973a3aa7eeb34640bff378fbc69d5dad",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "SHISHIGOROSHI"
-          }
-        },
-        {
-          "id": "treasure_bb63280302114126b8f79250411f5e3a",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "BOOK of DOOM"
-          }
-        },
-        {
-          "id": "random_encounter_8a354b3a4af54b90804b1f3e05edf058",
-          "type": "random_encounter",
-          "count": 5,
-          "encounter": {
-            "monster_level": 7,
-            "danger": "high",
-            "polarity": "neutral",
-            "allow_demons": false,
-            "allow_humans": false,
-            "allow_giants": true,
-            "allow_large_animals": true
-          }
-        },
-        {
-          "id": "treasure_b664b09bfc814a1fb7ae0eeb89e65893",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "BLESSED SHIELD"
-          }
-        },
-        {
-          "id": "treasure_3e48a607cc5f41ce9f5ee8c66051aa20",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "FRUIT of STR"
-          }
-        },
-        {
-          "id": "treasure_b0cf77806de842acac06e872a1024465",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "BLACK ORE"
-          }
-        },
-        {
-          "id": "random_encounter_831cd946f5dc4534a156ef3448931ca8",
-          "type": "random_encounter",
-          "count": 5,
-          "encounter": {
-            "monster_level": 7,
-            "danger": "high",
-            "polarity": "neutral",
-            "allow_demons": false,
-            "allow_humans": false,
-            "allow_giants": true,
-            "allow_large_animals": true
-          }
-        },
-        {
-          "id": "treasure_2903542175e24fdba26bae0c506a3589",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "DIVINE TEAR"
-          }
-        },
-        {
-          "id": "treasure_30b460eca38449b99b9bfe8e3d8358ae",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "BLACK ORE"
-          }
         }
       ]
     },

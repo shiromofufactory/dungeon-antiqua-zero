@@ -51,6 +51,8 @@ RESULT_MAX_HP_GRID_X = RESULT_TEXT_GRID_X + 14
 RESULT_MP_GRID_Y = 8
 RESULT_WEAPON_GRID_Y = 13
 RESULT_SPELL_GRID_Y = 16
+# A 40px proficiency entry and an 8px space precede the second slot.
+RESULT_SECOND_PROFICIENCY_GRID_X = RESULT_TEXT_GRID_X + 12
 RESULT_TOGGLE_GUIDE_GRID = (32, 56, 32, 4)
 RESULT_TOGGLE_GUIDE_RIGHT_MARGIN = 8
 WEAPON_HAND_ORDER = (EquipmentSlot.LEFT, EquipmentSlot.RIGHT)
@@ -340,11 +342,19 @@ class BattleResultOverlay:
                     and kind not in weapon_kinds
                     and current.proficiencies[kind].total > before.proficiencies[kind].total
                 )
+            spell_kinds = _available_spell_kinds(member)
+            upper_kinds = weapon_kinds
+            upper_x = RESULT_TEXT_GRID_X
+            if len(spell_kinds) == 3 and len(weapon_kinds) < 2:
+                upper_kinds += spell_kinds[:1]
+                spell_kinds = spell_kinds[1:]
+                if not weapon_kinds:
+                    upper_x = RESULT_SECOND_PROFICIENCY_GRID_X
             self._add_proficiency_line(
-                window, index, current, weapon_kinds, RESULT_WEAPON_GRID_Y,
+                window, index, current, upper_kinds, RESULT_WEAPON_GRID_Y, x=upper_x,
             )
             self._add_proficiency_line(
-                window, index, current, _available_spell_kinds(member), RESULT_SPELL_GRID_Y,
+                window, index, current, spell_kinds, RESULT_SPELL_GRID_Y,
             )
 
     def _add_member_heading(self, window: Window, member: Member) -> None:
@@ -392,6 +402,8 @@ class BattleResultOverlay:
         current: MemberGrowthSnapshot,
         kinds: tuple[ProficiencyKind, ...],
         y: int,
+        *,
+        x: int = RESULT_TEXT_GRID_X,
     ) -> None:
         if not kinds:
             return
@@ -419,7 +431,7 @@ class BattleResultOverlay:
                 baseline_offset=self.fonts.baseline_offset_for(Language.ENGLISH),
             )
         else:
-            window.add_text("　".join(displays), RESULT_TEXT_GRID_X, y)
+            window.add_text("　".join(displays), x, y)
 
     def draw(self) -> None:
         pyxel.cls(0)
