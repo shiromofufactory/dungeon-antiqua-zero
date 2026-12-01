@@ -5711,9 +5711,10 @@ class BattleScene:
         flying_effective = False
         reduces_hp_to_one = False
         is_breath = self.phase is BattlePhase.TARGET and self.selected_command is BattleCommand.BREATH
+        is_weapon_attack = self.phase is BattlePhase.TARGET and not is_breath
         if is_breath:
             attributes = (ResistanceType.FIRE,)
-        elif self.phase is BattlePhase.TARGET:
+        elif is_weapon_attack:
             if (
                 self.selected_command
                 not in (
@@ -5770,6 +5771,8 @@ class BattleScene:
                 continue
             affinity = SpellAffinity.NORMAL
             if attribute in resistances:
+                if is_weapon_attack:
+                    continue
                 affinity = SpellAffinity.RESIST
             elif not reduces_hp_to_one and attribute in monster.weaknesses:
                 affinity = SpellAffinity.WEAK

@@ -539,8 +539,8 @@ GameはSaveDataのフラグ集合をFieldMovementとFieldActorsへ注入し、�
 行動確定、ターゲット表示の契機だけを調停し、マスターデータの弱点・耐性そのものをSaveDataへ
 複製しない。ターゲット表示はSystemが返す開示状態とBattleMonsterの不変な弱点・耐性を照合する。
 属性武器による通常攻撃も、`AttackAttribute` を対応する `ResistanceType` へ変換して開示対象とする。
-通常攻撃系のターゲット選択中は、右手武器の変換後属性が開示済みの場合だけ既存の
-`WEAK` / `RESIST` ターゲット表示へ反映する。
+通常攻撃系のターゲット選択中は、武器の変換後属性が開示済みで、対象の耐性がなく弱点に該当する場合に
+`WEAK` を表示する。
 種族特効・属性特効の共通判定と、重複しない命中値加算・確定会心は `battle_physical.py` が所有する。
 BattleMonsterは検証済みの `MonsterTribe` を保持し、BattleSceneは武器・対象の情報を共通判定へ渡して、
 追加効果への特効情報の伝達と `WEAK` 表示を担当する。オートバトルは `AutoWeapon` に武器の特効種族、

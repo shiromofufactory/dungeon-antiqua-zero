@@ -191,13 +191,10 @@ class BattleMonsterRecordTest(unittest.TestCase):
 
         self.assertIs(scene._target_affinity(0), SpellAffinity.WEAK)
 
-    def test_physical_target_affinity_keeps_known_resistance_priority(
-        self,
-    ) -> None:
+    def test_physical_target_selection_hides_cold_resistance(self) -> None:
         scene = self._target_scene()
-        weapon = SimpleNamespace(attack_attribute=AttackAttribute.FIRE)
+        weapon = SimpleNamespace(attack_attribute=AttackAttribute.FREEZE)
         scene.phase = BattlePhase.TARGET
-        scene.selected_command = BattleCommand.AIM
         scene.active_party_index = 0
         scene.party = (
             SimpleNamespace(
@@ -206,20 +203,31 @@ class BattleMonsterRecordTest(unittest.TestCase):
         )
         scene.monsters = (
             _monster(
-                "Fire Both",
-                weaknesses=frozenset((ResistanceType.FIRE,)),
-                resistances=frozenset((ResistanceType.FIRE,)),
+                "Cold Resist",
+                resistances=frozenset((ResistanceType.FREEZE,)),
             ),
-            scene.monsters[1],
+            _monster(
+                "Cold Both",
+                weaknesses=frozenset((ResistanceType.FREEZE,)),
+                resistances=frozenset((ResistanceType.FREEZE,)),
+            ),
         )
-        scene.monster_record_system.reveal_affinity(
-            "Fire Both",
-            ResistanceType.FIRE,
-        )
+        for monster in scene.monsters:
+            scene.monster_record_system.reveal_affinity(monster.key, ResistanceType.FREEZE)
+        scene._monster_draw_x = Mock(return_value=4)
+        for command in (
+            BattleCommand.ATTACK, BattleCommand.AMBUSH, BattleCommand.AIM, BattleCommand.FOCUS
+        ):
+            with (
+                self.subTest(command=command),
+                patch("scenes.battle.pyxel.frame_count", 0),
+                patch("scenes.battle.pyxel.blt") as blt,
+            ):
+                scene.selected_command = command
+                scene._draw_target_affinity_indicators()
+                blt.assert_not_called()
 
-        self.assertIs(scene._target_affinity(0), SpellAffinity.RESIST)
-
-    def test_dual_wield_alternates_known_right_and_left_affinities(self) -> None:
+    def test_dual_wield_displays_weakness_throughout_the_visible_interval(self) -> None:
         scene = self._target_scene()
         weapons = {
             EquipmentSlot.RIGHT: SimpleNamespace(
@@ -255,24 +263,16 @@ class BattleMonsterRecordTest(unittest.TestCase):
 
         self.assertEqual(
             scene._target_affinities(0),
-            (SpellAffinity.WEAK, SpellAffinity.RESIST),
+            (SpellAffinity.WEAK,),
         )
-        source_y_by_frame = {}
         for frame in (0, TARGET_AFFINITY_VISIBLE_FRAME_COUNT // 2):
             with (
+                self.subTest(frame=frame),
                 patch("scenes.battle.pyxel.frame_count", frame),
                 patch("scenes.battle.pyxel.blt") as blt,
             ):
                 scene._draw_target_affinity_indicators()
-            source_y_by_frame[frame] = blt.call_args.args[4]
-
-        self.assertEqual(
-            source_y_by_frame,
-            {
-                0: WEAK_ICON_SOURCE_Y,
-                TARGET_AFFINITY_VISIBLE_FRAME_COUNT // 2: RESIST_ICON_SOURCE_Y,
-            },
-        )
+                self.assertEqual([draw.args[4] for draw in blt.call_args_list], [WEAK_ICON_SOURCE_Y])
 
     def test_draws_known_physical_weakness_during_target_selection(self) -> None:
         scene = self._target_scene()

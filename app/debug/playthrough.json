@@ -1198,6 +1198,10 @@
               "flag_id": "linden.event_1"
             },
             {
+              "command": "set_monster_level",
+              "level": 5
+            },
+            {
               "command": "message",
               "text_ja": [
                 "ラグナが加入しました",
