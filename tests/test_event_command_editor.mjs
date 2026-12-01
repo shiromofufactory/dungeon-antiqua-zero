@@ -282,28 +282,38 @@ test('the production note field is only shown for regular events', () => {
   }
 });
 
-test('battle start shows notes in both editors and saves the chosen battle ID', () => {
+test('battle start sorts by Japanese display name in both editors and saves the chosen battle ID', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers, state } = editor(isPlaythrough);
     state.battles = [
-      {battle_id: 'guard', note: ' 門番との戦闘 '},
-      {battle_id: 'boss', note: '洞窟のボス'},
+      {battle_id: 'guard', note: ' アリーナの門番 '},
+      {battle_id: 'boss', note: 'リンデン攻防戦10'},
       {battle_id: 'unnamed', note: '  '},
+      {battle_id: 'reinforcements', note: 'リンデン攻防戦2'},
     ];
     const command = {command: 'start_battle', battle_id: 'guard'};
     state.data.events[0].commands.push(command);
 
     const html = context.renderCommand(command, '0');
-    assert.match(html, /value="guard" selected>門番との戦闘<\/option>/);
-    assert.match(html, /value="boss" >洞窟のボス<\/option>/);
-    assert.match(html, /value="unnamed" >unnamed<\/option>/);
+    const battleSelect = html.match(/<select[^>]*data-command-field="battle_id"[^>]*>(.*?)<\/select>/s)[1];
+    const choices = [...battleSelect.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)]
+      .map(([, id, label]) => [id, label]);
+    assert.deepEqual(choices, [
+      ['', '選択してください'],
+      ['unnamed', 'unnamed'],
+      ['guard', 'アリーナの門番'],
+      ['reinforcements', 'リンデン攻防戦2'],
+      ['boss', 'リンデン攻防戦10'],
+    ]);
+    assert.match(battleSelect, /value="guard" selected>/);
+    assert.deepEqual(state.battles.map(({battle_id}) => battle_id), ['guard', 'boss', 'unnamed', 'reinforcements']);
     assert.doesNotMatch(html, /敵編成は/);
 
     handlers.get('change')({target: {
       dataset: {commandField: 'battle_id', commandPath: '0'}, value: 'boss',
     }});
     assert.equal(JSON.parse(context.requestBody()).data.events[0].commands[0].battle_id, 'boss');
-    assert.match(context.renderCommand(command, '0'), /value="boss" selected>洞窟のボス<\/option>/);
+    assert.match(context.renderCommand(command, '0'), /value="boss" selected>リンデン攻防戦10<\/option>/);
   }
 });
 

@@ -196,6 +196,42 @@
       }
     },
     {
+      "id": "menu_15",
+      "type": "dungeon",
+      "target_id": "dungeon_8398dc7b8a87473481aad37e33213d05",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "snowfield.event_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_16",
+      "type": "dungeon",
+      "target_id": "dungeon_367fd9f2203249e4add0029b051b536a",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "eisental_mine.boss_1"
+          }
+        ]
+      }
+    },
+    {
       "id": "menu_14",
       "type": "simple_event",
       "target_id": "dry_run.event_14",
@@ -232,9 +268,9 @@
       }
     },
     {
-      "id": "menu_15",
-      "type": "dungeon",
-      "target_id": "dungeon_8398dc7b8a87473481aad37e33213d05",
+      "id": "menu_17",
+      "type": "simple_event",
+      "target_id": "dry_run.event_15",
       "condition": {
         "type": "all",
         "conditions": [
@@ -244,25 +280,7 @@
           },
           {
             "type": "flag_set",
-            "flag_id": "snowfield.event_1"
-          }
-        ]
-      }
-    },
-    {
-      "id": "menu_16",
-      "type": "dungeon",
-      "target_id": "dungeon_367fd9f2203249e4add0029b051b536a",
-      "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "eisental_mine.boss_1"
+            "flag_id": "snowfield.event_2"
           }
         ]
       }
@@ -386,7 +404,7 @@
           "battle_id": "battle_2"
         }
       ],
-      "name": "アルヴァン加入"
+      "name": "ネクターの森 アルヴァン加入"
     },
     {
       "id": "dry_run.event_3",
@@ -410,7 +428,7 @@
           ]
         }
       ],
-      "name": "アルヴァン離脱"
+      "name": "ヒュドラの洞窟 アルヴァン離脱"
     },
     {
       "id": "dry_run.event_4",
@@ -604,7 +622,7 @@
     },
     {
       "id": "dry_run.event_6",
-      "name": "クレスと会う",
+      "name": "賢者の祠 クレスと会う",
       "commands": [
         {
           "command": "branch",
@@ -640,6 +658,63 @@
               "text_ja": [
                 "クレスと会いました",
                 "シルヴァリアに帰りましょう"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "eisental.event_1"
+          },
+          "then": [
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "sages_shrine.event_3"
+          },
+          "then": [
+            {
+              "command": "start_battle",
+              "battle_id": "battle_18"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "sages_shrine.event_3"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "sages_shrine.event_4"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Cress",
+              "optional": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "sages_shrine.event_4"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "クレスが加入しました",
+                "ストーンバラに行きましょう"
               ]
             }
           ],
@@ -845,9 +920,87 @@
           ]
         },
         {
-          "command": "join_party",
-          "character_key": "Grim",
-          "optional": true
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "riannor.event_1"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Grim",
+              "optional": true
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_15",
+      "name": "フロストハイム",
+      "commands": [
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-snowtown"
+        },
+        {
+          "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "eisental.event_1"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "riannor.event_1"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "set_sub_pc_limit",
+              "limit": 2
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Cerion"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Alphard",
+              "optional": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "eisental.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "セリオンが抜け、アルファードが加入しました",
+                "賢者の祠へ行きましょう"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "FROSTHEIM_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "FROSTHEIM_ITEMS"
+        },
+        {
+          "command": "change_bgm",
+          "bgm_id": "da3-field"
         }
       ]
     }

@@ -239,6 +239,38 @@ class MonsterSpellTest(unittest.TestCase):
         self.assertTrue(actor.state.apply_defense_down(5, armor_break=True))
         self.assertEqual((actor.state.defense_modifier, actor.state.defense_down_turns), (0, 0))
 
+    def test_int_two_buff_prefers_highest_level_eligible_monsters(self):
+        for spell_key, modifier in (
+            ("HASTE", "speed_modifier"),
+            ("PROTECTION", "defense_modifier"),
+        ):
+            with self.subTest(spell=spell_key):
+                actor, first, second, defeated = (
+                    replace(spellcaster(magic=0, spell_key=spell_key), level=level, intelligence=2)
+                    for level in (2, 5, 5, 8)
+                )
+                defeated.state.defeat()
+                setattr(first.state, modifier, 1)
+                setattr(second.state, modifier, 1)
+                scene = spell_scene(actor)
+                scene.monsters = (actor, first, second, defeated)
+                spell = scene.spells[spell_key]
+
+                with patch("scenes.battle.random.choice", return_value=2) as choose:
+                    self.assertTrue(scene._begin_monster_spell(actor, spell))
+                    scene._update_action_presentation()
+                choose.assert_called_once_with((1, 2))
+                self.assertEqual(getattr(second.state, modifier), 2)
+
+                self.assertTrue(scene._begin_monster_spell(actor, spell))
+                scene._update_action_presentation()
+                self.assertEqual(getattr(first.state, modifier), 2)
+                self.assertEqual(getattr(actor.state, modifier), 0)
+
+                self.assertTrue(scene._begin_monster_spell(actor, spell))
+                scene._update_action_presentation()
+                self.assertEqual(getattr(actor.state, modifier), 1)
+
     def test_monster_heal_uses_magic_and_caps_hp_at_maximum(self):
         actor = spellcaster(magic=14, spell_key="HEALING1")
         target = spellcaster(magic=0, spell_key="HASTE")

@@ -193,6 +193,21 @@ def prefer_monster_targets(
     return tuple(index for index in indexes if is_incapacitated(index)) or indexes
 
 
+def prefer_monster_support_targets(
+    spell: Spell, indexes: tuple[int, ...], *, intelligence: int,
+    level_at: Callable[[int], int],
+) -> tuple[int, ...]:
+    """Keep the highest-level eligible targets for intelligence 2 buffs."""
+
+    if (
+        intelligence != 2 or spell.to_all or len(indexes) < 2
+        or spell.action not in (SpellAction.HASTE, SpellAction.PROTECTION)
+    ):
+        return indexes
+    highest_level = max(map(level_at, indexes))
+    return tuple(index for index in indexes if level_at(index) == highest_level)
+
+
 AttackTarget = TypeVar("AttackTarget")
 
 

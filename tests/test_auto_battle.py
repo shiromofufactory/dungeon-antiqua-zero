@@ -263,6 +263,28 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             forecast.enemy_turn(actor)
         self.assertEqual((actor.hp, actor.mp, ally.hp), (53, 2, 0))
 
+    def test_int_two_forecast_buffs_the_highest_level_eligible_enemy(self):
+        for spell_key, modifier in (("HASTE", "speed"), ("PROTECTION", "protection")):
+            with self.subTest(spell=spell_key):
+                spell = self.spells[spell_key]
+                caster = self.enemy(
+                    intelligence=2, internal_level=2, mp=12, max_mp=12, spells=(spell,),
+                )
+                target = self.enemy(6, internal_level=5)
+                capped = self.enemy(7, internal_level=8, **{modifier: 2})
+                snapshot = self.snapshot(caster, self.specs[0], target, capped, active=5)
+                forecast = BattleForecast(snapshot, 0)
+                forecast.roll = Mock(return_value=0.0)
+
+                with patch(
+                    "auto_battle_simulation.monster_action_candidates",
+                    return_value=(MonsterSpellAction(spell_key),),
+                ):
+                    forecast.enemy_turn(forecast.actors[5])
+
+                self.assertEqual(getattr(forecast.actors[5], modifier), 0)
+                self.assertEqual(getattr(forecast.actors[6], modifier), 1)
+
     def test_rear_ranged_enemy_forecast_can_hit_a_visible_rear_member_twice(self):
         front = self.specs[0]
         rear = replace(self.specs[1], front=False)
@@ -2603,6 +2625,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
             BattleMonster.from_record(
                 {
                     **record,
+                    "lv": 9,
                     "healing": 2,
                     "is_boss": 1,
                     "mmp": 12,
@@ -2645,6 +2668,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         initial = scene._auto_battle_snapshot().combatants[-1]
         self.assertEqual((initial.hp, initial.max_hp, initial.mp, initial.max_mp),
                          (state.max_hp, state.max_hp, 12, 12))
+        self.assertEqual(initial.internal_level, 9)
         scene._record_monster_area_attack(scene.monsters[0])
         state.tested_party_affinities = frozenset({
             (scene.party[0].definition.key, ResistanceType.FIRE)

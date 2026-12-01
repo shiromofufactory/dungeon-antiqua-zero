@@ -85,7 +85,7 @@ if __package__:
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
         monster_spell_evaluation_order,
-        prefer_monster_targets, rotate_monster_action,
+        prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
     )
     from .resistance import ResistanceType
     from .spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -170,7 +170,7 @@ else:
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
         monster_spell_evaluation_order,
-        prefer_monster_targets, rotate_monster_action,
+        prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
     )
     from resistance import ResistanceType
     from spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -1809,6 +1809,11 @@ class BattleForecast:
                 targets = spell_targets[spell.key]
                 if spell.to_enemy and not spell.to_all:
                     targets = self.preferred_monster_party_targets(actor, targets)
+                elif not spell.to_enemy:
+                    targets = prefer_monster_support_targets(
+                        spell, targets, intelligence=intelligence,
+                        level_at=lambda n: self.actors[n].spec.internal_level,
+                    )
                 if not spell.to_all and len(targets) > 1:
                     targets = (targets[int(self.roll(actor, 0, 1) * len(targets))],)
                 if not spell.to_enemy:

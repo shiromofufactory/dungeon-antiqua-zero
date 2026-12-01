@@ -3387,7 +3387,7 @@ class BattleScreenMockTest(unittest.TestCase):
                             if target_side == "enemy":
                                 self.assertTrue(mock._begin_attack_presentation())
                             else:
-                                self.assertTrue(mock._begin_confused_member_friendly_attack(0, 1))
+                                self.assertTrue(mock._begin_confused_party_action(0))
                         presentation = mock.attack_presentation
                         first, followup = presentation.strikes
                         self.assertEqual(tuple(p.branch for p in first.poses), ("1", "2"))
@@ -3407,10 +3407,21 @@ class BattleScreenMockTest(unittest.TestCase):
                         target = mock.monsters[0] if target_side == "enemy" else party[1]
                         starting_hp = target.state.hp if target_side == "enemy" else target.hp
                         with patch("scenes.battle.play_se"):
-                            for _ in range(followup.hit_start_frame - 1):
-                                if target_side == "ally":
+                            if target_side == "ally":
+                                start_x, start_y = mock._party_draw_position(0)
+                                for frame in range(1, 8):
                                     mock._update_action_motion()
-                                    self.assertEqual(mock.action_offset_x, 0)
+                                    mock._update_attack_presentation()
+                                    self.assertEqual(presentation.elapsed_frame, 0)
+                                    self.assertIsNone(mock._party_attack_pose(0))
+                                    if frame == 4:
+                                        self.assertEqual(
+                                            mock._party_draw_position(0), (start_x - 8, start_y - 8)
+                                        )
+                                mock._update_action_motion()
+                                self.assertEqual(mock._party_draw_position(0), (start_x - 16, start_y))
+                                self.assertIsNotNone(mock._party_attack_pose(0))
+                            for _ in range(followup.hit_start_frame - 1):
                                 mock._update_attack_presentation()
                             hp_before = target.state.hp if target_side == "enemy" else target.hp
                             self.assertEqual(hp_before, starting_hp - 10)
@@ -3420,9 +3431,18 @@ class BattleScreenMockTest(unittest.TestCase):
                                 with patch("scenes.battle.pyxel.blt") as blt:
                                     mock._draw_party_attack_projectile()
                                 self.assertEqual(blt.call_args.args[:2], (position[0], position[1] + 8))
+                                for _ in range(JUMP_ATTACK_RETURN_WAIT_FRAME_COUNT):
+                                    mock._update_attack_presentation()
+                                    self.assertFalse(mock.action_returning)
                                 mock._update_attack_presentation()
+                                self.assertTrue(mock.action_returning)
+                                self.assertFalse(mock.action_return_jump)
+                                for frame in range(1, 9):
+                                    mock._update_action_motion()
+                                    self.assertEqual(
+                                        mock._party_draw_position(0), (start_x - 16 + frame * 2, start_y)
+                                    )
                                 self.assertIsNone(mock.action_party_index)
-                                self.assertEqual(mock.action_offset_x, 0)
                         hp_after = target.state.hp if target_side == "enemy" else target.hp
                         self.assertEqual(hp_after, starting_hp - 20)
 
@@ -4174,6 +4194,31 @@ class BattleScreenMockTest(unittest.TestCase):
             0,
             2,
         )
+
+    def test_confused_member_jumps_to_attack_an_enemy_when_no_ally_is_available(self) -> None:
+        party = load_mock_party(
+            load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion")
+        )
+        party[1].apply_sleep(2)
+        mock = BattleScreenMock.__new__(BattleScreenMock)
+        mock.party = party
+        mock.monsters = (_damage_test_monster(),)
+        mock.active_party_index = 0
+        mock.action_offset_x = 0
+        mock.action_motion_frame = 0
+        mock.target_cursor = Mock()
+        mock.command_window = Mock()
+        mock._refresh_monster_name_colors = Mock()
+
+        self.assertTrue(mock._begin_confused_party_action(0))
+
+        presentation = mock.attack_presentation
+        self.assertEqual(presentation.target_side, "enemy")
+        self.assertEqual(presentation.target_index, 0)
+        self.assertTrue(mock.action_forward_jump)
+        mock._update_action_motion()
+        mock._update_attack_presentation()
+        self.assertEqual(presentation.elapsed_frame, 0)
 
     def test_confused_member_friendly_attack_uses_physical_resolution(self) -> None:
         party = load_mock_party(

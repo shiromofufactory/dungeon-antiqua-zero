@@ -89,6 +89,7 @@ from monster_ai import (
     known_party_resistances,
     monster_attack_targets,
     monster_spell_evaluation_order,
+    prefer_monster_support_targets,
     prefer_monster_targets,
     reinforcement_arrives,
     reinforcement_target,
@@ -2620,7 +2621,6 @@ class BattleScene:
         self.victory_returning_party_indexes: set[int] = set()
         self.victory_return_frame = 0
         self.action_party_index: int | None = None
-        self.action_stationary = False
         self.action_offset_x = 0
         self.action_motion_frame = 0
         self.action_returning = False
@@ -3637,6 +3637,7 @@ class BattleScene:
                     agility=monster.agility,
                     magic=monster.magic,
                     intelligence=monster.intelligence,
+                    internal_level=monster.level,
                     defense=monster.combat_stats.defense,
                     evasion=monster.combat_stats.evasion,
                     spell_defense=monster.combat_stats.spell_resistance,
@@ -7448,17 +7449,16 @@ class BattleScene:
         self.affinity_popups = [popup for popup in popups if not popup.completed]
 
     def _begin_action_motion(
-        self, *, use_cast_pose: bool, jump: bool = False, stationary: bool = False,
+        self, *, use_cast_pose: bool, jump: bool = False,
         party_index: int | None = None,
     ) -> None:
-        """Set the actor's walk, jump, or in-place action motion."""
+        """Set the actor's walk or jump action motion."""
 
         if party_index is None:
             party_index = self.active_party_index
         if party_index is None:
             return
         self.action_party_index = party_index
-        self.action_stationary = stationary
         self.action_returning = False
         self.action_uses_cast_pose = use_cast_pose
         self.action_forward_jump = jump
@@ -7482,8 +7482,6 @@ class BattleScene:
     ) -> None:
         """Send the party actor back before optionally advancing."""
 
-        if getattr(self, "action_stationary", False):
-            self._clear_action_motion_state()
         if getattr(self, "action_party_index", None) is None:
             if complete_turn:
                 self.phase = BattlePhase.ACTION_RETURN
@@ -7501,9 +7499,7 @@ class BattleScene:
     def _update_action_motion(self) -> None:
         """Advance one DA2-speed forward or backward action movement."""
 
-        if getattr(self, "action_party_index", None) is None or getattr(
-            self, "action_stationary", False
-        ):
+        if getattr(self, "action_party_index", None) is None:
             return
         landing_frames = getattr(
             self,
@@ -7549,7 +7545,6 @@ class BattleScene:
 
     def _clear_action_motion_state(self) -> None:
         self.action_party_index = None
-        self.action_stationary = False
         self.action_offset_x = 0
         self.action_motion_frame = 0
         self.action_returning = False
@@ -7815,8 +7810,6 @@ class BattleScene:
         target_side: str,
         target_index: int,
         projectile_sprites: tuple[AttackWeaponSprite, ...],
-        *,
-        move_distance: int = ACTION_MOVE_DISTANCE,
     ) -> int:
         """Measure a throw from the actor's launch position to target center."""
 
@@ -7825,7 +7818,7 @@ class BattleScene:
         first_sprite = projectile_sprites[0]
         start = (
             self._party_sprite_x(actor_index)
-            - move_distance
+            - ACTION_MOVE_DISTANCE
             + first_sprite.position_x,
             PARTY_SPRITE_Y[actor_index] + first_sprite.position_y,
         )
@@ -9596,7 +9589,6 @@ class BattleScene:
     def _begin_confused_party_action(self, actor_index: int) -> bool:
         """Force DA2's confused member attack against an ally when possible."""
 
-        actor = self.party[actor_index]
         ally_indexes = tuple(
             index
             for index in self._active_party_indexes()
@@ -9615,7 +9607,7 @@ class BattleScene:
             self.selected_command = BattleCommand.ATTACK
             self.selectable_target_indexes = targets
             self.selected_target_index = random.choice(targets)
-            self._begin_action_motion(use_cast_pose=False)
+            self._begin_action_motion(use_cast_pose=False, jump=True, party_index=actor_index)
             return self._begin_attack_presentation()
 
         target_index = random.choice(ally_indexes)
@@ -9696,7 +9688,6 @@ class BattleScene:
                 "ally",
                 target_index,
                 projectile_sprites,
-                move_distance=0,
             )
             hit_start_frame = (
                 pose_change_frame
@@ -9745,7 +9736,7 @@ class BattleScene:
                 strikes[-1].motion_end_frame + DUAL_WIELD_ATTACK_INTERVAL_FRAME_COUNT
             )
 
-        self._begin_action_motion(use_cast_pose=False, stationary=True)
+        self._begin_action_motion(use_cast_pose=False, jump=True, party_index=actor_index)
         getattr(self, "hidden_party_indexes", set()).discard(actor_index)
         self.command_cursor.active = False
         self.command_window.close_immediately()
@@ -11125,6 +11116,11 @@ class BattleScene:
             candidates = planned.targets
         if spell.to_enemy and not spell.to_all:
             candidates = self._preferred_monster_party_targets(actor, candidates)
+        elif not spell.to_enemy:
+            candidates = prefer_monster_support_targets(
+                spell, candidates, intelligence=actor.intelligence,
+                level_at=lambda index: self.monsters[index].level,
+            )
         indexes = (
             candidates
             if spell.to_all or len(candidates) == 1
@@ -13322,9 +13318,7 @@ class BattleScene:
             strike = attack_presentation.latest_result_strike()
             if strike is not None and strike.is_hit and strike.damage > 0:
                 return MONSTER_DAMAGE_SPRITE_SOURCE_X
-        if index == getattr(self, "action_party_index", None) and not getattr(
-            self, "action_stationary", False
-        ):
+        if index == getattr(self, "action_party_index", None):
             if (
                 self.phase is BattlePhase.ATTACK_PRESENTATION
                 and attack_presentation is not None

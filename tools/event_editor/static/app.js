@@ -866,7 +866,9 @@ function renderCommand(command, path, listPath, index) {
     const notes = new Map(state.battles.map(({battle_id, note}) => [
       battle_id, typeof note === "string" ? note.trim() : "",
     ]));
-    const choices = options(battleIds(), command.battle_id, "選択してください", (id) => notes.get(id) || id);
+    const label = (id) => notes.get(id) || id;
+    const ids = battleIds().sort((left, right) => label(left).localeCompare(label(right), "ja", { numeric: true }));
+    const choices = options(ids, command.battle_id, "選択してください", label);
     fields = field("イベントバトル", `<select ${attr("battle_id")}>${choices}</select>`);
   } else if (["move_party", "move_actor", "face_party", "face_actor"].includes(type)) {
     fields = (type.endsWith("_actor") ? field("actor ID", `<select ${attr("actor_id")}>${options(state.catalogs.actor_ids || [], command.actor_id)}</select>`) : "")
