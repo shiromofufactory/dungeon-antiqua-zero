@@ -10,11 +10,13 @@ from auto_battle_simulation import BattleForecast
 from battle_magic import SpellAffinity
 from battle_physical import resolve_earthquake_attack
 from game import Game
+from item import AdditionalEffect
 from member import EquipmentSlot, FormationRow, Race
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, monster_action_candidates
 from resistance import ResistanceType
 from scenes.battle import (
+    ADDITIONAL_EFFECT_MARKER_FRAME_COUNT, ADDITIONAL_EFFECT_MARKER_HEIGHT,
     BattleMonster, DAMAGE_POPUP_FRAME_COUNT, EARTHQUAKE_SHAKE_FRAME_COUNT,
     EARTHQUAKE_SHAKE_AMPLITUDE,
 )
@@ -98,6 +100,9 @@ class EarthquakeSceneTest(unittest.TestCase):
         self.assertEqual(tuple(m.hp for m in scene.party), hp)
         self.assertFalse(any(m.stunned for m in scene.party))
         self.assertEqual(scene.screen_shake_offset, (2, 2))
+        with patch.object(scene, "_draw_additional_effect_marker") as draw:
+            scene._draw_additional_effect_markers()
+        draw.assert_not_called()
         scene._update_action_presentation()
         for i, result in enumerate(presentation.party_damage_results):
             self.assertEqual(scene.party[i].hp, max(0, hp[i] - result.damage))
@@ -106,10 +111,22 @@ class EarthquakeSceneTest(unittest.TestCase):
         self.assertEqual(scene.screen_shake_offset, (0, 0))
         self.assertTrue(presentation.party_damage_motion_visible(0))
         scene._complete_current_turn.assert_not_called()
-        with patch("scenes.battle.random.randint") as shake_roll:
-            for _ in range(DAMAGE_POPUP_FRAME_COUNT):
+        with (
+            patch("scenes.battle.random.randint") as shake_roll,
+            patch.object(scene, "_draw_additional_effect_marker") as draw,
+        ):
+            scene._draw_additional_effect_markers()
+            self.assertEqual(draw.call_args_list, [
+                call(AdditionalEffect.STUN, x, y - ADDITIONAL_EFFECT_MARKER_HEIGHT)
+                for x, y in (scene._party_draw_position(index) for index in range(2))
+            ])
+            draw.reset_mock()
+            for frame in range(1, DAMAGE_POPUP_FRAME_COUNT + 1):
                 scene._update_spell_damage_popups()
                 scene._update_action_presentation()
+                if frame == ADDITIONAL_EFFECT_MARKER_FRAME_COUNT:
+                    scene._draw_additional_effect_markers()
+                    draw.assert_not_called()
             shake_roll.assert_not_called()
         self.assertEqual(scene.spell_damage_popups, [])
         scene._complete_current_turn.assert_called_once_with()

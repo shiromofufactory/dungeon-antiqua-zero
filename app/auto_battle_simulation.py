@@ -63,9 +63,13 @@ if __package__:
         counter_attack_succeeds,
         counter_roll_succeeds,
         resolve_earthquake_attack,
+        resolve_intimidation_stun,
         weapon_can_drain,
     )
-    from .battle_speed import MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility
+    from .battle_speed import (
+        AIM_GAUGE_ADJUSTMENT, ATK_REDUCE_WT_GAUGE_ADJUSTMENT, IAI_GAUGE_ADJUSTMENT,
+        MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility,
+    )
     from .battle_timeline import (
         GAUGE_READY_VALUE,
         TimelineEntry,
@@ -84,6 +88,7 @@ if __package__:
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
+        monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
         prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
     )
@@ -148,9 +153,13 @@ else:
         counter_attack_succeeds,
         counter_roll_succeeds,
         resolve_earthquake_attack,
+        resolve_intimidation_stun,
         weapon_can_drain,
     )
-    from battle_speed import MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility
+    from battle_speed import (
+        AIM_GAUGE_ADJUSTMENT, ATK_REDUCE_WT_GAUGE_ADJUSTMENT, IAI_GAUGE_ADJUSTMENT,
+        MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility,
+    )
     from battle_timeline import (
         GAUGE_READY_VALUE,
         TimelineEntry,
@@ -169,6 +178,7 @@ else:
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
+        monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
         prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
     )
@@ -810,10 +820,8 @@ class BattleForecast:
         )
 
     def delay(self, actor: ForecastActor, action: AutoAction) -> float:
-        if action.command is BattleCommand.AIM:
-            return -16.0
-        if action.command is BattleCommand.IAI:
-            return -32.0
+        if action.command in (BattleCommand.ATTACK, BattleCommand.AMBUSH, BattleCommand.AIM, BattleCommand.IAI):
+            return self.attack_gauge_adjustment(actor, action.command)
         if action.spell_key:
             spell = self.spells[action.spell_key]
             if spell.type is SpellType.ITEM:
@@ -825,6 +833,16 @@ class BattleForecast:
             )
             return -float(spell_cast_delay(spell_level=level, reduced_wait=reduced))
         return 0.0
+
+    def attack_gauge_adjustment(self, actor: ForecastActor, command: BattleCommand) -> float:
+        adjustment = 0.0
+        if command is BattleCommand.AIM:
+            adjustment = AIM_GAUGE_ADJUSTMENT
+        elif command is BattleCommand.IAI:
+            adjustment = IAI_GAUGE_ADJUSTMENT
+        if any(weapon.reduces_attack_wait for _, weapon in self._attack_weapons(actor, command)):
+            adjustment += ATK_REDUCE_WT_GAUGE_ADJUSTMENT
+        return adjustment
 
     def cost(self, actor: ForecastActor, action: AutoAction) -> float:
         if action.command is not BattleCommand.SPELL:
@@ -1036,25 +1054,25 @@ class BattleForecast:
             )
         ]
 
+    def _attack_weapons(
+        self, actor: ForecastActor, command: BattleCommand, *, unrestricted_range: bool = False,
+    ):
+        unrestricted_range = unrestricted_range or command in (BattleCommand.AMBUSH, BattleCommand.IAI)
+        weapons = actor.spec.weapons[:1] if command is BattleCommand.IAI else actor.spec.weapons
+        for hand, weapon in enumerate(weapons):
+            if unrestricted_range or weapon_usable_from_row(
+                weapon.reach, attacker_is_front_row=actor.front,
+            ):
+                yield hand, weapon
+
     def _physical_strikes(
         self, actor, target, action, case=None, *, roll_target=None, is_counter=False,
     ):
         if roll_target is None:
             roll_target = self._physical_roll_target(action, target)
-        unrestricted_range = (
-            is_counter or not target.spec.enemy
-            or action.command in (BattleCommand.AMBUSH, BattleCommand.IAI)
-        )
-        weapons = (
-            actor.spec.weapons[:1]
-            if action.command is BattleCommand.IAI
-            else actor.spec.weapons
-        )
-        for hand, weapon in enumerate(weapons):
-            if not unrestricted_range and not weapon_usable_from_row(
-                weapon.reach, attacker_is_front_row=actor.front,
-            ):
-                continue
+        for hand, weapon in self._attack_weapons(
+            actor, action.command, unrestricted_range=is_counter or not target.spec.enemy,
+        ):
             attack = weapon.attack
             if action.command is BattleCommand.IAI:
                 if weapon.iai_attack is None:
@@ -1667,6 +1685,12 @@ class BattleForecast:
             can_charge=bool(available),
             can_breathe=bool(available),
             can_earthquake=bool(allies),
+            can_intimidate=monster_intimidation_is_eligible(
+                actor.spec.special_actions,
+                has_targets=bool(available),
+                intelligence=intelligence,
+                roll=lambda: self.roll(actor, 0, 9),
+            ),
             can_tempt=bool(temptation_targets),
             black_wind_has_targets=(
                 MonsterSpecialAction.BLACK_WIND in actor.spec.special_actions
@@ -1748,6 +1772,14 @@ class BattleForecast:
                 if stun and target.is_alive:
                     target.stunned = True
                 target.interrupt_focus()
+        elif action is MonsterAction.INTIMIDATION:
+            for target in available:
+                if resolve_intimidation_stun(
+                    hit=actor.spec.hit, target_is_robot=target.spec.robot,
+                    roll=int(self.roll(actor, target.spec.number, 4) * 100),
+                ):
+                    self.apply_extra(actor, target, AdditionalEffect.STUN)
+            delay = ATK_REDUCE_WT_GAUGE_ADJUSTMENT
         elif action is MonsterAction.TEMPTATION:
             for target in temptation_targets:
                 if resolve_status_spell(
@@ -2381,7 +2413,7 @@ class BattleForecast:
                 self.physical(actor, AutoAction(BattleCommand.FOCUS, (target,)))
                 self.focus_completed |= actor.spec.number == self.snapshot.active_number
                 self.normalize()
-                self.advance(actor, 0)
+                self.advance(actor, self.attack_gauge_adjustment(actor, BattleCommand.FOCUS))
                 return 0.0
         action = self.continuation(actor.spec.number, weights)
         return self.execute(actor.spec.number, action)[0]

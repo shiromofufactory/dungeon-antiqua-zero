@@ -187,7 +187,6 @@ class BattleResultOverlayTest(unittest.TestCase):
         party[1].poisoned = True
         party[2].poisoned = party[2].paralyzed = True
         party[3].sleeping = 1
-        party[4].confused = 1
         party[5].hp = 0
         growth = BattleProgression((EnemyProgressionData(1, 0, 1, 0),)).settle_escape(
             SaveData(), party,
@@ -205,12 +204,12 @@ class BattleResultOverlayTest(unittest.TestCase):
             )
 
         initial = headings()
-        self.assertEqual(len(initial[0]), 1)
+        self.assertEqual(tuple(map(len, initial)), (1, 2, 2, 2, 1, 2))
         self.assertEqual(
-            tuple((condition.text, condition.color) for _, condition in initial[1:]),
+            tuple((row[1].text, row[1].color) for row in initial if len(row) == 2),
             tuple((text, NEGATIVE_COLOR) for text in (
                 "%POISON%どく", "%PARALIZE%まひ", "%SLEEP%ねむり",
-                "%CONFUSE%こんらん", "%DEATH%しぼう",
+                "%DEATH%しぼう",
             )),
         )
         poisoned_window = overlay.windows[1]

@@ -1019,10 +1019,12 @@ class BattleTimelineRemovalTest(unittest.TestCase):
 
 
 class BattleSceneIntegrationTest(unittest.TestCase):
-    def test_victory_wakes_all_members_before_showing_summary(self) -> None:
+    def test_victory_clears_sleep_and_confusion_before_showing_summary(self) -> None:
         party = load_mock_party(load_mock_items(), load_mock_skills())
-        for member in party:
+        for member in party[:4]:
             member.sleeping = 2
+        for member in (party[0], *party[4:]):
+            member.apply_confusion(2)
         party[1].poisoned = True
         party[2].paralyzed = True
         party[3].hp = 0
@@ -1061,12 +1063,14 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         self.assertEqual(scene._timeline_order.actors, survivors)
         self.assertIsNone(scene.timeline_animation_phase)
         self.assertEqual(tuple(member.sleeping for member in party), (0,) * 6)
+        self.assertEqual(tuple(member.confused for member in party), (0,) * 6)
         self.assertEqual(
             tuple((member.hp, member.poisoned, member.paralyzed) for member in party),
             conditions_before,
         )
         with patch("scenes.battle.pyxel.frame_count", 10), patch("scenes.battle.pyxel.blt") as blt:
             scene._draw_sleeping_icons()
+            scene._draw_confusion_icons()
         blt.assert_not_called()
 
     def test_victory_poses_keep_paralysis_and_death_during_result_transition(self) -> None:
@@ -1206,7 +1210,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             has_result_growth=True,
         )
         scene.save_data = SaveData()
-        scene.result_party = (object(),)
+        scene.result_party = (SimpleNamespace(confused=2, poisoned=True),)
         scene.settings = Settings()
         scene.fonts = object()
         scene.character_sprites = object()
@@ -1230,6 +1234,8 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene.bgm.stop.assert_called_once_with()
         scene.bgm.set_fade_rate.assert_called_once_with(1.0)
         scene.bgm.transition_to.assert_called_once_with("da3-field", start_sec=12.5)
+        self.assertEqual(scene.result_party[0].confused, 0)
+        self.assertTrue(scene.result_party[0].poisoned)
         self.assertIs(overlay.call_args.kwargs["palette_shifter"], scene.palette_shifter)
         self.assertIs(overlay.call_args.kwargs["input_device"], InputDevice.GAMEPAD)
         self.assertIs(scene.result_overlay, overlay.return_value)
@@ -1249,7 +1255,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             has_result_growth=False,
         )
         scene.save_data = SaveData()
-        scene.result_party = (object(),)
+        scene.result_party = (SimpleNamespace(confused=2),)
         scene.bgm = Mock()
         scene.return_bgm_id = "da3-field"
 
@@ -1257,6 +1263,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             scene._begin_escape_result()
 
         self.assertIs(scene.result, BattleResult.ESCAPED)
+        self.assertEqual(scene.result_party[0].confused, 0)
         scene.bgm.transition_to.assert_not_called()
         overlay.assert_not_called()
 

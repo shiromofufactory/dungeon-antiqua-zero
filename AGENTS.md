@@ -153,6 +153,8 @@
 - モンスターの2回行動は `python3 -B -m unittest tests.test_battle_double_action tests.test_battle_monster_specials tests.test_battle_area_attacks tests.test_battle_counter tests.test_auto_battle` で呪文の重複除外、タイムライン・状態の更新、全体攻撃と反撃、予測を回帰検証する。
 - モンスターの遠距離攻撃は `python3 -B -m unittest tests.test_monster_ai tests.test_battle_monster_specials tests.test_battle_screen_mock tests.test_auto_battle` で `遠` の読込・両列からの通常攻撃・対象の除外・知恵3の順番・予測を回帰検証する。
 - モンスターの「まきつき」は `python3 -B -m unittest tests.test_battle_constriction tests.test_battle_physical tests.test_monster_ai tests.test_battle_monster_specials tests.test_auto_battle` で命中率・ダメージ・スタン・候補と予測を回帰検証する。
+- モンスターの「いかく」は `python3 -B -m unittest tests.test_battle_intimidation tests.test_battle_earthquake tests.test_battle_double_action tests.test_battle_screen_mock tests.test_auto_battle` で隠れ中の対象除外、種族、スタンの確率、SEと被ダメージ動作、スタンの文字表示、行動順を回帰検証する。
+- 武器の攻撃後ウェイト短縮は `python3 -B -m unittest tests.test_battle_attack_wait tests.test_battle_commands tests.test_battle_screen_mock tests.test_auto_battle` で二刀流・射程・コマンドごとの行動ゲージと予測を回帰検証する。
 - モンスターのMPドレインは `python3 -B -m unittest tests.test_battle_mp_drain tests.test_battle_counter tests.test_battle_monster_spells tests.test_battle_reflection tests.test_monster_ai tests.test_auto_battle` で呪文への反撃・魔力での判定・両列・手番とゲージの維持・吸収量・演出・予測を回帰検証する。
 - ラミアの「誘」は `python3 -B -m unittest tests.test_battle_temptation tests.test_monster_ai tests.test_battle_monster_spells tests.test_auto_battle` で対象・術防御と混乱耐性・全画面フラッシュ・成功時の演出・予測を回帰検証する。
 - パージとマジックシールドは `python3 -B -m unittest tests.test_battle_purge tests.test_battle_monster_spells tests.test_battle_reflection tests.test_monster_ai tests.test_auto_battle tests.test_battle_fire_breath tests.test_save_system` で対象・正の補正のみ解除・反射・付与と耐性・発動条件・結果反映・予測・セーブ互換性を回帰検証する。

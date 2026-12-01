@@ -96,6 +96,9 @@ from monster_ai import (
     select_monster_action,
 )
 from battle_speed import (
+    AIM_GAUGE_ADJUSTMENT,
+    ATK_REDUCE_WT_GAUGE_ADJUSTMENT,
+    IAI_GAUGE_ADJUSTMENT,
     MAX_SPEED_MODIFIER,
     MIN_SPEED_MODIFIER,
     SLOW_GAUGE_ADJUSTMENT,
@@ -110,6 +113,7 @@ from battle_physical import (
     counter_attack_succeeds,
     counter_roll_succeeds,
     resolve_earthquake_attack,
+    resolve_intimidation_stun,
     PhysicalAttackResult,
     drain_healing_amount,
     inner_steel_attack,
@@ -275,6 +279,7 @@ MONSTER_DRAIN_HEAL_DELAY = 10  # DA2's five frames at 60 fps.
 BATTLE_POISON_BREATH_SE_ID = "battle_poison_breath"
 BATTLE_FIRE_BREATH_SE_ID = "battle_fire_breath"
 BATTLE_EARTHQUAKE_SE_ID = "battle_earthquake"
+BATTLE_BLACK_WIND_SE_ID = "battle_black_wind"
 EARTHQUAKE_SHAKE_AMPLITUDE = 2
 EARTHQUAKE_SHAKE_FRAME_COUNT = 35
 TEMPTATION_FLASH_COLOR = 57
@@ -666,8 +671,6 @@ ATTACK_LANDING_GUARD_FRAME_COUNT = 6
 NORMAL_ATTACK_MISS_JUMP_RETURN_WAIT_FRAME_COUNT = 16
 NORMAL_ATTACK_MISS_WALK_RETURN_WAIT_FRAME_COUNT = 15
 AIM_HIT_VALUE_BONUS = 100
-AIM_GAUGE_ADJUSTMENT = -16.0
-IAI_GAUGE_ADJUSTMENT = -32.0
 IAI_TARGET_STAGGER_FRAME_COUNT = 2
 AIM_GUARD_WAIT_FRAME_COUNT = 12
 AIM_RETICLE_START_DISTANCE = 32
@@ -1235,8 +1238,10 @@ class BattleActionPresentation:
     party_damage_results: tuple[BattleSpellDamageResult, ...] = ()
     party_poison_results: tuple[BattlePoisonResult, ...] = ()
     party_stun_results: tuple[BattlePartyStunResult, ...] = ()
+    party_stun_marker_frames: dict[int, int] = field(default_factory=dict)
     black_wind_targets: tuple[int, ...] = ()
     earthquake: bool = False
+    intimidation: bool = False
     shake_offset: tuple[int, int] = (0, 0)
     background_tint_color: int | None = None
     wave_enemy_sprites: bool = False
@@ -1298,6 +1303,8 @@ class BattleActionPresentation:
             and mp_drain.target_index == index and mp_drain.transfer.lost_mp
         ):
             return True
+        if visible and self.intimidation:
+            return index in self.party_stun_marker_frames
         return visible and any(
             result.target_index == index
             and not result.is_miss
@@ -6845,8 +6852,10 @@ class BattleScene:
                 self.party[result.target_index].apply_poison()
 
         for result in ready(presentation.party_stun_results, "ally"):
-            if result.success:
-                self._apply_additional_effects_to_member(result.target_index, (AdditionalEffect.STUN,))
+            if result.success and self._apply_additional_effects_to_member(
+                result.target_index, (AdditionalEffect.STUN,),
+            ):
+                presentation.party_stun_marker_frames[result.target_index] = presentation.elapsed_frame
 
         for result in ready(presentation.party_silence_results, "ally"):
             if result.success:
@@ -8015,6 +8024,8 @@ class BattleScene:
         self.phase = BattlePhase.ATTACK_PRESENTATION
         if not is_counter:
             self.action_gauge_adjustment = AIM_GAUGE_ADJUSTMENT if is_aimed else 0.0
+            if any(weapon.special is ItemSpecial.ATK_REDUCE_WT for _, weapon in equipped_attacks):
+                self.action_gauge_adjustment += ATK_REDUCE_WT_GAUGE_ADJUSTMENT
         if is_aimed:
             self._show_battle_popup(
                 self._command_label(BattleCommand.AIM),
@@ -8139,6 +8150,8 @@ class BattleScene:
         )
         self.phase = BattlePhase.ATTACK_PRESENTATION
         self.action_gauge_adjustment = IAI_GAUGE_ADJUSTMENT
+        if weapon.special is ItemSpecial.ATK_REDUCE_WT:
+            self.action_gauge_adjustment += ATK_REDUCE_WT_GAUGE_ADJUSTMENT
         self.target_cursor.active = False
         self.all_target_cursors = ()
         self.command_window.close_immediately()
@@ -8585,6 +8598,7 @@ class BattleScene:
             return
         for member in self.result_party:
             member.sleeping = 0
+            member.confused = 0
         hp_growth_ineligible = {
             member.definition.key
             for index, member in enumerate(self.party)
@@ -8645,6 +8659,8 @@ class BattleScene:
 
         self.bgm.stop()
         self.bgm.set_fade_rate(1.0)
+        for member in self.result_party:
+            member.confused = 0
         growth = self.progression.settle_escape(
             self.save_data,
             self.result_party,
@@ -10019,6 +10035,11 @@ class BattleScene:
             return True
         if MonsterSpecialAction.EARTHQUAKE in actor.special_actions and self._active_party_indexes():
             return True
+        if (
+            MonsterSpecialAction.INTIMIDATION in actor.special_actions
+            and self._monster_charge_target_indexes()
+        ):
+            return True
         if MonsterSpecialAction.TEMPTATION in actor.special_actions and self._temptation_target_indexes():
             return True
         if MonsterSpecialAction.BLACK_WIND in actor.special_actions and (
@@ -10490,6 +10511,10 @@ class BattleScene:
             if not self._begin_monster_earthquake(actor):
                 self._start_timeline_animation()
             return
+        if action is MonsterAction.INTIMIDATION:
+            if not self._begin_monster_intimidation(actor):
+                self._start_timeline_animation()
+            return
         if action is MonsterAction.TEMPTATION:
             if not self._begin_monster_temptation(actor):
                 self._start_timeline_animation()
@@ -10674,13 +10699,15 @@ class BattleScene:
             None,
         )
         breath_targets = self._monster_charge_target_indexes()
+        has_party_targets = bool(self._active_party_indexes())
         return select_monster_action(
             special_actions=actor.special_actions,
             is_front_row=actor.is_front_row,
             can_attack=bool(self._monster_attack_target_indexes(actor)),
             can_charge=bool(breath_targets),
             can_breathe=bool(breath_targets),
-            can_earthquake=bool(self._active_party_indexes()),
+            can_earthquake=has_party_targets,
+            can_intimidate=bool(breath_targets),
             can_tempt=(
                 MonsterSpecialAction.TEMPTATION in actor.special_actions
                 and bool(self._temptation_target_indexes())
@@ -10915,6 +10942,33 @@ class BattleScene:
         self._show_monster_action_message("battle.monster.earthquake")
         play_se(BATTLE_EARTHQUAKE_SE_ID)
         self._record_monster_area_attack(actor)
+        return True
+
+    def _begin_monster_intimidation(self, actor: BattleMonster) -> bool:
+        indexes = self._monster_charge_target_indexes()
+        if not indexes:
+            return False
+        stuns = tuple(
+            BattlePartyStunResult(
+                target_index=index,
+                success=resolve_intimidation_stun(
+                    hit=actor.combat_stats.hit,
+                    target_is_robot=self.party[index].definition.race is Race.ROBOT,
+                    roll=random.randrange(PHYSICAL_HIT_ROLL_COUNT),
+                ),
+            )
+            for index in indexes
+        )
+        self.action_presentation = BattleActionPresentation(
+            (), party_stun_results=stuns, intimidation=True,
+            post_effect_wait_frame_count=DAMAGE_POPUP_FRAME_COUNT,
+        )
+        self.action_gauge_adjustment = (
+            getattr(self, "action_gauge_adjustment", 0.0) + ATK_REDUCE_WT_GAUGE_ADJUSTMENT
+        )
+        self.phase = BattlePhase.ACTION_PRESENTATION
+        self._show_monster_action_message("battle.monster.intimidation")
+        play_se(BATTLE_BLACK_WIND_SE_ID)
         return True
 
     def _begin_monster_temptation(self, actor: BattleMonster) -> bool:
@@ -12617,8 +12671,17 @@ class BattleScene:
         )
 
     def _draw_additional_effect_markers(self) -> None:
-        """Draw STUN or defense-down text over the affected monster."""
+        """Draw STUN or defense-down text over affected combatants."""
 
+        action = getattr(self, "action_presentation", None)
+        if getattr(self, "phase", None) is BattlePhase.ACTION_PRESENTATION and action is not None:
+            for index, frame in action.party_stun_marker_frames.items():
+                if action.elapsed_frame - frame < ADDITIONAL_EFFECT_MARKER_FRAME_COUNT:
+                    x, y = self._party_effect_position(index)
+                    self._draw_additional_effect_marker(
+                        AdditionalEffect.STUN, x, y - ADDITIONAL_EFFECT_MARKER_HEIGHT,
+                    )
+            return
         presentation = getattr(self, "attack_presentation", None)
         if (
             presentation is not None
@@ -12658,18 +12721,12 @@ class BattleScene:
                 if effect is None:
                     continue
                 _target_x, target_y = self._monster_base_position(index)
-                source_x, source_y = ADDITIONAL_EFFECT_MARKER_SOURCE[effect]
-                pyxel.blt(
+                self._draw_additional_effect_marker(
+                    effect,
                     self._monster_draw_x(index)
                     + monster.width // 2
                     - CRITICAL_MARKER_WIDTH // 2,
                     target_y + 20,
-                    0,
-                    source_x,
-                    source_y,
-                    ADDITIONAL_EFFECT_MARKER_WIDTH,
-                    ADDITIONAL_EFFECT_MARKER_HEIGHT,
-                    TRANSPARENT_INDEX,
                 )
             return
         strike = (
@@ -12702,17 +12759,7 @@ class BattleScene:
             position = self._party_draw_position(presentation.target_index)
             if effect is None or position is None:
                 return
-            source_x, source_y = ADDITIONAL_EFFECT_MARKER_SOURCE[effect]
-            pyxel.blt(
-                position[0],
-                position[1],
-                0,
-                source_x,
-                source_y,
-                ADDITIONAL_EFFECT_MARKER_WIDTH,
-                ADDITIONAL_EFFECT_MARKER_HEIGHT,
-                TRANSPARENT_INDEX,
-            )
+            self._draw_additional_effect_marker(effect, *position)
             return
         monster = self.monsters[presentation.target_index]
         if not monster.is_alive:
@@ -12738,12 +12785,20 @@ class BattleScene:
         if effect is None:
             return
         _target_x, target_y = self._monster_base_position(presentation.target_index)
-        source_x, source_y = ADDITIONAL_EFFECT_MARKER_SOURCE[effect]
-        pyxel.blt(
+        self._draw_additional_effect_marker(
+            effect,
             self._monster_draw_x(presentation.target_index)
             + monster.width // 2
             - CRITICAL_MARKER_WIDTH // 2,
             target_y + 20,
+        )
+
+    @staticmethod
+    def _draw_additional_effect_marker(effect: AdditionalEffect, x: int, y: int) -> None:
+        source_x, source_y = ADDITIONAL_EFFECT_MARKER_SOURCE[effect]
+        pyxel.blt(
+            x,
+            y,
             0,
             source_x,
             source_y,
@@ -12793,18 +12848,7 @@ class BattleScene:
         if self.phase is BattlePhase.KNOCKOUT_HANDOFF:
             self._draw_knockout_fighter()
             return
-        for index, visual in enumerate(self.party_visuals):
-            if index in getattr(self, "escaped_party_indexes", ()):
-                continue
-            is_hide_motion = (
-                self.phase is BattlePhase.HIDE_PRESENTATION
-                and index == self.active_party_index
-            )
-            if (
-                index in getattr(self, "hidden_party_indexes", ())
-                and not is_hide_motion
-            ):
-                continue
+        for index in range(len(self.party_visuals)):
             position = self._party_draw_position(index)
             if position is None:
                 continue
@@ -12813,7 +12857,10 @@ class BattleScene:
             if (
                 self.phase is BattlePhase.ACTION_PRESENTATION
                 and action_presentation is not None
-                and (action_presentation.background_tint_color is not None or action_presentation.earthquake)
+                and (
+                    action_presentation.background_tint_color is not None
+                    or action_presentation.earthquake or action_presentation.intimidation
+                )
                 and action_presentation.party_damage_motion_visible(index)
             ):
                 shake_index = (
@@ -12840,7 +12887,7 @@ class BattleScene:
                     attack_presentation.elapsed_frame * DA2_REFERENCE_FPS // FPS
                 ) % len(MONSTER_DAMAGE_SHAKE_X)
                 x += MONSTER_DAMAGE_SHAKE_X[shake_index]
-            if is_hide_motion:
+            if self.phase is BattlePhase.HIDE_PRESENTATION and index == self.active_party_index:
                 reference_frame = min(
                     self.hide_presentation_elapsed_frame * DA2_REFERENCE_FPS // FPS,
                     len(HIDE_REFERENCE_OFFSETS) - 1,
@@ -13071,19 +13118,20 @@ class BattleScene:
             return None
         if index in getattr(self, "escaped_party_indexes", ()):
             return None
+        is_hide_motion = self.phase is BattlePhase.HIDE_PRESENTATION and index == getattr(
+            self, "active_party_index", None
+        )
+        if index in getattr(self, "hidden_party_indexes", ()) and not is_hide_motion:
+            return None
         target_x = self._party_sprite_x(index)
         target_y = PARTY_SPRITE_Y[index]
-        if self.phase is BattlePhase.HIDE_PRESENTATION and index == getattr(
-            self, "active_party_index", None
-        ):
+        if is_hide_motion:
             reference_frame = min(
                 self.hide_presentation_elapsed_frame * DA2_REFERENCE_FPS // FPS,
                 len(HIDE_REFERENCE_OFFSETS) - 1,
             )
             offset_x, offset_y = HIDE_REFERENCE_OFFSETS[reference_frame]
             return target_x + offset_x, target_y + offset_y
-        if index in getattr(self, "hidden_party_indexes", ()):
-            return None
         if (
             self.phase is BattlePhase.MONSTER_ACTION
             and index == getattr(self, "covering_party_index", None)

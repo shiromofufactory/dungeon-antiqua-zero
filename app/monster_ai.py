@@ -31,6 +31,7 @@ class MonsterAction(StrEnum):
     POISON_BREATH = "poison_breath"
     FIRE_BREATH = "fire_breath"
     EARTHQUAKE = "earthquake"
+    INTIMIDATION = "intimidation"
     TEMPTATION = "temptation"
     DEFEND = "defend"
     BLACK_WIND = "black_wind"
@@ -254,6 +255,18 @@ def reinforcement_arrives(living_monster_count: int) -> bool:
     )
 
 
+def monster_intimidation_is_eligible(
+    special_actions: Sequence[MonsterSpecialAction], *,
+    has_targets: bool, intelligence: int, roll: Callable[[], float],
+) -> bool:
+    """Check targets and give non-rotating monsters a 50% candidate chance."""
+
+    return (
+        has_targets and MonsterSpecialAction.INTIMIDATION in special_actions
+        and (intelligence == 3 or roll() < 0.5)
+    )
+
+
 def monster_action_candidates(
     *, special_actions: Sequence[MonsterSpecialAction], is_front_row: bool,
     can_attack: bool, can_charge: bool, spell_keys: Sequence[str],
@@ -262,6 +275,7 @@ def monster_action_candidates(
     intelligence: int = 0, fire_breath_effective: bool = True,
     poison_breath_effective: bool = True,
     can_earthquake: bool = False,
+    can_intimidate: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
     priority_spell_key: str | None = None,
@@ -297,6 +311,8 @@ def monster_action_candidates(
                 candidates.append(MonsterAction.FIRE_BREATH)
         if MonsterSpecialAction.EARTHQUAKE in special_actions and can_earthquake:
             candidates.append(MonsterAction.EARTHQUAKE)
+    if MonsterSpecialAction.INTIMIDATION in special_actions and can_intimidate:
+        candidates.append(MonsterAction.INTIMIDATION)
     if MonsterSpecialAction.TEMPTATION in special_actions and can_tempt:
         candidates.append(MonsterAction.TEMPTATION)
     if MonsterSpecialAction.MIRROR in special_actions:
@@ -324,7 +340,7 @@ def rotate_monster_action(
         special_actions=special_actions, spell_keys=spell_keys,
         is_front_row=True, can_attack=True, can_charge=True,
         escape_eligible=True, call_eligible=True, can_breathe=True,
-        can_earthquake=True, can_tempt=True, black_wind_has_targets=True,
+        can_earthquake=True, can_intimidate=True, can_tempt=True, black_wind_has_targets=True,
     )
     count = len(rotation)
     start = choose_start(count) if next_index is None else next_index
@@ -355,6 +371,7 @@ def select_monster_action(
     fire_breath_effective: bool = True,
     poison_breath_effective: bool = True,
     can_earthquake: bool = False,
+    can_intimidate: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
     priority_spell_key: str | None = None,
@@ -424,6 +441,9 @@ def select_monster_action(
         intelligence=intelligence, fire_breath_effective=fire_breath_effective,
         poison_breath_effective=poison_breath_effective,
         can_earthquake=can_earthquake,
+        can_intimidate=monster_intimidation_is_eligible(
+            specials, has_targets=can_intimidate, intelligence=intelligence, roll=random.random,
+        ),
         can_tempt=can_tempt,
         black_wind_has_targets=black_wind_has_targets,
         priority_spell_key=priority_spell_key,
@@ -459,6 +479,7 @@ __all__ = [
     "evaluate_monster_support_spell",
     "monster_spell_evaluation_order",
     "monster_attack_targets",
+    "monster_intimidation_is_eligible",
     "prefer_monster_targets",
     "reinforcement_arrives",
     "reinforcement_target",

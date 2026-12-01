@@ -1289,6 +1289,9 @@ BattleSceneは即死成立を着弾まで保持し、ダメージポップアッ
 地震のスタンと画面揺れは `BattleActionPresentation` が保持し、Gameと単独戦闘起動口は
 Sceneの `screen_shake_offset` を既存のカメラへ合成する。Gameは揺れの乱数や時間を所有しない。
 妖精の地震回避は種族によるルールとして判定し、予測用の `AutoCombatant.floating` にも渡す。
+いかくのスタンは `battle_physical.py` が判定し、ロボットの免疫を予測用の `AutoCombatant.robot` に渡す。
+いかくと武器の `ATK_REDUCE_WT` による行動ゲージ補正は `battle_speed.py` で共有する。
+BattleSceneは地震といかくのスタン成立時刻を `BattleActionPresentation` に保持し、通常攻撃と同じ文字画像を描画する。
 描画ポーズや浮遊アニメーションの現在フレームを、命中判定の根拠にしない。
 詳細は [`features/battle.md`](./features/battle.md) を参照する。
 

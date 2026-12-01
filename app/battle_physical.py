@@ -21,6 +21,7 @@ DA2_EFFECTIVE_HIT_VALUE_BONUS = 60
 DA2_MEMBER_STATUS_BASE_RATE = 12
 DA2_MONSTER_STATUS_BASE_RATE = 30
 STUN_BASE_RATE = 20
+INTIMIDATION_STUN_BASE_RATE = 40
 PHYSICAL_HIT_ROLL_COUNT = 100
 CONSTRICTION_HIT_ROLL_COUNT = PHYSICAL_HIT_ROLL_COUNT * 5
 CONSTRICTION_ROLLS_PER_NORMAL_ROLL = 3
@@ -434,6 +435,12 @@ def resolve_monster_attack_effects(
     return tuple(successful)
 
 
+def resolve_intimidation_stun(*, hit: int, target_is_robot: bool, roll: int) -> bool:
+    """Resolve fear from the monster's hit stat, with robot immunity."""
+
+    return not target_is_robot and roll * 100 < max(100, hit) * INTIMIDATION_STUN_BASE_RATE
+
+
 def resolve_earthquake_attack(
     *, attack: int, hit: int, target_defense: int, hit_roll: int,
     target_defending: bool = False, target_floating: bool = False,
@@ -496,6 +503,7 @@ __all__ = [
     "counter_attack_succeeds",
     "counter_roll_succeeds",
     "resolve_earthquake_attack",
+    "resolve_intimidation_stun",
     "resolve_monster_attack_effects",
     "member_physical_attack",
     "physical_weapon_is_effective",

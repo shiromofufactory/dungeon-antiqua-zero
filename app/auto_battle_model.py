@@ -79,6 +79,7 @@ class AutoWeapon:
     iai_attack: int | None = None
     effective_tribe: MonsterTribe | None = None
     reach: int = 1
+    reduces_attack_wait: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,7 @@ class AutoCombatant:
     species_key: str = ""
     tribe: MonsterTribe | None = None
     floating: bool = False
+    robot: bool = False
     slow_turns: int = 0
     defense_down_turns: int = 0
     gender: Gender = Gender.NONE
@@ -194,6 +196,7 @@ class AutoCombatant:
                     effect=weapon.additional_effect,
                     effective_tribe=weapon.effective_tribe,
                     reach=weapon.reach,
+                    reduces_attack_wait=weapon.special is ItemSpecial.ATK_REDUCE_WT,
                     iai_attack=(
                         member_physical_attack(
                             attack * 60 // 100,
@@ -233,6 +236,7 @@ class AutoCombatant:
             mp=member.mp,
             front=front,
             floating=member.definition.race is Race.FAIRY,
+            robot=member.definition.race is Race.ROBOT,
             gender=member.definition.gender,
             alive=member.is_alive,
             agility=member.adjusted_abilities.agility,

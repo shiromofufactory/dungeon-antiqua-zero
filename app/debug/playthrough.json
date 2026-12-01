@@ -1250,25 +1250,47 @@
       "name": "ローンウィック海域",
       "commands": [
         {
-          "command": "leave_party",
-          "character_key": "Iris"
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "イリスは海が怖いので",
-            "去っていきました",
-            "クラーケンに遭遇しました",
-            "退治しましょう"
+          "command": "branch",
+          "condition": {
+            "type": "member_in_party",
+            "character_key": "Iris"
+          },
+          "then": [
+            {
+              "command": "leave_party",
+              "character_key": "Iris"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "イリスは海が怖いので",
+                "去っていきました"
+              ]
+            }
+          ],
+          "else": [
+            {
+              "command": "message",
+              "text_ja": [
+                "クラーケンに遭遇しました",
+                "退治しましょう"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_17"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "lorewick.seaarea_unlocked"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ヴァレンスに行けるようになりました"
+              ]
+            }
           ]
-        },
-        {
-          "command": "start_battle",
-          "battle_id": "battle_17"
-        },
-        {
-          "command": "set_flag",
-          "flag_id": "lorewick.seaarea_unlocked"
         }
       ]
     }

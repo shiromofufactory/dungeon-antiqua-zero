@@ -99,6 +99,7 @@ class MonsterSpecialAction(StrEnum):
     FIRE_BREATH = "炎"
     COUNTER = "反"
     EARTHQUAKE = "地"
+    INTIMIDATION = "威"
     TEMPTATION = "誘"
     MIRROR = "鏡"
     BLACK_WIND = "黒"
