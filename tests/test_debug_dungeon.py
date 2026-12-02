@@ -45,7 +45,34 @@ def source():
     }]}
 
 
+def warp_source():
+    data = source()
+    random_battles, chest, boss = data["dungeons"][0]["steps"]
+    warp = {"id": "shortcut", "type": "warp", "flag_id": "trial.guard",
+            "target_step_id": random_battles["id"], "target_battle": 2}
+    data["dungeons"][0]["steps"] = [warp, chest, boss, random_battles]
+    return data
+
+
 class DebugDungeonDataTest(unittest.TestCase):
+    def test_warp_validates_flag_and_destination_even_after_reordering(self):
+        data = warp_source()
+        steps = data["dungeons"][0]["steps"]
+        for fields in ({"flag_id": "missing.flag"}, {"flag_id": None}, {"target_step_id": "missing"},
+                       {"target_step_id": "shortcut"}, {"target_step_id": "chest_1"},
+                       {"target_battle": 0}, {"target_battle": 3}, {"target_battle": True}):
+            bad = deepcopy(data)
+            bad["dungeons"][0]["steps"][0].update(fields)
+            with self.subTest(fields=fields), self.assertRaises(DebugDungeonDataError):
+                parse_dungeons(bad)
+        steps.insert(0, steps.pop())
+        progress = DungeonProgress(parse_dungeons(data)[0])
+        progress.complete()
+        progress.complete()
+        progress.warp()
+        self.assertEqual(progress.checkpoint(), DungeonCheckpoint("trial", "random_1", 1, False))
+        self.assertEqual(progress.step_number, 2)
+
     def test_event_battle_flag_is_optional_and_must_reference_registered_flag(self):
         data = source()
         boss = data["dungeons"][0]["steps"][2]
@@ -221,6 +248,55 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.menu.assert_not_called()
         self.battle.assert_not_called()
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
+
+    def test_warp_requires_confirmation_and_resumes_at_the_target_without_running_it(self):
+        self.save_data.event_flags.add("trial.guard")
+        data = warp_source()
+        scene = self.scene(data)
+        scene.progress.activate_fade()
+        scene.update(InputState())
+        self.assertEqual(scene.progress.current.id, "shortcut")
+        self.assertIn(DEBUG_TEXT.dungeon_warp_available, [text.text for text in scene.window.texts])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        scene.update(confirm)
+        self.assertEqual(scene.warp_confirmation.cursor.selected_key, "no")
+        self.assertEqual(scene.progress.current.id, "shortcut")
+        scene.update(InputState(menu=InputButton(triggered=True)))
+        self.menu.assert_not_called()
+        scene.update(InputState(navigation=Direction.UP))
+        scene.update(confirm)
+
+        self.assertIsNone(scene.warp_confirmation)
+        self.assertTrue(scene.cursor.active)
+        checkpoint = scene.progress.checkpoint()
+        self.assertEqual(checkpoint, DungeonCheckpoint("trial", "random_1", 1, True))
+        self.assertEqual(scene.progress.step_number, 5)
+        self.assertEqual(self.save_data.battle_count, 0)
+        self.assertEqual(self.save_data.gold, 0)
+        self.assertEqual(self.save_data.opened_treasures, set())
+        self.assertEqual(self.save_data.event_flags, {"trial.guard"})
+        restored = self.scene(data)
+        restored.resume(DungeonCheckpoint.from_document(checkpoint.to_document()))
+        restored.update(InputState())
+        self.assertEqual(restored.progress.checkpoint(), checkpoint)
+        self.battle.assert_not_called()
+        self.event.assert_not_called()
+
+    def test_locked_declined_and_canceled_warp_advance_one_step(self):
+        confirm = InputState(confirm=InputButton(triggered=True))
+        for response in (None, confirm, InputState(cancel=InputButton(triggered=True))):
+            with self.subTest(response=response):
+                self.save_data.event_flags = {"trial.guard"} if response is not None else {"other.flag"}
+                scene = self.scene(warp_source())
+                scene.update(confirm)
+                if response is not None:
+                    self.assertIsNotNone(scene.warp_confirmation)
+                    scene.update(response)
+                self.assertIsNone(scene.warp_confirmation)
+                self.assertEqual(scene.progress.current.id, "chest_1")
+        self.battle.assert_not_called()
+        self.event.assert_not_called()
+        self.assertEqual(self.save_data.opened_treasures, set())
 
     def test_healing_spring_calls_common_event_and_waits_before_completing(self):
         data = source()
@@ -791,7 +867,13 @@ class DebugDungeonEditorTest(unittest.TestCase):
             self.assertTrue(app.save(flagged)["saved"])
             self.assertEqual(app.document_payload()["data"], flagged)
             self.assertEqual(app.catalogs()["flags"][0]["flag_id"], "trial.guard")
+            warp = warp_source()
+            self.assertTrue(app.save(warp)["saved"])
+            self.assertEqual(app.document_payload()["data"], warp)
             before = app.source_path.read_bytes()
+            warp["dungeons"][0]["steps"].pop()
+            self.assertFalse(app.save(warp)["saved"])
+            self.assertEqual(app.source_path.read_bytes(), before)
             flagged["dungeons"][0]["steps"][2]["flag_id"] = "missing.flag"
             self.assertFalse(app.save(flagged)["saved"])
             self.assertEqual(app.source_path.read_bytes(), before)

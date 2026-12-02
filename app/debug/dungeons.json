@@ -1100,9 +1100,15 @@
     },
     {
       "id": "dungeon_ca5c26c00e3747f28c6349740a240d36",
-      "name": "試練の塔A",
+      "name": "試練の塔",
       "bgm_id": "da3-dungeon1",
       "steps": [
+        {
+          "id": "warp_4699c69afe1746dda75b57040326c7de",
+          "type": "warp",
+          "flag_id": "tower_of_trial.event_1",
+          "target_step_id": "random_encounter_1e67bf9b06414ec384a620e87c619d44"
+        },
         {
           "id": "random_encounter_34b9eefacf684e1283070163ae14f540",
           "type": "random_encounter",
@@ -1192,16 +1198,14 @@
             "type": "item",
             "item_key": "GOLD HAIRPIN"
           }
-        }
-      ]
-    },
-    {
-      "id": "dungeon_edaa5d92c5f44e10828989c50716d3db",
-      "name": "試練の塔B",
-      "bgm_id": "da3-dungeon1",
-      "steps": [
+        },
         {
-          "id": "random_encounter_cd4f053a1077416fb2dd79ed1338372f",
+          "id": "simple_event_9db6371c99c5468db5a0ea4d13620819",
+          "type": "simple_event",
+          "event_id": "dry_run.event_26"
+        },
+        {
+          "id": "random_encounter_1e67bf9b06414ec384a620e87c619d44",
           "type": "random_encounter",
           "count": 5,
           "encounter": {
@@ -1215,12 +1219,12 @@
           }
         },
         {
-          "id": "event_battle_f8803eb9c2fa4737b79f011c9b47e2e4",
+          "id": "event_battle_f77f1b990fc44511b9d86c696ed6e5d8",
           "type": "event_battle",
-          "battle_id": "battle_21"
+          "battle_id": "battle_1"
         },
         {
-          "id": "dragon_trial_complete",
+          "id": "simple_event_c548be0cf6d548b3aa18a5c430c509a4",
           "type": "simple_event",
           "event_id": "dry_run.dragon_trial_complete"
         }

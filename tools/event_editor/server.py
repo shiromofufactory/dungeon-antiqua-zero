@@ -195,10 +195,17 @@ class EventEditorApplication:
             dungeons = debug_data.get("dungeons", [])
             for dungeon in dungeons:
                 for step in dungeon.get("steps", []):
+                    step_path = f"debug_dungeons.{dungeon.get('id')}.{step.get('id')}"
                     if step.get("type") == "event_battle" and step.get("battle_id") not in registered:
                         diagnostics.append({"severity": "error", "code": "referenced_debug_battle",
-                            "path": f"debug_dungeons.{dungeon.get('id')}.{step.get('id')}",
+                            "path": step_path,
                             "message": f"簡易ダンジョンが未登録のバトルを参照しています: {step.get('battle_id')}"})
+                    if step.get("type") == "warp":
+                        flag_id = step.get("flag_id")
+                        if not isinstance(flag_id, str) or flag_id not in catalogs["flag_ids"]:
+                            diagnostics.append({"severity": "error", "code": "referenced_debug_warp_flag",
+                                "path": f"{step_path}.flag_id",
+                                "message": f"簡易ダンジョンのワープが未登録のフラグを参照しています: {flag_id}"})
         playthrough_path = debug_path.with_name("playthrough.json")
         if playthrough_path.is_file():
             diagnostics.extend(item.as_dict() for item in validate_playthrough_sources(

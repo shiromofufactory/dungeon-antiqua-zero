@@ -9,7 +9,7 @@ let listDrag = null;
 const state = () => history.value;
 const dungeon = () => state().data.dungeons.find((entry) => entry.id === state().dungeonId);
 const step = () => dungeon()?.steps.find((entry) => entry.id === state().stepId);
-const labels = { random_encounter: "ランダムエンカウント", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント" };
+const labels = { random_encounter: "ランダムエンカウント", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント", warp: "ワープ" };
 
 async function api(path, data) {
   const response = await fetch(`api/${path}`, {
@@ -29,7 +29,7 @@ function selectField(field, label, options, selected) {
   return `<label>${label}<select data-field="${field}">${optionList(options, selected)}</select></label>`;
 }
 function numberField(field, label, value, min, max) {
-  return `<label>${label}<input data-field="${field}" type="number" min="${min}" max="${max}" value="${value}"></label>`;
+  return `<label>${label}<input data-field="${field}" type="number" min="${min}" max="${escapeHtml(max)}" value="${escapeHtml(value)}"></label>`;
 }
 function catalogOptions(name) { return catalogs[name].map((entry) => [entry.key, `${entry.name} (${entry.key})`]); }
 function battleLabel(id) {
@@ -41,14 +41,25 @@ function simpleEventLabel(id) {
   const event = catalogs.simple_events?.find((candidate) => candidate.id === id);
   return event?.name ? `${event.name}（${id}）` : id;
 }
-function summary(entry) {
+function flagOptions(selected) {
+  const flags = catalogs.flags.map((flag) => [flag.flag_id, flag.note ? `${flag.flag_id} — ${flag.note}` : flag.flag_id]);
+  if (selected && !flags.some(([id]) => id === selected)) flags.push([selected, `${selected}（未登録）`]);
+  return flags;
+}
+function summary(entry, steps, ranges) {
   if (entry.type === "random_encounter") return `${entry.count}回 · LV ${entry.encounter.monster_level === "dynamic" ? "変動" : entry.encounter.monster_level} · 危険度${entry.encounter.danger === "high" ? "高" : "低"}`;
   if (entry.type === "event_battle") return battleLabel(entry.battle_id) + (entry.flag_id ? ` · フラグ: ${entry.flag_id}` : "");
   if (entry.type === "healing_spring") return "パーティのHP・MP全快";
   if (entry.type === "simple_event") return simpleEventLabel(entry.event_id);
+  if (entry.type === "warp") {
+    const range = ranges[steps.findIndex((candidate) => candidate.id === entry.target_step_id)];
+    const number = range && range.first + (entry.target_battle ?? 1) - 1;
+    const target = range && range.first <= number && number <= range.last ? `ステップ ${number}` : "移動先未設定";
+    return entry.flag_id ? `${target} · ${entry.flag_id}` : target;
+  }
   return entry.contents.type === "gold" ? `${entry.contents.amount} Gold` : entry.contents.item_key;
 }
-function detail(entry) {
+function detail(entry, steps, ranges) {
   let html = "";
   if (entry.type === "random_encounter") {
     const e = entry.encounter;
@@ -65,9 +76,7 @@ function detail(entry) {
       : selectField("item_key", "アイテム（1個）", catalogOptions("items"), entry.contents.item_key);
   } else if (entry.type === "event_battle") {
     html = selectField("battle_id", "バトルID", [["", "選択してください"], ...catalogs.battle_ids.map((id) => [id, battleLabel(id)])], entry.battle_id);
-    const flags = catalogs.flags.map((flag) => [flag.flag_id, flag.note ? `${flag.flag_id} — ${flag.note}` : flag.flag_id]);
-    if (entry.flag_id && !flags.some(([id]) => id === entry.flag_id)) flags.push([entry.flag_id, `${entry.flag_id}（未登録）`]);
-    html += selectField("flag_id", "勝利フラグ（任意）", [["", "未指定"], ...flags], entry.flag_id ?? "");
+    html += selectField("flag_id", "勝利フラグ（任意）", [["", "未指定"], ...flagOptions(entry.flag_id)], entry.flag_id ?? "");
     html += '<p class="hint">勝利時にフラグをONにします。既にONの場合は戦闘を回避します。</p>';
   } else if (entry.type === "healing_spring") {
     html = '<p class="hint">パーティのHP・MPを全快します。</p>';
@@ -75,6 +84,18 @@ function detail(entry) {
     const events = (catalogs.simple_events || []).map(({id}) => [id, simpleEventLabel(id)]);
     if (entry.event_id && !events.some(([id]) => id === entry.event_id)) events.push([entry.event_id, `${entry.event_id}（未登録）`]);
     html = selectField("event_id", "簡易イベント", [["", "選択してください"], ...events], entry.event_id);
+  } else if (entry.type === "warp") {
+    const targets = steps.flatMap((candidate, index) => candidate.id === entry.id ? []
+      : [[candidate.id, `${stepLabel(ranges[index])}. ${labels[candidate.type]}`]]);
+    if (entry.target_step_id && !targets.some(([id]) => id === entry.target_step_id)) {
+      targets.push([entry.target_step_id, `${entry.target_step_id}（無効な移動先）`]);
+    }
+    html = selectField("flag_id", "利用条件フラグ", [["", "選択してください"], ...flagOptions(entry.flag_id)], entry.flag_id)
+      + selectField("target_step_id", "移動先ステップ", [["", "選択してください"], ...targets], entry.target_step_id);
+    const target = steps.find((candidate) => candidate.id === entry.target_step_id);
+    if (target?.type === "random_encounter" && (target.count > 1 || entry.target_battle > 1)) {
+      html += numberField("target_battle", "移動先の戦闘番号（行内）", entry.target_battle ?? 1, 1, target.count);
+    }
   }
   html = `<div class="fields">${html}</div>`;
   if (entry.type === "event_battle") {
@@ -106,6 +127,8 @@ function render(rebuild = true) {
   byId("redo").disabled = !history.future.length || saving;
   byId("save").disabled = !dirty || saving;
   byId("add-dungeon").disabled = saving;
+  const d = dungeon();
+  const ranges = d ? stepRanges(d) : [];
   if (!rebuild) {
     // Keep focused controls and a clicked button alive while an input commits on blur.
     document.querySelectorAll("[data-dungeon]").forEach((button) => {
@@ -113,8 +136,11 @@ function render(rebuild = true) {
       if (entry) button.querySelector("strong").textContent = entry.name;
     });
     document.querySelectorAll("[data-step]").forEach((button) => {
-      const index = dungeon()?.steps.findIndex((candidate) => candidate.id === button.dataset.step);
-      if (index >= 0) { const entry = dungeon().steps[index]; button.textContent = `${stepLabel(stepRanges(dungeon())[index])}. ${labels[entry.type]} ${summary(entry)}`; }
+      const index = d?.steps.findIndex((candidate) => candidate.id === button.dataset.step);
+      if (index >= 0) {
+        const entry = d.steps[index];
+        button.textContent = `${stepLabel(ranges[index])}. ${labels[entry.type]} ${summary(entry, d.steps, ranges)}`;
+      }
     });
     return;
   }
@@ -131,23 +157,21 @@ function render(rebuild = true) {
   byId("dungeons").innerHTML = dungeonRows
     ? dungeonRows + renderDropZone(dungeons.length)
     : '<p class="empty">簡易ダンジョンはありません。</p>';
-  const d = dungeon();
   if (!d) { byId("workspace").innerHTML = '<p class="empty">ダンジョンを選択してください。</p>'; return; }
-  const ranges = stepRanges(d);
   const stepRows = d.steps.map((entry, index) => {
     const id = escapeHtml(entry.id);
     const selected = entry.id === state().stepId;
     return `${renderDropZone(index)}
       <article class="command step ${selected ? "active" : ""}" data-reorder-row>
         ${renderDragHandle(id, "step", d.steps.length)}
-        <button class="step-title" id="step-${id}" data-step="${id}">${stepLabel(ranges[index])}. ${labels[entry.type]} <span class="muted">${escapeHtml(summary(entry))}</span></button>
+        <button class="step-title" id="step-${id}" data-step="${id}">${stepLabel(ranges[index])}. ${labels[entry.type]} <span class="muted">${escapeHtml(summary(entry, d.steps, ranges))}</span></button>
         <div class="toolbar"><button class="danger icon" data-action="delete-step" data-id="${id}">削除</button></div>
-        ${selected ? `<div class="step-detail">${detail(entry)}</div>` : ""}
+        ${selected ? `<div class="step-detail">${detail(entry, d.steps, ranges)}</div>` : ""}
       </article>`;
   }).join("");
   byId("workspace").innerHTML = `<div class="heading"><h2>入口から最奥部まで</h2><button data-action="delete-dungeon" class="danger">ダンジョンを削除</button></div>
     <div class="event-meta"><label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}<span class="source-id">ID: ${escapeHtml(d.id)}</span></div>
-    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button></div>
+    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button><button data-add="warp">＋ ワープ</button></div>
     <div data-reorder-list="step">${stepRows ? stepRows + renderDropZone(d.steps.length) : '<p class="empty">戦闘や宝箱を追加してください。</p>'}</div>`;
 }
 
@@ -290,9 +314,16 @@ document.addEventListener("change", (event) => {
     else if (field === "amount") s.contents.amount = Number(value);
     else if (field === "item_key") s.contents.item_key = value;
     else if (field === "battle_id" || field === "event_id") s[field] = value;
-    else if (field === "flag_id") setBattleFlag(s, value);
-    else s.encounter[field] = field.startsWith("allow_") ? value === "true" : field === "monster_level" && value !== "dynamic" ? Number(value) : value;
-  }, field === "contents_type" || field === "battle_id");
+    else if (field === "flag_id" && s.type === "event_battle") setBattleFlag(s, value);
+    else if (field === "flag_id") s.flag_id = value;
+    else if (field === "target_step_id") {
+      s.target_step_id = value;
+      delete s.target_battle;
+    } else if (field === "target_battle") {
+      if (Number(value) === 1) delete s.target_battle;
+      else s.target_battle = Number(value);
+    } else s.encounter[field] = field.startsWith("allow_") ? value === "true" : field === "monster_level" && value !== "dynamic" ? Number(value) : value;
+  }, field === "contents_type" || field === "battle_id" || field === "target_step_id");
 });
 document.addEventListener("input", (event) => {
   if (history && event.target.dataset.field && !saving) { pendingEdit = true; render(false); }

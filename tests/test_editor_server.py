@@ -673,6 +673,22 @@ class EditorServerTest(unittest.TestCase):
         session = self.get_json("/dungeon/api/session-token", {"X-Dungeon-Editor-Client":"dungeon-editor-ui"})
         self.assertEqual(session["token"], "shared-token")
 
+    def test_cannot_remove_flag_referenced_by_a_dungeon_warp(self) -> None:
+        data = {"format_version": 1, "events": []}
+        flags = [{"flag_id": "trial.shortcut", "note": "開通"}]
+        event_payload = {"data": data, "flags": flags, "messages": [], "missions": [], "battles": []}
+        self.assertTrue(self.post_json("/event/api/save", event_payload, "X-Event-Editor-Token")["saved"])
+        trial = {"format_version": 1, "dungeons": [{
+            "id": "trial", "name": "調整用", "bgm_id": "da3-field", "steps": [
+                {"id": "shortcut", "type": "warp", "flag_id": "trial.shortcut", "target_step_id": "spring"},
+                {"id": "spring", "type": "healing_spring"},
+            ],
+        }]}
+        self.assertTrue(self.post_json("/dungeon/api/save", {"data": trial}, "X-Dungeon-Editor-Token")["saved"])
+        result = self.post_json("/event/api/save", {**event_payload, "flags": []}, "X-Event-Editor-Token")
+        self.assertFalse(result["saved"])
+        self.assertIn("referenced_debug_warp_flag", {issue["code"] for issue in result["diagnostics"]})
+
     def test_rejects_applications_with_different_tokens(self) -> None:
         self.event_application.token = "different-token"
 

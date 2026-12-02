@@ -69,6 +69,8 @@ class DungeonStep:
     battle_id: str | None = None
     flag_id: str | None = None
     event_id: str | None = None
+    target_step_id: str | None = None
+    target_battle: int = 1
 
     def treasure_actor(self) -> MapActor:
         return MapActor(self.id, MapCell(0, 0), "treasure", 0, contents=self.contents)
@@ -145,13 +147,16 @@ def parse_dungeons(
             current = f"{path}.steps[{step_index}]"
             _require(isinstance(step, dict), current, "objectが必要です")
             kind = step.get("type")
-            _require(kind in ("random_encounter", "treasure", "event_battle", "healing_spring", "simple_event"),
+            _require(kind in ("random_encounter", "treasure", "event_battle", "healing_spring", "simple_event", "warp"),
                      current, "種類が不正です")
             extra = {"random_encounter": {"count", "encounter"},
                      "treasure": {"contents"}, "event_battle": {"battle_id"},
-                     "healing_spring": set(), "simple_event": {"event_id"}}[kind]
+                     "healing_spring": set(), "simple_event": {"event_id"},
+                     "warp": {"flag_id", "target_step_id"}}[kind]
             if kind == "event_battle" and "flag_id" in step:
                 extra = extra | {"flag_id"}
+            if kind == "warp" and "target_battle" in step:
+                extra = extra | {"target_battle"}
             _fields(step, {"id", "type"} | extra, current)
             step_id = _id(step["id"], current)
             _require(step_id not in step_ids, current, "ステップIDが重複しています")
@@ -193,8 +198,26 @@ def parse_dungeons(
                          and (simple_event_ids is None or event_id in simple_event_ids),
                          current, f"未登録の簡易イベントです: {event_id}")
                 steps.append(DungeonStep(step_id, kind, event_id=event_id))
+            elif kind == "warp":
+                flag_id = step["flag_id"]
+                _require(isinstance(flag_id, str) and FLAG_ID_PATTERN.fullmatch(flag_id) is not None
+                         and flag_id in flag_ids, f"{current}.flag_id", "登録済みのフラグを指定してください")
+                target_id = _id(step["target_step_id"], f"{current}.target_step_id")
+                target_battle = _integer(step.get("target_battle", 1), 1, 9999, f"{current}.target_battle")
+                steps.append(DungeonStep(step_id, kind, flag_id=flag_id,
+                                         target_step_id=target_id, target_battle=target_battle))
             else:
                 steps.append(DungeonStep(step_id, kind))
+        targets = {step.id: step for step in steps}
+        for step_index, step in enumerate(steps):
+            if step.type != "warp":
+                continue
+            current = f"{path}.steps[{step_index}]"
+            target = targets.get(step.target_step_id)
+            _require(target is not None and target is not step, f"{current}.target_step_id",
+                     "同じダンジョン内の別のステップを指定してください")
+            _require(step.target_battle <= target.count, f"{current}.target_battle",
+                     "指定した戦闘番号が移動先の範囲外です")
         result.append(DebugDungeon(dungeon_id, raw["name"], bgm, tuple(steps)))
     return tuple(result)
 
@@ -260,6 +283,14 @@ class DungeonProgress:
         if self.completed_in_step == step.count:
             self.index += 1
             self.completed_in_step = 0
+
+    def warp(self) -> None:
+        step = self.current
+        if step is None or step.type != "warp":
+            raise RuntimeError("dungeon is not at a warp step")
+        self.index = next(index for index, target in enumerate(self.dungeon.steps)
+                          if target.id == step.target_step_id)
+        self.completed_in_step = step.target_battle - 1
 
     def activate_fade(self) -> bool:
         if self.fade_active:

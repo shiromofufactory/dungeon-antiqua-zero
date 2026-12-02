@@ -549,6 +549,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_27",
+      "type": "dungeon",
+      "target_id": "dungeon_ca5c26c00e3747f28c6349740a240d36",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "underground_passage.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -1990,17 +2012,51 @@
     },
     {
       "id": "dry_run.dragon_trial_complete",
-      "name": "ドラゴンの試練クリア",
+      "name": "ドラゴンの試練",
       "commands": [
         {
-          "command": "set_party_member_limit",
-          "limit": 6
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "tower_of_trial.event_3"
+          },
+          "then": [
+            {
+              "command": "start_battle",
+              "battle_id": "battle_21"
+            },
+            {
+              "command": "set_party_member_limit",
+              "limit": 6
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "tower_of_trial.event_3"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ドラゴンの試練を終えました",
+                "パーティを6人まで編成できます"
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_26",
+      "name": "試練の塔ワープポイント解放",
+      "commands": [
+        {
+          "command": "set_flag",
+          "flag_id": "tower_of_trial.event_1"
         },
         {
           "command": "message",
           "text_ja": [
-            "ドラゴンの試練を終えました",
-            "パーティを6人まで編成できます"
+            "ワープポイントが開通しました"
           ]
         }
       ]

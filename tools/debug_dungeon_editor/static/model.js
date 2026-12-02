@@ -30,6 +30,9 @@ export function addStep(dungeon, type, catalogs, at = dungeon.steps.length) {
     step.event_id = catalogs.simple_events?.[0]?.id || "";
   } else if (type === "event_battle") {
     step.battle_id = catalogs.battle_ids?.[0] || "";
+  } else if (type === "warp") {
+    step.flag_id = "";
+    step.target_step_id = "";
   } else if (type !== "healing_spring") {
     throw new Error("不明なステップ種別です。");
   }

@@ -11,7 +11,7 @@ from resources import play_se
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
-from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, WindowFactory
+from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.debug_text import DEBUG_TEXT
 
 
@@ -36,6 +36,7 @@ class DebugDungeonScene:
         self.on_exit = on_exit
         self.alert = alert
         self.message: MessageOverlay | None = None
+        self.warp_confirmation: Window | None = None
         self.notice = ""
         self.waiting_for_battle = False
         self.waiting_for_event = False
@@ -51,6 +52,9 @@ class DebugDungeonScene:
         step = self.progress.current
         return bool(step is not None and step.type == "event_battle"
                     and step.flag_id is not None and step.flag_id in self.save_data.event_flags)
+
+    def _warp_available(self, step: DungeonStep) -> bool:
+        return step.flag_id in self.save_data.event_flags
 
     def resume(self, checkpoint: DungeonCheckpoint) -> None:
         self.progress = DungeonProgress.from_checkpoint(self.dungeon, checkpoint)
@@ -76,6 +80,8 @@ class DebugDungeonScene:
             summary = DEBUG_TEXT.dungeon_healing_spring
         elif step.type == "simple_event":
             summary = DEBUG_TEXT.dungeon_simple_event
+        elif step.type == "warp" and self._warp_available(step):
+            summary = DEBUG_TEXT.dungeon_warp_available
         else:
             summary = ""
         placements.extend((self.placements.create(summary, 4, 17,
@@ -104,7 +110,7 @@ class DebugDungeonScene:
 
     def advance(self) -> None:
         step = self.progress.current
-        if step is None or self.waiting_for_battle or self.waiting_for_event:
+        if step is None or self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None:
             return
         if self._event_battle_cleared():
             self.progress.complete()
@@ -122,6 +128,13 @@ class DebugDungeonScene:
             self._open_treasure(step)
             self.progress.complete()
             self.refresh()
+        elif step.type == "warp":
+            if self._warp_available(step):
+                self._show_warp_confirmation()
+            else:
+                self.progress.complete()
+                self.notice = ""
+                self.refresh()
         elif self.progress.skip_random_battle():
             self.progress.complete()
             self.notice = DEBUG_TEXT.dungeon_skipped
@@ -132,6 +145,35 @@ class DebugDungeonScene:
             self.notice = DEBUG_TEXT.dungeon_error
             self.alert.start()
             self.refresh()
+
+    def _show_warp_confirmation(self) -> None:
+        localizer = Localizer(Language.JAPANESE)
+        choices = (("yes", 7), ("no", 11))
+        self.warp_confirmation = self.windows.create(
+            8, 22, 48, 16,
+            (self.placements.create(DEBUG_TEXT.dungeon_warp_confirm, 4, 2),
+             *(self.placements.create(self.texts.text(f"settings.{key}", localizer), 7, y)
+               for key, y in choices)),
+            opened=True,
+        )
+        self.warp_confirmation.set_cursor(
+            CursorTarget(4, y, key=key) for key, y in choices
+        ).select_key("no")
+        self.cursor.active = False
+
+    def _update_warp_confirmation(self, input_state: InputState) -> None:
+        confirmation = self.warp_confirmation
+        if not (input_state.cancel.triggered or input_state.confirm.triggered):
+            confirmation.update(input_state.navigation)
+            return
+        if not input_state.cancel.triggered and confirmation.cursor.selected_key == "yes":
+            self.progress.warp()
+            self.notice = DEBUG_TEXT.dungeon_warp_completed
+        else:
+            self.progress.complete()
+            self.notice = ""
+        self.warp_confirmation = None
+        self.refresh()
 
     def complete_battle(self, *, victory: bool) -> None:
         if not self.waiting_for_battle:
@@ -188,6 +230,9 @@ class DebugDungeonScene:
             if self.message.update(input_state):
                 self.message = None
             return
+        if self.warp_confirmation is not None:
+            self._update_warp_confirmation(input_state)
+            return
         if self.waiting_for_battle or self.waiting_for_event:
             return
         if input_state.menu.triggered:
@@ -207,3 +252,5 @@ class DebugDungeonScene:
         self.window.draw()
         if self.message is not None:
             self.message.draw()
+        if self.warp_confirmation is not None:
+            self.warp_confirmation.draw()

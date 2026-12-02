@@ -94,6 +94,33 @@ test("optional battle flag can be selected, cleared and restored through history
   assert.equal("flag_id" in steps()[1], false);
 });
 
+test("warp counts as one step and keeps its destination through reordering and undo", () => {
+  const d = dungeon();
+  const battles = addStep(d, "random_encounter", catalogs);
+  const h = new History({ format_version: 1, dungeons: [d] });
+  const current = () => h.value.data.dungeons[0];
+  h.change(() => {
+    const warp = addStep(current(), "warp", catalogs, 0);
+    assert.equal(warp.flag_id, "");
+    assert.equal(warp.target_step_id, "");
+    h.value.stepId = warp.id;
+  });
+  const id = h.value.stepId;
+  const warp = () => current().steps.find((entry) => entry.id === id);
+  h.change(() => Object.assign(warp(), { flag_id: "trial.guard", target_step_id: battles.id, target_battle: 2 }));
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1", "2〜6"]);
+  h.change(() => moveListItem(current().steps, battles.id, 0));
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜5", "6"]);
+  assert.equal(warp().target_step_id, battles.id);
+  assert.equal(warp().target_battle, 2);
+  h.undo();
+  h.undo();
+  assert.equal(warp().target_step_id, "");
+  h.redo();
+  assert.equal(warp().flag_id, "trial.guard");
+  assert.equal(warp().target_step_id, battles.id);
+});
+
 test("random settings inherit the preceding encounter at the insertion position as an independent copy", () => {
   const d = dungeon();
   const first = addStep(d,"random_encounter",catalogs);
