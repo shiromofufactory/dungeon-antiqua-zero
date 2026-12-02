@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -18,7 +18,7 @@ if __package__ == "systems":
 else:
     from ..item import Item
     from ..member import (
-        FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -27,6 +27,8 @@ else:
 
 if TYPE_CHECKING:
     from .inventory import InventorySystem
+
+TRIAL_FIXED_CHARACTER_KEYS = (FIORA_CHARACTER_KEY, "Elika")
 
 
 class PartySystemError(ValueError):
@@ -252,7 +254,91 @@ class PartySystem:
             and not inventory.return_removable_equipment(member)
         ):
             raise PartySystemError("item capacity exceeded")
-        member.record_departure()
+        self._complete_departures((member,), remaining)
+        return True
+
+    def leave_all_sub_pcs(self) -> None:
+        departing = tuple(
+            member for member in self._active_party
+            if member.definition.character_type is CharacterType.SUB
+            and member.definition.key != FIORA_CHARACTER_KEY
+        )
+        if departing:
+            keys = {member.definition.key for member in departing}
+            remaining = tuple(
+                member for member in self._active_party if member.definition.key not in keys
+            )
+            self._complete_departures(departing, remaining)
+
+    def trial_party_candidates(self, departure_locked_character_keys: Collection[str]) -> tuple[Member, ...]:
+        active_keys = tuple(member.definition.key for member in self._active_party)
+        ordered_keys = (*active_keys, *(key for key in self._records if key not in active_keys))
+        return tuple(
+            member for key in ordered_keys
+            if key not in TRIAL_FIXED_CHARACTER_KEYS
+            and (member := self._character_states.get(key)) is not None
+            and member.has_joined
+            and self.can_leave_voluntarily(key, departure_locked_character_keys)
+        )
+
+    def trial_party_fixed_keys(self, departure_locked_character_keys: Collection[str]) -> tuple[str, ...]:
+        keys = (*TRIAL_FIXED_CHARACTER_KEYS, *(
+            member.definition.key for member in self._active_party
+            if member.definition.key not in TRIAL_FIXED_CHARACTER_KEYS
+            and not self.can_leave_voluntarily(member.definition.key, departure_locked_character_keys)
+        ))
+        if len(keys) > BATTLE_PARTY_MEMBER_COUNT:
+            raise PartySystemError("too many fixed Dragon Trial members")
+        return keys
+
+    def select_trial_party(
+        self, companion_keys: tuple[str, ...], *, inventory: InventorySystem,
+        shared_experience: int, proficiency_level_limit: int | None,
+        departure_locked_character_keys: Collection[str],
+    ) -> bool:
+        """Commit the trial roster after checking that all outgoing equipment can be returned."""
+
+        fixed_keys = self.trial_party_fixed_keys(departure_locked_character_keys)
+        eligible = {
+            member.definition.key for member in self.trial_party_candidates(departure_locked_character_keys)
+        }
+        selected = set(companion_keys)
+        if (len(fixed_keys) + len(companion_keys) > BATTLE_PARTY_MEMBER_COUNT
+                or len(selected) != len(companion_keys)
+                or selected - eligible):
+            raise PartySystemError("invalid Dragon Trial companions")
+
+        keys = (*fixed_keys, *companion_keys)
+        active = {member.definition.key: member for member in self._active_party}
+        outgoing = tuple(member for key, member in active.items() if key not in keys)
+        incoming_keys = tuple(key for key in keys if key not in active)
+        # Preparing a first-time Elika can fail during master-data validation.
+        # Do that before changing anyone's equipment or departure state.
+        new_members = {
+            key: self._prepare_joining_member(key, shared_experience, proficiency_level_limit)
+            for key in incoming_keys
+            if key not in self._character_states or not self._character_states[key].has_joined
+        }
+        if not inventory.return_removable_equipment_for(member for member in outgoing if member.is_npc):
+            return False
+
+        incoming = []
+        for key in incoming_keys:
+            member = new_members.get(key) or self._prepare_joining_member(
+                key, shared_experience, proficiency_level_limit,
+            )
+            member.has_joined = True
+            self._character_states[key] = member
+            incoming.append(member)
+        inventory.record_equipment(incoming)
+        self._complete_departures(outgoing, tuple(self._character_states[key] for key in keys))
+        return True
+
+    def _complete_departures(
+        self, departing: tuple[Member, ...], remaining: tuple[Member, ...],
+    ) -> None:
+        for member in departing:
+            member.record_departure()
         if not any(member.is_front_row for member in remaining):
             promoted = next(
                 (member for member in remaining if member.is_alive and not member.paralyzed),
@@ -260,7 +346,6 @@ class PartySystem:
             )
             promoted.formation_row = FormationRow.FRONT
         self._active_party = remaining
-        return True
 
     def recover_all(self, *, revive: bool = True) -> None:
         """Fully recover active members, optionally including those who have died."""

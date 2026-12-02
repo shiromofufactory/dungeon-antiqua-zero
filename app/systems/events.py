@@ -83,6 +83,14 @@ class LeavePartyChoiceEffect:
 
 
 @dataclass(frozen=True)
+class TrialPartyChoiceEffect:
+    fixed_members: tuple[Member, ...]
+    candidates: tuple[Member, ...]
+    active_keys: tuple[str, ...]
+    command_path: str
+
+
+@dataclass(frozen=True)
 class LearnSkillChoiceEffect:
     member: Member
     skills: tuple[Skill, ...]
@@ -180,6 +188,7 @@ EventEffect = (
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
+    | TrialPartyChoiceEffect
     | LearnSkillChoiceEffect
     | PlaySeEffect
     | ChangeBgmEffect
@@ -371,6 +380,27 @@ class EventRunner:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
 
+    def complete_trial_party(
+        self, effect: TrialPartyChoiceEffect, *, companion_keys: tuple[str, ...] | None,
+    ) -> bool:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if companion_keys is None:
+            self._stack.clear()
+        else:
+            try:
+                if not self.party.select_trial_party(
+                    companion_keys, inventory=self.inventory,
+                    shared_experience=self.save_data.experience,
+                    proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                    departure_locked_character_keys=self.save_data.departure_locked_character_keys,
+                ):
+                    return False
+            except (KeyError, TypeError, ValueError) as error:
+                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
+        return True
+
     def _execute(
         self,
         command: Mapping[str, object],
@@ -420,6 +450,25 @@ class EventRunner:
                     )
                 self.party.leave(character_key, inventory=self.inventory)
                 return None
+            if command_type == "leave_all_sub_pcs":
+                self._require_field(command_type)
+                self.party.leave_all_sub_pcs()
+                return None
+            if command_type == "open_trial_party":
+                self._require_field(command_type)
+                locks = self.save_data.departure_locked_character_keys
+                fixed_keys = self.party.trial_party_fixed_keys(locks)
+                fixed_members = tuple(
+                    self.party.character_states[key] if self.party.contains(key) else self.party.preview_join(
+                        key, shared_experience=self.save_data.experience,
+                        proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                    )
+                    for key in fixed_keys
+                )
+                return TrialPartyChoiceEffect(
+                    fixed_members, self.party.trial_party_candidates(locks),
+                    tuple(member.definition.key for member in self.party.active_party), path,
+                )
             if command_type == "set_party_departure_lock":
                 self.party.set_departure_lock(
                     str(command["character_key"]), locked=command["locked"],
@@ -584,6 +633,7 @@ __all__ = [
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
     "LeavePartyChoiceEffect",
+    "TrialPartyChoiceEffect",
     "LearnSkillChoiceEffect",
     "MoveActorEffect",
     "MovePartyEffect",

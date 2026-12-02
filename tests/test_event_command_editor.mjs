@@ -210,6 +210,32 @@ test('the blacksmith command can be authored and undone in simple events', () =>
   }
 });
 
+test('both event editors offer the Dragon Trial party command without arguments', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'open_trial_party');
+    const command = JSON.parse(context.requestBody()).data.events[0].commands[0];
+    assert.deepEqual(command, {command: 'open_trial_party'});
+    const html = context.renderCommand(command, '0', '', 0);
+    assert.match(html, /value="open_trial_party" selected>アジトで編成（ドラゴンの試練）/);
+    assert.doesNotMatch(html, /data-command-field=/);
+  }
+});
+
+test('both event editors save bulk sub PC departure without any arguments', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'leave_all_sub_pcs');
+    const command = JSON.parse(context.requestBody()).data.events[0].commands[0];
+    assert.deepEqual(command, {command: 'leave_all_sub_pcs'});
+    const html = context.renderCommand(command, '0', '', 0);
+    assert.match(html, /value="leave_all_sub_pcs" selected>サブPCを全て離脱/);
+    assert.doesNotMatch(html, /data-command-field=/);
+  }
+});
+
 test('both event editors save departure locks and optional departures as booleans', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers, state } = editor(isPlaythrough);

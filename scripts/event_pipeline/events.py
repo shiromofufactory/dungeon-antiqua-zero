@@ -229,7 +229,8 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "unavailable_simple_command", f"{command_path}.command", f"簡易イベントでは使用できないコマンドです: {command_type}")
             continue
         if battle_context and command_type in (
-            "join_party", "leave_party", "replace_npc_equipment", "open_shop", "move_party", "move_actor",
+            "join_party", "leave_party", "leave_all_sub_pcs", "open_trial_party", "replace_npc_equipment",
+            "open_shop", "move_party", "move_actor",
             "face_party", "face_actor", "start_battle", "force_field_move",
         ):
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
@@ -325,7 +326,9 @@ def _validate_command_list(
                     map_arrival_ids=map_arrival_ids,
                 )
         elif command_type in (
-            "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive"
+            "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
+            "leave_all_sub_pcs",
+            "open_trial_party",
         ):
             _known_fields(command, {"command"}, diagnostics, command_path)
         elif command_type == "message":

@@ -1425,6 +1425,10 @@ NPCの固定装備を決定して交換しようとした場合は候補一覧�
 任意離脱不可の初期値は `CharacterDefinition`、プレイ中の状態は `SaveData.departure_locked_character_keys` が所有する。
 EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満員のときの交代候補とイベントの任意離脱は
 同じ離脱可否を参照し、決定時にも照合する。
+試練の編成では、EventRunnerが固定メンバーと加入済み候補を効果で渡し、選択中の編成はOverlayが保持する。
+任意離脱不可メンバーを選択対象から外し、同行中のメンバーは編成案に固定で残す。
+Overlayは呪文画面と同じ `PartyStatusPanel` を使って現在の編成案を描画する。
+確定時は `PartySystem` が編成を検証し、`InventorySystem` が離脱するNPCの装備をまとめて返却できることを確認してから、離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。
 交換の詳細は [イベント仕様](./features/events.md#パーティとアイテム) を参照する。

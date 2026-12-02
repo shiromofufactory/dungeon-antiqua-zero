@@ -37,7 +37,7 @@ from scenes.battle import BattleEncounter, BattlePhase, BattleResult
 from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
-from ui import DISABLED_COLOR
+from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
@@ -463,6 +463,97 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Kasumi", "Grim"])
         self.assertIsNotNone(game.character_states["Liza"].departure_level)
         self.assertEqual(game.save_data.event_flags, {"sample.done"})
+
+    def test_trial_party_overlay_keeps_fixed_slots_and_commits_only_on_confirmation(self) -> None:
+        game = game_for(None)
+        game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.selected_member_index = 0
+        game._refresh_playthrough_menu = Mock()
+        game.alert = Mock()
+        items, skills = load_mock_items(), load_mock_skills()
+        members = load_mock_party(
+            items, skills, character_keys=("Fiora", "Elika", "Cerion", "Cress", "Sylpha", "Liza", "Iris"),
+        )
+        game.party = members[:5]
+        for member in members[5:]:
+            member.record_departure()
+        game.save_data.departure_locked_character_keys.update({"Cerion", "Iris"})
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(), items=items, skills=skills,
+            active_party=game.party, character_states={m.definition.key: m for m in members},
+        )
+        game.character_states = game.party_system.character_states
+        game.inventory_system = InventorySystem(items)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.palette_shifter = None
+        game.texts = TextCatalog.from_records([
+            {"text_key": "menu.member.hp", "text_ja": "HP"},
+            {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
+            {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
+            {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
+        ])
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.trial", "name": "試練の編成", "commands": [
+                    {"command": "open_trial_party"},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ],
+            }],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        original_party = game.party
+        for commit in (False, True):
+            self.assertTrue(game._start_simple_event("sample.trial"))
+            overlay = game.event_message
+            self.assertEqual(overlay.message_window.texts[0].text, "パーティを編成してください")
+            placements = overlay.candidate_window.texts
+            names = {text.text: text for text in placements if text.text != "●"}
+            self.assertEqual(set(names), {
+                "フィオラ", "エリカ", "クレス", "シルファ", "ライザ", "かくてい", "キャンセル",
+            })
+            for name in ("フィオラ", "エリカ"):
+                self.assertEqual(names[name].color, POSITIVE_COLOR)
+            for name in ("クレス", "シルファ", "ライザ"):
+                self.assertEqual(names[name].color, DEFAULT_TEXT_COLOR)
+            self.assertEqual(
+                {(text.x + 2, text.y) for text in placements if text.text == "●"},
+                {(names[name].x, names[name].y) for name in ("フィオラ", "エリカ", "クレス", "シルファ")},
+            )
+            self.assertEqual(overlay.party_panel.visible_party, original_party)
+            game.alert.start.reset_mock()
+            game._update_event(InputState(navigation=Direction.LEFT))
+            self.assertEqual(overlay.cursor.selected_key, "Elika")
+            game._update_event(confirm)
+            self.assertEqual(overlay.cursor.selected_key, "Elika")
+            overlay.cursor.select_key("Liza")
+            game._update_event(confirm)
+            self.assertEqual(overlay.cursor.selected_key, "Liza")
+            self.assertEqual(game.alert.start.call_count, 2)
+            self.assertEqual(overlay.party_panel.visible_party, original_party)
+            overlay.cursor.select_key("Sylpha")
+            game._update_event(confirm)
+            with self.assertRaises(ValueError):
+                overlay.cursor.select_key("Iris")
+            overlay.cursor.select_key("Liza")
+            game._update_event(confirm)
+            self.assertEqual(overlay.cursor.selected_key, "confirm")
+            self.assertEqual(game.alert.start.call_count, 2)
+            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], members[5]))
+            self.assertEqual(game.party, original_party)
+            if commit:
+                game._update_event(confirm)
+            else:
+                game._update_event(InputState(cancel=InputButton(triggered=True, held=True)))
+                self.assertEqual(game.party, original_party)
+                self.assertFalse(game.save_data.event_flags)
+            self.assertIsNone(game.event_message)
+
+        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Elika", "Cerion", "Cress", "Liza"])
+        self.assertEqual(game.save_data.event_flags, {"sample.done"})
+        self.assertIsNotNone(game.character_states["Sylpha"].departure_level)
+        self.assertIsNone(game.character_states["Liza"].departure_level)
 
     def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
         game = game_for(None)

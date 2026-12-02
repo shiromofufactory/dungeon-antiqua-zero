@@ -241,23 +241,29 @@ class InventorySystem:
                 )
 
     def return_removable_equipment(self, member: Member) -> bool:
-        """Return all equipped copies in non-fixed slots as a single transfer."""
+        return self.return_removable_equipment_for((member,))
 
-        replacements: dict[EquipmentSlot, Item | None] = {}
+    def return_removable_equipment_for(self, members: Iterable[Member]) -> bool:
+        """Return all non-fixed equipment for these members as a single transfer."""
+
+        equipment_changes: list[tuple[Member, EquipmentSet]] = []
         returned: Counter[str] = Counter()
-        for slot in EquipmentSlot:
-            item = member.equipment.item_at(slot)
-            if item is not None and not member.is_equipment_fixed(slot):
-                replacements[slot] = None
-                returned[item.key] += 1
-        if not returned:
-            return True
+        for member in members:
+            replacements: dict[EquipmentSlot, Item | None] = {}
+            for slot in EquipmentSlot:
+                item = member.equipment.item_at(slot)
+                if item is not None and not member.is_equipment_fixed(slot):
+                    replacements[slot] = None
+                    returned[item.key] += 1
+            if replacements:
+                equipment_changes.append((member, member.equipment.replaced(replacements)))
 
         # The copies are already owned, so only the loose quantities increase.
         if any(not self.can_add(key, quantity) for key, quantity in returned.items()):
             return False
 
-        member.equipment = member.equipment.replaced(replacements)
+        for member, equipment in equipment_changes:
+            member.equipment = equipment
         for key, quantity in returned.items():
             self._increase(key, quantity)
         return True

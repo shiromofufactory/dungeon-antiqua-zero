@@ -31,6 +31,7 @@ from ui.event_message import wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
 from ui.learn_skill import LearnSkillOverlay
+from ui.trial_party import TrialPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
@@ -43,6 +44,7 @@ from resources.playthrough import (
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
+    TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
@@ -645,7 +647,7 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | LearnSkillOverlay | BlacksmithOverlay | None
+            | LearnSkillOverlay | BlacksmithOverlay | TrialPartyOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -3859,6 +3861,14 @@ class Game:
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
+            if isinstance(effect, TrialPartyChoiceEffect):
+                self.event_message = TrialPartyOverlay(
+                    fixed_members=effect.fixed_members, candidates=effect.candidates,
+                    active_keys=effect.active_keys, on_invalid_action=self.alert.start,
+                    settings=self.settings, fonts=self.fonts, texts=self.texts,
+                    faces=self.faces, palette_shifter=self.palette_shifter,
+                )
+                return
             if isinstance(effect, LearnSkillChoiceEffect):
                 self.event_message = LearnSkillOverlay(
                     member=effect.member, skills=effect.skills,
@@ -3998,6 +4008,7 @@ class Game:
                 return
             if isinstance(effect, (
                 JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect, LearnSkillChoiceEffect,
+                TrialPartyChoiceEffect,
             )):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
@@ -4022,6 +4033,13 @@ class Game:
                     if selection is None:
                         return
                     runner.complete_skill_choice(effect, skill_key=None if selection is False else selection)
+                elif isinstance(effect, TrialPartyChoiceEffect) and isinstance(overlay, TrialPartyOverlay):
+                    selection = overlay.update(input_state)
+                    if selection is None:
+                        return
+                    if not runner.complete_trial_party(effect, companion_keys=None if selection is False else selection):
+                        overlay.show_inventory_full()
+                        return
                 else:
                     raise EventRuntimeError(runner.event_id, effect.command_path, "event choice is not active")
                 self.event_effect = None

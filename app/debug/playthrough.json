@@ -815,6 +815,19 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "progress.hideout_enabled"
+          },
+          "then": [
+            {
+              "command": "open_trial_party"
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "SILVALIA_ARMORY"
         },
@@ -1082,15 +1095,17 @@
               "command": "message",
               "text_ja": [
                 "リアンノルが悪魔に占拠されました",
+                "今のままでは勝てそうにありません",
                 "一行はシルヴァリアに退いた後、",
+                "クレス・バルトロメとともに",
                 "ローンウィックの大学図書館で",
                 "ドラゴンの試練についての情報を入手し、",
-                "ヴァレンスから地下水路を通って試練の塔へ",
-                "行けることを知ります",
-                "ドラゴンの試練は5名までで挑む必要があり、",
+                "ヴァレンスから地下水路を通って",
+                "試練の塔へ行けることを知ります",
+                "ドラゴンの試練に挑めるのは5名まで",
                 "以降、シルヴァリアで編成できます",
-                "ラグナは試練に興味ないので、パーティから",
-                "離脱しました"
+                "ラグナは試練に興味ないので、",
+                "パーティから離脱しました"
               ]
             },
             {
@@ -1098,8 +1113,37 @@
               "character_key": "Ragna"
             },
             {
+              "command": "leave_all_sub_pcs"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Bartholome",
+              "slot": "RIGHT",
+              "item_key": "WAND of DARK"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Alphard",
+              "slot": "RIGHT",
+              "item_key": "MORNINGSTAR"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Bartholome",
+              "optional": false
+            },
+            {
+              "command": "join_party",
+              "character_key": "Cress",
+              "optional": false
+            },
+            {
               "command": "set_flag",
               "flag_id": "riannor.event_2"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "progress.hideout_enabled"
             },
             {
               "command": "force_field_move"
@@ -1623,11 +1667,12 @@
             {
               "command": "message",
               "text_ja": [
-                "ダインが再加入しました。",
+                "ダインに再開し、再加入しました",
                 "",
                 "ドラゴンの試練の存在を聞きましたが、",
-                "塔は封印されて入れません。",
-                "一度シルヴァリアに戻りましょう。"
+                "塔は封印されて入れないようです",
+                "リアンノンが悪魔に襲撃されて陥落寸前",
+                "とのこと　急いで戻りましょう"
               ]
             }
           ],
@@ -1715,6 +1760,11 @@
           "command": "join_party",
           "character_key": "Cerion",
           "optional": false
+        },
+        {
+          "command": "set_party_departure_lock",
+          "character_key": "Cerion",
+          "locked": false
         },
         {
           "command": "set_sub_pc_limit",

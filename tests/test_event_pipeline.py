@@ -93,6 +93,34 @@ class EventPipelineTest(unittest.TestCase):
             {"invalid_optional_leave"},
         )
 
+    def test_trial_party_compiles_without_arguments_and_is_field_only(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        command = {"command": "open_trial_party"}
+        event["commands"] = [command]
+        document = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, (command,))
+        event["battle_start_id"] = "guard"
+        self.assertEqual(
+            [issue.code for issue in validate_event_sources({"sample": source}, **CATALOGS)],
+            ["field_only_battle_command"],
+        )
+
+    def test_leave_all_sub_pcs_compiles_without_arguments_and_is_field_only(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        command = {"command": "leave_all_sub_pcs"}
+        event["commands"] = [command]
+        document = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, (command,))
+
+        event["battle_start_id"] = "guard"
+        issues = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual([issue.code for issue in issues], ["field_only_battle_command"])
+        document["events"]["sample.greeting"]["commands"][0]["character_key"] = "Alvan"
+        with self.assertRaises(EventResourceError):
+            EventCatalog.from_document(document)
+
     def test_departure_lock_and_optional_leave_compile_with_character_reference(self) -> None:
         source = sample_source()
         lock = {"command": "set_party_departure_lock", "character_key": "Alvan", "locked": False}

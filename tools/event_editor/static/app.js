@@ -16,6 +16,8 @@ const FIELD_COMMAND_OPTIONS = [
   ["join_party", "パーティに加入"],
   ["set_sub_pc_limit", "サブPC加入可能数を変更"],
   ["leave_party", "パーティから離脱"],
+  ["leave_all_sub_pcs", "サブPCを全て離脱"],
+  ["open_trial_party", "アジトで編成（ドラゴンの試練）"],
   ["set_party_departure_lock", "任意離脱の可否を変更"],
   ["add_skill", "スキル追加"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
@@ -1148,6 +1150,8 @@ function defaultCommand(type) {
   if (type === "set_flag" || type === "clear_flag") return one("flag_id", fullFlags());
   if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
   if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
+  if (type === "leave_all_sub_pcs") return {command: type};
+  if (type === "open_trial_party") return {command: type};
   if (type === "set_party_departure_lock") return {...one("character_key", state.catalogs.character_keys), locked: true};
   if (type === "add_skill") return one("character_key", eventSkillCharacterKeys());
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};

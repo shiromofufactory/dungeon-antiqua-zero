@@ -7,6 +7,7 @@ from app.input import Direction
 from app.item import Item
 from app.member import (
     EquipmentSlot,
+    FormationRow,
     Member,
     ProficiencyAptitude,
     ProficiencyKind,
@@ -38,7 +39,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect
+from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, TrialPartyChoiceEffect
 from app.systems.save import create_save_document, restore_save_document
 
 
@@ -515,6 +516,121 @@ class EventRunnerTest(unittest.TestCase):
             with self.subTest(delta=delta, expected=expected):
                 self.runner([{"command": "set_sub_pc_limit", "delta": delta}]).advance()
                 self.assertEqual(self.save_data.sub_pc_limit, expected)
+
+    def test_leave_all_sub_pcs_applies_scripted_departure_to_active_subs_including_reserve(self) -> None:
+        records = (*self.records, character_record("Cerion", "SUB"),
+                   character_record("Away", "SUB"), character_record("Unjoined", "SUB"),
+                   *(character_record(key, "NPC") for key in ("A", "B", "C")))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={},
+            active_party=self.party.active_party,
+        )
+        self.party.join("Away")
+        self.party.leave("Away")
+        away = self.party.character_states["Away"]
+        away.internal_level += 1
+        away_departure_level = away.departure_level
+
+        for key in ("A", "B", "C", "Alvan", "Cerion"):
+            self.party.join(key)
+        fiora, *npcs, alvan, cerion = self.party.active_party
+        remaining = (fiora, *npcs)
+        for member in remaining:
+            member.formation_row = FormationRow.BACK
+        cerion.take_damage(cerion.hp)
+        self.save_data.departure_locked_character_keys.add("Cerion")
+        command = {"command": "leave_all_sub_pcs"}
+        runner = self.runner([command, command, {"command": "set_flag", "flag_id": "sample.done"}])
+
+        self.assertIsNone(runner.advance())
+        self.assertEqual(self.party.active_party, remaining)
+        self.assertTrue(fiora.is_front_row)
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+        self.assertEqual(self.save_data.departure_locked_character_keys, {"Cerion"})
+        for member in (alvan, cerion):
+            self.assertIs(self.party.character_states[member.definition.key], member)
+            self.assertTrue(member.has_joined)
+            self.assertEqual(member.departure_level, member.internal_level)
+        self.assertEqual(cerion.hp, cerion.max_hp)
+        self.assertEqual(away.departure_level, away_departure_level)
+        self.assertNotIn("Unjoined", self.party.character_states)
+
+    def test_trial_party_uses_joined_companions_and_keeps_fixed_members(self) -> None:
+        records = (*self.records, *(character_record(key, "NPC") for key in ("Elika", "Ragna", "Guest")),
+                   *(character_record(key, "SUB") for key in ("B", "C", "Unjoined")))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        for key in ("Elika", "B", "C", "Ragna"):
+            self.party.join(key)
+            self.party.leave(key)
+        for key in ("Alvan", "Guest"):
+            self.party.join(key)
+        self.save_data.departure_locked_character_keys.update({"Guest", "B", "Ragna"})
+        self.save_data.sub_pc_limit = 2
+        commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
+        runner = self.runner(commands)
+        effect = runner.advance()
+
+        self.assertIsInstance(effect, TrialPartyChoiceEffect)
+        self.assertEqual([m.definition.key for m in effect.fixed_members], ["Fiora", "Elika", "Guest"])
+        self.assertEqual([m.definition.key for m in effect.candidates], ["Alvan", "C"])
+        before = self.party.active_party
+        with self.assertRaisesRegex(EventRuntimeError, "invalid Dragon Trial companions"):
+            runner.complete_trial_party(effect, companion_keys=("Ragna",))
+        with self.assertRaisesRegex(EventRuntimeError, "invalid Dragon Trial companions"):
+            runner.complete_trial_party(effect, companion_keys=("B",))
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
+        self.assertIsNone(runner.advance())
+        self.assertEqual(self.party.active_party, before)
+        self.assertFalse(self.save_data.event_flags)
+
+        elika = self.party.character_states["Elika"]
+        runner = self.runner(commands)
+        self.assertTrue(runner.complete_trial_party(runner.advance(), companion_keys=("C", "Alvan")))
+        self.assertIsNone(runner.advance())
+        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "Guest", "C", "Alvan"])
+        self.assertIs(self.party.active_party[1], elika)
+        self.assertIsNone(elika.departure_level)
+        self.assertIsNone(self.party.character_states["Guest"].departure_level)
+        self.assertIsNotNone(self.party.character_states["B"].departure_level)
+        self.assertIsNotNone(self.party.character_states["Ragna"].departure_level)
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+        self.assertEqual(self.save_data.sub_pc_limit, 2)
+
+        self.save_data.departure_locked_character_keys.remove("Ragna")
+        effect = self.runner(commands).advance()
+        self.assertIn("Ragna", {member.definition.key for member in effect.candidates})
+
+    def test_trial_party_retries_without_partial_changes_when_npc_gear_cannot_be_returned(self) -> None:
+        cap = item_record("CAP", equip_type="HEAD")
+        self.items[cap.key] = cap
+        self.inventory = InventorySystem(self.items, {cap.key: 2})
+        records = (*self.records, *(character_record(key, "NPC") for key in ("Elika", "A", "B")))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        for key in ("A", "B"):
+            self.party.join(key)
+            self.assertTrue(self.inventory.equip(self.party.character_states[key], EquipmentSlot.HEAD, cap))
+        self.assertTrue(self.inventory.add(cap, self.inventory.stack_limit(cap) - 1))
+        before = self.party.active_party
+        runner = self.runner([{"command": "open_trial_party"}])
+        effect = runner.advance()
+        self.assertFalse(runner.complete_trial_party(effect, companion_keys=()))
+        self.assertIs(runner.advance(), effect)
+        self.assertEqual(self.party.active_party, before)
+        self.assertNotIn("Elika", self.party.character_states)
+        self.assertEqual(self.inventory.quantity(cap), self.inventory.stack_limit(cap) - 1)
+        for key in ("A", "B"):
+            member = self.party.character_states[key]
+            self.assertIs(member.equipment.item_at(EquipmentSlot.HEAD), cap)
+            self.assertIsNone(member.departure_level)
+
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("A",)))
+        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "A"])
+        self.assertEqual(self.inventory.quantity(cap), self.inventory.stack_limit(cap))
+        self.assertIsNone(self.party.character_states["B"].equipment.item_at(EquipmentSlot.HEAD))
 
     def test_optional_departure_obeys_scene_lock_and_scripted_departure_still_runs(self) -> None:
         key = "Alvan"
