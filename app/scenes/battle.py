@@ -203,7 +203,7 @@ from resources import (
     load_record_array,
     play_se,
 )
-from event_flags import unlocked_event_spell_keys
+from event_flags import PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
 from state import Language, SaveData, Settings
 from spell import (
     SPELL_PROFICIENCY_BY_TYPE,
@@ -1078,6 +1078,7 @@ class BattleReviveResult:
     target_index: int
     hp_percentage: int
     target_is_monster: bool = False
+    boosted: bool = False
 
 
 @dataclass(frozen=True)
@@ -3728,6 +3729,7 @@ class BattleScene:
             consumables=consumables,
             monster_area_attack_attacker=None if attacker is None else 5 + attacker,
             ally_healed_since_turn=getattr(self, "_ally_healed_since_turn", frozenset()),
+            party_magic_boosted=PARTY_MAGIC_BOOSTED in self.save_data.event_flags,
         )
 
     def _update_auto_thinking(self) -> None:
@@ -5945,12 +5947,15 @@ class BattleScene:
         target_side: str,
         *,
         modifier: int,
+        boosted: bool = False,
     ) -> tuple[
         tuple[int, ...],
         tuple[BattleSpellDamageResult | BattleConfuseResult | BattleSleepResult | BattleSilenceResult, ...],
     ]:
         if target_side == "enemy":
-            damage = self._resolve_spell_damage_results(spell, indexes, modifier=modifier)
+            damage = self._resolve_spell_damage_results(
+                spell, indexes, modifier=modifier, boosted=boosted,
+            )
             presentation.damage_results = damage
             presentation.poison_results = self._resolve_poison_results(spell, indexes, modifier=modifier)
             presentation.sleep_results = self._resolve_sleep_results(spell, indexes, modifier=modifier)
@@ -5967,7 +5972,9 @@ class BattleScene:
                 *presentation.confuse_results, *presentation.silence_results,
             )
         else:
-            damage = self._resolve_monster_spell_damage_results(modifier, spell, indexes)
+            damage = self._resolve_monster_spell_damage_results(
+                modifier, spell, indexes, boosted=boosted,
+            )
             presentation.party_damage_results = damage
             presentation.party_poison_results = self._resolve_monster_poison_results(modifier, spell, indexes)
             presentation.party_sleep_results = self._resolve_monster_sleep_results(modifier, spell, indexes)
@@ -5998,6 +6005,14 @@ class BattleScene:
         caster_side, caster_index = caster
         caster_is_monster = caster_side == "enemy"
         monster_caster = self.monsters[caster_index] if caster_is_monster else None
+        save_data = getattr(self, "save_data", None)
+        boosted = (
+            not caster_is_monster
+            and spell.type is not SpellType.ITEM
+            and getattr(self, "pending_item_candidate", None) is None
+            and save_data is not None
+            and PARTY_MAGIC_BOOSTED in save_data.event_flags
+        )
         target_side = caster_side
         if spell.to_enemy:
             target_side = "ally" if caster_is_monster else "enemy"
@@ -6019,7 +6034,7 @@ class BattleScene:
 
         if not spell.to_enemy:
             presentation.healing_results = self._resolve_healing_results(
-                spell, indexes, monster_caster=monster_caster,
+                spell, indexes, monster_caster=monster_caster, boosted=boosted,
             )
             presentation.protection_results = self._resolve_protection_results(
                 spell, indexes, target_is_monster=caster_is_monster,
@@ -6030,10 +6045,10 @@ class BattleScene:
             if spell.action is SpellAction.MAGIC_SHIELD:
                 presentation.magic_shield_targets = tuple((target_side, index) for index in indexes)
             presentation.revive_results = self._resolve_revive_results(
-                spell, indexes, target_is_monster=caster_is_monster,
+                spell, indexes, target_is_monster=caster_is_monster, boosted=boosted,
             )
             if not caster_is_monster:
-                presentation.mana_results = self._resolve_mana_results(spell, indexes)
+                presentation.mana_results = self._resolve_mana_results(spell, indexes, boosted=boosted)
                 presentation.cure_results = self._resolve_cure_results(spell, indexes)
             reflected = ()
         else:
@@ -6079,7 +6094,7 @@ class BattleScene:
                     else self._member_cast_modifier(spell)
                 )
                 hits, affinities = self._resolve_spell_hit_group(
-                    presentation, spell, targets, side, modifier=modifier,
+                    presentation, spell, targets, side, modifier=modifier, boosted=boosted,
                 )
             else:
                 hits, affinities = targets, ()
@@ -6139,6 +6154,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         monster_caster: BattleMonster | None = None,
+        boosted: bool = False,
     ) -> tuple[BattleHealingResult, ...]:
         """Resolve each HEAL target without mutating its state yet."""
 
@@ -6179,6 +6195,7 @@ class BattleScene:
                 current_hp=target.hp,
                 max_hp=target.max_hp,
                 random_factor=random.random(),
+                boosted=boosted,
             )
             results.append(
                 BattleHealingResult(
@@ -6196,6 +6213,8 @@ class BattleScene:
         self,
         spell: Spell,
         indexes: tuple[int, ...],
+        *,
+        boosted: bool = False,
     ) -> tuple[BattleManaResult, ...]:
         """Resolve DA2's fixed-ability MP recovery before applying it."""
 
@@ -6216,6 +6235,7 @@ class BattleScene:
                         intensity=spell.intensity,
                         ability=DA2_DEFAULT_ITEM_SPELL_ABILITY,
                         random_factor=random.random(),
+                        boosted=boosted,
                     ),
                     popup_x=x + 6,
                     popup_y=y + 16,
@@ -6388,6 +6408,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         target_is_monster: bool = False,
+        boosted: bool = False,
     ) -> tuple[BattleReviveResult, ...]:
         """Resolve REVIVE from its authored maximum-HP percentage."""
 
@@ -6397,7 +6418,10 @@ class BattleScene:
             raise BattleDataError("REVIVE spells must target allies")
         if not 1 <= spell.intensity <= 100:
             raise BattleDataError("REVIVE intensity must be from 1 to 100")
-        return tuple(BattleReviveResult(index, spell.intensity, target_is_monster) for index in indexes)
+        return tuple(
+            BattleReviveResult(index, spell.intensity, target_is_monster, boosted)
+            for index in indexes
+        )
 
     def _resolve_silence_results(
         self,
@@ -6458,6 +6482,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        boosted: bool = False,
     ) -> tuple[BattleSpellDamageResult, ...]:
         """Resolve damage for each target without mutating monster state yet."""
 
@@ -6481,6 +6506,7 @@ class BattleScene:
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                 roll_damage=random.random,
                 roll_status=lambda: random.randint(0, 19),
+                boosted=boosted,
             )
             _base_x, base_y = self._monster_base_position(index)
             center_x = self._monster_draw_x(index) + monster.width // 2
@@ -6814,7 +6840,7 @@ class BattleScene:
                 self._revive_monster(index, result.hp_percentage)
                 continue
             member = self.party[index]
-            if member.revive(result.hp_percentage) > 0:
+            if member.revive(result.hp_percentage, boosted=result.boosted) > 0:
                 self._refresh_party_hp_text(index)
                 visuals = getattr(self, "party_visuals", ())
                 if index < len(visuals):
@@ -11212,8 +11238,10 @@ class BattleScene:
         modifier: int,
         spell: Spell,
         indexes: tuple[int, ...],
+        *,
+        boosted: bool = False,
     ) -> tuple[BattleSpellDamageResult, ...]:
-        """Resolve enemy spell damage with the same rules as player spell damage."""
+        """Resolve spell damage targeting party members, including reflections."""
 
         if not spell.deals_damage or not spell.to_enemy:
             return ()
@@ -11230,6 +11258,7 @@ class BattleScene:
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                 roll_damage=random.random,
                 roll_status=lambda: random.randint(0, 19),
+                boosted=boosted,
             )
             position = self._party_draw_position(index)
             if position is None:

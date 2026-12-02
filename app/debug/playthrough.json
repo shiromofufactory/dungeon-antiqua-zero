@@ -2034,9 +2034,13 @@
               "flag_id": "tower_of_trial.event_3"
             },
             {
+              "command": "set_flag",
+              "flag_id": "progress.party_magic_boosted"
+            },
+            {
               "command": "message",
               "text_ja": [
-                "ドラゴンの試練を終えました",
+                "パーティの魔力が解放されました",
                 "パーティを6人まで編成できます"
               ]
             }

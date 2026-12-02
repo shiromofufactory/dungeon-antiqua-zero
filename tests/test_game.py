@@ -8,7 +8,7 @@ from unittest.mock import Mock, call, patch
 
 from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, use_fixture_game_data
 from battle_command_memory import BattleCommandMemory
-from event_flags import TELEPORT_UNSEALED
+from event_flags import PARTY_MAGIC_BOOSTED, TELEPORT_UNSEALED
 from ui.debug_menu import DebugShopTarget, DebugTeleportTarget
 from game import (
     SE_CHANNEL,
@@ -3395,7 +3395,7 @@ class GameTest(unittest.TestCase):
         mock.command_cursor = Mock(selected_key="spell", active=True)
         mock.party = (Mock(),)
         mock.spells = {"FIRE1": Mock()}
-        mock.save_data = SaveData(event_flags={TELEPORT_UNSEALED})
+        mock.save_data = SaveData(event_flags={PARTY_MAGIC_BOOSTED, TELEPORT_UNSEALED})
         mock.settings = Settings()
         mock.texts = Mock()
         mock.fonts = Mock()
@@ -3424,6 +3424,7 @@ class GameTest(unittest.TestCase):
             party=mock.party,
             spells=mock.spells,
             event_spell_keys=frozenset({"TELEPORT"}),
+            party_magic_boosted=True,
             settings=mock.settings,
             texts=mock.texts,
             fonts=mock.fonts,

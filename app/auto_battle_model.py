@@ -289,6 +289,7 @@ class AutoBattleSnapshot:
     monster_area_attack_attacker: int | None = None
     # Party numbers whose last turn was followed by another member's HP heal.
     ally_healed_since_turn: frozenset[int] = frozenset()
+    party_magic_boosted: bool = False
 
     def __post_init__(self) -> None:
         numbers = {c.number for c in self.combatants}

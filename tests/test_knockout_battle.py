@@ -15,6 +15,7 @@ from tests.game_data_fixtures import (
 
 from battle_timeline import TimelineEntry, TimelineOrder
 from debug_dungeon import DungeonStep
+from event_flags import PARTY_MAGIC_BOOSTED
 from game import Game
 from input import Direction, InputButton, InputState
 from member import EquipmentSlot, FormationRow, required_experience_for_level
@@ -31,7 +32,7 @@ from scenes.battle import (
     BattlePhase,
     KNOCKOUT_HANDOFF_HALF_FRAMES,
 )
-from scripts.event_pipeline import compile_event_sources, validate_event_battles
+from scripts.event_pipeline import compile_event_flags, compile_event_sources, validate_event_battles
 from state import LaunchMode, SaveData, Settings
 from systems import InventorySystem
 from systems.party import PartySystem
@@ -51,7 +52,7 @@ REGISTRATION = {
 SOURCES = {"events": {"format_version": 1, "events": [
     {"id": "sample.challenge", "commands": [
         {"command": "start_battle", "battle_id": "tournament"},
-        {"command": "set_flag", "flag_id": "sample.won"},
+        {"command": "set_flag", "flag_id": PARTY_MAGIC_BOOSTED},
     ]},
     {"id": "sample.lost", "commands": [
         {"command": "set_flag", "flag_id": "sample.lost"},
@@ -63,7 +64,7 @@ def catalog_document(monster_keys=ENEMIES):
     return compile_event_sources(
         SOURCES, battles=[{**REGISTRATION, "monster_keys": monster_keys}],
         monster_keys=set(monster_keys),
-        flag_ids=["sample.won", "sample.lost"],
+        flag_ids=compile_event_flags([{"flag_id": "sample.lost"}]),
     )
 
 
@@ -214,7 +215,9 @@ class KnockoutBattleTest(unittest.TestCase):
                 self._win_current_round()
                 self.assertEqual(game.save_data.battle_count, index)
                 self.assertEqual((fighter.hp, fighter.mp, fighter.silenced), (expected_hp, 1, 0))
-                self.assertEqual(game.save_data.event_flags, {"sample.won"} if index == 5 else set())
+                self.assertEqual(
+                    game.save_data.event_flags, {PARTY_MAGIC_BOOSTED} if index == 5 else set(),
+                )
         self.assertIsNone(game.battle_scene)
         self.assertIsNone(game.event_battle_id)
         self.assertIs(fighter.formation_row, FormationRow.BACK)

@@ -44,6 +44,7 @@ if __package__:
         resolve_pray_recovery,
         resolve_recovery_amount,
         resolve_status_spell,
+        revival_hp,
         spell_cast_delay,
         spell_reflection_chance,
         spell_resistances,
@@ -134,6 +135,7 @@ else:
         resolve_pray_recovery,
         resolve_recovery_amount,
         resolve_status_spell,
+        revival_hp,
         spell_cast_delay,
         spell_reflection_chance,
         spell_resistances,
@@ -911,11 +913,10 @@ class BattleForecast:
                     action = min(
                         available,
                         key=lambda a: (
-                            -max(
-                                1,
-                                target.max_hp
-                                * self.spells[a.spell_key].intensity
-                                // 100,
+                            -revival_hp(
+                                max_hp=target.max_hp,
+                                hp_percentage=self.spells[a.spell_key].intensity,
+                                boosted=self._spell_is_boosted(a),
                             ),
                             self.cost(actor, a),
                             -self.delay(actor, a),
@@ -941,7 +942,9 @@ class BattleForecast:
                     spell = self.spells[a.spell_key]
                     if spell.action is SpellAction.CURE:
                         return 0
-                    return self.heal_result(actor, target, spell, 0.0).amount
+                    return self.heal_result(
+                        actor, target, spell, 0.0, boosted=self._spell_is_boosted(a),
+                    ).amount
 
                 adequate = [
                     a
@@ -1237,7 +1240,10 @@ class BattleForecast:
                 )
         target.interrupt_focus()
 
-    def heal_result(self, actor, target, spell, u):
+    def _spell_is_boosted(self, action: AutoAction) -> bool:
+        return self.snapshot.party_magic_boosted and action.command is BattleCommand.SPELL
+
+    def heal_result(self, actor, target, spell, u, *, boosted=False):
         if spell.type is SpellType.ITEM:
             ability = DA2_DEFAULT_ITEM_SPELL_ABILITY
         elif actor.spec.enemy:
@@ -1252,10 +1258,11 @@ class BattleForecast:
             current_hp=target.hp,
             max_hp=target.max_hp,
             random_factor=u,
+            boosted=boosted,
         )
 
-    def apply_spell_healing(self, actor, target, spell, u):
-        result = self.heal_result(actor, target, spell, u)
+    def apply_spell_healing(self, actor, target, spell, u, *, boosted=False):
+        result = self.heal_result(actor, target, spell, u, boosted=boosted)
         target.hp = min(target.max_hp, target.hp + result.amount)
         if result.cures_ailments:
             target.poisoned = target.paralyzed = target.stunned = False
@@ -1284,6 +1291,7 @@ class BattleForecast:
 
     def cast(self, actor, action):
         spell = self.spells[action.spell_key]
+        boosted = not actor.spec.enemy and self._spell_is_boosted(action)
         if spell.action is SpellAction.HEAL and not actor.spec.enemy and action.targets:
             self.ally_healed_since_turn = {
                 ally.spec.number for ally in self.ally_actors if ally is not actor
@@ -1309,12 +1317,13 @@ class BattleForecast:
                 mp_drain_counters.append(target)
             u = self.roll(actor, roll_target, 8)
             if spell.action is SpellAction.HEAL:
-                self.apply_spell_healing(actor, target, spell, u)
+                self.apply_spell_healing(actor, target, spell, u, boosted=boosted)
             elif spell.action is SpellAction.MANA:
                 amount = resolve_recovery_amount(
                     intensity=spell.intensity,
                     ability=DA2_DEFAULT_ITEM_SPELL_ABILITY,
                     random_factor=u,
+                    boosted=boosted,
                 )
                 target.mp = min(target.spec.max_mp, target.mp + amount)
             elif spell.action is SpellAction.PROTECTION:
@@ -1329,7 +1338,7 @@ class BattleForecast:
                 target.poisoned = target.paralyzed = False
                 target.sleeping = target.confused = 0
             elif spell.action is SpellAction.REVIVE:
-                self.revive_spell_target(target, spell)
+                self.revive_spell_target(target, spell, boosted=boosted)
             elif spell.action is SpellAction.IDENTIFY:
                 self.identify(target)
             else:
@@ -1355,6 +1364,7 @@ class BattleForecast:
                         dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                         roll_damage=lambda: u,
                         roll_status=lambda: int(self.roll(actor, roll_target, 10) * 20),
+                        boosted=boosted,
                     )
                     if result.is_miss:
                         continue
@@ -1984,8 +1994,12 @@ class BattleForecast:
             )
         )
 
-    def revive_spell_target(self, target: ForecastActor, spell: Spell) -> None:
-        target.hp = max(1, target.max_hp * spell.intensity // 100)
+    def revive_spell_target(
+        self, target: ForecastActor, spell: Spell, *, boosted: bool = False,
+    ) -> None:
+        target.hp = revival_hp(
+            max_hp=target.max_hp, hp_percentage=spell.intensity, boosted=boosted,
+        )
         target.clear_defeated_conditions()
         if target.spec.enemy:
             target.action_rotation_index = None

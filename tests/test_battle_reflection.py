@@ -15,11 +15,13 @@ from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_magic import spell_reflection_chance
+from event_flags import PARTY_MAGIC_BOOSTED
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
 from scenes.battle import BattleCharacter, BattleMonster, BattleScene
 from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
+from state import SaveData
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene, spellcaster
 
@@ -47,6 +49,40 @@ class SpellReflectionSceneTest(unittest.TestCase):
         for index in indexes:
             scene.party[index].skills = [skill]
             scene.defending_party_indexes.add(index)
+
+    def test_party_magic_boost_follows_the_caster_through_reflection(self):
+        actor = spellcaster(magic=15, spell_key="FIRE1")
+        scene = self.make_scene(actor)
+        scene.save_data = SaveData()
+        scene.active_party_index = 0
+        spell = scene.spells["FIRE1"]
+
+        def damage(caster, *, reflected=False, via_item=False):
+            scene.pending_item_candidate = Mock() if via_item else None
+            with (
+                patch("scenes.battle.random.random", return_value=0.5),
+                patch.object(scene, "_reflects_spell", return_value=reflected),
+            ):
+                scene._prepare_spell_presentation(spell, (0,), caster)
+            presentation = scene.action_presentation
+            results = presentation.damage_results or presentation.party_damage_results
+            result, = results
+            self.assertGreater(result.damage, 0)
+            return result.damage
+
+        for reflected in (False, True):
+            with self.subTest(reflected=reflected):
+                scene.save_data.event_flags.clear()
+                party_damage = damage(("ally", 0), reflected=reflected)
+                enemy_damage = damage(("enemy", 0), reflected=reflected)
+                scene.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
+                self.assertEqual(
+                    damage(("ally", 0), reflected=reflected), party_damage * 3 // 2,
+                )
+                self.assertEqual(damage(("enemy", 0), reflected=reflected), enemy_damage)
+                self.assertEqual(
+                    damage(("ally", 0), reflected=reflected, via_item=True), party_damage,
+                )
 
     def test_group_spell_reflects_each_target_independently_with_one_caster_result(self):
         actor = spellcaster(magic=15, spell_key="SPARK")

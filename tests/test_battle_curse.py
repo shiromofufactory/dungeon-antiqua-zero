@@ -20,19 +20,21 @@ class CurseRuleTest(unittest.TestCase):
     def test_curse_uses_current_hp_and_can_be_blocked_by_dark_resistance(self):
         spell = load_mock_spells()["CURSE"]
         forbidden_roll = Mock(side_effect=AssertionError("CURSE is deterministic"))
-        for hp, resistant, expected in (
-            (150, False, SpellDamageResult(149)),
-            (2, False, SpellDamageResult(1)),
-            (1, False, SpellDamageResult(1)),
-            (1, True, SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)),
+        for hp, resistant, boosted, expected in (
+            (150, False, False, SpellDamageResult(149)),
+            (150, False, True, SpellDamageResult(223)),
+            (2, False, True, SpellDamageResult(1)),
+            (1, False, True, SpellDamageResult(1)),
+            (1, True, True, SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)),
         ):
-            with self.subTest(hp=hp, resistant=resistant):
+            with self.subTest(hp=hp, resistant=resistant, boosted=boosted):
                 dark = frozenset({ResistanceType.DARK})
                 self.assertEqual(resolve_attack_spell(
                     spell, spell_modifier=0, target_hp=hp, target_spell_defense=100,
                     target_weaknesses=dark,
                     target_resistances=dark if resistant else frozenset(),
                     roll_damage=forbidden_roll, roll_status=forbidden_roll,
+                    boosted=boosted,
                 ), expected)
 
 

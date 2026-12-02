@@ -39,7 +39,12 @@ from battle_layout import MonsterPlacement
 from battle_magic import member_spell_ability, resolve_healing
 from battle_physical import member_physical_attack, resolve_physical_attack
 from battle_timeline import TimelineEntry, TimelineOrder, complete_timeline_action
-from event_flags import ABYSS_NOVA_UNSEALED, REVIVE2_UNSEALED, TELEPORT_UNSEALED
+from event_flags import (
+    ABYSS_NOVA_UNSEALED,
+    PARTY_MAGIC_BOOSTED,
+    REVIVE2_UNSEALED,
+    TELEPORT_UNSEALED,
+)
 from item import AdditionalEffect
 from member import EquipmentSlot
 from monster import MonsterSpecialAction, MonsterTribe
@@ -1792,6 +1797,22 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             self.assertEqual(damage[0], damage[1])
             self.assertGreater(damage[0], 0)
 
+    def test_forecast_boosts_party_spells_and_excludes_equipment_casts(self):
+        snapshot = self.snapshot(self.specs[0], self.enemy(hp=300, max_hp=300))
+        forecast = BattleForecast(snapshot, 0)
+        boosted = BattleForecast(replace(snapshot, party_magic_boosted=True), 0)
+
+        for command in (BattleCommand.SPELL, BattleCommand.ITEM):
+            with self.subTest(command=command):
+                action = AutoAction(command, (5,), "FIRE1")
+                for model in (forecast, boosted):
+                    model.actors[5].hp = 300
+                    model.cast(model.actors[0], action)
+                base = 300 - forecast.actors[5].hp
+                self.assertGreater(base, 0)
+                expected = base * 3 // 2 if command is BattleCommand.SPELL else base
+                self.assertEqual(300 - boosted.actors[5].hp, expected)
+
     def test_snapshot_and_forecast_preserve_independent_debuff_durations(self):
         member = replace(self.party[0])
         member.apply_slow(5)
@@ -2569,6 +2590,10 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                 scene.save_data.event_flags.add(flag_id)
                 self.assertIn(spell, scene._active_member_spell_candidates())
                 self.assertIn(spell, scene._auto_battle_snapshot().combatants[member_index].spells)
+
+        self.assertFalse(scene._auto_battle_snapshot().party_magic_boosted)
+        scene.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
+        self.assertTrue(scene._auto_battle_snapshot().party_magic_boosted)
 
     def test_target_cursors_hidden_during_auto_and_restored_for_manual(self):
         from scenes.battle import BattlePhase, BattleScene

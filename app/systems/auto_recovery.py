@@ -115,6 +115,7 @@ def _spell_for_target(
     spells: Mapping[str, Spell],
     threshold: int,
     event_spell_keys: Collection[str],
+    party_magic_boosted: bool,
 ) -> Spell | None:
     available = tuple(
         spell
@@ -158,6 +159,7 @@ def _spell_for_target(
                 current_hp=target.hp,
                 max_hp=target.max_hp,
                 random_factor=0.5,
+                boosted=party_magic_boosted,
             ).amount,
         )
         for spell in heals
@@ -176,6 +178,7 @@ def next_recovery_step(
     config: AutoRecoveryConfig,
     *,
     event_spell_keys: Collection[str] = (),
+    party_magic_boosted: bool = False,
 ) -> RecoveryStep | None:
     """Choose one usable step, giving the selected method global priority."""
 
@@ -197,6 +200,7 @@ def next_recovery_step(
                         continue
                     spell = _spell_for_target(
                         caster, target, spells, config.threshold, event_spell_keys,
+                        party_magic_boosted,
                     )
                     if spell is not None:
                         return RecoveryStep(caster_index, target_index, spell)
@@ -226,6 +230,7 @@ def execute_auto_recovery(
     random_factor: Callable[[], float] = random.random,
     proficiency_level_limit: int | None = None,
     event_spell_keys: Collection[str] = (),
+    party_magic_boosted: bool = False,
 ) -> RecoveryResult:
     """Apply each step and recalculate until no usable recovery remains."""
 
@@ -233,6 +238,7 @@ def execute_auto_recovery(
     for _attempt in range(10_000):
         step = next_recovery_step(
             party, spells, inventory, config, event_spell_keys=event_spell_keys,
+            party_magic_boosted=party_magic_boosted,
         )
         if step is None:
             result.recovery_needed = any(
@@ -244,6 +250,7 @@ def execute_auto_recovery(
             return result
         target = party[step.target_index]
         caster = party[step.caster_index] if step.caster_index is not None else None
+        boosted = caster is not None and party_magic_boosted
         before = (target.hp, target.has_curable_ailment)
         if step.spell.action is SpellAction.HEAL:
             ability = (
@@ -260,12 +267,13 @@ def execute_auto_recovery(
                 current_hp=target.hp,
                 max_hp=target.max_hp,
                 random_factor=random_factor(),
+                boosted=boosted,
             )
             target.apply_healing(healing.amount, cure_ailments=healing.cures_ailments)
         elif step.spell.action is SpellAction.CURE:
             target.cure_ailments()
         elif step.spell.action is SpellAction.REVIVE:
-            target.revive(step.spell.intensity)
+            target.revive(step.spell.intensity, boosted=boosted)
         if (target.hp, target.has_curable_ailment) == before:
             raise RuntimeError("auto recovery action made no progress")
         if target.hp > before[0]:

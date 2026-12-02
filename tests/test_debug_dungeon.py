@@ -18,6 +18,7 @@ from tests.game_data_fixtures import (
 from debug_dungeon import (
     DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
+from event_flags import PARTY_MAGIC_BOOSTED
 from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange
 from input import Direction, InputButton, InputState
 from resources import EventCatalog, FontResources
@@ -647,6 +648,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.inventory_system.add("POTION", members=party)
         game.save_data.gold = 345
         game.save_data.battle_count = 7
+        game.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
         game.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
         game.party[0].hp = 1
         with TemporaryDirectory() as directory:
@@ -662,6 +664,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         self.assertEqual(restored.active_party[0].hp, 1)
         self.assertEqual(restored.save_data.gold, 345)
         self.assertEqual(restored.save_data.battle_count, 7)
+        self.assertIn(PARTY_MAGIC_BOOSTED, restored.save_data.event_flags)
         self.assertIn(("debug_dungeon.trial", "chest_1"), restored.save_data.opened_treasures)
 
     def test_exhibition_manual_save_restriction_is_preserved(self):

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
+from functools import partial
 import unittest
 from unittest.mock import Mock, patch
 
@@ -12,7 +14,8 @@ from tests.game_data_fixtures import (
     load_mock_skills,
     load_mock_spells,
 )
-from event_flags import REVIVE2_UNSEALED
+from battle_magic import member_spell_ability, resolve_healing
+from event_flags import PARTY_MAGIC_BOOSTED, REVIVE2_UNSEALED
 from field import FieldPosition
 from input import Direction, InputButton, InputState
 from member import ProficiencyKind
@@ -86,6 +89,52 @@ class AutoRecoveryTest(unittest.TestCase):
         step = next_recovery_step(self.party, self.spells, inventory, config)
         self.assertIsNotNone(step)
         self.assertEqual(step.target_index, 5)
+
+    def test_magic_boost_changes_spell_selection_and_result(self) -> None:
+        healer, target = self.party[1], self.party[5]
+        healer.proficiency(ProficiencyKind.SACRED).level = 7
+        spells = {
+            key: replace(self.spells[key], intensity=intensity)
+            for key, intensity in (("HEALING1", 2), ("HEALING2", 5))
+        }
+        healer.mp = spells["HEALING2"].mp
+        inventory = InventorySystem(self.items)
+        party = (healer, target)
+        config = AutoRecoveryConfig(60, AutoRecoveryMethod.SPELLS)
+        target.max_hp, target.hp = 100, 60
+        target.mp = 0
+        # Measure the lower-cost spell's roll to put the threshold between
+        # its base amount and the boosted amount.
+        base = resolve_healing(
+            intensity=spells["HEALING1"].intensity,
+            ability=member_spell_ability(
+                magic=healer.adjusted_abilities.magic, internal_level=healer.internal_level,
+            ),
+            current_hp=target.hp, max_hp=target.max_hp, random_factor=0.5,
+        ).amount
+        target.hp = 60 - base - 1
+        self.assertEqual(next_recovery_step(party, spells, inventory, config).spell.key, "HEALING2")
+
+        with (
+            patch("ui.auto_recovery.play_se"),
+            patch("ui.window.pyxel"),
+            patch(
+                "ui.auto_recovery.execute_auto_recovery",
+                new=partial(execute_auto_recovery, random_factor=lambda: 0.5),
+            ),
+        ):
+            overlay = AutoRecoveryOverlay(
+                party=party, spells=spells, items=self.items, inventory=inventory,
+                save_data=SaveData(event_flags={PARTY_MAGIC_BOOSTED}, auto_recovery=config),
+                settings=Settings(), texts=self.texts, fonts=FontResources(),
+                faces=Mock(), palette_shifter=Mock(),
+            )
+            overlay.cursor.select_key("execute")
+            overlay.update(InputState(confirm=InputButton(triggered=True, held=True)))
+
+        self.assertEqual(overlay.result.actions, 1)
+        self.assertEqual(healer.mp, spells["HEALING2"].mp - spells["HEALING1"].mp)
+        self.assertEqual(target.hp, 60 - base - 1 + base * 3 // 2)
 
     def test_item_first_cures_and_heals_reserve_and_reports_consumption(self) -> None:
         reserve = self.party[5]

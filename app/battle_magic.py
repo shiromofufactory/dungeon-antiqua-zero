@@ -134,6 +134,17 @@ def _nonnegative_integer(value: int, name: str) -> int:
     return value
 
 
+def _spell_amount(amount: int, boosted: bool) -> int:
+    return amount * 3 // 2 if boosted else amount
+
+
+def revival_hp(*, max_hp: int, hp_percentage: int, boosted: bool = False) -> int:
+    """Return the HP restored by revival, capped at maximum HP."""
+
+    amount = max(1, max_hp * hp_percentage // 100)
+    return min(max_hp, _spell_amount(amount, boosted))
+
+
 def member_spell_ability(*, magic: int, internal_level: int) -> int:
     """Return DA2's level-adjusted spell ability using ZERO's magic stat."""
 
@@ -197,6 +208,7 @@ def resolve_spell_damage(
     flying_effective: bool = False,
     dark_resistance_causes_miss: bool = False,
     random_factor: float,
+    boosted: bool = False,
 ) -> SpellDamageResult:
     """Resolve DAMAGE magic with ZERO's formula and DA2's affinities."""
 
@@ -262,7 +274,7 @@ def resolve_spell_damage(
         * random_rate
         * multiplier
     )
-    return SpellDamageResult(damage, affinity)
+    return SpellDamageResult(_spell_amount(damage, boosted), affinity)
 
 
 @dataclass(frozen=True)
@@ -353,13 +365,14 @@ def resolve_attack_spell(
     target_resistances: frozenset[ResistanceType], roll_damage: Callable[[], float],
     roll_status: Callable[[], int], target_is_shadow: bool = False,
     dark_resistance_causes_miss: bool = False,
+    boosted: bool = False,
 ) -> SpellDamageResult:
     """Resolve fixed HP loss, instant death, or damage for an offensive spell."""
 
     if spell.reduces_hp_to_one:
         if spell.attribute in target_resistances:
             return SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)
-        return SpellDamageResult(max(1, target_hp - 1))
+        return SpellDamageResult(_spell_amount(max(1, target_hp - 1), boosted))
 
     if spell.can_inflict_instant_death and ResistanceType.DEATH not in target_resistances:
         result = resolve_status_spell(
@@ -385,6 +398,7 @@ def resolve_attack_spell(
         flying_effective=spell.effective_race == "FLYING",
         dark_resistance_causes_miss=dark_resistance_causes_miss,
         random_factor=roll_damage(),
+        boosted=boosted,
     )
 
 
@@ -426,6 +440,7 @@ def resolve_healing(
     current_hp: int,
     max_hp: int,
     random_factor: float,
+    boosted: bool = False,
 ) -> HealingResult:
     """Resolve DA2's HEAL amount, including its full-heal special case.
 
@@ -455,12 +470,13 @@ def resolve_healing(
             intensity=intensity,
             ability=ability,
             random_factor=random_factor,
+            boosted=boosted,
         )
     )
 
 
 def resolve_recovery_amount(
-    *, intensity: int, ability: int, random_factor: float
+    *, intensity: int, ability: int, random_factor: float, boosted: bool = False,
 ) -> int:
     """Return DA2's shared HP/MP recovery roll before applying a cap."""
 
@@ -475,7 +491,7 @@ def resolve_recovery_amount(
     if intensity == 0:
         return 0
     rate = DA2_MINIMUM_HEAL_RATE + random_factor * DA2_HEAL_RATE_RANGE
-    return int(intensity * ability / 10 * rate + 1)
+    return _spell_amount(int(intensity * ability / 10 * rate + 1), boosted)
 
 
 __all__ = [
@@ -503,5 +519,6 @@ __all__ = [
     "resolve_recovery_amount",
     "resolve_spell_damage",
     "resolve_status_spell",
+    "revival_hp",
     "spell_cast_delay",
 ]
