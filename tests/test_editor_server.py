@@ -149,6 +149,40 @@ class EditorServerTest(unittest.TestCase):
         with urlopen(request, timeout=4) as response:
             return json.loads(response.read())
 
+    def test_both_event_editors_save_only_the_character_for_skill_choice(self) -> None:
+        data_root = self.content_root / "data"
+        (data_root / "characters.json").write_text(json.dumps([
+            {"name_en": "Fiora", "skills": []},
+            {"name_en": "Cerion", "skills": ["Aim"]},
+            {"name_en": "Alvan", "skills": ["Focus"]},
+        ]), encoding="utf-8")
+        for editor in ("event", "playthrough"):
+            with self.subTest(editor=editor):
+                base = f"/{editor}/api"
+                document_url = f"{base}/document?token=shared-token"
+                command = {"command": "add_skill", "character_key": "Fiora"}
+                data = {"format_version": 1, "events": [{"id": "sample.learn", "commands": [command]}]}
+                source_path = self.event_application.source_path
+                if editor == "playthrough":
+                    data["events"][0]["name"] = "スキル習得"
+                    data["menu"] = []
+                    source_path = self.event_application.app_root / "debug" / "playthrough.json"
+                def save():
+                    return self.post_json(f"{base}/save", {"data": data}, "X-Event-Editor-Token")
+
+                self.assertTrue(save()["saved"])
+                command.update(character_key="Cerion", skill_key="Hide")
+                source_path.write_text(json.dumps(data), encoding="utf-8")
+                normalized = self.get_json(document_url)["data"]["events"][0]["commands"][0]
+                self.assertEqual(normalized, {"command": "add_skill", "character_key": "Cerion"})
+                self.assertTrue(save()["saved"])
+                persisted = json.loads(source_path.read_text(encoding="utf-8"))["events"][0]["commands"][0]
+                self.assertEqual(persisted, normalized)
+                command["character_key"] = "Alvan"
+                rejected = save()
+                self.assertFalse(rejected["saved"])
+                self.assertIn("invalid_skill_character", {item["code"] for item in rejected["diagnostics"]})
+
     def test_playthrough_editor_saves_separate_data_and_validates_dungeon_references(self):
         self.assertIn('data-list-tab="menu"', self.get_text("/playthrough/"))
         base = "/playthrough/api"
@@ -164,6 +198,7 @@ class EditorServerTest(unittest.TestCase):
                 {"command": "message", "text_ja": ["出発します。"]},
                 {"command": "set_monster_level", "level": 4},
                 {"command": "clear_flag", "flag_id": TELEPORT_UNSEALED},
+                {"command": "force_field_move"},
             ]}],
             "menu": [{"id": "go", "type": "dungeon", "target_id": "trial",
                       "condition": {"type": "all", "conditions": [

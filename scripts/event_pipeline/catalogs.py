@@ -31,6 +31,24 @@ def _se_ids(path: Path) -> set[str]:
     return set(load_sound_effects(path))
 
 
+def _map_arrival_ids(sources_dir: Path) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = {}
+    for path in sorted(sources_dir.glob("*.json")):
+        try:
+            source = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(source, dict) or not isinstance(source.get("map_id"), str):
+            continue
+        arrivals = source.get("arrival_points")
+        if isinstance(arrivals, list):
+            result[source["map_id"]] = {
+                arrival["id"] for arrival in arrivals
+                if isinstance(arrival, dict) and isinstance(arrival.get("id"), str)
+            }
+    return result
+
+
 def reference_catalogs(
     content_root: Path,
     *,
@@ -64,6 +82,7 @@ def reference_catalogs(
         "shop_keys": _record_keys(
             content_root / "data" / "shops.json", "shop_key"
         ),
+        "map_arrival_ids": _map_arrival_ids(content_root / "maps" / "sources"),
         "monster_keys": _record_keys(
             content_root / "data" / "monsters.json", "name_en"
         ),

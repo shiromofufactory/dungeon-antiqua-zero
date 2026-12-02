@@ -5,7 +5,7 @@
       "sound": 7
     },
     "equip_complete": {
-      "sound": 6
+      "wav": "equip_complete.wav"
     },
     "battle_hit": {
       "wav": "battle_hit.wav"
@@ -65,7 +65,7 @@
       "sound": 8
     },
     "treasure_open": {
-      "sound": 25
+      "wav": "treasure_open.wav"
     },
     "spell_fire1": {
       "wav": "spell_fire1.wav"

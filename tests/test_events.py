@@ -13,6 +13,7 @@ from app.member import (
     required_experience_for_level,
 )
 from app.resources.events import EventCatalog, EventResourceError
+from app.skill import Skill
 from app.state import LaunchMode, SaveData
 from app.systems import (
     BattleProgression,
@@ -38,6 +39,7 @@ from app.systems import (
     WaitEffect,
 )
 from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect
+from app.systems.save import create_save_document, restore_save_document
 
 
 def item_record(
@@ -94,6 +96,59 @@ def runtime_document(commands: list[dict[str, object]]) -> dict[str, object]:
 
 
 class EventRunnerTest(unittest.TestCase):
+    def test_add_skill_waits_for_player_choice_and_preserves_it_through_save_and_rejoining(self) -> None:
+        records = (*self.records, {**character_record("Cerion", "SUB"), "skills": ["Aim"]})
+        skills = {key: Skill.from_record({"name_en": key}) for key in ("Aim", "Reflect", "Focus")}
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills=skills, active_party=self.party.active_party,
+        )
+        self.party.join("Cerion")
+        self.party.leave("Cerion")
+
+        fiora = {"command": "add_skill", "character_key": "Fiora"}
+        cerion = {"command": "add_skill", "character_key": "Cerion"}
+        runner = self.runner([
+            {**fiora, "skill_key": "Reflect"}, cerion, cerion,
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+        choice = runner.advance()
+        self.assertEqual([skill.key for skill in choice.skills], ["Aim", "Focus", "Reflect"])
+        self.assertFalse(self.party.character_states["Fiora"].skills)
+        self.assertIs(runner.advance(), choice)
+        self.assertNotIn("sample.done", self.save_data.event_flags)
+        runner.complete_skill_choice(choice, skill_key="Aim")
+        choice = runner.advance()
+        self.assertEqual([skill.key for skill in choice.skills], ["Focus", "Reflect"])
+        with self.assertRaisesRegex(EventRuntimeError, "not an offered choice"):
+            runner.complete_skill_choice(choice, skill_key="Aim")
+        runner.complete_skill_choice(choice, skill_key="Reflect")
+        self.assertIsNone(runner.advance())
+        self.assertTrue(runner.is_complete)
+        self.assertTrue(self.party.character_states["Fiora"].has_skill("Aim"))
+        self.assertIn("sample.done", self.save_data.event_flags)
+        self.assertFalse(self.party.contains("Cerion"))
+        self.assertEqual([skill.key for skill in self.party.character_states["Cerion"].skills], ["Aim", "Reflect"])
+
+        repeat = self.runner([fiora])
+        choice = repeat.advance()
+        self.assertEqual([skill.key for skill in choice.skills], ["Focus", "Reflect"])
+        repeat.complete_skill_choice(choice, skill_key=None)
+        self.assertIsNone(repeat.advance())
+        self.assertEqual([skill.key for skill in self.party.character_states["Fiora"].skills], ["Aim"])
+
+        document = create_save_document(
+            save_data=self.save_data, active_party=self.party.active_party,
+            character_states=self.party.character_states, inventory=self.inventory, playthrough=True,
+        )
+        restored = restore_save_document(document, character_records=records, items=self.items, skills=skills)
+        party = PartySystem(
+            character_records=records, items=self.items, skills=skills,
+            active_party=restored.active_party, character_states=restored.character_states,
+        )
+        party.join("Cerion")
+        self.assertTrue(party.active_party[0].has_skill("Aim"))
+        self.assertEqual([skill.key for skill in party.active_party[1].skills], ["Aim", "Reflect"])
+
     def test_reset_waits_after_message_and_discards_all_branch_continuations(self) -> None:
         for context in EventContext:
             with self.subTest(context=context):
@@ -439,10 +494,10 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(unlocked.advance())
 
         self.runner([{"command": "leave_party", "character_key": "Guest"},
-                     {"command": "set_sub_pc_limit", "limit": 5}, join("C"), join("D")]).advance()
+                     {"command": "set_sub_pc_limit", "delta": 2}, join("C"), join("D")]).advance()
         self.assertEqual(len(self.party.active_party), 6)
         self.assertEqual(self.save_data.sub_pc_limit, 5)
-        self.runner([{"command": "set_sub_pc_limit", "limit": 4},
+        self.runner([{"command": "set_sub_pc_limit", "delta": -1},
                      {"command": "leave_party", "character_key": "D"}]).advance()
         departed = self.party.character_states["D"]
         runner = self.runner([join("D", optional=True)], launch_mode=LaunchMode.PLAYTHROUGH)
@@ -454,6 +509,12 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(replacement.message_id)
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
+
+    def test_sub_pc_limit_deltas_apply_to_current_value_and_clamp_to_valid_range(self) -> None:
+        for delta, expected in ((0, 3), (-3, 2), (1, 3), (3, 5), (0, 5), (-2, 3)):
+            with self.subTest(delta=delta, expected=expected):
+                self.runner([{"command": "set_sub_pc_limit", "delta": delta}]).advance()
+                self.assertEqual(self.save_data.sub_pc_limit, expected)
 
     def test_optional_departure_obeys_scene_lock_and_scripted_departure_still_runs(self) -> None:
         key = "Alvan"

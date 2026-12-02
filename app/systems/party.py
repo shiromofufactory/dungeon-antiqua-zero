@@ -9,18 +9,20 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
-    from skill import Skill
+    from skill import EVENT_GRANTABLE_SKILL_KEYS, EVENT_SKILL_CHARACTER_KEYS, Skill
     from state import INITIAL_SUB_PC_LIMIT
 else:
     from ..item import Item
     from ..member import (
-        FIORA_CHARACTER_KEY, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
         CharacterType, FormationRow, Member,
     )
-    from ..skill import Skill
+    from ..skill import EVENT_GRANTABLE_SKILL_KEYS, EVENT_SKILL_CHARACTER_KEYS, Skill
     from ..state import INITIAL_SUB_PC_LIMIT
 
 if TYPE_CHECKING:
@@ -266,6 +268,29 @@ class PartySystem:
         for member in self._active_party:
             if revive or member.is_alive:
                 member.fully_recover()
+
+    def event_skill_choices(self, character_key: str) -> tuple[Skill, ...]:
+        """Return the new skills this character can learn in an event."""
+        if character_key not in EVENT_SKILL_CHARACTER_KEYS:
+            raise PartySystemError(f"character cannot receive event skills: {character_key}")
+        member = self._character_states.get(character_key)
+        if member is None or not member.has_joined:
+            raise PartySystemError(f"character has not joined: {character_key}")
+        if len(member.skills) >= MAX_MEMBER_SKILL_COUNT:
+            return ()
+        unavailable = set(member.definition.initial_skill_keys)
+        unavailable.update(skill.key for skill in member.skills)
+        return tuple(
+            self._skills[key] for key in EVENT_GRANTABLE_SKILL_KEYS
+            if key in self._skills and key not in unavailable
+        )
+
+    def add_event_skill(self, character_key: str, skill_key: str) -> None:
+        for skill in self.event_skill_choices(character_key):
+            if skill.key == skill_key:
+                self._character_states[character_key].skills.append(skill)
+                return
+        raise PartySystemError(f"skill cannot be added by an event: {character_key}, {skill_key}")
 
     def _require_character(self, character_key: str) -> None:
         if not isinstance(character_key, str):

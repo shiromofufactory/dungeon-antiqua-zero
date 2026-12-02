@@ -12,14 +12,18 @@ if __package__ == "systems":
     from item import EquipmentSlot
     from member import Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
-    from state import LaunchMode, SaveData, valid_sub_pc_limit
+    from resources.maps import MapDestination
+    from skill import Skill
+    from state import MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData, valid_sub_pc_limit_delta
 else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
-    from ..state import LaunchMode, SaveData, valid_sub_pc_limit
+    from ..resources.maps import MapDestination
+    from ..skill import Skill
+    from ..state import MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData, valid_sub_pc_limit_delta
 
 from .conditions import evaluate_condition
 from .event_progression import clear_event_flag, set_event_flag
@@ -79,6 +83,13 @@ class LeavePartyChoiceEffect:
 
 
 @dataclass(frozen=True)
+class LearnSkillChoiceEffect:
+    member: Member
+    skills: tuple[Skill, ...]
+    command_path: str
+
+
+@dataclass(frozen=True)
 class PlaySeEffect:
     se_id: str
 
@@ -96,6 +107,11 @@ class StopBgmEffect:
 @dataclass(frozen=True)
 class ResetGameEffect:
     pass
+
+
+@dataclass(frozen=True)
+class ForceFieldMoveEffect:
+    destination: MapDestination | None
 
 
 @dataclass(frozen=True)
@@ -164,10 +180,12 @@ EventEffect = (
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
+    | LearnSkillChoiceEffect
     | PlaySeEffect
     | ChangeBgmEffect
     | StopBgmEffect
     | ResetGameEffect
+    | ForceFieldMoveEffect
     | FlashScreenEffect
     | WaitEffect
     | ChangeBrightnessEffect
@@ -341,6 +359,18 @@ class EventRunner:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
 
+    def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str | None) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if skill_key is not None:
+            try:
+                if not any(skill.key == skill_key for skill in effect.skills):
+                    raise ValueError(f"skill is not an offered choice: {skill_key}")
+                self.party.add_event_skill(effect.member.definition.key, skill_key)
+            except (KeyError, TypeError, ValueError) as error:
+                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
+
     def _execute(
         self,
         command: Mapping[str, object],
@@ -396,6 +426,12 @@ class EventRunner:
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                 )
                 return None
+            if command_type == "add_skill":
+                character_key = command["character_key"]
+                choices = self.party.event_skill_choices(character_key)
+                if not choices:
+                    return None
+                return LearnSkillChoiceEffect(self.party.character_states[character_key], choices, path)
             if command_type == "replace_npc_equipment":
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
@@ -439,6 +475,13 @@ class EventRunner:
             if command_type == "reset_game":
                 self._stack.clear()
                 return ResetGameEffect()
+            if command_type == "force_field_move":
+                self._require_field(command_type)
+                self._stack.clear()
+                destination = None if self.definition.simple else MapDestination(
+                    map_id=command["map_id"], arrival_id=command["arrival_id"],
+                )
+                return ForceFieldMoveEffect(destination)
             if self.definition.simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
                 raise ValueError(f"{command_type} is unavailable in simple events")
             if command_type == "message":
@@ -452,10 +495,12 @@ class EventRunner:
                 self.save_data.monster_level = level
                 return None
             if command_type == "set_sub_pc_limit":
-                limit = command["limit"]
-                if not valid_sub_pc_limit(limit):
-                    raise ValueError("sub PC recruitment limit must be from 2 to 5")
-                self.save_data.sub_pc_limit = limit
+                delta = command["delta"]
+                if not valid_sub_pc_limit_delta(delta):
+                    raise ValueError("sub PC recruitment limit delta must be an integer from -3 to +3")
+                self.save_data.sub_pc_limit = min(
+                    MAX_SUB_PC_LIMIT, max(MIN_SUB_PC_LIMIT, self.save_data.sub_pc_limit + delta),
+                )
                 return None
             if command_type == "play_se":
                 return PlaySeEffect(str(command["se_id"]))
@@ -524,6 +569,7 @@ __all__ = [
     "ChangeBgmEffect",
     "StopBgmEffect",
     "ResetGameEffect",
+    "ForceFieldMoveEffect",
     "ChangeBrightnessEffect",
     "ShakeScreenEffect",
     "EventContext",
@@ -538,6 +584,7 @@ __all__ = [
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
     "LeavePartyChoiceEffect",
+    "LearnSkillChoiceEffect",
     "MoveActorEffect",
     "MovePartyEffect",
     "OpenShopEffect",

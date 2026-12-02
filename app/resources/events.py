@@ -12,11 +12,13 @@ from typing import Mapping
 if __package__ == "resources":
     from event_flags import PERMANENT_EVENT_FLAGS
     from item import EquipmentSlot
-    from state import LaunchMode, valid_sub_pc_limit
+    from skill import EVENT_SKILL_CHARACTER_KEYS
+    from state import LaunchMode, valid_sub_pc_limit_delta
 else:
     from ..event_flags import PERMANENT_EVENT_FLAGS
     from ..item import EquipmentSlot
-    from ..state import LaunchMode, valid_sub_pc_limit
+    from ..skill import EVENT_SKILL_CHARACTER_KEYS
+    from ..state import LaunchMode, valid_sub_pc_limit_delta
 
 
 EVENT_FORMAT_VERSION = 1
@@ -44,6 +46,25 @@ def _freeze(value: object) -> object:
     if isinstance(value, list):
         return tuple(_freeze(item) for item in value)
     return value
+
+
+def normalize_event_commands(commands: object, *, depth: int = 0) -> object:
+    """Discard the authored skill on commands saved before player selection."""
+
+    if not isinstance(commands, list) or depth > 16:
+        return commands
+    normalized = []
+    for command in commands:
+        if isinstance(command, dict):
+            if command.get("command") == "add_skill" and "skill_key" in command:
+                command = {key: value for key, value in command.items() if key != "skill_key"}
+            elif command.get("command") == "branch":
+                command = dict(command)
+                for key in ("then", "else"):
+                    if key in command:
+                        command[key] = normalize_event_commands(command[key], depth=depth + 1)
+        normalized.append(command)
+    return normalized
 
 
 def _positive_integer(value: object, *, maximum: int | None = None) -> bool:
@@ -137,6 +158,12 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 or ("optional" in fields and not isinstance(command["optional"], bool))
             ):
                 return False
+        elif command_type == "add_skill":
+            if (
+                set(command) != {"command", "character_key"}
+                or command["character_key"] not in EVENT_SKILL_CHARACTER_KEYS
+            ):
+                return False
         elif command_type == "replace_npc_equipment":
             if (
                 set(command) != {"command", "character_key", "slot", "item_key"}
@@ -192,7 +219,7 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
             if set(command) != {"command"}:
                 return False
         elif command_type == "set_sub_pc_limit":
-            if set(command) != {"command", "limit"} or not valid_sub_pc_limit(command.get("limit")):
+            if set(command) != {"command", "delta"} or not valid_sub_pc_limit_delta(command.get("delta")):
                 return False
         elif command_type in ("play_se", "change_bgm"):
             key = "se_id" if command_type == "play_se" else "bgm_id"
@@ -234,6 +261,15 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 set(command) != {"command", "battle_id"}
                 or not isinstance(command.get("battle_id"), str)
                 or LOCAL_ID_PATTERN.fullmatch(command["battle_id"]) is None
+            ):
+                return False
+        elif command_type == "force_field_move":
+            if simple:
+                if set(command) != {"command"}:
+                    return False
+            elif set(command) != {"command", "map_id", "arrival_id"} or not all(
+                isinstance(command[key], str) and LOCAL_ID_PATTERN.fullmatch(command[key])
+                for key in ("map_id", "arrival_id")
             ):
                 return False
         elif command_type in ("move_party", "move_actor", "face_party", "face_actor"):
@@ -436,7 +472,7 @@ class EventCatalog:
                 raise EventResourceError(f"イベントIDが不正です: {event_id}")
             if not isinstance(event, dict) or set(event) != {"commands"}:
                 raise EventResourceError(f"イベント定義が不正です: {event_id}")
-            commands = event.get("commands")
+            commands = normalize_event_commands(event.get("commands"))
             if not _commands_are_valid(commands):
                 raise EventResourceError(f"イベントcommandsが不正です: {event_id}")
             frozen = _freeze(commands)

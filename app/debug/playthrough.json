@@ -36,12 +36,21 @@
         "type": "all",
         "conditions": [
           {
-            "type": "flag_set",
-            "flag_id": "fairy_village.event_2"
+            "type": "any",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "fairy_village.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "hydra_cave.event_3"
+              }
+            ]
           },
           {
-            "type": "flag_not_set",
-            "flag_id": "hydra_cave.event_3"
+            "type": "flag_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -60,6 +69,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -78,6 +91,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -96,6 +113,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -114,6 +135,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -132,6 +157,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -146,6 +175,10 @@
           {
             "type": "flag_set",
             "flag_id": "silvalia.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -173,6 +206,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -191,6 +228,10 @@
           {
             "type": "flag_set",
             "flag_id": "snowfield.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -209,6 +250,10 @@
           {
             "type": "flag_set",
             "flag_id": "snowfield.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -227,6 +272,32 @@
           {
             "type": "flag_set",
             "flag_id": "eisental_mine.boss_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_23",
+      "type": "dungeon",
+      "target_id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "eisental_mine.boss_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -245,6 +316,10 @@
           {
             "type": "flag_set",
             "flag_id": "snowfield.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -263,6 +338,10 @@
           {
             "type": "flag_set",
             "flag_id": "snowfield.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -281,6 +360,10 @@
           {
             "type": "flag_set",
             "flag_id": "snowfield.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -299,6 +382,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -317,6 +404,10 @@
           {
             "type": "flag_set",
             "flag_id": "stoneborough.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -357,6 +448,42 @@
           {
             "type": "flag_set",
             "flag_id": "lorewick.seaarea_unlocked"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_25",
+      "type": "dungeon",
+      "target_id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "any",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "moutain_pass.test_1"
+              },
+              {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "riannor.event_2"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "moutain_pass.test_1"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -375,6 +502,24 @@
           {
             "type": "flag_set",
             "flag_id": "lorewick.seaarea_unlocked"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_24",
+      "type": "simple_event",
+      "target_id": "dry_run.event_23",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "moutain_pass.test_1"
           }
         ]
       }
@@ -491,11 +636,15 @@
         },
         {
           "command": "set_flag",
-          "flag_id": "forest_nector.event_6"
+          "flag_id": "moutain_pass.test_1"
         },
         {
           "command": "start_battle",
           "battle_id": "battle_2"
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "forest_nector.event_6"
         }
       ],
       "name": "ネクターの森 アルヴァン加入"
@@ -523,6 +672,63 @@
         }
       ],
       "name": "ヒュドラの洞窟 アルヴァン離脱"
+    },
+    {
+      "id": "dry_run.event_24",
+      "name": "ヒュドラの洞窟 アンデッドヒュドラ",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_4"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "ヒュドラに突き刺さるアルヴァンの剣を",
+                "見つけました"
+              ]
+            },
+            {
+              "command": "give_item",
+              "item_key": "GREAT SWORD+",
+              "quantity": 1,
+              "show_message": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "hydra_cave.event_4"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_5"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "ヒュドラが復活して襲ってきた！"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_20"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "hydra_cave.event_5"
+            }
+          ],
+          "else": []
+        }
+      ]
     },
     {
       "id": "dry_run.event_4",
@@ -859,6 +1065,51 @@
         {
           "command": "branch",
           "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "valens.event_1"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "riannor.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "リアンノルが悪魔に占拠されました",
+                "一行はシルヴァリアに退いた後、",
+                "ローンウィックの大学図書館で",
+                "ドラゴンの試練についての情報を入手し、",
+                "ヴァレンスから地下水路を通って試練の塔へ",
+                "行けることを知ります",
+                "ドラゴンの試練は5名までで挑む必要があり、",
+                "以降、シルヴァリアで編成できます",
+                "ラグナは試練に興味ないので、パーティから",
+                "離脱しました"
+              ]
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Ragna"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "riannor.event_2"
+            },
+            {
+              "command": "force_field_move"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_not_set",
             "flag_id": "riannor.event_1"
           },
@@ -1095,7 +1346,7 @@
           "then": [
             {
               "command": "set_sub_pc_limit",
-              "limit": 2
+              "delta": -1
             },
             {
               "command": "leave_party",
@@ -1186,7 +1437,7 @@
             },
             {
               "command": "set_sub_pc_limit",
-              "limit": 3
+              "delta": 1
             },
             {
               "command": "join_party",
@@ -1298,7 +1549,7 @@
             },
             {
               "command": "set_sub_pc_limit",
-              "limit": 2
+              "delta": -1
             },
             {
               "command": "message",
@@ -1402,6 +1653,85 @@
         {
           "command": "open_shop",
           "shop_key": "SERENOS_ITEMS"
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_21",
+      "name": "峠の道を抜ける",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "moutain_pass.test_1"
+          },
+          "then": [
+            {
+              "command": "clear_flag",
+              "flag_id": "moutain_pass.test_1"
+            }
+          ],
+          "else": [
+            {
+              "command": "set_flag",
+              "flag_id": "moutain_pass.test_1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_22",
+      "name": "峠の道を引き返す",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_3"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "今はこれ以上進めません",
+                "ダンジョンの外へ出ます"
+              ]
+            },
+            {
+              "command": "force_field_move"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_23",
+      "name": "妖精の里（壊滅後）",
+      "commands": [
+        {
+          "command": "join_party",
+          "character_key": "Cerion",
+          "optional": false
+        },
+        {
+          "command": "set_sub_pc_limit",
+          "delta": 1
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "セリオンに再開し、",
+            "妖精の長老に会いました",
+            "長老はフィオラとセリオンに最後の",
+            "プレゼントを贈って、消えてゆきました"
+          ]
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "eisental.event_1"
         }
       ]
     }

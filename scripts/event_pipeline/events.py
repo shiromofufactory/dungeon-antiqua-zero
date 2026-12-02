@@ -12,8 +12,11 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import EquipmentSlot
-from app.resources.events import SIMPLE_EVENT_EXCLUDED_COMMANDS, simple_message_is_valid, valid_monster_level
-from app.state import LaunchMode, valid_sub_pc_limit
+from app.resources.events import (
+    SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands, simple_message_is_valid, valid_monster_level,
+)
+from app.skill import EVENT_SKILL_CHARACTER_KEYS
+from app.state import LaunchMode, valid_sub_pc_limit_delta
 
 
 EVENT_SOURCE_FORMAT_VERSION = 1
@@ -96,7 +99,18 @@ def load_event_source(path: Path) -> dict[str, Any]:
         ) from error
     if not isinstance(value, dict):
         raise EventSourceError("イベントJSONのルートはobjectである必要があります。")
-    return value
+    return normalize_event_source(value)
+
+
+def normalize_event_source(data: dict[str, Any]) -> dict[str, Any]:
+    events = data.get("events")
+    if not isinstance(events, list):
+        return data
+    return {**data, "events": [
+        {**event, "commands": normalize_event_commands(event["commands"])}
+        if isinstance(event, dict) and "commands" in event else event
+        for event in events
+    ]}
 
 
 def load_event_sources(content_root: Path) -> dict[str, dict[str, Any]]:
@@ -194,6 +208,7 @@ def _validate_command_list(
     bgm_ids: set[str],
     se_ids: set[str],
     battle_ids: set[str],
+    map_arrival_ids: Mapping[str, Iterable[str]] | None = None,
     depth: int = 0,
     battle_context: bool = False,
     defeat_context: bool = False,
@@ -215,10 +230,10 @@ def _validate_command_list(
             continue
         if battle_context and command_type in (
             "join_party", "leave_party", "replace_npc_equipment", "open_shop", "move_party", "move_actor",
-            "face_party", "face_actor", "start_battle"
+            "face_party", "face_actor", "start_battle", "force_field_move",
         ):
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
-        if defeat_context and command_type in ("open_shop", "start_battle"):
+        if defeat_context and command_type in ("open_shop", "start_battle", "force_field_move"):
             _diagnostic(diagnostics, "error", "transition_during_defeat", f"{command_path}.command", f"全滅時イベントでは使用できないコマンドです: {command_type}")
         if command_type in ("set_flag", "clear_flag"):
             _known_fields(command, {"command", "flag_id"}, diagnostics, command_path)
@@ -252,6 +267,11 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_character", f"{command_path}.character_key", f"存在しないキャラクターです: {key}")
             elif command_type == "leave_party" and key == "Fiora":
                 _diagnostic(diagnostics, "error", "cannot_remove_fiora", f"{command_path}.character_key", "フィオラをパーティから外すことはできません。")
+        elif command_type == "add_skill":
+            _known_fields(command, {"command", "character_key"}, diagnostics, command_path)
+            character_key = command.get("character_key")
+            if not isinstance(character_key, str) or character_key not in EVENT_SKILL_CHARACTER_KEYS or character_key not in character_keys:
+                _diagnostic(diagnostics, "error", "invalid_skill_character", f"{command_path}.character_key", "スキル追加の対象はフィオラかセリオンを指定してください。")
         elif command_type == "replace_npc_equipment":
             _known_fields(command, {"command", "character_key", "slot", "item_key"}, diagnostics, command_path)
             character_key = command.get("character_key")
@@ -302,6 +322,7 @@ def _validate_command_list(
                     shop_keys=shop_keys, message_ids=message_ids, bgm_ids=bgm_ids, se_ids=se_ids,
                     depth=depth + 1, battle_context=battle_context,
                     defeat_context=defeat_context, battle_ids=battle_ids, simple_context=simple_context,
+                    map_arrival_ids=map_arrival_ids,
                 )
         elif command_type in (
             "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive"
@@ -323,9 +344,9 @@ def _validate_command_list(
             if not valid_monster_level(command.get("level")):
                 _diagnostic(diagnostics, "error", "invalid_monster_level", f"{command_path}.level", "変動モンスターレベルは2〜9の整数で指定してください。")
         elif command_type == "set_sub_pc_limit":
-            _known_fields(command, {"command", "limit"}, diagnostics, command_path)
-            if not valid_sub_pc_limit(command.get("limit")):
-                _diagnostic(diagnostics, "error", "invalid_sub_pc_limit", f"{command_path}.limit", "サブPC加入可能数は2〜5の整数で指定してください。")
+            _known_fields(command, {"command", "delta"}, diagnostics, command_path)
+            if not valid_sub_pc_limit_delta(command.get("delta")):
+                _diagnostic(diagnostics, "error", "invalid_sub_pc_limit_delta", f"{command_path}.delta", "サブPC加入可能数の増減は-3〜+3の整数で指定してください。")
         elif command_type == "play_se":
             _known_fields(command, {"command", "se_id"}, diagnostics, command_path)
             se_id = command.get("se_id")
@@ -365,6 +386,18 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "invalid_battle_id", command_path, "バトルIDはlower_snake_caseで指定してください。")
             elif battle_id not in battle_ids:
                 _diagnostic(diagnostics, "error", "unknown_battle", command_path, f"未登録のイベントバトルです: {battle_id}")
+        elif command_type == "force_field_move":
+            if simple_context:
+                _known_fields(command, {"command"}, diagnostics, command_path)
+                continue
+            _known_fields(command, {"command", "map_id", "arrival_id"}, diagnostics, command_path)
+            map_id = command.get("map_id")
+            arrival_id = command.get("arrival_id")
+            arrivals = map_arrival_ids or {}
+            if not isinstance(map_id, str) or LOCAL_ID_PATTERN.fullmatch(map_id) is None or map_id not in arrivals:
+                _diagnostic(diagnostics, "error", "unknown_map", f"{command_path}.map_id", f"存在しないマップです: {map_id}")
+            elif not isinstance(arrival_id, str) or LOCAL_ID_PATTERN.fullmatch(arrival_id) is None or arrival_id not in arrivals[map_id]:
+                _diagnostic(diagnostics, "error", "unknown_arrival", f"{command_path}.arrival_id", f"マップ{map_id}に到着地点{arrival_id}がありません。")
         elif command_type in ("move_party", "move_actor", "face_party", "face_actor"):
             fields = {"command", "direction"}
             if command_type in ("move_party", "move_actor"):
@@ -396,6 +429,7 @@ def validate_event_sources(
     message_ids: Iterable[str] = (),
     bgm_ids: Iterable[str] = (),
     se_ids: Iterable[str] = (),
+    map_arrival_ids: Mapping[str, Iterable[str]] | None = None,
     battles: object = None,
 ) -> list[EventDiagnostic]:
     """Validate full event IDs and references in the authoring document."""
@@ -487,6 +521,7 @@ def validate_event_sources(
                 message_ids=messages, bgm_ids=bgms, se_ids=sounds,
                 battle_context="battle_start_id" in event, battle_ids=registered_battles,
                 defeat_context=isinstance(event.get("id"), str) and event["id"] in defeat_event_ids,
+                map_arrival_ids=map_arrival_ids,
             )
     return diagnostics
 
@@ -497,6 +532,7 @@ def compile_event_sources(
     missions: object = None,
     battles: object = None,
     equipment_item_keys_by_slot: Mapping[str, Iterable[str]] | None = None,
+    map_arrival_ids: Mapping[str, Iterable[str]] | None = None,
     **catalogs: Iterable[str],
 ) -> dict[str, object]:
     from .missions import validate_missions
@@ -505,6 +541,7 @@ def compile_event_sources(
     diagnostics = [
         *validate_event_sources(
             sources, battles=battles, equipment_item_keys_by_slot=equipment_item_keys_by_slot,
+            map_arrival_ids=map_arrival_ids,
             **catalogs,
         ),
         *validate_missions(mission_values, **catalogs),

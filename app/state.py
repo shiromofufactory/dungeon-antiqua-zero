@@ -22,6 +22,11 @@ def valid_sub_pc_limit(value: object) -> bool:
     )
 
 
+def valid_sub_pc_limit_delta(value: object) -> bool:
+    max_delta = MAX_SUB_PC_LIMIT - MIN_SUB_PC_LIMIT
+    return isinstance(value, int) and not isinstance(value, bool) and -max_delta <= value <= max_delta
+
+
 class Language(StrEnum):
     """Stable language identifiers used by settings and localized data."""
 

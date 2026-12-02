@@ -15,6 +15,7 @@ from game import (
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
 from member import EquipmentSlot
+from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
     CompiledMap,
@@ -22,6 +23,7 @@ from resources import (
     FontResources,
     FontRole,
     MapActor,
+    MapArrivalPoint,
     MapCell,
     MapEventTrigger,
     MapDestination,
@@ -36,6 +38,7 @@ from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import DISABLED_COLOR
+from ui.learn_skill import LearnSkillOverlay
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
 from systems import (
@@ -146,6 +149,183 @@ def game_for(
 
 
 class GameEventTriggerTest(unittest.TestCase):
+    def _game_for_exploration_event(self, launch_mode: LaunchMode) -> Game:
+        game = game_for(None)
+        del game._start_field_event
+        del game._begin_screen_change
+        game.launch_mode = launch_mode
+        game.selected_member_index = 0
+        game.alert = Mock()
+        game.bgm = Mock(current_id="origin")
+        game.palette_shifter = Mock(base_colors=(0,))
+        items, skills = load_mock_items(), load_mock_skills()
+        game.party = load_mock_party(items, skills)
+        game.inventory_system = InventorySystem(items)
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(),
+            items=items, skills=skills, active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        return game
+
+    def test_player_selects_one_skill_in_field_and_simple_events(self) -> None:
+        for mode in (LaunchMode.NORMAL, LaunchMode.PLAYTHROUGH):
+            with self.subTest(mode=mode):
+                game = self._game_for_exploration_event(mode)
+                game.settings = Settings()
+                game.fonts = FontResources()
+                game.texts = TextCatalog.from_records([
+                    {"text_key": "event.add_skill.question", "text_ja": "$MEMBER$の習得スキルを選ぶ"},
+                    {"text_key": "event.add_skill.guide", "text_ja": "%CONFIRM%：習得  %CANCEL%：やめる"},
+                ])
+                game._refresh_playthrough_menu = Mock()
+                commands = [
+                    {"command": "add_skill", "character_key": "Cerion"},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ]
+                if mode is LaunchMode.PLAYTHROUGH:
+                    game.playthrough_catalog = parse_playthrough({
+                        "format_version": 1, "menu": [], "events": [
+                            {"id": "sample.learn", "name": "スキル習得", "commands": commands},
+                        ],
+                    })
+                    start = game._start_simple_event
+                else:
+                    game.event_catalog = EventCatalog({
+                        "sample.learn": EventDefinition("sample.learn", tuple(commands)),
+                    })
+                    start = game._start_field_event
+
+                cerion = game.character_states["Cerion"]
+                self.assertTrue(start("sample.learn"))
+                overlay = game.event_message
+                self.assertIsInstance(overlay, LearnSkillOverlay)
+                self.assertEqual([target.key for target in overlay.cursor.targets], [
+                    "Hide", "Identify", "Pray", "Cover", "Focus", "Two-Handed", "Dual-Wield",
+                    "Power Hit", "Lethal", "Regenerate", "Retaliate", "Reflect", "Vigilance",
+                ])
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+                game._update_event(InputState(cancel=InputButton(triggered=True)))
+                self.assertIsNone(game.event_message)
+                self.assertTrue(cerion.has_skill("Aim"))
+                self.assertEqual(len(cerion.skills), 1)
+                self.assertIn("sample.done", game.save_data.event_flags)
+
+                game.save_data.event_flags.clear()
+                self.assertTrue(start("sample.learn"))
+                game._update_event(InputState(navigation=Direction.RIGHT))
+                game._update_event(InputState(navigation=Direction.DOWN))
+                self.assertEqual(game.event_message.cursor.selected_key, "Lethal")
+                self.assertIn("いちげき", game.event_message.detail_window.texts[0].text)
+                game._update_event(InputState(confirm=InputButton(triggered=True, held=True)))
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim", "Lethal"])
+                self.assertIsNone(game.event_runner)
+                self.assertIsNone(game.event_message)
+                self.assertIn("sample.done", game.save_data.event_flags)
+
+    def test_forced_field_move_places_party_at_arrival_and_ends_whole_event(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.NORMAL)
+        origin = game.current_map
+        target = replace(
+            origin, map_id="destination", bgm_id="destination_bgm",
+            arrival_points=(MapArrivalPoint("gate", MapCell(3, 2), "left", False, None),),
+        )
+        game.map_resources = Mock()
+        game.map_resources.map.return_value = target
+        game._reset_field_actors = Mock()
+        game._save_to_slot = Mock()
+        game.event_catalog = EventCatalog({"sample.exit": EventDefinition("sample.exit", (
+            {"command": "set_flag", "flag_id": "sample.started"},
+            {"command": "branch", "condition": {"type": "flag_set", "flag_id": "sample.started"},
+             "then": (
+                 {"command": "force_field_move", "map_id": "destination", "arrival_id": "gate"},
+                 {"command": "set_flag", "flag_id": "sample.branch_continued"},
+             ), "else": ()},
+            {"command": "set_flag", "flag_id": "sample.continued"},
+        ))})
+        game.pending_screen_change = GameScreenChange.START_GAME
+        self.assertTrue(game._start_field_event("sample.exit"))
+        self.assertIs(game.pending_screen_change, GameScreenChange.START_GAME)
+        game.pending_screen_change = None
+        game._update_event(InputState(held_direction=Direction.RIGHT))
+        self.assertIs(game.current_map, origin)
+        self.assertIs(game.pending_screen_change, GameScreenChange.FORCE_FIELD_MOVE)
+        for _ in range(game.fade.frame_count):
+            game._update_fade()
+        self.assertIs(game.current_map, target)
+        self.assertEqual(game.field.position, FieldPosition(3, 2))
+        self.assertIs(game.field.facing, Direction.LEFT)
+        self.assertIsNone(game.field.arrived_position)
+        self.assertIsNone(game.event_runner)
+        self.assertIs(game.event_release_direction, Direction.RIGHT)
+        self.assertEqual(game.save_data.event_flags, {"sample.started"})
+        game.bgm.play.assert_called_once_with("destination_bgm")
+        game._save_to_slot.assert_not_called()
+        for _ in range(game.fade.frame_count):
+            game._update_fade()
+        game._save_to_slot.assert_called_once()
+
+    def test_simple_forced_field_move_exits_without_advancing_dungeon_step(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        simulation = Mock(waiting_for_event=True)
+        game.debug_dungeon_scene = simulation
+        game._build_main_windows = Mock()
+        game._refresh_playthrough_menu = Mock()
+        game._save_to_slot = Mock()
+        game.showing_field = True
+        game.input_reader = Mock(poll=Mock(return_value=InputState()))
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.exit", "name": "退出", "commands": [
+                    {"command": "set_flag", "flag_id": "sample.started"},
+                    {"command": "force_field_move"},
+                    {"command": "set_flag", "flag_id": "sample.continued"},
+                ],
+            }],
+        })
+        living, dead = game.party[:2]
+        living.hp = 1
+        living.poisoned = True
+        dead.hp = 0
+        self.assertTrue(game._start_simple_event("sample.exit"))
+        game.update()
+        self.assertIs(game.debug_dungeon_scene, simulation)
+        self.assertIs(game.pending_screen_change, GameScreenChange.FORCE_FIELD_MOVE)
+        for _ in range(2 * game.fade.frame_count):
+            game.update()
+
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertIsNone(game.event_runner)
+        self.assertEqual(game.save_data.event_flags, {"sample.started"})
+        self.assertEqual(living.hp, living.max_hp)
+        self.assertFalse(living.poisoned)
+        self.assertEqual(dead.hp, 0)
+        game.bgm.play.assert_called_once_with(game._exploration_bgm_id())
+        game._save_to_slot.assert_not_called()
+        simulation.complete_event.assert_not_called()
+
+    def test_forced_field_move_rejects_blocked_arrival_before_fading(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.NORMAL)
+        origin = game.current_map
+        target = replace(
+            origin, map_id="destination",
+            arrival_points=(MapArrivalPoint("gate", MapCell(3, 2), "left", False, None),),
+            collision_rows=("00000", "00000", "00010", "00000", "00000"),
+        )
+        game.map_resources = Mock()
+        game.map_resources.map.return_value = target
+        game.pending_screen_change = None
+        game.event_catalog = EventCatalog({"sample.exit": EventDefinition("sample.exit", (
+            {"command": "force_field_move", "map_id": "destination", "arrival_id": "gate"},
+        ))})
+        self.assertTrue(game._start_field_event("sample.exit"))
+        game._update_event(InputState())
+
+        self.assertIs(game.current_map, origin)
+        self.assertIsNone(game.pending_screen_change)
+        self.assertIsNone(game.event_runner)
+        game.alert.start.assert_called_once()
+
     def test_simple_blacksmith_skips_without_stock_and_opens_after_forging(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH

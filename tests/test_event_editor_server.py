@@ -15,6 +15,26 @@ from tools.event_editor.server import EventEditorApplication, create_server
 
 
 class EventEditorServerTest(unittest.TestCase):
+    def test_forced_field_move_lists_map_arrivals_and_rejects_cross_map_arrival(self) -> None:
+        maps_root = self.content_root / "maps" / "sources"
+        maps_root.mkdir(parents=True, exist_ok=True)
+        for map_id, arrival_id in (("forest", "entrance"), ("village", "gate")):
+            (maps_root / f"{map_id}.json").write_text(json.dumps({
+                "map_id": map_id, "arrival_points": [{"id": arrival_id}],
+            }), encoding="utf-8")
+        catalogs = self.get_json("/api/document?token=test-token")["catalogs"]
+        self.assertEqual(catalogs["map_arrival_ids"], {"forest": ["entrance"], "village": ["gate"]})
+        command = {"command": "force_field_move", "map_id": "forest", "arrival_id": "entrance"}
+        data = {"format_version": 1, "events": [{"id": "sample.exit", "commands": [command]}]}
+        self.assertTrue(self.post_json("/api/save", data)["saved"])
+        runtime_before = self.application.runtime_path.read_bytes()
+        self.assertEqual(json.loads(runtime_before)["events"]["sample.exit"]["commands"], [command])
+        command["arrival_id"] = "gate"
+        result = self.post_json("/api/save", data)
+        self.assertFalse(result["saved"])
+        self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_arrival"})
+        self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
+
     def test_reset_game_saves_and_extra_attributes_preserve_last_generation(self) -> None:
         command = {"command": "reset_game"}
         data = {"format_version": 1, "events": [{"id": "sample.reset", "commands": [command]}]}

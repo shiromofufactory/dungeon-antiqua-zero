@@ -9,6 +9,7 @@ if __package__ == "systems":
     from item import Item
     from member import (
         FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT,
         MAX_PARTY_MEMBER_COUNT,
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
@@ -23,6 +24,7 @@ else:
     from ..item import Item
     from ..member import (
         FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT,
         MAX_PARTY_MEMBER_COUNT,
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
@@ -35,7 +37,6 @@ else:
 
 MIN_OTHER_MEMBER_COUNT = 0
 MAX_OTHER_MEMBER_COUNT = MAX_PARTY_MEMBER_COUNT - 1
-MAX_MEMBER_SKILL_COUNT = 2
 
 
 class DebugPartyError(ValueError):

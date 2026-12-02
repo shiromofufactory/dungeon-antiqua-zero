@@ -400,6 +400,29 @@ class MapEditorApplication:
             if isinstance(event, Mapping) and isinstance(event.get("id"), str)
         }
 
+    @staticmethod
+    def event_arrival_references(
+        map_id: str, events: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, set[str]]:
+        def arrival_ids(commands: object) -> set[str]:
+            result: set[str] = set()
+            if isinstance(commands, list):
+                for command in commands:
+                    if not isinstance(command, Mapping):
+                        continue
+                    if command.get("command") == "branch":
+                        result.update(arrival_ids(command.get("then")), arrival_ids(command.get("else")))
+                    elif command.get("command") == "force_field_move" and command.get("map_id") == map_id:
+                        arrival_id = command.get("arrival_id")
+                        if isinstance(arrival_id, str):
+                            result.add(arrival_id)
+            return result
+
+        return {
+            event_id: ids for event_id, event in events.items()
+            if (ids := arrival_ids(event.get("commands")))
+        }
+
     def load_text_records(self) -> list[dict[str, Any]]:
         if not self.texts_path.is_file():
             return []
@@ -521,17 +544,24 @@ class MapEditorApplication:
             ]
             if isinstance(data, dict) else []
         )
-        event_link_diagnostics = (
-            [
-                item
-                for item in validate_map_event_links(
-                    sources, self.event_definitions()
-                )
-                if item.path.startswith(f"{data.get('map_id')}.")
-            ]
-            if isinstance(data, dict)
-            else []
-        )
+        events = self.event_definitions()
+        map_id = data["map_id"]
+        event_link_diagnostics = [
+            item for item in validate_map_event_links(sources, events)
+            if item.path.startswith(f"{map_id}.")
+        ]
+        arrivals = current.get("arrival_points")
+        if isinstance(arrivals, list):
+            arrival_ids = {
+                arrival["id"] for arrival in arrivals
+                if isinstance(arrival, Mapping) and isinstance(arrival.get("id"), str)
+            }
+            for event_id, ids in self.event_arrival_references(map_id, events).items():
+                for missing_id in sorted(ids - arrival_ids):
+                    event_link_diagnostics.append(Diagnostic(
+                        "error", "referenced_event_arrival", "arrival_points",
+                        f"イベント{event_id}が到着地点{missing_id}を参照しています。",
+                    ))
         if site_names_ja is None and isinstance(data, Mapping):
             site_names_ja = self.site_names_ja(data)
         name_diagnostics = self._site_name_diagnostics(data, site_names_ja)
@@ -748,7 +778,10 @@ class MapEditorApplication:
             for site in target.get("sites", [])
             if isinstance(site, Mapping) and isinstance(site.get("id"), str)
         }
-        blockers: set[str] = set()
+        blockers = {
+            f"イベント{event_id}の移動先"
+            for event_id in self.event_arrival_references(map_id, self.event_definitions())
+        }
         for other_id, source in self.map_sources(target).items():
             if other_id == map_id:
                 continue
@@ -780,7 +813,7 @@ class MapEditorApplication:
         blockers = self.map_delete_blockers(map_id)
         if blockers:
             raise ValueError(
-                "他のマップから参照されているため削除できません: "
+                "参照されているため削除できません: "
                 + "、".join(blockers)
             )
         runtime_path = self.runtime_path_for(map_id)

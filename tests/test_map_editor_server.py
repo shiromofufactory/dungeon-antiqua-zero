@@ -278,6 +278,28 @@ class MapEditorServerTest(unittest.TestCase):
             "from_b",
         )
 
+    def test_forced_field_destination_blocks_arrival_removal_and_map_deletion(self) -> None:
+        tileset = self.application.load_tileset("village")
+        village = initial_map_source("sample_village", tileset, "town", 16, 15)
+        village["arrival_points"] = [{
+            "id": "gate", "position": [3, 2], "facing": "up",
+            "teleport_enabled": False, "site_id": None,
+        }]
+        self.assertTrue(self.application.save(village, {})["saved"])
+        event_path = self.application.content_root / "events" / "events.json"
+        event_path.parent.mkdir(parents=True, exist_ok=True)
+        event_path.write_text(json.dumps({"format_version": 1, "events": [{
+            "id": "sample.exit", "commands": [{
+                "command": "branch", "condition": {"type": "any_member_dead"}, "then": [],
+                "else": [{"command": "force_field_move", "map_id": "sample_village", "arrival_id": "gate"}],
+            }],
+        }]}), encoding="utf-8")
+        self.assertIn("イベントsample.exitの移動先", self.application.map_delete_blockers("sample_village"))
+        village["arrival_points"] = []
+        result = self.application.save(village, {})
+        self.assertFalse(result["saved"])
+        self.assertIn("referenced_event_arrival", {item["code"] for item in result["diagnostics"]})
+
     def get_json(self, path: str, headers: dict[str, str] | None = None) -> dict:
         request = Request(f"{self.base_url}{path}", headers=headers or {})
         with urlopen(request, timeout=2) as response:

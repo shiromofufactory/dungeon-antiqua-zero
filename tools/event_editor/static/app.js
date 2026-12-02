@@ -17,6 +17,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["set_sub_pc_limit", "サブPC加入可能数を変更"],
   ["leave_party", "パーティから離脱"],
   ["set_party_departure_lock", "任意離脱の可否を変更"],
+  ["add_skill", "スキル追加"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
   ["give_item", "アイテムを渡す"],
   ["take_item", "アイテムを減らす"],
@@ -28,6 +29,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["change_bgm", "BGMを変更"],
   ["stop_bgm", "BGM停止"],
   ["reset_game", "ゲームをリセット"],
+  ["force_field_move", "フィールドへ強制移動"],
   ["flash_screen", "画面をフラッシュ"],
   ["change_brightness", "画面の明るさを変更"],
   ["shake_screen", "画面を横揺れ"],
@@ -45,6 +47,7 @@ const COMMAND_OPTIONS = isPlaythrough
     ["open_blacksmith", "鍛冶屋【簡易イベント用】"],
   ]
   : FIELD_COMMAND_OPTIONS;
+const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
@@ -813,6 +816,10 @@ function renderCondition(condition, commandPath, path) {
   </div>`;
 }
 
+function eventSkillCharacterKeys() {
+  return Object.keys(EVENT_SKILL_CHARACTERS).filter((key) => state.catalogs.character_keys?.includes(key));
+}
+
 function renderCommand(command, path, listPath, index) {
   const type = command.command;
   let fields = "";
@@ -832,6 +839,8 @@ function renderCommand(command, path, listPath, index) {
       fields += field("サブPC上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
       if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
     }
+  } else if (type === "add_skill") {
+    fields = field("対象キャラ", `<select ${attr("character_key")}>${options(eventSkillCharacterKeys(), command.character_key, undefined, (key) => EVENT_SKILL_CHARACTERS[key] || key)}</select>`);
   } else if (type === "replace_npc_equipment") {
     const slots = {RIGHT: "右手", LEFT: "左手", HEAD: "頭", BODY: "体", ARM: "腕"};
     const items = state.catalogs.equipment_item_keys_by_slot?.[command.slot] || [];
@@ -852,7 +861,11 @@ function renderCommand(command, path, listPath, index) {
   } else if (type === "set_monster_level") {
     fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
   } else if (type === "set_sub_pc_limit") {
-    fields = field("加入可能数（2〜5人）", `<input type="number" min="2" max="5" value="${esc(command.limit)}" ${attr("limit")}>`);
+    const deltas = [-3, -2, -1, 0, 1, 2, 3].map((delta) => {
+      const label = delta === 0 ? "±0" : delta > 0 ? `+${delta}` : String(delta);
+      return `<option value="${delta}" ${command.delta === delta ? "selected" : ""}>${label}</option>`;
+    });
+    fields = field("増減（人）", `<select ${attr("delta")}>${deltas.join("")}</select>`);
   } else if (type === "play_se") {
     fields = field("SE", `<select ${attr("se_id")}>${options(state.catalogs.se_ids || [], command.se_id)}</select>`);
   } else if (type === "change_bgm") {
@@ -866,6 +879,12 @@ function renderCommand(command, path, listPath, index) {
     fields = field(`${label}（フレーム）`, `<input type="number" min="6" step="6" value="${Number(command.frames) || 6}" ${attr("frames")}>`);
   } else if (type === "open_shop") {
     fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`);
+  } else if (type === "force_field_move" && !isPlaythrough) {
+    const maps = state.catalogs.map_arrival_ids || {};
+    const mapIds = Object.keys(maps).filter((id) => maps[id].length);
+    const arrivals = Object.hasOwn(maps, command.map_id) ? maps[command.map_id] : [];
+    fields = field("マップ", `<select ${attr("map_id")}>${options(mapIds, command.map_id)}</select>`)
+      + field("到着地点", `<select ${attr("arrival_id")}>${options(arrivals, command.arrival_id)}</select>`);
   } else if (type === "start_battle") {
     const notes = new Map(state.battles.map(({battle_id, note}) => [
       battle_id, typeof note === "string" ? note.trim() : "",
@@ -1130,12 +1149,13 @@ function defaultCommand(type) {
   if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
   if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
   if (type === "set_party_departure_lock") return {...one("character_key", state.catalogs.character_keys), locked: true};
+  if (type === "add_skill") return one("character_key", eventSkillCharacterKeys());
   if (type === "replace_npc_equipment") return {...one("character_key", state.catalogs.npc_keys), slot: "RIGHT", item_key: ""};
   if (type === "give_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1, show_message: false};
   if (type === "take_item") return {...one("item_key", state.catalogs.item_keys), quantity: 1};
   if (type === "message") return isPlaythrough ? {command: type, text_ja: []} : one("message_id", messageIds());
   if (type === "set_monster_level") return {command: type, level: 2};
-  if (type === "set_sub_pc_limit") return {command: type, limit: 3};
+  if (type === "set_sub_pc_limit") return {command: type, delta: 0};
   if (type === "play_se") return one("se_id", state.catalogs.se_ids);
   if (type === "change_bgm") return one("bgm_id", state.catalogs.bgm_ids);
   if (type === "stop_bgm" || type === "reset_game") return {command: type};
@@ -1144,6 +1164,12 @@ function defaultCommand(type) {
   if (type === "wait" || type === "shake_screen") return {command: type, frames: 6};
   if (type === "recover_party" || type === "recover_party_without_revive") return {command: type};
   if (type === "open_shop") return one("shop_key", state.catalogs.shop_keys);
+  if (type === "force_field_move") {
+    if (isPlaythrough) return {command: type};
+    const maps = state.catalogs.map_arrival_ids || {};
+    const mapId = Object.keys(maps).find((id) => maps[id].length) || "";
+    return {command: type, map_id: mapId, arrival_id: maps[mapId]?.[0] || ""};
+  }
   if (type === "start_battle") return {command: type, battle_id: battleIds()[0] || ""};
   if (type === "move_party") return {command: type, direction: "down", steps: 1};
   if (type === "move_actor") return {command: type, actor_id: state.catalogs.actor_ids?.[0] || "", direction: "down", steps: 1};
@@ -1471,12 +1497,15 @@ $("event-editor").addEventListener("change", (event) => {
       }
       command[fieldName] = ["show_message", "optional", "locked"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
-        : ["quantity", "steps", "frames", "percent", "level", "limit"].includes(fieldName)
+        : ["quantity", "steps", "frames", "percent", "level", "delta"].includes(fieldName)
         ? Number(target.value)
         : target.value;
       if (command.command === "replace_npc_equipment" && fieldName === "slot") {
         const items = state.catalogs.equipment_item_keys_by_slot?.[command.slot] || [];
         if (!items.includes(command.item_key)) command.item_key = "";
+      }
+      if (command.command === "force_field_move" && fieldName === "map_id") {
+        command.arrival_id = state.catalogs.map_arrival_ids?.[command.map_id]?.[0] || "";
       }
     });
   } else if (target.dataset.condField) {

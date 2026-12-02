@@ -338,9 +338,10 @@ npm run events-build
 | `set_flag` | `flag_id` | フラグを集合へ追加。同じ値は成功扱いのno-op | field / battle |
 | `clear_flag` | `flag_id` | 指定フラグを集合から削除。未設定でも成功扱いで後続コマンドへ進む | field / battle |
 | `join_party` | `character_key`（任意は `optional`、本編では `limit_message_id` も指定可） | キャラクターをパーティ末尾へ加入。任意加入では選択を待機 | fieldのみ |
-| `set_sub_pc_limit` | `limit` | セーブするサブPC加入可能数を2〜5人の指定値に変更 | field / battle |
+| `set_sub_pc_limit` | `delta` | 現在のサブPC加入可能数を−3〜+3人の整数で増減し、結果を2〜5人に収める | field / battle |
 | `leave_party` | `character_key`（任意は `optional`） | 活動パーティから外し、NPCの着脱可能な装備を所持品へ戻す。任意離脱では選択を待機 | fieldのみ |
 | `set_party_departure_lock` | `character_key`, `locked` | キャラの任意離脱不可を切り替える。`true` で禁止、`false` で許可 | field / battle |
+| `add_skill` | `character_key` | フィオラかセリオンのスキル習得画面を開き、決定またはキャンセルまで待機 | field / battle |
 | `replace_npc_equipment` | `character_key`, `slot`, `item_key` | 加入済みNPCの指定部位に固定装備を付与し、同フレームで完了 | fieldのみ |
 | `give_item` | `item_key`, `quantity`（任意: `show_message`） | 全数量を一括で追加。通知ONなら閉じるまで待機 | field / battle |
 | `take_item` | `item_key`, `quantity` | 全数量を一括でインベントリから削除 | field / battle |
@@ -359,6 +360,7 @@ npm run events-build
 | `recover_party_without_revive` | なし | 活動パーティの生存者のHP・MPを最大値へ戻し、全状態異常を解除 | field / battle |
 | `open_shop` | `shop_key` | 指定ショップを開き、退出してフィールドへ戻るまで待機 | fieldのみ |
 | `start_battle` | `battle_id` | 登録済みイベントバトルを始め、帰還後に後続コマンドへ進む | fieldのみ |
+| `force_field_move` | `map_id`, `arrival_id`（簡易イベントでは属性なし） | 指定の到着地点へフェードで移動し、現在のイベント全体を終了 | fieldのみ |
 | `move_party` | `direction`, `steps` | 指定歩数のフィールド移動演出完了まで待機 | fieldのみ |
 | `move_actor` | `actor_id`, `direction`, `steps` | 指定actorの移動演出完了まで待機 | fieldのみ |
 | `face_party` | `direction` | パーティの先頭を指定方向へ向け、同フレームで完了 | fieldのみ |
@@ -367,6 +369,14 @@ npm run events-build
 `branch.else` は空配列を許可するが省略しない。`then` と `else` の各コマンドへも同じ検証を再帰的に
 適用し、入れ子の深さは16までとする。`else` にコマンドがあれば空の `then` は正常な分岐とし、
 条件が真のときは何もしない。空のイベントと両側が空の分岐は警告にする。
+
+#### フィールドへ強制移動
+
+- 本編ではマップと、そのマップで定義した到着地点を選ぶ。完全暗転時に到着地点の座標と向きで配置し、
+  通常のマップ移動と同じBGM切り替えとオートセーブを適用する。配置だけで到着セルのイベントは発火しない。
+- 通しテストでは簡易フィールドへ戻る。簡易ダンジョンからの移動には通常退出時の回復を適用する。
+- 条件分岐の中から実行した場合も、分岐の内外を含む後続コマンドは実行せず、現在のイベント全体を終了する。
+- バトル開始時・全滅時イベントでは使用できない。保存・生成時に本編の移動先の参照を検証する。
 
 #### パーティとアイテム
 
@@ -431,6 +441,7 @@ npm run events-build
   部位は `RIGHT`、`LEFT`、`HEAD`、`BODY`、`ARM` のいずれかとする。
   例えばエリカにムラサメを渡す場合は
   `{"command": "replace_npc_equipment", "character_key": "Elika", "slot": "RIGHT", "item_key": "MURASAME!"}` を使う。
+
 - 初期装備と同様に、通常の装備適性や装備品のLV・種族などの条件を問わず装備する。
   部位の適合、両手武器の占有、左手武器の二刀流条件は適用する。
   左手武器を指定する場合は、交換後の装備で二刀流が有効である必要がある。
@@ -457,6 +468,19 @@ npm run events-build
 イベント全体のロールバックは行わない。失敗し得る加入、装備交換、取得、消費、移動を先に置き、完了フラグは
 その後に置く。イベントエディタは、同じ分岐内で失敗し得るコマンドより前に `set_flag` がある場合を
 警告する。
+
+#### スキル追加
+
+- 本編・簡易イベントの「スキル追加」は、エディタで対象キャラ（フィオラかセリオン）を指定する。
+  イベント実行時に、プレイヤーが習得するスキルを1つ選ぶ。
+- 候補は `Aim`、`Hide`、`Identify`、`Pray`、`Cover`、`Focus`、`Two-Handed`、`Dual-Wield`、
+  `Power Hit`、`Lethal`、`Regenerate`、`Retaliate`、`Reflect`、`Vigilance` の順で、対象キャラの初期・習得済みスキルを除く。
+  たとえば初期スキルが `Aim` のセリオンには `Aim` を表示しない。
+- ゲーム内の習得画面は候補を最大7行×2列で表示し、カーソルを合わせたスキルの説明を下に表示する。
+  決定でそのスキルを習得して後続コマンドへ進む。キャンセルした場合は習得せずに続行する。
+- 加入済みであれば離脱中も習得できる。初期習得分を含めて2つの上限に達した場合や候補が空の場合は、
+  習得画面を挟まず次のコマンドへ進む。習得はセーブ・ロードや再加入でも保持する。
+- 旧形式に含まれる `skill_key` は読込時に除去し、対象キャラをそのまま引き継ぐ。
 
 #### ゲームをリセット
 
@@ -1111,6 +1135,7 @@ validatorを使う。
 | `bgm_id` | 本番BGMカタログ／生成元 |
 | `se_id` | 安定SEカタログ |
 | `actor_id` | 全マップのactor一覧。参照元マップとの一致は保存・生成時に横断検証する |
+| `map_id`, `arrival_id` | 制作用マップの一覧と、選択中のマップの到着地点 |
 
 メッセージは左の一覧から新規作成・選択し、中央で `message_id`、任意の顔、日本語、英語、
 簡体字中国語を編集する。新規IDは `<選択中イベントの接頭辞>.message_<連番>`（未選択時は `common`） を既定値にするが、

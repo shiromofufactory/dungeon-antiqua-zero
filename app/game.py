@@ -30,6 +30,7 @@ from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
+from ui.learn_skill import LearnSkillOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
@@ -41,7 +42,7 @@ from resources.playthrough import (
 )
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
-    JoinPartyReplacementEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
+    JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
@@ -162,6 +163,7 @@ from systems import (
     ChangeBgmEffect,
     StopBgmEffect,
     ResetGameEffect,
+    ForceFieldMoveEffect,
     ChangeBrightnessEffect,
     ShakeScreenEffect,
     DebugPartyEditor,
@@ -433,6 +435,7 @@ class GameScreenChange(Enum):
     OPEN_SHOP = auto()
     CLOSE_SHOP = auto()
     CHANGE_MAP = auto()
+    FORCE_FIELD_MOVE = auto()
     TELEPORT = auto()
     SHOW_START_MENU = auto()
     SHOW_CONTROL_GUIDE = auto()
@@ -642,7 +645,7 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | BlacksmithOverlay | None
+            | LearnSkillOverlay | BlacksmithOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -1934,7 +1937,9 @@ class Game:
         self.pending_site = site
         self._begin_screen_change(GameScreenChange.CHANGE_MAP)
 
-    def _stage_map_destination(self, destination: MapDestination) -> bool:
+    def _stage_map_destination(
+        self, destination: MapDestination, *, check_collision: bool = False,
+    ) -> bool:
         """Resolve a map destination before starting a screen transition."""
 
         if not isinstance(destination, MapDestination):
@@ -1946,6 +1951,10 @@ class Game:
         try:
             arrival = target_map.arrival_point(destination.arrival_id)
         except KeyError:
+            return False
+        if check_collision and target_map.is_blocked(
+            arrival.position.x, arrival.position.y, event_flags=self.save_data.event_flags,
+        ):
             return False
         self.pending_target_map = target_map
         self.pending_target_arrival = arrival
@@ -2890,23 +2899,17 @@ class Game:
             raise TypeError("field screen change must be a GameScreenChange")
         if getattr(self, "pending_screen_change", None) is not None:
             raise RuntimeError("field screen change is already pending")
-        frame_count = (
-            SITE_MAP_FADE_FRAME_COUNT
-            if change
-            in (
-                GameScreenChange.CHANGE_MAP,
-                GameScreenChange.TELEPORT,
-            )
-            else DEFAULT_FADE_FRAME_COUNT
+        map_change = change in (GameScreenChange.CHANGE_MAP, GameScreenChange.TELEPORT) or (
+            change is GameScreenChange.FORCE_FIELD_MOVE and self.launch_mode is not LaunchMode.PLAYTHROUGH
         )
+        frame_count = SITE_MAP_FADE_FRAME_COUNT if map_change else DEFAULT_FADE_FRAME_COUNT
         fade = getattr(self, "fade", None)
         if fade is None or fade.frame_count != frame_count:
             fade = FadeThroughBlack(frame_count)
             self.fade = fade
         self.pending_screen_change = change
         self.fade_bgm = change is GameScreenChange.START_GAME or (
-            change in (GameScreenChange.CHANGE_MAP, GameScreenChange.TELEPORT)
-            and self.bgm.current_id != self.pending_target_map.bgm_id
+            map_change and self.bgm.current_id != self.pending_target_map.bgm_id
         )
         if change in (
             GameScreenChange.SHOW_FIELD,
@@ -2997,6 +3000,16 @@ class Game:
                 self.event_resume_after_fade = True
         elif change is GameScreenChange.CHANGE_MAP:
             self._apply_pending_site_change()
+        elif change is GameScreenChange.FORCE_FIELD_MOVE:
+            self._finish_event()
+            if self.launch_mode is not LaunchMode.PLAYTHROUGH:
+                self._apply_pending_map_destination()
+            else:
+                self._apply_world_map_recovery()
+                if self.debug_dungeon_scene is not None:
+                    self._finish_debug_dungeon()
+                else:
+                    self._refresh_playthrough_menu()
         elif change is GameScreenChange.TELEPORT:
             self._apply_pending_teleport()
         elif change is GameScreenChange.START_GAME:
@@ -3013,9 +3026,8 @@ class Game:
         else:
             raise RuntimeError(f"unsupported field screen change: {change}")
         self.pending_screen_change = None
-        self.auto_save_after_fade = change in (
-            GameScreenChange.CHANGE_MAP,
-            GameScreenChange.TELEPORT,
+        self.auto_save_after_fade = change in (GameScreenChange.CHANGE_MAP, GameScreenChange.TELEPORT) or (
+            change is GameScreenChange.FORCE_FIELD_MOVE and self.launch_mode is not LaunchMode.PLAYTHROUGH
         )
 
     def _restart_main_windows_for_fade_in(self) -> None:
@@ -3696,17 +3708,7 @@ class Game:
             if effect is None:
                 if runner.is_complete:
                     battle_event_finished = runner.context is EventContext.BATTLE
-                    if not battle_event_finished:
-                        self._finish_field_conversation()
-                    self.event_runner = None
-                    self.event_effect = None
-                    self.event_message = None
-                    self.event_move_remaining = 0
-                    self.event_wait_remaining = 0
-                    self.selected_member_index = min(
-                        self.selected_member_index,
-                        len(self.party) - 1,
-                    )
+                    self._finish_event(battle=battle_event_finished)
                     if battle_event_finished:
                         self._show_hint_once(FIRST_BATTLE_HINT_ID)
                     elif self.launch_mode is LaunchMode.PLAYTHROUGH:
@@ -3726,6 +3728,9 @@ class Game:
                 continue
             if isinstance(effect, ResetGameEffect):
                 self._begin_return_to_start()
+                return
+            if isinstance(effect, ForceFieldMoveEffect):
+                # A new-game event can start while its own screen change is still active.
                 return
             if isinstance(effect, WaitEffect):
                 self.event_wait_remaining = effect.frames
@@ -3854,6 +3859,12 @@ class Game:
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
+            if isinstance(effect, LearnSkillChoiceEffect):
+                self.event_message = LearnSkillOverlay(
+                    member=effect.member, skills=effect.skills,
+                    settings=self.settings, texts=self.texts, fonts=self.fonts,
+                )
+                return
             if isinstance(effect, ItemReceivedEffect):
                 localizer = Localizer(self.settings.language)
                 item = self.items[effect.item_key]
@@ -3923,6 +3934,21 @@ class Game:
         if runner is None or effect is None:
             return
         try:
+            if isinstance(effect, ForceFieldMoveEffect):
+                if getattr(self, "defeat_return_event_active", False):
+                    raise EventRuntimeError(
+                        runner.event_id, "effect", "cannot change fields during defeat return",
+                    )
+                if self.launch_mode is not LaunchMode.PLAYTHROUGH:
+                    destination = effect.destination
+                    if destination is None or not self._stage_map_destination(destination, check_collision=True):
+                        raise EventRuntimeError(
+                            runner.event_id, "effect", f"field destination is unavailable: {destination}",
+                        )
+                    self.event_release_direction = input_state.held_direction
+                    self.event_release_confirm = input_state.confirm.held
+                self._begin_screen_change(GameScreenChange.FORCE_FIELD_MOVE)
+                return
             if isinstance(effect, StopBgmEffect):
                 if not self.bgm.is_fading_out:
                     runner.complete_effect(effect)
@@ -3970,7 +3996,9 @@ class Game:
                     self.event_effect = None
                     self._continue_event()
                 return
-            if isinstance(effect, (JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect)):
+            if isinstance(effect, (
+                JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect, LearnSkillChoiceEffect,
+            )):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
                     accepted = overlay.update(input_state)
@@ -3989,8 +4017,13 @@ class Game:
                     if accepted is None:
                         return
                     runner.complete_leave_choice(effect, accepted=accepted)
+                elif isinstance(effect, LearnSkillChoiceEffect) and isinstance(overlay, LearnSkillOverlay):
+                    selection = overlay.update(input_state)
+                    if selection is None:
+                        return
+                    runner.complete_skill_choice(effect, skill_key=None if selection is False else selection)
                 else:
-                    raise EventRuntimeError(runner.event_id, effect.command_path, "party choice is not active")
+                    raise EventRuntimeError(runner.event_id, effect.command_path, "event choice is not active")
                 self.event_effect = None
                 self.event_message = None
                 self.event_release_confirm = input_state.confirm.held
@@ -4058,6 +4091,16 @@ class Game:
             ValueError,
         ) as error:
             self._abort_event(error)
+
+    def _finish_event(self, *, battle: bool = False) -> None:
+        if not battle:
+            self._finish_field_conversation()
+        self.event_runner = None
+        self.event_effect = None
+        self.event_message = None
+        self.event_move_remaining = 0
+        self.event_wait_remaining = 0
+        self.selected_member_index = min(self.selected_member_index, len(self.party) - 1)
 
     def _abort_event(self, error: BaseException) -> None:
         self.event_screen_shake = None

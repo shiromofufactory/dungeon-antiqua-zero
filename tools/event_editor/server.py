@@ -45,6 +45,7 @@ from scripts.event_pipeline import (
     validate_event_sources,
 )
 from scripts.event_pipeline.playthrough import validate_playthrough_sources
+from scripts.event_pipeline.events import normalize_event_source
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -119,7 +120,7 @@ class EventEditorApplication:
         return {"format_version": 1, "events": []}, True
 
     def sources_with(self, data: object) -> dict[str, dict[str, object]]:
-        return {"events": data} if isinstance(data, dict) else {}
+        return {"events": normalize_event_source(data)} if isinstance(data, dict) else {}
 
     def catalogs(
         self,
@@ -282,7 +283,7 @@ class EventEditorApplication:
         )
         save_missions(self.content_root / "events" / "missions.json", missions)
         save_event_battles(self.content_root / "events" / "battles.json", battles)
-        save_event_source(self.source_path, data)
+        save_event_source(self.source_path, sources["events"])
         save_event_flags(event_flags_path(self.content_root), flags)
         save_event_messages(event_messages_path(self.content_root), messages)
         save_compiled_events(self.runtime_path, compiled)

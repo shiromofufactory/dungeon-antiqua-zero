@@ -12,6 +12,13 @@ else:
     from .localization import Localizer
 
 
+EVENT_SKILL_CHARACTER_KEYS = ("Fiora", "Cerion")
+EVENT_GRANTABLE_SKILL_KEYS = (
+    "Aim", "Hide", "Identify", "Pray", "Cover", "Focus", "Two-Handed",
+    "Dual-Wield", "Power Hit", "Lethal", "Regenerate", "Retaliate", "Reflect", "Vigilance",
+)
+
+
 class SkillDataError(ValueError):
     """Raised when a skill record cannot be interpreted safely."""
 

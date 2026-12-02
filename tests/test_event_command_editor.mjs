@@ -13,7 +13,7 @@ assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds',
-  'field', 'options', 'noteSummary', 'flagOptions', 'renderCommand', 'renderDropZone',
+  'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
@@ -90,6 +90,64 @@ test('both event editors can select, edit and undo a clear flag command', () => 
     assert.equal(savedCommand().flag_id, 'story.done');
     context.redo();
     assert.equal(savedCommand().flag_id, flagId);
+  }
+});
+
+test('both event editors save only the character for the player skill choice', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    state.catalogs.character_keys = ['Alvan', 'Cerion', 'Fiora'];
+    const saved = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const change = (commandField, value) => handlers.get('change')({target: {
+      dataset: {commandPath: '0', commandField}, value,
+    }});
+    const render = () => context.renderCommand(saved(), '0', '', 0);
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'add_skill');
+    assert.match(render(), /value="add_skill" selected>スキル追加/);
+    assert.match(render(), /value="Fiora" selected>フィオラ/);
+    assert.match(render(), /value="Cerion" >セリオン/);
+    assert.doesNotMatch(render(), /skill_key|value="Alvan"/);
+    assert.deepEqual(saved(), {command: 'add_skill', character_key: 'Fiora'});
+    change('character_key', 'Cerion');
+    assert.deepEqual(saved(), {command: 'add_skill', character_key: 'Cerion'});
+    context.undo();
+    assert.deepEqual(saved(), {command: 'add_skill', character_key: 'Fiora'});
+    context.redo();
+    assert.deepEqual(saved(), {command: 'add_skill', character_key: 'Cerion'});
+  }
+});
+
+test('forced field moves use map arrivals in normal events and no fields in simple events', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    state.catalogs.map_arrival_ids = {forest: ['entrance'], village: ['gate', 'inn'], empty: []};
+    const saved = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const change = (commandField, value) => handlers.get('change')({target: {
+      dataset: {commandPath: '0', commandField}, value,
+    }});
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'force_field_move');
+    const render = () => context.renderCommand(saved(), '0', '', 0);
+    assert.match(render(), /value="force_field_move" selected>フィールドへ強制移動/);
+    if (isPlaythrough) {
+      assert.deepEqual(saved(), {command: 'force_field_move'});
+      assert.doesNotMatch(render(), /data-command-field=/);
+    } else {
+      assert.deepEqual(saved(), {command: 'force_field_move', map_id: 'forest', arrival_id: 'entrance'});
+      assert.doesNotMatch(render(), /value="empty"|value="inn"/);
+      change('map_id', 'village');
+      assert.equal(saved().arrival_id, 'gate');
+      assert.match(render(), /data-command-field="arrival_id".*value="inn"/);
+      change('arrival_id', 'inn');
+      assert.equal(saved().arrival_id, 'inn');
+      context.undo();
+      context.undo();
+      assert.equal(saved().map_id, 'forest');
+      assert.equal(saved().arrival_id, 'entrance');
+    }
+    context.undo();
+    assert.equal(saved().command, 'message');
   }
 });
 
@@ -182,14 +240,16 @@ test('both event editors can change the sub PC limit and undo the edit', () => {
     const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
     context.addDefaultCommand('');
     context.changeCommandType('0', 'set_sub_pc_limit');
-    assert.deepEqual(savedCommand(), {command: 'set_sub_pc_limit', limit: 3});
+    assert.deepEqual(savedCommand(), {command: 'set_sub_pc_limit', delta: 0});
     const html = context.renderCommand(savedCommand(), '0', '', 0);
     assert.match(html, /value="set_sub_pc_limit" selected>サブPC加入可能数を変更/);
-    assert.match(html, /min="2" max="5"[^>]+data-command-field="limit"/);
-    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'limit'}, value: '2'}});
-    assert.equal(savedCommand().limit, 2);
+    assert.match(html, /data-command-field="delta"[^>]*>/);
+    assert.match(html, /value="0" selected>±0/);
+    assert.match(html, /value="3"[^>]*>\+3/);
+    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'delta'}, value: '-2'}});
+    assert.equal(savedCommand().delta, -2);
     context.undo();
-    assert.equal(savedCommand().limit, 3);
+    assert.equal(savedCommand().delta, 0);
   }
 });
 

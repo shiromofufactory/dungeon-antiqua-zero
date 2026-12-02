@@ -10,7 +10,7 @@ from typing import Mapping
 
 from .events import (
     EVENT_ID_PATTERN, LOCAL_ID_PATTERN, EventDefinition, _commands_are_valid,
-    _condition_is_valid, _freeze,
+    _condition_is_valid, _freeze, normalize_event_commands,
 )
 
 
@@ -77,6 +77,8 @@ def normalize_playthrough_source(document: object) -> object:
     for event in document["events"]:
         if isinstance(event, dict):
             event = {key: value for key, value in event.items() if key != "note"}
+            if "commands" in event:
+                event["commands"] = normalize_event_commands(event["commands"])
             if "name" not in event and isinstance(event.get("id"), str):
                 event_id = event["id"]
                 event["name"] = legacy_names.get(event_id, event_id[:PLAYTHROUGH_NAME_MAX_LENGTH])
