@@ -1113,19 +1113,29 @@ class Member:
     ) -> None:
         """Apply proficiency and HP/MP growth for levels gained since departure."""
 
+        self.refresh_departed_growth(shared_experience, level_limit=level_limit)
+        self.departure_level = None
+
+    def refresh_departed_growth(
+        self, shared_experience: int, *, level_limit: int | None = None,
+    ) -> None:
+        """Apply pending off-party growth and advance its baseline while away."""
+
         self.refresh_internal_level(shared_experience)
         if self.departure_level is None:
+            self.departure_level = self.internal_level
             return
-        levels_gained = max(0, self.internal_level - self.departure_level)
+        levels_gained = self.internal_level - self.departure_level
+        if levels_gained <= 0:
+            return
         for proficiency in self.proficiencies.values():
             proficiency.add_progress(
                 levels_gained * proficiency.aptitude.progress_per_internal_level,
                 level_limit=level_limit,
             )
-        if levels_gained > 0:
-            self.hp = self.max_hp = self.calculated_max_hp()
-            self.mp = self.max_mp = self.calculated_max_mp()
-        self.departure_level = None
+        self.hp = self.max_hp = self.calculated_max_hp()
+        self.mp = self.max_mp = self.calculated_max_mp()
+        self.departure_level = self.internal_level
 
     def calculated_max_hp(self) -> int:
         """Return the current internal-level HP ceiling without mutating state."""

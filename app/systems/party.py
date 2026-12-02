@@ -291,6 +291,17 @@ class PartySystem:
             )
             self._complete_departures(departing, remaining)
 
+    def refresh_hideout_growth(
+        self, hideout_eligible_character_keys: Collection[str], *,
+        shared_experience: int, proficiency_level_limit: int | None,
+    ) -> None:
+        """Apply pending growth to every joined member waiting at the hideout."""
+
+        active_keys = {member.definition.key for member in self._active_party}
+        for key, member in self._character_states.items():
+            if key in hideout_eligible_character_keys and key not in active_keys and member.has_joined:
+                member.refresh_departed_growth(shared_experience, level_limit=proficiency_level_limit)
+
     def trial_party_candidates(
         self, hideout_eligible_character_keys: Collection[str],
         departure_locked_character_keys: Collection[str],
@@ -322,11 +333,10 @@ class PartySystem:
 
     def select_trial_party(
         self, companion_keys: tuple[str, ...], *, inventory: InventorySystem,
-        shared_experience: int, proficiency_level_limit: int | None,
         hideout_eligible_character_keys: Collection[str],
         departure_locked_character_keys: Collection[str], member_limit: int,
     ) -> bool:
-        """Commit the trial roster after checking that all outgoing equipment can be returned."""
+        """Commit the prepared trial roster after checking outgoing equipment returns."""
 
         fixed_keys = self.trial_party_fixed_keys(
             hideout_eligible_character_keys, departure_locked_character_keys, member_limit=member_limit,
@@ -350,11 +360,10 @@ class PartySystem:
         if not inventory.return_removable_equipment_for(member for member in outgoing if member.is_npc):
             return False
 
-        incoming = tuple(
-            self._prepare_joining_member(key, shared_experience, proficiency_level_limit)
-            for key in keys if key not in active
-        )
+        incoming = tuple(self._character_states[key] for key in keys if key not in active)
         inventory.record_equipment(incoming)
+        for member in incoming:
+            member.departure_level = None
         self._complete_departures(outgoing, tuple(self._character_states[key] for key in keys))
         return True
 

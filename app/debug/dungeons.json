@@ -1090,6 +1090,11 @@
             "allow_giants": false,
             "allow_large_animals": false
           }
+        },
+        {
+          "id": "simple_event_c90e1806f68e456dab1dfecc02662ca5",
+          "type": "simple_event",
+          "event_id": "dry_run.event_25"
         }
       ]
     },

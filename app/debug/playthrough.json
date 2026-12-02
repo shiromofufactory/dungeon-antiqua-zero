@@ -527,6 +527,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_26",
+      "type": "dungeon",
+      "target_id": "dungeon_bee5f3b36af64e0eba5721dd2edeb123",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "valens.event_2"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -2031,6 +2053,16 @@
             }
           ],
           "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_25",
+      "name": "地下水路踏破",
+      "commands": [
+        {
+          "command": "set_flag",
+          "flag_id": "underground_passage.event_1"
         }
       ]
     }

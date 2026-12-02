@@ -405,8 +405,6 @@ class EventRunner:
             try:
                 if not self.party.select_trial_party(
                     companion_keys, inventory=self.inventory,
-                    shared_experience=self.save_data.experience,
-                    proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                     hideout_eligible_character_keys=self.save_data.hideout_eligible_character_keys,
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                     member_limit=effect.member_limit,
@@ -479,6 +477,10 @@ class EventRunner:
                 eligible_keys = self.save_data.hideout_eligible_character_keys
                 member_limit = min(BATTLE_PARTY_MEMBER_COUNT, self.save_data.party_member_limit)
                 fixed_keys = self.party.trial_party_fixed_keys(eligible_keys, locks, member_limit=member_limit)
+                self.party.refresh_hideout_growth(
+                    eligible_keys, shared_experience=self.save_data.experience,
+                    proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                )
                 fixed_members = tuple(self.party.character_states[key] for key in fixed_keys)
                 candidates = self.party.trial_party_candidates(eligible_keys, locks)
                 return TrialPartyChoiceEffect(

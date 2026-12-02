@@ -14,7 +14,7 @@ from game import (
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
-from member import EquipmentSlot
+from member import EquipmentSlot, required_experience_for_level
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
@@ -547,6 +547,9 @@ class GameEventTriggerTest(unittest.TestCase):
         game.party = members[:5]
         for member in members[5:]:
             member.record_departure()
+        liza = members[5]
+        previous_max_hp = liza.max_hp
+        game.save_data.experience = required_experience_for_level(8)
         game.save_data.departure_locked_character_keys.update({"Elika", "Cerion", "Iris"})
         game.save_data.hideout_eligible_character_keys.update(m.definition.key for m in members)
         game.party_system = PartySystem(
@@ -612,7 +615,10 @@ class GameEventTriggerTest(unittest.TestCase):
             game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "confirm")
             self.assertEqual(game.alert.start.call_count, 2)
-            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], members[5]))
+            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], liza))
+            displayed_member = overlay.party_panel.visible_party[-1]
+            preview_hp = (displayed_member.hp, displayed_member.max_hp)
+            self.assertGreater(preview_hp[1], previous_max_hp)
             self.assertEqual(game.party, original_party)
             if action == "back":
                 game._update_event(InputState(cancel=InputButton(triggered=True, held=True)))
@@ -621,6 +627,8 @@ class GameEventTriggerTest(unittest.TestCase):
                 game._update_event(confirm)
             if action != "confirm":
                 self.assertEqual(game.party, original_party)
+            else:
+                self.assertEqual((game.party[-1].hp, game.party[-1].max_hp), preview_hp)
             self.assertEqual(game.save_data.event_flags, {"sample.done"})
             self.assertIsNone(game.event_message)
 

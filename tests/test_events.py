@@ -648,6 +648,59 @@ class EventRunnerTest(unittest.TestCase):
         effect = self.runner(commands).advance()
         self.assertIn("Ragna", {member.definition.key for member in effect.candidates})
 
+    def test_opening_trial_party_applies_waiting_growth_once_even_after_cancel(self) -> None:
+        records = (*self.records, character_record("Iris", "SUB"), character_record("Elsewhere", "NPC"))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        for key in ("Alvan", "Iris", "Elsewhere"):
+            self.party.join(key)
+            self.party.leave(key)
+        self.save_data.hideout_eligible_character_keys.update({"Fiora", "Alvan", "Iris"})
+        self.save_data.departure_locked_character_keys.add("Iris")
+        alvan, iris, elsewhere = (self.party.character_states[key] for key in ("Alvan", "Iris", "Elsewhere"))
+        alvan.hp = iris.hp = elsewhere.hp = 1
+        self.save_data.experience = required_experience_for_level(3)
+        self.party.active_party[0].refresh_internal_level(self.save_data.experience)
+        commands = [{"command": "open_trial_party"}]
+        runner = self.runner(commands)
+        effect = runner.advance()
+
+        self.assertEqual(effect.candidates, (alvan,))
+        for member in (alvan, iris):
+            self.assertEqual((member.internal_level, member.departure_level), (3, 3))
+            self.assertEqual(member.hp, member.calculated_max_hp())
+            self.assertEqual(member.mp, member.calculated_max_mp())
+            self.assertEqual(member.proficiency(ProficiencyKind.SWORD).progress, 10)
+        self.assertEqual((elsewhere.departure_level, elsewhere.hp), (1, 1))
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
+        self.assertFalse(self.party.contains("Alvan"))
+
+        document = create_save_document(
+            save_data=self.save_data, active_party=self.party.active_party,
+            character_states=self.party.character_states, inventory=self.inventory, playthrough=True,
+        )
+        restored = restore_save_document(document, character_records=records, items=self.items, skills={})
+        self.save_data, self.inventory = restored.save_data, restored.inventory
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=restored.active_party,
+            character_states=restored.character_states,
+        )
+        alvan = self.party.character_states["Alvan"]
+        runner = self.runner(commands)
+        effect = runner.advance()
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 10)
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
+
+        self.save_data.experience = required_experience_for_level(4)
+        runner = self.runner(commands)
+        effect = runner.advance()
+        self.assertEqual((alvan.internal_level, alvan.departure_level), (4, 4))
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan",)))
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
+        self.assertIsNone(alvan.departure_level)
+
     def test_trial_party_requires_eligible_elika_to_be_selected_after_scripted_departure(self) -> None:
         self.party = PartySystem(
             character_records=(*self.records, character_record("Elika", "NPC")),
