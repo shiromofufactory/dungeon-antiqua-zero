@@ -604,12 +604,12 @@ class EventRunnerTest(unittest.TestCase):
         self.party = PartySystem(
             character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
         )
-        for key in ("Elika", "B", "C", "Ragna"):
+        for key in ("B", "C", "Ragna"):
             self.party.join(key)
             self.party.leave(key)
-        for key in ("Alvan", "Guest"):
+        for key in ("Elika", "Alvan", "Guest"):
             self.party.join(key)
-        self.save_data.departure_locked_character_keys.update({"Guest", "B", "Ragna"})
+        self.save_data.departure_locked_character_keys.update({"Elika", "Guest", "B", "Ragna"})
         self.save_data.sub_pc_limit = 2
         commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
         runner = self.runner(commands)
@@ -626,7 +626,8 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
         self.assertIsNone(runner.advance())
         self.assertEqual(self.party.active_party, before)
-        self.assertFalse(self.save_data.event_flags)
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+        self.save_data.event_flags.remove("sample.done")
 
         elika = self.party.character_states["Elika"]
         runner = self.runner(commands)
@@ -645,6 +646,42 @@ class EventRunnerTest(unittest.TestCase):
         effect = self.runner(commands).advance()
         self.assertIn("Ragna", {member.definition.key for member in effect.candidates})
 
+    def test_trial_party_makes_elika_optional_after_the_departure_event_unlocks_her(self) -> None:
+        self.party = PartySystem(
+            character_records=(*self.records, character_record("Elika", "NPC")),
+            items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Elika")
+        self.party.join("Alvan")
+        self.save_data.departure_locked_character_keys.add("Elika")
+        commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
+        runner = self.runner(commands)
+        effect = runner.advance()
+        elika = self.party.character_states["Elika"]
+        self.assertIn(elika, effect.fixed_members)
+        self.assertNotIn(elika, effect.candidates)
+        runner.complete_trial_party(effect, companion_keys=None)
+        self.assertIsNone(runner.advance())
+
+        self.runner([
+            {"command": "leave_party", "character_key": "Elika"},
+            {"command": "set_party_departure_lock", "character_key": "Elika", "locked": False},
+        ]).advance()
+        runner = self.runner(commands)
+        effect = runner.advance()
+        self.assertNotIn(elika, effect.fixed_members)
+        self.assertIn(elika, effect.candidates)
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan",)))
+        self.assertIsNone(runner.advance())
+        self.assertFalse(self.party.contains("Elika"))
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+
+        runner = self.runner(commands)
+        effect = runner.advance()
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan", "Elika")))
+        self.assertIs(self.party.active_party[-1], elika)
+        self.assertNotIn("Elika", self.save_data.departure_locked_character_keys)
+
     def test_trial_party_retries_without_partial_changes_when_npc_gear_cannot_be_returned(self) -> None:
         cap = item_record("CAP", equip_type="HEAD")
         self.items[cap.key] = cap
@@ -653,6 +690,8 @@ class EventRunnerTest(unittest.TestCase):
         self.party = PartySystem(
             character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
         )
+        self.party.join("Elika")
+        self.save_data.departure_locked_character_keys.add("Elika")
         for key in ("A", "B"):
             self.party.join(key)
             self.assertTrue(self.inventory.equip(self.party.character_states[key], EquipmentSlot.HEAD, cap))
@@ -663,7 +702,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertFalse(runner.complete_trial_party(effect, companion_keys=()))
         self.assertIs(runner.advance(), effect)
         self.assertEqual(self.party.active_party, before)
-        self.assertNotIn("Elika", self.party.character_states)
+        self.assertTrue(self.party.contains("Elika"))
         self.assertEqual(self.inventory.quantity(cap), self.inventory.stack_limit(cap) - 1)
         for key in ("A", "B"):
             member = self.party.character_states[key]

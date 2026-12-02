@@ -8,9 +8,12 @@ from unittest.mock import Mock, call, patch
 from tools._bootstrap import APP_ROOT
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
+    load_fixture_records,
+    load_mock_character_records,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
+    load_mock_spells,
 )
 
 from field import FieldPosition
@@ -77,9 +80,10 @@ from systems import (
     EncounterAdvance,
     EncounterFormation,
     EnemyProgressionData,
+    InventorySystem,
 )
 from text_catalog import TextCatalog
-from ui import LocalizedWindowTextFactory, POSITIVE_COLOR
+from ui import LocalizedWindowTextFactory, POSITIVE_COLOR, WindowFactory
 from ui.tagged_text import TextColor, split_tagged_text
 
 
@@ -403,6 +407,58 @@ class BattleEncounterTest(unittest.TestCase):
         self.assertEqual(layout.slot_indexes, (3, 0))
         self.assertEqual(layout.positions, ((68, 128), (4, 32)))
         self.assertEqual(_battle_start_front_monster_indexes(layout.slot_indexes), {0})
+
+    def test_large_square_boss_moves_down_only_when_fighting_alone_without_summons(self) -> None:
+        records = {record["name_en"]: record for record in load_fixture_records("monsters.json")}
+        items = load_mock_items()
+        fonts = FontResources()
+        settings = Settings()
+        resources = Mock()
+        resources.entry.return_value = SimpleNamespace(width=256, height=240)
+        companion = records["Coyote"]
+        for width, special, has_companion, expected_positions in (
+            (96, "毒", False, ((4, 64),)),
+            (96, "援", False, ((4, 32),)),
+            (96, "呼", False, ((4, 32),)),
+            (96, "毒", True, ((4, 32), (68, 128))),
+            (64, "毒", False, ((4, 64),)),
+        ):
+            with self.subTest(width=width, special=special, has_companion=has_companion):
+                boss = {
+                    **records["Giant Spider"],
+                    "is_boss": 1,
+                    "width": width,
+                    "height": 96,
+                    "special": special,
+                }
+                keys = ("Giant Spider", "Coyote") if has_companion else ("Giant Spider",)
+                scene = BattleScene(
+                    settings=settings,
+                    palette_shifter=Mock(base_colors=tuple(range(16))),
+                    bgm=Mock(current_id=None),
+                    resources=resources,
+                    windows=WindowFactory(fonts.font_for(settings.language)),
+                    font_6x8=fonts.font_for(Language.ENGLISH),
+                    texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
+                    item_catalog=items,
+                    spells=load_mock_spells(),
+                    inventory_system=InventorySystem(items),
+                    character_records=load_mock_character_records(),
+                    party=load_mock_party(items, load_mock_skills(), character_keys=("Fiora",)),
+                    monster_records=(boss, companion),
+                    encounter=BattleEncounter(keys),
+                    attack_poses={},
+                    spell_effect_renderer=Mock(),
+                    spell_effects={},
+                    fonts=fonts,
+                )
+
+                self.assertEqual(scene.monster_positions, expected_positions)
+                if special == "援":
+                    self.assertEqual(
+                        scene._monster_ally_placement(scene.monster_definitions_by_key["Coyote"]),
+                        (3, (68, 128)),
+                    )
 
 
 class BattleSurpriseIntegrationTest(unittest.TestCase):

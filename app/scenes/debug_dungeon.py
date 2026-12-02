@@ -39,7 +39,6 @@ class DebugDungeonScene:
         self.notice = ""
         self.waiting_for_battle = False
         self.waiting_for_event = False
-        self.started = False
         self.placements = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
         self.windows = WindowFactory(fonts.font_for(Language.JAPANESE))
         self.refresh()
@@ -48,12 +47,6 @@ class DebugDungeonScene:
     def dungeon(self) -> DebugDungeon:
         return self.progress.dungeon
 
-    def start(self) -> None:
-        # Named battles always offer preparation before the first encounter too.
-        if self.progress.current is not None and (
-                self.progress.current.type != "event_battle" or self._event_battle_cleared()):
-            self.advance()
-
     def _event_battle_cleared(self) -> bool:
         step = self.progress.current
         return bool(step is not None and step.type == "event_battle"
@@ -61,7 +54,6 @@ class DebugDungeonScene:
 
     def resume(self, checkpoint: DungeonCheckpoint) -> None:
         self.progress = DungeonProgress.from_checkpoint(self.dungeon, checkpoint)
-        self.started = True
         self.refresh()
 
     def refresh(self) -> None:
@@ -192,10 +184,6 @@ class DebugDungeonScene:
         self.message = MessageOverlay(lines=tuple(lines), settings=self.settings, fonts=self.fonts)
 
     def update(self, input_state: InputState) -> None:
-        if not self.started:
-            self.started = True
-            self.start()
-            return
         if self.message is not None:
             if self.message.update(input_state):
                 self.message = None

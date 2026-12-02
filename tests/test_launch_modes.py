@@ -807,12 +807,63 @@ class LaunchModeGameTest(unittest.TestCase):
         )
         self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
 
+    def test_playthrough_dungeon_entry_allows_menu_and_exit_before_first_step(self):
+        game = self.playthrough()
+        game._start_simple_event("test.open")
+        game.playthrough_scene.cursor.move_down()
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(True, True))
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.START_DEBUG_DUNGEON)
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(held=True))
+        while game.fade.is_active:
+            game.update()
+        game.update()
+
+        scene = game.debug_dungeon_scene
+        checkpoint = DungeonCheckpoint("trial", "challenge", 0, False)
+        self.assertEqual(scene.progress.checkpoint(), checkpoint)
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.encounter_transition)
+
+        scene.cursor.select_key("menu")
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(True, True))
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.SHOW_MENU)
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertFalse(game.showing_field)
+
+        game.input_reader.poll.return_value = InputState(cancel=InputButton(triggered=True))
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.SHOW_FIELD)
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertTrue(game.showing_field)
+        self.assertIs(game.debug_dungeon_scene, scene)
+        self.assertEqual(scene.progress.checkpoint(), checkpoint)
+
+        scene.cursor.select_key("exit")
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(True, True))
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.EXIT_DEBUG_DUNGEON)
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertTrue(game.showing_field)
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.encounter_transition)
+
     def test_playthrough_dungeon_event_resumes_after_registered_battle(self):
         game = self.playthrough()
         game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
         game._apply_debug_dungeon()
         scene = game.debug_dungeon_scene
-        scene.advance()
+        game.input_reader.poll.return_value = InputState()
+        game.update()
+        self.assertIsNone(game.event_runner)
+        self.assertIsNone(game.encounter_transition)
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
+        game.update()
         self.assertTrue(scene.waiting_for_event)
         self.assertFalse(scene.waiting_for_battle)
         self.assertEqual(game.event_battle_id, "guard")
@@ -868,7 +919,8 @@ class LaunchModeGameTest(unittest.TestCase):
                 game._update_fade()
             self.assertEqual(game.save_data.monster_level, 7)
             self.assertEqual(game.party[0].hp, 1)
-            self.assertTrue(game.debug_dungeon_scene.started)
+            game.input_reader.poll.return_value = InputState()
+            game.update()
             self.assertEqual(game.debug_dungeon_scene.progress.current.id, "spring")
             self.assertIsNone(game.event_runner)
             self.assertTrue(game._load_from_slot(1))

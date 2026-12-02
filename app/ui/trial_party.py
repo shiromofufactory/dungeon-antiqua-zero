@@ -5,11 +5,10 @@ from typing import Literal
 
 from input import Direction, InputState
 from localization import Localizer
-from member import Member
+from member import FIORA_CHARACTER_KEY, Member
 from rendering import PaletteShifter
 from resources import FontResources
 from state import Settings
-from systems.party import TRIAL_FIXED_CHARACTER_KEYS
 from text_catalog import TextCatalog
 
 from .colors import POSITIVE_COLOR
@@ -26,6 +25,7 @@ CANDIDATE_WINDOW_GRID = (
 )
 CANDIDATE_COLUMNS = (3, 23, 43)
 ACTION_ROW = 28
+DISPLAYED_FIXED_CHARACTER_KEYS = frozenset((FIORA_CHARACTER_KEY, "Elika"))
 
 
 class TrialPartyOverlay:
@@ -37,7 +37,7 @@ class TrialPartyOverlay:
     ) -> None:
         self._fixed_members = fixed_members
         self._listed_fixed_members = tuple(
-            member for member in fixed_members if member.definition.key in TRIAL_FIXED_CHARACTER_KEYS
+            member for member in fixed_members if member.definition.key in DISPLAYED_FIXED_CHARACTER_KEYS
         )
         self._candidates = candidates
         self._members = {member.definition.key: member for member in candidates}

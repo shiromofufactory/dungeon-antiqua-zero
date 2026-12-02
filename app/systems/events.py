@@ -396,9 +396,7 @@ class EventRunner:
     ) -> bool:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
-        if companion_keys is None:
-            self._stack.clear()
-        else:
+        if companion_keys is not None:
             try:
                 if not self.party.select_trial_party(
                     companion_keys, inventory=self.inventory,
@@ -471,16 +469,11 @@ class EventRunner:
                 locks = self.save_data.departure_locked_character_keys
                 member_limit = min(BATTLE_PARTY_MEMBER_COUNT, self.save_data.party_member_limit)
                 fixed_keys = self.party.trial_party_fixed_keys(locks, member_limit=member_limit)
-                fixed_members = tuple(
-                    self.party.character_states[key] if self.party.contains(key) else self.party.preview_join(
-                        key, shared_experience=self.save_data.experience,
-                        proficiency_level_limit=self.launch_mode.proficiency_level_limit,
-                    )
-                    for key in fixed_keys
-                )
+                fixed_members = tuple(self.party.character_states[key] for key in fixed_keys)
                 return TrialPartyChoiceEffect(
-                    fixed_members, self.party.trial_party_candidates(locks),
-                    tuple(member.definition.key for member in self.party.active_party), path, member_limit,
+                    fixed_members=fixed_members, candidates=self.party.trial_party_candidates(locks),
+                    active_keys=tuple(member.definition.key for member in self.party.active_party),
+                    command_path=path, member_limit=member_limit,
                 )
             if command_type == "set_party_departure_lock":
                 self.party.set_departure_lock(

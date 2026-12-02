@@ -210,16 +210,16 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertIn("ステップ　２／４", texts)
         self.assertFalse(any("ランダム戦闘" in text or "残り戦闘" in text for text in texts))
 
-    def test_exit_selection_leaves_without_advancing_the_dungeon(self):
+    def test_exit_selection_leaves_before_the_first_step(self):
         scene = self.scene()
-        checkpoint = DungeonCheckpoint(scene.dungeon.id, "random_1", 1, True)
-        scene.resume(checkpoint)
+        checkpoint = scene.progress.checkpoint()
         scene.update(InputState(navigation=Direction.DOWN))
         scene.update(InputState(confirm=InputButton(True, True)))
 
         self.assertEqual(scene.cursor.selected_key, "exit")
         self.exit.assert_called_once_with()
         self.menu.assert_not_called()
+        self.battle.assert_not_called()
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
 
     def test_healing_spring_calls_common_event_and_waits_before_completing(self):
@@ -227,6 +227,8 @@ class DebugDungeonSceneTest(unittest.TestCase):
         data["dungeons"][0]["steps"].insert(0, {"id": "spring", "type": "healing_spring"})
         scene = self.scene(data)
         scene.update(InputState())
+        self.event.assert_not_called()
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.event.assert_called_once_with("common.event_1")
         self.assertTrue(scene.waiting_for_event)
         self.assertEqual(scene.progress.current.id, "spring")
@@ -260,9 +262,15 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertIsNone(scene.progress.current)
         self.assertNotIn("next", [target.key for target in scene.cursor.targets])
 
-    def test_starts_one_battle_then_waits_for_the_next_choice(self):
+    def test_waits_for_confirmation_before_each_random_battle(self):
         scene = self.scene()
-        scene.update(InputState())
+        scene.update(InputState(confirm=InputButton(held=True)))
+        self.battle.assert_not_called()
+        self.assertFalse(scene.waiting_for_battle)
+        scene.update(InputState(menu=InputButton(triggered=True)))
+        self.menu.assert_called_once_with()
+        scene.refresh()
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.assertTrue(scene.waiting_for_battle)
         self.assertEqual(scene.progress.completed_in_step, 0)
         scene.update(InputState(confirm=InputButton(True, True)))
@@ -279,7 +287,6 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene.resume(checkpoint)
         scene.update(InputState())
         self.battle.assert_not_called()
-        self.assertTrue(scene.started)
         self.assertEqual(scene.progress.completed_in_step, 1)
         self.assertTrue(scene.progress.fade_active)
         scene.resume(DungeonCheckpoint(scene.dungeon.id, None, 0, False))
@@ -317,7 +324,6 @@ class DebugDungeonSceneTest(unittest.TestCase):
                         boss["flag_id"] = flag_id
                     data["dungeons"][0]["steps"] = [boss]
                     scene = self.scene(data)
-                    scene.start()
                     scene.advance()
                     self.assertEqual(self.save_data.event_flags, {"other.flag"})
                     scene.complete_battle(victory=victory)
@@ -325,15 +331,17 @@ class DebugDungeonSceneTest(unittest.TestCase):
                     self.assertEqual(self.save_data.event_flags, expected)
                     self.assertIsNone(scene.progress.current)
 
-    def test_cleared_event_battle_skips_one_step_on_entry_and_resume_without_battle_or_rewards(self):
+    def test_cleared_event_battle_skips_one_step_when_confirmed_on_entry_and_resume(self):
         data = source()
         boss = data["dungeons"][0]["steps"][2]
         boss["flag_id"] = "trial.guard"
         data["dungeons"][0]["steps"] = [boss, {**boss, "id": "boss_2"}]
         self.save_data.event_flags.update({"trial.guard", "other.flag"})
         scene = self.scene(data)
-        self.assertNotIn(DEBUG_TEXT.dungeon_warning, [text.text for text in scene.window.texts])
         scene.update(InputState())
+        self.assertEqual(scene.progress.current.id, "boss_1")
+        self.assertIn(DEBUG_TEXT.dungeon_battle_cleared, [text.text for text in scene.window.texts])
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(scene.progress.current.id, "boss_2")
         self.assertEqual(scene.progress.step_number, 2)
         self.assertEqual(scene.notice, DEBUG_TEXT.dungeon_battle_skipped)
@@ -342,7 +350,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         restored.resume(checkpoint)
         restored.update(InputState())
         self.assertEqual(restored.progress.current.id, "boss_2")
-        restored.advance()
+        restored.update(InputState(confirm=InputButton(True, True)))
         self.assertIsNone(restored.progress.current)
         self.assertNotIn("next", [target.key for target in restored.cursor.targets])
         self.battle.assert_not_called()
@@ -365,7 +373,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.battle.assert_called_once()
         scene.complete_battle(victory=True)
         reentered = self.scene(data)
-        reentered.update(InputState())
+        reentered.update(InputState(confirm=InputButton(True, True)))
         self.assertIsNone(reentered.progress.current)
         self.assertEqual(self.battle.call_count, 1)
         boss.pop("flag_id")
@@ -381,10 +389,13 @@ class DebugDungeonSceneTest(unittest.TestCase):
         data["dungeons"][0]["steps"] = [data["dungeons"][0]["steps"][1]]
         first = self.scene(data)
         first.update(InputState())
+        self.assertEqual(self.save_data.gold, 0)
+        self.assertIsNone(first.message)
+        first.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(self.save_data.gold, 100)
         self.assertEqual(self.save_data.opened_treasures, {("debug_dungeon.trial", "chest_1")})
         second = self.scene(data)
-        second.update(InputState())
+        second.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(self.save_data.gold, 100)
         self.assertIsNone(second.message)
         self.assertIsNone(second.progress.current)
@@ -395,7 +406,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         data["dungeons"][0]["steps"] = data["dungeons"][0]["steps"][1:]
         self.save_data.gold = 999999
         scene = self.scene(data)
-        scene.update(InputState())
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(self.save_data.gold, 999999)
         self.assertFalse(self.save_data.opened_treasures)
         self.assertEqual(scene.progress.current.type, "event_battle")
@@ -406,7 +417,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene = self.scene()
         scene.progress.activate_fade()
         scene.progress.random = Mock(randrange=Mock(return_value=0))
-        scene.update(InputState())
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(scene.progress.completed_in_step, 1)
         self.battle.assert_not_called()
         self.assertEqual(self.save_data.battle_count, 0)
@@ -415,7 +426,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
     def test_empty_formation_keeps_position_for_retry(self):
         self.battle.return_value = False
         scene = self.scene()
-        scene.update(InputState())
+        scene.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(scene.progress.completed_in_step, 0)
         self.assertFalse(scene.waiting_for_battle)
         scene.alert.start.assert_called_once()

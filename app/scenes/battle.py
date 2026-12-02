@@ -15,6 +15,7 @@ from typing import Callable, Protocol, TypeVar
 import pyxel
 
 from battle_layout import (
+    LARGE_SQUARE_SIZE,
     MONSTER_POSITIONS,
     MonsterPlacement,
     find_monster_placement,
@@ -265,6 +266,7 @@ MONSTER_SHADOW_IMAGE_ID = "background/shadow"
 MONSTER_SHADOW_WIDTH = 64
 MONSTER_SHADOW_HEIGHT = 5
 MONSTER_SHADOW_OFFSET_Y = -4
+SOLO_LARGE_BOSS_Y_OFFSET = 32
 MONSTER_FLOATING_OFFSETS = (-2, -2, -2, -1, 0, 0, 0, -1)
 MONSTER_FLOATING_PATTERN_FRAME_COUNT = 12  # DA2's six frames at twice its FPS.
 CH_BATTLE_IMAGE_ID = "characters/ch_battle"
@@ -2338,7 +2340,6 @@ class BattleScene:
         if not layout.monster_indexes:
             raise BattleDataError("no enemy image fits the battle screen")
         self.monster_slot_indexes = layout.slot_indexes
-        self.monster_positions = layout.positions
         front_monster_indexes = _battle_start_front_monster_indexes(
             self.monster_slot_indexes
         )
@@ -2356,6 +2357,18 @@ class BattleScene:
                 action for action in monster.special_actions
                 if action not in (MonsterSpecialAction.CALL, MonsterSpecialAction.REINFORCE)
             )
+        self.monster_positions = layout.positions
+        if len(self.monsters) == 1:
+            monster = self.monsters[0]
+            if (
+                monster.is_boss
+                and (monster.width, monster.height) == LARGE_SQUARE_SIZE
+                and MonsterSpecialAction.REINFORCE not in monster.special_actions
+                and MonsterSpecialAction.CALL not in monster.special_actions
+            ):
+                # A boss that fights alone can use the space reserved for allies.
+                (x, y), = self.monster_positions
+                self.monster_positions = ((x, y + SOLO_LARGE_BOSS_Y_OFFSET),)
         self.reinforcement_entrance_frames: dict[int, int] = {}
         self._monster_call_pending = False
         self._reinforcement_waiting_actor: BattleMonster | None = None

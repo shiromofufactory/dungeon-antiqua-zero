@@ -657,30 +657,36 @@
       "id": "dry_run.event_3",
       "commands": [
         {
-          "command": "leave_party",
-          "character_key": "Alvan"
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_3"
+          },
+          "then": [
+            {
+              "command": "leave_party",
+              "character_key": "Alvan"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "hydra_cave.event_3"
+            },
+            {
+              "command": "set_monster_level",
+              "level": 3
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "アルヴァンがパーティから離脱しました"
+              ]
+            },
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
         },
-        {
-          "command": "set_flag",
-          "flag_id": "hydra_cave.event_3"
-        },
-        {
-          "command": "set_monster_level",
-          "level": 3
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "アルヴァンがパーティから離脱しました"
-          ]
-        }
-      ],
-      "name": "ヒュドラの洞窟 アルヴァン離脱"
-    },
-    {
-      "id": "dry_run.event_24",
-      "name": "ヒュドラの洞窟 アンデッドヒュドラ",
-      "commands": [
         {
           "command": "branch",
           "condition": {
@@ -699,7 +705,7 @@
               "command": "give_item",
               "item_key": "GREAT SWORD+",
               "quantity": 1,
-              "show_message": false
+              "show_message": true
             },
             {
               "command": "set_flag",
@@ -707,12 +713,28 @@
             }
           ],
           "else": []
-        },
+        }
+      ],
+      "name": "ヒュドラの洞窟 アルヴァンとヒュドラ"
+    },
+    {
+      "id": "dry_run.event_24",
+      "name": "ヒュドラの洞窟 アンデッドヒュドラ",
+      "commands": [
         {
           "command": "branch",
           "condition": {
-            "type": "flag_not_set",
-            "flag_id": "hydra_cave.event_5"
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "hydra_cave.event_4"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "hydra_cave.event_5"
+              }
+            ]
           },
           "then": [
             {
@@ -1897,6 +1919,11 @@
                 {
                   "command": "leave_party",
                   "character_key": "Elika"
+                },
+                {
+                  "command": "set_party_departure_lock",
+                  "character_key": "Elika",
+                  "locked": false
                 },
                 {
                   "command": "message",

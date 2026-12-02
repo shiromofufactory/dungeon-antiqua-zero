@@ -28,8 +28,6 @@ else:
 if TYPE_CHECKING:
     from .inventory import InventorySystem
 
-TRIAL_FIXED_CHARACTER_KEYS = (FIORA_CHARACTER_KEY, "Elika")
-
 
 class PartySystemError(ValueError):
     """Raised when an event requests an invalid membership change."""
@@ -287,8 +285,7 @@ class PartySystem:
         ordered_keys = (*active_keys, *(key for key in self._records if key not in active_keys))
         return tuple(
             member for key in ordered_keys
-            if key not in TRIAL_FIXED_CHARACTER_KEYS
-            and (member := self._character_states.get(key)) is not None
+            if (member := self._character_states.get(key)) is not None
             and member.has_joined
             and self.can_leave_voluntarily(key, departure_locked_character_keys)
         )
@@ -296,10 +293,10 @@ class PartySystem:
     def trial_party_fixed_keys(
         self, departure_locked_character_keys: Collection[str], *, member_limit: int,
     ) -> tuple[str, ...]:
-        keys = (*TRIAL_FIXED_CHARACTER_KEYS, *(
+        keys = (FIORA_CHARACTER_KEY, *(
             member.definition.key for member in self._active_party
-            if member.definition.key not in TRIAL_FIXED_CHARACTER_KEYS
-            and not self.can_leave_voluntarily(member.definition.key, departure_locked_character_keys)
+            if member.definition.key != FIORA_CHARACTER_KEY
+            and member.definition.key in departure_locked_character_keys
         ))
         if len(keys) > member_limit:
             raise PartySystemError("too many fixed Dragon Trial members")
@@ -325,25 +322,13 @@ class PartySystem:
         keys = (*fixed_keys, *companion_keys)
         active = {member.definition.key: member for member in self._active_party}
         outgoing = tuple(member for key, member in active.items() if key not in keys)
-        incoming_keys = tuple(key for key in keys if key not in active)
-        # Preparing a first-time Elika can fail during master-data validation.
-        # Do that before changing anyone's equipment or departure state.
-        new_members = {
-            key: self._prepare_joining_member(key, shared_experience, proficiency_level_limit)
-            for key in incoming_keys
-            if key not in self._character_states or not self._character_states[key].has_joined
-        }
         if not inventory.return_removable_equipment_for(member for member in outgoing if member.is_npc):
             return False
 
-        incoming = []
-        for key in incoming_keys:
-            member = new_members.get(key) or self._prepare_joining_member(
-                key, shared_experience, proficiency_level_limit,
-            )
-            member.has_joined = True
-            self._character_states[key] = member
-            incoming.append(member)
+        incoming = tuple(
+            self._prepare_joining_member(key, shared_experience, proficiency_level_limit)
+            for key in keys if key not in active
+        )
         inventory.record_equipment(incoming)
         self._complete_departures(outgoing, tuple(self._character_states[key] for key in keys))
         return True
