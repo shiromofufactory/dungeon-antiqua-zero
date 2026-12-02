@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isqrt
 
@@ -38,6 +39,7 @@ def menu_spell_proficiency_gain(
     member: Member,
     kind: ProficiencyKind,
     *,
+    party: Sequence[Member],
     mp_spent: int,
 ) -> int:
     """Return the non-negative proficiency award for one menu spell use."""
@@ -54,13 +56,14 @@ def menu_spell_proficiency_gain(
         raise ValueError("mp_spent must not be negative")
 
     proficiency = member.proficiency(kind)
-    highest_other_level = max(
-        member.proficiency(other_kind).level
-        for other_kind in WEAPON_PROFICIENCY_KINDS | SPELL_PROFICIENCY_KINDS
-        if other_kind is not ProficiencyKind.SACRED
+    reference_kinds = WEAPON_PROFICIENCY_KINDS | {ProficiencyKind.MYSTIC, ProficiencyKind.NETHER}
+    highest_party_level = max(
+        party_member.proficiency(reference_kind).level
+        for party_member in party
+        for reference_kind in reference_kinds
     )
     level_factor = (
-        int(proficiency.aptitude) + highest_other_level - proficiency.level
+        int(proficiency.aptitude) + highest_party_level - proficiency.level
     )
     return max(0, isqrt(mp_spent) * level_factor)
 
@@ -69,12 +72,13 @@ def apply_menu_spell_proficiency_growth(
     member: Member,
     kind: ProficiencyKind,
     *,
+    party: Sequence[Member],
     mp_spent: int,
     proficiency_level_limit: int | None = None,
 ) -> MenuSpellProficiencyGrowth:
     """Apply one menu spell's proficiency and any resulting max-MP growth."""
 
-    amount = menu_spell_proficiency_gain(member, kind, mp_spent=mp_spent)
+    amount = menu_spell_proficiency_gain(member, kind, party=party, mp_spent=mp_spent)
     proficiency = member.proficiency(kind)
     before_total = proficiency.level * 100 + proficiency.progress
     before_level = proficiency.level

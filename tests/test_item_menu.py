@@ -1292,6 +1292,62 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(mock.inventory_system.quantity("FRUIT of STR"), 1)
         self.assertTrue(all(member.ability_bonuses == AbilityBonuses() for member in mock.party))
 
+    @patch("ui.item_menu.play_se")
+    def test_maximum_point_items_reject_dead_and_capped_targets(self, play) -> None:
+        for key, stat, limit, label in (
+            ("EAN SI MEAT", "max_hp", 999, "さいだいＨＰ"),
+            ("ELVEN'S ARCANUM", "max_mp", 255, "さいだいＭＰ"),
+        ):
+            with self.subTest(key=key):
+                play.reset_mock()
+                invalid = Mock()
+                items = load_test_items()
+                mock = ItemMenuHarness(
+                    items=items,
+                    inventory_system=InventorySystem(items, {key: 1}),
+                    on_invalid_action=invalid,
+                )
+                dead, capped, target = mock.party[:3]
+                dead.hp = 0
+                setattr(capped, stat, limit)
+                setattr(target, stat, limit - 1)
+                points = (target.hp, target.mp)
+                self.select_item(mock, key)
+
+                confirm = InputState(confirm=InputButton(True, True))
+                mock.update(confirm)
+                self.assertEqual(mock.member_cursor.selected_key, 2)
+                self.assertTrue({0, 1}.issubset(mock.dimmed_member_indexes))
+                for invalid_index in (0, 1):
+                    mock.member_cursor.select_key(invalid_index)
+                    mock.update(confirm)
+                    self.assertEqual(mock.inventory_system.quantity(key), 1)
+                self.assertEqual(invalid.call_count, 2)
+
+                mock.member_cursor.select_key(2)
+                mock.update(confirm)
+                self.assertEqual(getattr(target, stat), limit)
+                self.assertEqual(getattr(target, f"{stat}_boost"), 1)
+                self.assertEqual((target.hp, target.mp), points)
+                self.assertEqual(mock.inventory_system.quantity(key), 0)
+                self.assertEqual(mock.party_panel.show_mp, stat == "max_mp")
+                self.assertIn(label, mock.ability_notice_window.texts[0].text)
+                play.assert_called_once_with(HEALING_SE_ID)
+
+    @patch("ui.item_menu.play_se")
+    def test_elven_arcanum_can_raise_zero_max_mp(self, _play) -> None:
+        party = ItemMenuHarness().party[:1]
+        target = party[0]
+        target.mp = target.max_mp = 0
+        mock = ItemMenuHarness(party=party)
+        self.select_item(mock, "ELVEN'S ARCANUM")
+        confirm = InputState(confirm=InputButton(True, True))
+        mock.update(confirm)
+        mock.update(confirm)
+
+        self.assertEqual((target.mp, target.max_mp), (0, 8))
+        self.assertEqual(mock.inventory_system.quantity("ELVEN'S ARCANUM"), 0)
+
     def test_growth_rejects_dead_and_capped_targets_and_skips_them_initially(self) -> None:
         invalid = Mock()
         mock = ItemMenuHarness(on_invalid_action=invalid)

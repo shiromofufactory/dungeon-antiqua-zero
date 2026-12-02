@@ -195,8 +195,13 @@
   },
   {
     "name_en": "EAN SI MEAT", "name_ja": "-", "type": "item", "lv": 0, "mp": 0, "on_camp": 1, "on_battle": 0,
-    "to_enemy": 0, "to_all": 0, "attr": "", "race": "", "action": "MHP_UP", "intensity": 0, "rate": 0,
+    "to_enemy": 0, "to_all": 0, "attr": "", "race": "", "action": "MHP_UP", "intensity": 14, "rate": 0,
     "description_ja": ["もりもりたべて", "さいだいHPもアップ！"], "description_en": []
+  },
+  {
+    "name_en": "ELVEN'S ARCANUM", "name_ja": "-", "type": "item", "lv": 0, "mp": 0, "on_camp": 1, "on_battle": 0,
+    "to_enemy": 0, "to_all": 0, "attr": "", "race": "", "action": "MMP_UP", "intensity": 8, "rate": 0,
+    "description_ja": ["ぐいぐいのんで", "さいだいMPもアップ！"], "description_en": []
   },
   {
     "name_en": "NECTOR", "name_ja": "-", "type": "item", "lv": 0, "mp": 0, "on_camp": 1, "on_battle": 0, "to_enemy": 0,

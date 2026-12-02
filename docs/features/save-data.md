@@ -299,6 +299,8 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 | `max_hp` | integer、1〜999 | 成長を反映した最大HP |
 | `mp` | integer、0〜`max_mp` | 現在MP |
 | `max_mp` | integer、0〜255 | 成長を反映した最大MP |
+| `max_hp_boost` | integer、0〜999、省略可 | アイテムで実際に増えた最大HPの合計。省略時は0 |
+| `max_mp_boost` | integer、0〜255、省略可 | アイテムで実際に増えた最大MPの合計。省略時は0 |
 | `formation_row` | `FRONT` / `BACK` | 前列・後列 |
 | `poisoned` | boolean | 現在の毒状態。ワールドマップへ移動する際は自動解除する |
 | `paralyzed` | boolean | 現在の麻痺状態。ワールドマップへ移動する際は自動解除する |

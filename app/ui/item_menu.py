@@ -77,7 +77,7 @@ TELEPORT_RING_KEY = "TELEPORT RING"
 FIELD_USE_ITEM_KEYS = frozenset(
     (
         "POTION", "MANA DROP", "DIVINE TEAR", "DARK CHRISM", TELEPORT_RING_KEY,
-        "FRUIT of STR", "FRUIT of AGI", "FRUIT of MAG",
+        "FRUIT of STR", "FRUIT of AGI", "FRUIT of MAG", "EAN SI MEAT", "ELVEN'S ARCANUM",
     )
 )
 GROWTH_ABILITY_BY_ACTION = {
@@ -85,6 +85,10 @@ GROWTH_ABILITY_BY_ACTION = {
     SpellAction.AGILITY_UP: Ability.AGILITY,
     SpellAction.MAGIC_UP: Ability.MAGIC,
 }
+GROWTH_ACTIONS = frozenset(
+    (*GROWTH_ABILITY_BY_ACTION, SpellAction.MAX_HP_UP, SpellAction.MAX_MP_UP)
+)
+MP_DISPLAY_ACTIONS = frozenset((SpellAction.MANA, SpellAction.MAX_MP_UP))
 
 
 @dataclass(frozen=True)
@@ -186,7 +190,7 @@ class ItemMenuOverlay:
         self.on_invalid_action = on_invalid_action
         self.teleport_menu: TeleportMenuOverlay | None = None
         self.ability_notice_window = None
-        self._show_mana_recovery_result = False
+        self._show_mp_result = False
         self.phase = ItemSelectionPhase.CATEGORY
         self.selected_item_index = 0
         self.scroll_offset = 0
@@ -391,12 +395,12 @@ class ItemMenuOverlay:
             self.party_panel.refresh_points(show_mp=show_mp)
 
     def _should_show_mp(self) -> bool:
-        return self._show_mana_recovery_result or (
+        return self._show_mp_result or (
             self.category is ItemCategory.USE
             and self.phase in (ItemSelectionPhase.ITEM, ItemSelectionPhase.TARGET)
             and self.selected_item is not None
             and self.selected_item.use_spell_key in self.spells
-            and self.spells[self.selected_item.use_spell_key].action is SpellAction.MANA
+            and self.spells[self.selected_item.use_spell_key].action in MP_DISPLAY_ACTIONS
         )
 
     def _item_summary_texts(self) -> tuple[WindowText, ...]:
@@ -520,7 +524,7 @@ class ItemMenuOverlay:
                 SpellAction.REVIVE,
                 SpellAction.FADE,
                 SpellAction.TELEPORT,
-                *GROWTH_ABILITY_BY_ACTION,
+                *GROWTH_ACTIONS,
             )
             or (
                 spell.action is SpellAction.FADE
@@ -543,11 +547,18 @@ class ItemMenuOverlay:
             or member.confused
         )
 
-    def _can_use_recovery_on_target(self, spell: Spell, target: Member) -> bool:
+    def _can_use_on_target(self, spell: Spell, target: Member) -> bool:
         if spell.action is SpellAction.REVIVE:
             return target.is_dead
-        if target.hp <= 0:
+        if target.is_dead:
             return False
+        ability = GROWTH_ABILITY_BY_ACTION.get(spell.action)
+        if ability is not None:
+            return target.can_increase_ability(ability)
+        if spell.action is SpellAction.MAX_HP_UP:
+            return target.max_hp_boost_amount(spell.intensity) > 0
+        if spell.action is SpellAction.MAX_MP_UP:
+            return target.max_mp_boost_amount(spell.intensity) > 0
         if spell.action is SpellAction.MANA:
             return target.can_receive_mana
         if target.hp < target.max_hp:
@@ -555,15 +566,10 @@ class ItemMenuOverlay:
         return spell.intensity == 0 and self._has_curable_ailment(target)
 
     def _usable_target_indexes(self, spell: Spell) -> tuple[int, ...]:
-        ability = GROWTH_ABILITY_BY_ACTION.get(spell.action)
         return tuple(
             index
             for index, target in enumerate(self.party)
-            if (
-                target.hp > 0 and target.can_increase_ability(ability)
-                if ability is not None
-                else self._can_use_recovery_on_target(spell, target)
-            )
+            if self._can_use_on_target(spell, target)
         )
 
     def _notify_invalid_action(self) -> None:
@@ -617,15 +623,13 @@ class ItemMenuOverlay:
             max(0, len(items) - ITEM_VISIBLE_COUNT),
         )
 
-        self._show_mana_recovery_result = (
-            spell.action is SpellAction.MANA and not item_remains
-        )
+        self._show_mp_result = spell.action in MP_DISPLAY_ACTIONS and not item_remains
         can_reuse = item_remains and bool(self._usable_target_indexes(spell))
         self.phase = (
             ItemSelectionPhase.TARGET
             if can_reuse and (
                 len(self.party) > 1
-                or spell.action in GROWTH_ABILITY_BY_ACTION
+                or spell.action in GROWTH_ACTIONS
             )
             else ItemSelectionPhase.ITEM
         )
@@ -661,9 +665,8 @@ class ItemMenuOverlay:
             self._notify_invalid_action()
             return False
 
-        ability = GROWTH_ABILITY_BY_ACTION.get(spell.action)
-        if ability is not None:
-            return self._use_growth_item(item, spell, ability, selected_target)
+        if spell.action in GROWTH_ACTIONS:
+            return self._use_growth_item(item, spell, selected_target)
 
         for index in target_indexes:
             target = self.party[index]
@@ -696,16 +699,25 @@ class ItemMenuOverlay:
         return True
 
     def _use_growth_item(
-        self, item: Item, spell: Spell, ability: Ability, target_index: int
+        self, item: Item, spell: Spell, target_index: int
     ) -> bool:
-        """Apply one permanent point and consume only an accepted use."""
+        """Apply permanent growth and consume only an accepted use."""
 
         target = self.party[target_index]
-        value = getattr(target.permanent_abilities, ability.value) + 1
+        ability = GROWTH_ABILITY_BY_ACTION.get(spell.action)
+        if ability is not None:
+            label = ability.value
+            value = getattr(target.permanent_abilities, ability.value) + 1
+        elif spell.action is SpellAction.MAX_HP_UP:
+            label = "max_hp"
+            value = target.max_hp + target.max_hp_boost_amount(spell.intensity)
+        else:
+            label = "max_mp"
+            value = target.max_mp + target.max_mp_boost_amount(spell.intensity)
         notice = self.texts.formatted_text(
             "item.ability_increased", self.localizer,
             {
-                "ABILITY": self.texts.text(f"status.{ability.value}", self.localizer),
+                "ABILITY": self.texts.text(f"status.{label}", self.localizer),
                 "VALUE": format_number(value),
             },
         )
@@ -724,8 +736,14 @@ class ItemMenuOverlay:
         if item.breaks_on_use and not self.inventory_system.remove(item):
             self._notify_invalid_action()
             return False
-        if not target.increase_ability(ability):
-            raise RuntimeError("accepted growth item could not increase ability")
+        if ability is not None:
+            increased = target.increase_ability(ability)
+        elif spell.action is SpellAction.MAX_HP_UP:
+            increased = target.boost_max_hp(spell.intensity)
+        else:
+            increased = target.boost_max_mp(spell.intensity)
+        if not increased:
+            raise RuntimeError("accepted growth item could not increase the selected stat")
         self._refresh_after_target_item(item, spell, target_index)
         self.ability_notice_window = window
         play_se(HEALING_SE_ID)
@@ -957,7 +975,7 @@ class ItemMenuOverlay:
             or input_state.cancel.triggered
         ):
             self.party_panel.select_target(0)
-            self._show_mana_recovery_result = False
+            self._show_mp_result = False
             show_mp = self._should_show_mp()
             if self.party_panel.show_mp != show_mp:
                 self.party_panel.refresh_points(show_mp=show_mp)

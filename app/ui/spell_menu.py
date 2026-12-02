@@ -790,6 +790,7 @@ class SpellMenuOverlay:
         growth = apply_menu_spell_proficiency_growth(
             self.member,
             kind,
+            party=self.party,
             mp_spent=spell.mp,
             proficiency_level_limit=self.proficiency_level_limit,
         )

@@ -851,6 +851,8 @@ class Member:
     has_joined: bool = True
     departure_level: int | None = None
     event_equipment_overrides: dict[EquipmentSlot, str | None] = field(default_factory=dict)
+    max_hp_boost: int = 0
+    max_mp_boost: int = 0
 
     def __post_init__(self) -> None:
         if not isinstance(self.definition, CharacterDefinition):
@@ -919,6 +921,12 @@ class Member:
                     f"{kind.value}"
                 )
 
+        for name, limit in (("max_hp_boost", MAX_HP), ("max_mp_boost", MAX_MP)):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} must be an integer")
+            if not 0 <= value <= limit:
+                raise ValueError(f"{name} is out of range")
         if self.max_hp is None:
             self.max_hp = self.calculated_max_hp()
         if self.hp is None:
@@ -1142,7 +1150,10 @@ class Member:
     def calculated_max_hp(self) -> int:
         """Return the current internal-level HP ceiling without mutating state."""
 
-        return min(self._uncapped_max_hp(self.internal_level), MAX_HP)
+        return min(
+            self._uncapped_max_hp(self.internal_level) + self.max_hp_boost,
+            MAX_HP,
+        )
 
     def apply_max_hp_growth(self) -> int:
         """Move max HP toward its ceiling by at most one internal-level step."""
@@ -1173,7 +1184,7 @@ class Member:
             self._uncapped_max_mp(
                 self.internal_level,
                 self.maximum_spell_level(),
-            ),
+            ) + self.max_mp_boost,
             MAX_MP,
         )
 
@@ -1222,6 +1233,28 @@ class Member:
             * (15 + internal_level**0.96)
             * 0.006
         )
+
+    def max_hp_boost_amount(self, intensity: int) -> int:
+        return max(0, min(intensity, MAX_HP - self.max_hp)) if self.is_alive else 0
+
+    def max_mp_boost_amount(self, intensity: int) -> int:
+        return max(0, min(intensity, MAX_MP - self.max_mp)) if self.is_alive else 0
+
+    def boost_max_hp(self, intensity: int) -> int:
+        """Raise max HP immediately and carry the gain into future growth."""
+
+        amount = self.max_hp_boost_amount(intensity)
+        self.max_hp_boost += amount
+        self.max_hp += amount
+        return amount
+
+    def boost_max_mp(self, intensity: int) -> int:
+        """Raise max MP immediately and carry the gain into future growth."""
+
+        amount = self.max_mp_boost_amount(intensity)
+        self.max_mp_boost += amount
+        self.max_mp += amount
+        return amount
 
     @property
     def permanent_abilities(self) -> AdjustedAbilities:

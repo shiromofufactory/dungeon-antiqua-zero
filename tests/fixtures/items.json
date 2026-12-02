@@ -102,6 +102,12 @@
     "source": "各地の宝箱・ドロップ"
   },
   {
+    "name_en": "ELVEN'S ARCANUM", "name_ja": "エルフのひやく", "type1": "ITEM", "type2": "ITEM", "requirements": "", "price": 2,
+    "tolerance": "", "race": "", "weapon_img": "", "atk": 0, "hit": 0, "reach": 0, "extra": "", "dfc": 0, "rst": 0,
+    "eva": 0, "attr": "", "str": 0, "agi": 0, "mag": 0, "healing": 0, "use": "ELVEN'S ARCANUM", "special": "", "break": 1,
+    "source": "各地の宝箱・ドロップ"
+  },
+  {
     "name_en": "NECTOR", "name_ja": "ネクター", "type1": "ITEM", "type2": "ITEM", "requirements": "", "price": 0,
     "tolerance": "", "race": "", "weapon_img": "", "atk": 0, "hit": 0, "reach": 0, "extra": "", "dfc": 0, "rst": 0,
     "eva": 0, "attr": "", "str": 0, "agi": 0, "mag": 0, "healing": 0, "use": "NECTOR", "special": "", "break": 0,

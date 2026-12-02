@@ -41,20 +41,26 @@ def member_record() -> dict[str, object]:
 class MenuSpellProgressionTest(unittest.TestCase):
     def setUp(self) -> None:
         self.member = Member.from_record(member_record())
+        self.party = (self.member,)
 
-    def test_gain_multiplies_mp_factor_by_highest_weapon_or_other_spell_level(self) -> None:
-        self.member.proficiency(ProficiencyKind.MYSTIC).level = 6
+    def test_gain_uses_highest_weapon_mystic_or_nether_level_in_party(self) -> None:
+        ally = Member.from_record({**member_record(), "name_en": "Ally"})
+        party = (self.member, ally)
         self.member.proficiency(ProficiencyKind.SACRED).level = 4
-        self.member.proficiency(ProficiencyKind.NETHER).level = 3
-        self.member.proficiency(ProficiencyKind.SHIELD).level = 9
-        spear = self.member.proficiency(ProficiencyKind.SPEAR)
+        ally.proficiency(ProficiencyKind.SACRED).level = 9
+        ally.proficiency(ProficiencyKind.SHIELD).level = 9
+        self.member.proficiency(ProficiencyKind.SPEAR).level = 5
 
-        for weapon_level, expected in ((5, 12), (7, 15)):
-            with self.subTest(weapon_level=weapon_level):
-                spear.level = weapon_level
+        for kind, level, expected in (
+            (ProficiencyKind.MYSTIC, 6, 12),
+            (ProficiencyKind.SPEAR, 7, 15),
+            (ProficiencyKind.NETHER, 8, 18),
+        ):
+            with self.subTest(kind=kind):
+                ally.proficiency(kind).level = level
                 self.assertEqual(
                     menu_spell_proficiency_gain(
-                        self.member, ProficiencyKind.SACRED, mp_spent=15,
+                        self.member, ProficiencyKind.SACRED, party=party, mp_spent=15,
                     ),
                     expected,
                 )
@@ -65,7 +71,7 @@ class MenuSpellProgressionTest(unittest.TestCase):
 
         self.assertEqual(
             menu_spell_proficiency_gain(
-                self.member, ProficiencyKind.SACRED, mp_spent=20,
+                self.member, ProficiencyKind.SACRED, party=self.party, mp_spent=20,
             ),
             0,
         )
@@ -74,7 +80,7 @@ class MenuSpellProgressionTest(unittest.TestCase):
         self.member.proficiency(ProficiencyKind.SPEAR).level = 8
         self.assertEqual(
             menu_spell_proficiency_gain(
-                self.member, ProficiencyKind.SACRED, mp_spent=0,
+                self.member, ProficiencyKind.SACRED, party=self.party, mp_spent=0,
             ),
             0,
         )
@@ -89,6 +95,7 @@ class MenuSpellProgressionTest(unittest.TestCase):
         growth = apply_menu_spell_proficiency_growth(
             self.member,
             ProficiencyKind.SACRED,
+            party=self.party,
             mp_spent=3,
         )
 
@@ -105,6 +112,7 @@ class MenuSpellProgressionTest(unittest.TestCase):
         growth = apply_menu_spell_proficiency_growth(
             self.member,
             ProficiencyKind.SACRED,
+            party=self.party,
             mp_spent=1,
         )
 
@@ -118,12 +126,14 @@ class MenuSpellProgressionTest(unittest.TestCase):
             menu_spell_proficiency_gain(
                 self.member,
                 ProficiencyKind.SWORD,
+                party=self.party,
                 mp_spent=1,
             )
         with self.assertRaisesRegex(TypeError, "integer"):
             menu_spell_proficiency_gain(
                 self.member,
                 ProficiencyKind.MYSTIC,
+                party=self.party,
                 mp_spent=True,
             )
 
@@ -136,14 +146,14 @@ class MenuSpellProgressionTest(unittest.TestCase):
                 original_mp = self.member.max_mp
                 growth = apply_menu_spell_proficiency_growth(
                     self.member, ProficiencyKind.SACRED,
-                    mp_spent=100, proficiency_level_limit=mode_limit,
+                    party=self.party, mp_spent=100, proficiency_level_limit=mode_limit,
                 )
                 self.assertEqual(growth.applied_amount, 1)
                 self.assertEqual((sacred.level, sacred.progress), (ceiling, 99))
                 self.assertEqual(self.member.max_mp, original_mp)
                 growth = apply_menu_spell_proficiency_growth(
                     self.member, ProficiencyKind.SACRED,
-                    mp_spent=100, proficiency_level_limit=mode_limit,
+                    party=self.party, mp_spent=100, proficiency_level_limit=mode_limit,
                 )
                 self.assertEqual(growth.applied_amount, 0)
 
@@ -153,7 +163,7 @@ class MenuSpellProgressionTest(unittest.TestCase):
         self.member.proficiency(ProficiencyKind.SPEAR).level = 6
         growth = apply_menu_spell_proficiency_growth(
             self.member, ProficiencyKind.SACRED,
-            mp_spent=100, proficiency_level_limit=4,
+            party=self.party, mp_spent=100, proficiency_level_limit=4,
         )
         self.assertEqual(growth.applied_amount, 0)
         self.assertEqual((sacred.level, sacred.progress), (5, 17))

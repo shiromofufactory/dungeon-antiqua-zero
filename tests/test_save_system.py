@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -1023,14 +1024,20 @@ class SaveSystemTest(unittest.TestCase):
                     )
 
     @patch("ui.item_menu.play_se")
-    def test_fruit_used_from_menu_persists_with_consumed_inventory(self, _play) -> None:
+    def test_growth_items_used_from_menu_persist_with_consumed_inventory(self, _play) -> None:
         from input import InputButton, InputState
         from tests.ui_test_support import ItemMenuHarness
         from ui.item_menu import ItemSelectionPhase
 
         menu = ItemMenuHarness()
         target = menu.party[0]
-        for key in ("FRUIT of STR", "FRUIT of AGI", "FRUIT of MAG"):
+        points_before = (target.hp, target.mp)
+        max_hp_before, max_mp_before = target.max_hp, target.max_mp
+        growth_items = (
+            "FRUIT of STR", "FRUIT of AGI", "FRUIT of MAG",
+            "EAN SI MEAT", "ELVEN'S ARCANUM",
+        )
+        for key in growth_items:
             menu.phase = ItemSelectionPhase.ITEM
             menu.selected_item_index = next(
                 index for index, item in enumerate(menu.inventory) if item.key == key
@@ -1056,8 +1063,18 @@ class SaveSystemTest(unittest.TestCase):
         member = restored.character_states[target.definition.key]
         self.assertEqual(member.ability_bonuses, AbilityBonuses(1, 1, 1))
         self.assertEqual(member.adjusted_abilities, target.adjusted_abilities)
-        for key in ("FRUIT of STR", "FRUIT of AGI", "FRUIT of MAG"):
+        self.assertEqual((member.hp, member.mp), points_before)
+        self.assertEqual((member.max_hp, member.max_mp), (max_hp_before + 14, max_mp_before + 8))
+        self.assertEqual((member.max_hp_boost, member.max_mp_boost), (14, 8))
+        for key in growth_items:
             self.assertEqual(restored.inventory.quantity(key), 0)
+
+        member.record_departure()
+        member.refresh_rejoining_growth(required_experience_for_level(member.internal_level + 1))
+        unboosted = replace(member, max_hp_boost=0, max_mp_boost=0)
+        self.assertEqual((member.hp, member.mp), (member.max_hp, member.max_mp))
+        self.assertEqual(member.max_hp, unboosted.calculated_max_hp() + 14)
+        self.assertEqual(member.max_mp, unboosted.calculated_max_mp() + 8)
 
     def test_restore_rejects_corrupt_member_before_returning_state(self) -> None:
         document = self.save_document()

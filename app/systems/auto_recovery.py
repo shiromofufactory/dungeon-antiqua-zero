@@ -286,6 +286,7 @@ def execute_auto_recovery(
             growth = apply_menu_spell_proficiency_growth(
                 caster,
                 ProficiencyKind.SACRED,
+                party=party,
                 mp_spent=step.spell.mp,
                 proficiency_level_limit=proficiency_level_limit,
             )

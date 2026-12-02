@@ -358,7 +358,7 @@ class SpellMenuTest(unittest.TestCase):
 
     @patch("ui.spell_menu.play_se")
     @patch("ui.spell_menu.random.random", return_value=0.5)
-    def test_spell_use_animates_applied_proficiency_for_six_frames(
+    def test_spell_use_animates_proficiency_from_reserve_weapon_level_for_six_frames(
         self,
         _random_value: Mock,
         play_se: Mock,
@@ -372,7 +372,7 @@ class SpellMenuTest(unittest.TestCase):
         sacred = mock.member.proficiency(ProficiencyKind.SACRED)
         sacred.level = 1
         sacred.progress = 95
-        mock.member.proficiency(ProficiencyKind.KNIFE).level = 5
+        mock.party[5].proficiency(ProficiencyKind.AXE).level = 5
 
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.update(InputState(confirm=InputButton(True, True)))

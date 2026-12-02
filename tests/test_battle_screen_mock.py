@@ -5574,6 +5574,8 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertNotIn("FRUIT of STR", candidate_keys)
         self.assertNotIn("FRUIT of AGI", candidate_keys)
         self.assertNotIn("FRUIT of MAG", candidate_keys)
+        self.assertNotIn("EAN SI MEAT", candidate_keys)
+        self.assertNotIn("ELVEN'S ARCANUM", candidate_keys)
         self.assertNotIn("NECTOR", candidate_keys)
 
         mock.inventory_system.remove("BOOK of SLEEP")

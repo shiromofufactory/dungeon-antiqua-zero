@@ -217,12 +217,12 @@ class AutoRecoveryTest(unittest.TestCase):
                 self.assertEqual(overlay.result.proficiency_growths, {})
                 self.assertEqual(overlay.proficiency_windows, {})
 
-    def test_multiple_casts_recalculate_after_a_level_up_and_aggregate_growth(self) -> None:
+    def test_multiple_casts_use_reserve_weapon_level_and_recalculate_after_level_up(self) -> None:
         self.party[0].poisoned = self.party[5].poisoned = True
         healer = self.party[1]
         proficiency = healer.proficiency(ProficiencyKind.SACRED)
         proficiency.level, proficiency.progress = 2, 96
-        healer.proficiency(ProficiencyKind.SPEAR).level = 5
+        self.party[5].proficiency(ProficiencyKind.AXE).level = 5
         result = execute_auto_recovery(
             self.party,
             {"CURE": self.spells["CURE"]},

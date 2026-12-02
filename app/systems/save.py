@@ -21,8 +21,10 @@ if __package__ == "systems":
         BATTLE_PARTY_MEMBER_COUNT,
         ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
+        MAX_HP,
         MAX_INTERNAL_LEVEL,
         MAX_ABILITY,
+        MAX_MP,
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
         EquipmentSlot,
@@ -59,8 +61,10 @@ else:
         BATTLE_PARTY_MEMBER_COUNT,
         ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
+        MAX_HP,
         MAX_INTERNAL_LEVEL,
         MAX_ABILITY,
+        MAX_MP,
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
         EquipmentSlot,
@@ -605,6 +609,10 @@ def _restore_member(
             departure_level = _integer(state, "departure_level", f"member {key}")
             if not MIN_INTERNAL_LEVEL <= departure_level <= MAX_INTERNAL_LEVEL:
                 raise SaveSystemError(f"member {key}.departure_level is out of range")
+    max_hp_boost = _optional_non_negative_int(state, "max_hp_boost", f"member {key}", default=0)
+    max_mp_boost = _optional_non_negative_int(state, "max_mp_boost", f"member {key}", default=0)
+    if max_hp_boost > MAX_HP or max_mp_boost > MAX_MP:
+        raise SaveSystemError(f"member {key} max HP/MP boost is out of range")
     member = Member(
         definition,
         internal_level=internal_level,
@@ -615,6 +623,8 @@ def _restore_member(
         max_hp=_non_negative_int(state, "max_hp", f"member {key}"),
         mp=_non_negative_int(state, "mp", f"member {key}"),
         max_mp=_non_negative_int(state, "max_mp", f"member {key}"),
+        max_hp_boost=max_hp_boost,
+        max_mp_boost=max_mp_boost,
         formation_row=formation_row,
         poisoned=_required_bool(state, "poisoned", f"member {key}"),
         paralyzed=_required_bool(state, "paralyzed", f"member {key}"),
@@ -739,7 +749,7 @@ def _optional_non_negative_int(
     *,
     default: int,
 ) -> int:
-    """Restore an additive v1 field while accepting saves written earlier."""
+    """Restore an optional field while accepting saves written earlier."""
 
     if key not in value:
         return default
@@ -1099,6 +1109,10 @@ def _serialize_member(member: Member) -> dict[str, object]:
             slot.value: item_key
             for slot, item_key in member.event_equipment_overrides.items()
         }
+    if member.max_hp_boost:
+        document["max_hp_boost"] = member.max_hp_boost
+    if member.max_mp_boost:
+        document["max_mp_boost"] = member.max_mp_boost
     return document
 
 

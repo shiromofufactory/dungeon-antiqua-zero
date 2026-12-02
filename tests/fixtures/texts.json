@@ -895,6 +895,12 @@
     "text_key": "status.magic", "text_ja": "まりょく", "text_en": "ＭＡＧ", "text_zhcn": "魔力"
   },
   {
+    "text_key": "status.max_hp", "text_ja": "さいだいＨＰ", "text_en": "Max HP", "text_zhcn": "最大生命值"
+  },
+  {
+    "text_key": "status.max_mp", "text_ja": "さいだいＭＰ", "text_en": "Max MP", "text_zhcn": "最大魔力值"
+  },
+  {
     "text_key": "status.ok", "text_ja": "ＯＫ", "text_en": "OK", "text_zhcn": "ＯＫ"
   },
   {
