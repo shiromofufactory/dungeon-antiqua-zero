@@ -247,9 +247,13 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_flag", f"{command_path}.flag_id", f"宣言されていないフラグです: {flag_id}")
             elif command_type == "clear_flag" and flag_id in PERMANENT_EVENT_FLAGS:
                 _diagnostic(diagnostics, "error", "permanent_flag", f"{command_path}.flag_id", f"解除できないフラグです: {flag_id}")
-        elif command_type in ("join_party", "leave_party", "set_party_departure_lock"):
+        elif command_type in ("join_party", "leave_party", "set_party_departure_lock", "set_hideout_eligibility"):
             fields = {"command", "character_key"}
-            if command_type == "set_party_departure_lock":
+            if command_type == "set_hideout_eligibility":
+                fields.add("eligible")
+                if not isinstance(command.get("eligible"), bool):
+                    _diagnostic(diagnostics, "error", "invalid_hideout_eligibility", f"{command_path}.eligible", "アジト編成可能はtrueかfalseで指定してください。")
+            elif command_type == "set_party_departure_lock":
                 fields.add("locked")
                 if not isinstance(command.get("locked"), bool):
                     _diagnostic(diagnostics, "error", "invalid_departure_lock", f"{command_path}.locked", "離脱不可はtrueかfalseで指定してください。")

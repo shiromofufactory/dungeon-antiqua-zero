@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock
 
+from event_flags import HIDEOUT_ENABLED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
@@ -153,15 +154,19 @@ class DebugMenuOverlayTest(unittest.TestCase):
             [
                 ("encounter", 9), ("teleport", 12), ("shop", 15),
                 ("party_level", 21), ("gold", 24), ("items", 27),
-                ("members", 30), ("member_status", 33), ("event_flags", 36),
-                ("monster_level", 42),
+                ("members", 30), ("member_status", 33), ("hideout_flags", 36),
+                ("event_flags", 39), ("monster_level", 45),
             ],
         )
         self.assertEqual(self.screen.main_cursor.selected_key, "encounter")
         self.screen.main_cursor.select_key("shop")
         self.screen.update(InputState(navigation=Direction.DOWN))
         self.assertEqual(self.screen.main_cursor.selected_key, "party_level")
-        self.screen.main_cursor.select_key("event_flags")
+        self.screen.main_cursor.select_key("member_status")
+        self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(self.screen.main_cursor.selected_key, "hideout_flags")
+        self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(self.screen.main_cursor.selected_key, "event_flags")
         self.screen.update(InputState(navigation=Direction.DOWN))
         self.assertEqual(self.screen.main_cursor.selected_key, "monster_level")
         self.screen.update(InputState(navigation=Direction.UP))
@@ -177,12 +182,12 @@ class DebugMenuOverlayTest(unittest.TestCase):
              if text.x in (31, 34)],
             [
                 ("：", 31, 21), (format_number(self.editor.baseline_level), 34, 21),
-                ("：", 31, 39), (format_number(12345), 34, 39),
-                ("：", 31, 42), ("２", 34, 42),
+                ("：", 31, 42), (format_number(12345), 34, 42),
+                ("：", 31, 45), ("２", 34, 45),
             ],
         )
         self.assertIn(
-            ("しょうりすう", 6, 39),
+            ("しょうりすう", 6, 42),
             [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
         )
         self.assertIsNone(self.screen.numeric_entry)
@@ -195,7 +200,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
 
     def test_victory_count_is_zero_initially_and_refreshed_when_reopened(self) -> None:
         self.assertIn(
-            ("０", 34, 39),
+            ("０", 34, 42),
             [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
         )
         self.save_data.battle_count = 7
@@ -205,7 +210,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             fonts=self.screen.fonts, alert=self.alert,
         )
         self.assertIn(
-            ("７", 34, 39),
+            ("７", 34, 42),
             [(text.text, text.x, text.y) for text in reopened.main_window.texts],
         )
 
@@ -244,7 +249,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
                 self.assertEqual(self.screen.encounter_system.dynamic_monster_level(self.save_data), level)
                 self.assertEqual(self.save_data.monster_level, level)
                 self.assertIn(
-                    (format_number(level), 34, 42),
+                    (format_number(level), 34, 45),
                     [(text.text, text.x, text.y) for text in self.screen.main_window.texts],
                 )
 
@@ -287,7 +292,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             fonts=self.screen.fonts, alert=self.alert,
         )
         self.assertIn(
-            ("９", 34, 42),
+            ("９", 34, 45),
             [(text.text, text.x, text.y) for text in reopened.main_window.texts],
         )
 
@@ -318,7 +323,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
                         fonts=self.screen.fonts, alert=self.alert,
                     )
                     self.assertIn(
-                        ("８", 34, 42),
+                        ("８", 34, 45),
                         [(text.text, text.x, text.y) for text in reopened.main_window.texts],
                     )
                     self.assertEqual(
@@ -357,6 +362,66 @@ class DebugMenuOverlayTest(unittest.TestCase):
         )
         self.screen.update(self.cancel())
         self.assertTrue(self.screen.update(self.cancel()))
+
+    def test_hideout_flags_show_names_and_save_individual_changes_across_pages(self) -> None:
+        self.save_data.event_flags.add(HIDEOUT_ENABLED)
+        self.save_data.departure_locked_character_keys.add("Iris")
+        self.save_data.hideout_eligible_character_keys.add("Fiora")
+        self.screen.main_cursor.select_key("hideout_flags")
+        self.screen.update(self.confirm())
+        menu = self.screen.flag_menu
+
+        def first_row() -> set[str]:
+            return {text.text for text in menu.window.texts if text.y == 7}
+
+        self.assertEqual(menu.flag_ids, tuple(record["name_en"] for record in load_mock_character_records()))
+        self.assertEqual(first_row(), {"フィオラ", DEBUG_TEXT.flag_on})
+        self.screen.update(self.confirm())
+        self.assertEqual(first_row(), {"フィオラ", DEBUG_TEXT.flag_off})
+        self.screen.update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(menu.cursor.selected_key, "Iris")
+        self.assertEqual(first_row(), {"イリス", DEBUG_TEXT.flag_off})
+        self.screen.update(self.confirm())
+        self.assertEqual(first_row(), {"イリス", DEBUG_TEXT.flag_on})
+        self.assertFalse(self.editor.has_joined("Iris"))
+
+        self.assertFalse(self.screen.update(self.cancel()))
+        self.assertEqual(self.screen.main_cursor.selected_key, "hideout_flags")
+        self.assertEqual(self.save_data.event_flags, {HIDEOUT_ENABLED})
+        self.assertEqual(self.save_data.departure_locked_character_keys, {"Iris"})
+        document = create_save_document(
+            save_data=self.save_data, active_party=self.screen.party,
+            character_states=self.editor.character_states, inventory=self.inventory, playthrough=True,
+        )
+        restored = restore_save_document(
+            document, character_records=load_mock_character_records(),
+            items=load_mock_items(), skills=load_mock_skills(),
+        )
+        self.assertEqual(restored.save_data.hideout_eligible_character_keys, {"Iris"})
+
+    def test_debug_recruitment_sets_hideout_flag_before_later_manual_edit(self) -> None:
+        self.save_data.event_flags.add(HIDEOUT_ENABLED)
+        self.screen.main_cursor.select_key("members")
+        self.screen.update(self.confirm())
+        for _ in range(5):
+            self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(self.screen.member_cursor.selected_key, "Dain")
+        self.screen.update(self.confirm())
+        self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(self.screen.member_cursor.selected_key, "Cress")
+        self.screen.update(self.confirm())
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Cress"})
+
+        self.screen.update(self.cancel())
+        self.screen.main_cursor.select_key("hideout_flags")
+        self.screen.update(self.confirm())
+        for _ in range(6):
+            self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(self.screen.flag_menu.cursor.selected_key, "Cress")
+        self.screen.update(self.confirm())
+        self.screen.update(self.cancel())
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, set())
+        self.assertIn("Cress", {member.definition.key for member in self.screen.party})
 
     def test_encounter_options_wrap_and_persist_after_cancel_and_reopen(self) -> None:
         self.screen.main_cursor.select_key("encounter")

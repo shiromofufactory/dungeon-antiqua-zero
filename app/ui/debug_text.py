@@ -76,6 +76,7 @@ class DebugText:
     encounter_start: str = "バトル開始"
     encounter_change_guide: str = "←→／決定：設定変更"
     event_flags: str = "イベントフラグ"
+    hideout_flags: str = "アジト編成フラグ"
     no_event_flags: str = "フラグが　ありません"
     flag_on: str = "ＯＮ"
     flag_off: str = "ＯＦＦ"

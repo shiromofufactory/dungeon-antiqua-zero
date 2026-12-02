@@ -8,7 +8,7 @@ from debug_dungeon import HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoi
 from input import InputState
 from localization import Localizer, format_number
 from resources import play_se
-from state import Language
+from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
 from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, WindowFactory
@@ -16,14 +16,14 @@ from ui.debug_text import DEBUG_TEXT
 
 
 class DebugDungeonScene:
-    def __init__(self, *, dungeon: DebugDungeon, party, event_flags: set[str], settings, fonts, texts, items,
+    def __init__(self, *, dungeon: DebugDungeon, party, save_data: SaveData, settings, fonts, texts, items,
                  treasure_system, on_battle: Callable[[DungeonStep], bool],
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
                  on_simple_event: Callable[[str], bool] | None = None) -> None:
         self.progress = DungeonProgress(dungeon)
         self.party = party
-        self.event_flags = event_flags
+        self.save_data = save_data
         self.settings = settings
         self.fonts = fonts
         self.texts = texts
@@ -50,7 +50,7 @@ class DebugDungeonScene:
     def _event_battle_cleared(self) -> bool:
         step = self.progress.current
         return bool(step is not None and step.type == "event_battle"
-                    and step.flag_id is not None and step.flag_id in self.event_flags)
+                    and step.flag_id is not None and step.flag_id in self.save_data.event_flags)
 
     def resume(self, checkpoint: DungeonCheckpoint) -> None:
         self.progress = DungeonProgress.from_checkpoint(self.dungeon, checkpoint)
@@ -139,7 +139,7 @@ class DebugDungeonScene:
         self.waiting_for_battle = False
         step = self.progress.current
         if victory and step.type == "event_battle" and step.flag_id is not None:
-            set_event_flag(step.flag_id, self.event_flags, self.party)
+            set_event_flag(step.flag_id, self.save_data, self.party)
         self.progress.complete()
         self.notice = DEBUG_TEXT.dungeon_battle_finished
         self.refresh()

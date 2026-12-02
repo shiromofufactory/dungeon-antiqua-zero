@@ -197,7 +197,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
     def scene(self, data=None):
         return DebugDungeonScene(
             dungeon=parse_dungeons(data or source())[0], party=self.party,
-            event_flags=self.save_data.event_flags,
+            save_data=self.save_data,
             settings=self.settings, fonts=self.fonts, texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             items=self.items, treasure_system=self.treasures,
             on_battle=self.battle, on_event=self.event, on_menu=self.menu, on_exit=self.exit, alert=Mock(),

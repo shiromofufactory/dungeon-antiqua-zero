@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from event_flags import HIDEOUT_ENABLED
 from input import Direction, InputAction, InputDevice, InputState
 from item import Item
 from localization import Localizer, ascii_to_fullwidth, format_number
@@ -52,6 +53,7 @@ MAIN_ITEM_KEYS = (
     "items",
     "members",
     "member_status",
+    "hideout_flags",
     "event_flags",
     "battle_count",
     "monster_level",
@@ -385,6 +387,7 @@ class DebugMenuOverlay:
             "shop": DEBUG_TEXT.shop,
             "encounter": DEBUG_TEXT.encounter,
             "event_flags": DEBUG_TEXT.event_flags,
+            "hideout_flags": DEBUG_TEXT.hideout_flags,
             "battle_count": DEBUG_TEXT.battle_count,
             "monster_level": DEBUG_TEXT.monster_level,
         }
@@ -485,6 +488,9 @@ class DebugMenuOverlay:
             self.editor.toggle_member(key)
         except DebugPartyError:
             self.alert.start()
+        else:
+            if HIDEOUT_ENABLED in self.save_data.event_flags and key in self.editor.selected_keys:
+                self.save_data.hideout_eligible_character_keys.add(key)
         self._build_member_window()
 
     def _build_member_status_list_window(self) -> None:
@@ -1279,7 +1285,7 @@ class DebugMenuOverlay:
             if self.flag_menu.update(input_state):
                 self.flag_menu = None
                 self.phase = DebugMenuPhase.MAIN
-                self._build_main_window(selected_key="event_flags")
+                self._build_main_window(selected_key=self.main_cursor.selected_key)
             return False
         if self.phase is DebugMenuPhase.ITEMS:
             self._update_items(input_state)
@@ -1336,10 +1342,17 @@ class DebugMenuOverlay:
                 self._open_teleport()
             elif key == "shop":
                 self._open_shops()
-            elif key == "event_flags":
+            elif key in ("event_flags", "hideout_flags"):
+                character_names = None
+                if key == "hideout_flags":
+                    character_names = {
+                        definition.key: definition.localized_name(self.localizer)
+                        for definition in self.editor.candidate_definitions
+                    }
                 self.flag_menu = DebugFlagsOverlay(
                     flag_ids=self.flag_ids, save_data=self.save_data,
                     fonts=self.fonts, alert=self.alert, party=self.party,
+                    character_names=character_names,
                 )
                 self.phase = DebugMenuPhase.EVENT_FLAGS
             elif key == "encounter":

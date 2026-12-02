@@ -1,6 +1,6 @@
-"""Development-only event flag editor with a paged catalog."""
+"""Development-only flag editor with a paged catalog."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from input import Direction, InputAction, InputDevice, InputState
 from member import Member
@@ -21,6 +21,7 @@ FLAGS_PER_PAGE = 10
 FLAG_FIRST_Y = 7
 FLAG_ROW_HEIGHT = 3
 FLAG_ID_VISIBLE_CHARS = 27
+CHARACTER_NAME_VISIBLE_CHARS = 19
 FLAG_DETAIL_LINE_CHARS = 36
 
 
@@ -31,8 +32,10 @@ class DebugFlagsOverlay:
         self, *, flag_ids: Iterable[str], save_data: SaveData,
         fonts: FontResources, alert: object,
         party: Sequence[Member] = (),
+        character_names: Mapping[str, str] | None = None,
     ) -> None:
-        self.flag_ids = tuple(sorted(flag_ids))
+        self._character_names = character_names
+        self.flag_ids = tuple(sorted(flag_ids) if character_names is None else character_names)
         self.save_data = save_data
         self.party = party
         self.alert = alert
@@ -55,20 +58,27 @@ class DebugFlagsOverlay:
         return self.flag_ids[start : start + FLAGS_PER_PAGE]
 
     def _build_window(self) -> None:
+        names = self._character_names
+        if names is None:
+            title, enabled = DEBUG_TEXT.event_flags, self.save_data.event_flags
+            label_texts, label_limit = self.id_texts, FLAG_ID_VISIBLE_CHARS
+        else:
+            title, enabled = DEBUG_TEXT.hideout_flags, self.save_data.hideout_eligible_character_keys
+            label_texts, label_limit = self.texts, CHARACTER_NAME_VISIBLE_CHARS
         placements = [
-            self.texts.create(DEBUG_TEXT.event_flags, 4, 3),
+            self.texts.create(title, 4, 3),
             self.texts.create(DEBUG_TEXT.flag_page(self.page + 1, self.page_count), 44, 3),
         ]
         targets = []
         for row, flag_id in enumerate(self.visible_flags):
             y = FLAG_FIRST_Y + row * FLAG_ROW_HEIGHT
-            display_id = flag_id
-            if len(display_id) > FLAG_ID_VISIBLE_CHARS:
-                display_id = display_id[: FLAG_ID_VISIBLE_CHARS - 3] + "..."
+            label = flag_id if names is None else names[flag_id]
+            if len(label) > label_limit:
+                label = label[:label_limit - 3] + "..."
             placements.extend((
-                self.id_texts.create(display_id, 8, y),
+                label_texts.create(label, 8, y),
                 self.texts.create(
-                    DEBUG_TEXT.flag_on if flag_id in self.save_data.event_flags
+                    DEBUG_TEXT.flag_on if flag_id in enabled
                     else DEBUG_TEXT.flag_off,
                     50, y,
                 ),
@@ -121,12 +131,14 @@ class DebugFlagsOverlay:
                 self.alert.start()
             else:
                 flag_id = self.cursor.selected_key
-                if flag_id in self.save_data.event_flags:
+                if self._character_names is not None:
+                    self.save_data.hideout_eligible_character_keys.symmetric_difference_update((flag_id,))
+                elif flag_id in self.save_data.event_flags:
                     if not clear_event_flag(flag_id, self.save_data.event_flags):
                         self.alert.start()
                         return False
                 else:
-                    set_event_flag(flag_id, self.save_data.event_flags, self.party)
+                    set_event_flag(flag_id, self.save_data, self.party)
                 self._build_window()
         elif self.window.update(input_state.navigation) and self.cursor is not None:
             self.row = self.visible_flags.index(self.cursor.selected_key)

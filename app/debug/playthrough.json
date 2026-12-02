@@ -863,11 +863,6 @@
               },
               "then": [
                 {
-                  "command": "set_party_departure_lock",
-                  "character_key": "Sylpha",
-                  "locked": false
-                },
-                {
                   "command": "set_flag",
                   "flag_id": "silvalia.event_3"
                 }
@@ -1176,15 +1171,20 @@
               "character_key": "Ragna"
             },
             {
+              "command": "set_flag",
+              "flag_id": "progress.hideout_enabled"
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Alphard",
+              "eligible": true
+            },
+            {
               "command": "leave_all_sub_pcs"
             },
             {
               "command": "set_party_member_limit",
               "limit": 5
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "progress.hideout_enabled"
             },
             {
               "command": "replace_npc_equipment",
@@ -1919,11 +1919,6 @@
                 {
                   "command": "leave_party",
                   "character_key": "Elika"
-                },
-                {
-                  "command": "set_party_departure_lock",
-                  "character_key": "Elika",
-                  "locked": false
                 },
                 {
                   "command": "message",

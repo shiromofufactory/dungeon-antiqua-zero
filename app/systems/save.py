@@ -12,13 +12,14 @@ if __package__ == "systems":
     from debug_dungeon import DungeonCheckpoint, DebugDungeonDataError
     from battle_command_memory import BattleCommandMemory
     from battle_commands import BattleCommand
-    from event_flags import FIORA_AWAKENED
+    from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED
     from field import FieldPosition
     from input import Direction
     from member import (
         Ability,
         AbilityBonuses,
         BATTLE_PARTY_MEMBER_COUNT,
+        ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
         MAX_INTERNAL_LEVEL,
         MAX_ABILITY,
@@ -49,13 +50,14 @@ else:
     from ..debug_dungeon import DungeonCheckpoint, DebugDungeonDataError
     from ..battle_command_memory import BattleCommandMemory
     from ..battle_commands import BattleCommand
-    from ..event_flags import FIORA_AWAKENED
+    from ..event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED
     from ..field import FieldPosition
     from ..input import Direction
     from ..member import (
         Ability,
         AbilityBonuses,
         BATTLE_PARTY_MEMBER_COUNT,
+        ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
         MAX_INTERNAL_LEVEL,
         MAX_ABILITY,
@@ -382,6 +384,19 @@ def restore_save_document(
     )
     if format_version < 3:
         map_id = _migrate_village_ids(save_data, map_id)
+    if "hideout_eligible_character_keys" in party_document:
+        label = "party.hideout_eligible_character_keys"
+        eligible_keys = _string_set(party_document["hideout_eligible_character_keys"], label)
+        if unknown := eligible_keys - records_by_key.keys():
+            raise SaveSystemError(f"{label} has unknown characters: {sorted(unknown)}")
+        save_data.hideout_eligible_character_keys = eligible_keys
+    elif HIDEOUT_ENABLED in save_data.event_flags:
+        save_data.hideout_eligible_character_keys.update(active_keys)
+        # Old playthrough data could leave Elika waiting at the hideout with her lock cleared.
+        elika = character_states.get(ELIKA_CHARACTER_KEY)
+        if playthrough and elika is not None and elika.has_joined:
+            save_data.hideout_eligible_character_keys.add(ELIKA_CHARACTER_KEY)
+            save_data.departure_locked_character_keys.add(ELIKA_CHARACTER_KEY)
     # Reuse the writer's aggregate invariants after every value has been restored.
     create_save_document(
         save_data=save_data,
@@ -933,6 +948,7 @@ def create_save_document(
             "active_character_keys": list(active_keys),
             "character_states": serialized_states,
             "departure_locked_character_keys": sorted(save_data.departure_locked_character_keys),
+            "hideout_eligible_character_keys": sorted(save_data.hideout_eligible_character_keys),
         },
         "inventory": {
             "quantities": {

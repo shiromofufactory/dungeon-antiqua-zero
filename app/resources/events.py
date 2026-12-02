@@ -160,6 +160,14 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 or ("optional" in fields and not isinstance(command["optional"], bool))
             ):
                 return False
+        elif command_type == "set_hideout_eligibility":
+            if (
+                set(command) != {"command", "character_key", "eligible"}
+                or not isinstance(command["character_key"], str)
+                or not command["character_key"]
+                or not isinstance(command["eligible"], bool)
+            ):
+                return False
         elif command_type == "add_skill":
             if (
                 set(command) != {"command", "character_key"}

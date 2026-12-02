@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        FIORA_CHARACTER_KEY,
+        ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -18,7 +18,7 @@ if __package__ == "systems":
 else:
     from ..item import Item
     from ..member import (
-        FIORA_CHARACTER_KEY,
+        ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -169,6 +169,17 @@ class PartySystem:
         else:
             departure_locked_character_keys.discard(character_key)
 
+    def set_hideout_eligibility(
+        self, character_key: str, *, eligible: bool, hideout_eligible_character_keys: set[str],
+    ) -> None:
+        self._require_character(character_key)
+        if not isinstance(eligible, bool):
+            raise TypeError("hideout eligibility must be a boolean")
+        if eligible:
+            hideout_eligible_character_keys.add(character_key)
+        else:
+            hideout_eligible_character_keys.discard(character_key)
+
     def can_leave_voluntarily(
         self, character_key: str, departure_locked_character_keys: Collection[str],
     ) -> bool:
@@ -280,23 +291,30 @@ class PartySystem:
             )
             self._complete_departures(departing, remaining)
 
-    def trial_party_candidates(self, departure_locked_character_keys: Collection[str]) -> tuple[Member, ...]:
+    def trial_party_candidates(
+        self, hideout_eligible_character_keys: Collection[str],
+        departure_locked_character_keys: Collection[str],
+    ) -> tuple[Member, ...]:
         active_keys = tuple(member.definition.key for member in self._active_party)
         ordered_keys = (*active_keys, *(key for key in self._records if key not in active_keys))
         return tuple(
             member for key in ordered_keys
-            if (member := self._character_states.get(key)) is not None
+            if key in hideout_eligible_character_keys
+            and (member := self._character_states.get(key)) is not None
             and member.has_joined
-            and self.can_leave_voluntarily(key, departure_locked_character_keys)
+            and (self.can_leave_voluntarily(key, departure_locked_character_keys)
+                 or (key == ELIKA_CHARACTER_KEY and key not in active_keys))
         )
 
     def trial_party_fixed_keys(
-        self, departure_locked_character_keys: Collection[str], *, member_limit: int,
+        self, hideout_eligible_character_keys: Collection[str],
+        departure_locked_character_keys: Collection[str], *, member_limit: int,
     ) -> tuple[str, ...]:
         keys = (FIORA_CHARACTER_KEY, *(
             member.definition.key for member in self._active_party
             if member.definition.key != FIORA_CHARACTER_KEY
-            and member.definition.key in departure_locked_character_keys
+            and (member.definition.key in departure_locked_character_keys
+                 or member.definition.key not in hideout_eligible_character_keys)
         ))
         if len(keys) > member_limit:
             raise PartySystemError("too many fixed Dragon Trial members")
@@ -305,19 +323,26 @@ class PartySystem:
     def select_trial_party(
         self, companion_keys: tuple[str, ...], *, inventory: InventorySystem,
         shared_experience: int, proficiency_level_limit: int | None,
+        hideout_eligible_character_keys: Collection[str],
         departure_locked_character_keys: Collection[str], member_limit: int,
     ) -> bool:
         """Commit the trial roster after checking that all outgoing equipment can be returned."""
 
-        fixed_keys = self.trial_party_fixed_keys(departure_locked_character_keys, member_limit=member_limit)
+        fixed_keys = self.trial_party_fixed_keys(
+            hideout_eligible_character_keys, departure_locked_character_keys, member_limit=member_limit,
+        )
         eligible = {
-            member.definition.key for member in self.trial_party_candidates(departure_locked_character_keys)
+            member.definition.key for member in self.trial_party_candidates(
+                hideout_eligible_character_keys, departure_locked_character_keys,
+            )
         }
         selected = set(companion_keys)
         if (len(fixed_keys) + len(companion_keys) > member_limit
                 or len(selected) != len(companion_keys)
                 or selected - eligible):
             raise PartySystemError("invalid Dragon Trial companions")
+        if eligible.intersection(departure_locked_character_keys) - selected:
+            raise PartySystemError("required Dragon Trial member is missing")
 
         keys = (*fixed_keys, *companion_keys)
         active = {member.definition.key: member for member in self._active_party}

@@ -136,6 +136,20 @@ class EventPipelineTest(unittest.TestCase):
         with self.assertRaises(EventResourceError):
             EventCatalog.from_document(document)
 
+    def test_hideout_eligibility_compiles_and_validates_the_character_and_boolean(self) -> None:
+        source = sample_source()
+        command = {"command": "set_hideout_eligibility", "character_key": "Alvan", "eligible": False}
+        source["events"][0]["commands"] = [command]
+        document = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, (command,))
+
+        command.update(character_key="Unknown", eligible=1)
+        diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual({item.code for item in diagnostics}, {"unknown_character", "invalid_hideout_eligibility"})
+        document["events"]["sample.greeting"]["commands"][0]["eligible"] = 1
+        with self.assertRaises(EventResourceError):
+            EventCatalog.from_document(document)
+
     def test_sub_pc_limit_and_recruitment_message_compile_and_validate(self) -> None:
         source = sample_source()
         limit = {"command": "set_sub_pc_limit", "delta": 0}

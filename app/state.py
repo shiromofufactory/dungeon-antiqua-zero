@@ -331,6 +331,7 @@ class SaveData:
     forged_item_keys: set[str] = field(default_factory=set)
     departure_locked_character_keys: set[str] = field(default_factory=set)
     party_member_limit: int = MAX_PARTY_MEMBER_COUNT
+    hideout_eligible_character_keys: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         for name in (
@@ -379,6 +380,10 @@ class SaveData:
             isinstance(key, str) and key for key in self.departure_locked_character_keys
         ):
             raise TypeError("departure_locked_character_keys must be a set of character keys")
+        if not isinstance(self.hideout_eligible_character_keys, set) or not all(
+            isinstance(key, str) and key for key in self.hideout_eligible_character_keys
+        ):
+            raise TypeError("hideout_eligible_character_keys must be a set of character keys")
         if not isinstance(self.opened_treasures, set) or not all(
             isinstance(value, tuple)
             and len(value) == 2

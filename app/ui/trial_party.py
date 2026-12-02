@@ -5,7 +5,7 @@ from typing import Literal
 
 from input import Direction, InputState
 from localization import Localizer
-from member import FIORA_CHARACTER_KEY, Member
+from member import Member
 from rendering import PaletteShifter
 from resources import FontResources
 from state import Settings
@@ -25,20 +25,21 @@ CANDIDATE_WINDOW_GRID = (
 )
 CANDIDATE_COLUMNS = (3, 23, 43)
 ACTION_ROW = 28
-DISPLAYED_FIXED_CHARACTER_KEYS = frozenset((FIORA_CHARACTER_KEY, "Elika"))
 
 
 class TrialPartyOverlay:
     def __init__(
         self, *, fixed_members: tuple[Member, ...], candidates: tuple[Member, ...],
         active_keys: tuple[str, ...], on_invalid_action: Callable[[], None],
+        visible_fixed_keys: frozenset[str], required_candidate_keys: frozenset[str],
         member_limit: int, settings: Settings, fonts: FontResources, texts: TextCatalog, faces: object,
         palette_shifter: PaletteShifter | None = None,
     ) -> None:
         self._fixed_members = fixed_members
         self._listed_fixed_members = tuple(
-            member for member in fixed_members if member.definition.key in DISPLAYED_FIXED_CHARACTER_KEYS
+            member for member in fixed_members if member.definition.key in visible_fixed_keys
         )
+        self._required_candidate_keys = required_candidate_keys
         self._candidates = candidates
         self._members = {member.definition.key: member for member in candidates}
         self._companion_limit = member_limit - len(fixed_members)
@@ -73,7 +74,7 @@ class TrialPartyOverlay:
         for index, member in enumerate((*self._listed_fixed_members, *self._candidates)):
             key = member.definition.key
             fixed = index < len(self._listed_fixed_members)
-            color = POSITIVE_COLOR if fixed else DEFAULT_TEXT_COLOR
+            color = POSITIVE_COLOR if fixed or key in self._required_candidate_keys else DEFAULT_TEXT_COLOR
             row, column = divmod(index, len(CANDIDATE_COLUMNS))
             x, y = CANDIDATE_COLUMNS[column], 1 + row * 4
             if fixed or key in self._selected:
@@ -110,10 +111,16 @@ class TrialPartyOverlay:
         if input_state.confirm.triggered:
             key = self.cursor.selected_key
             if key == "confirm":
+                if self._required_candidate_keys.difference(self._selected):
+                    self._on_invalid_action()
+                    return None
                 return tuple(self._selected)
             if key == "cancel":
                 return False
             if key in self._selected:
+                if key in self._required_candidate_keys:
+                    self._on_invalid_action()
+                    return None
                 self._selected.remove(key)
             elif key not in self._members or len(self._selected) >= self._companion_limit:
                 self._on_invalid_action()

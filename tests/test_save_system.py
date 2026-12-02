@@ -69,7 +69,7 @@ class SaveSystemTest(unittest.TestCase):
         fiora = initial.active_party[0]
         knife = fiora.proficiency(ProficiencyKind.KNIFE)
         knife.level, knife.progress = 8, 99
-        set_event_flag(FIORA_AWAKENED, initial.save_data.event_flags, initial.active_party)
+        set_event_flag(FIORA_AWAKENED, initial.save_data, initial.active_party)
         knife.add_progress(25)
         initial.save_data.event_flags.add(REVIVE2_UNSEALED)
 
@@ -896,6 +896,7 @@ class SaveSystemTest(unittest.TestCase):
                 key, shared_experience=initial.save_data.experience,
                 sub_pc_limit=initial.save_data.sub_pc_limit, send_overflow_to_hideout=True,
             )
+        initial.save_data.hideout_eligible_character_keys.update({"Fiora", "Kasumi", "Iris"})
         document = create_save_document(
             save_data=initial.save_data, active_party=party.active_party,
             character_states=party.character_states, inventory=initial.inventory,
@@ -903,10 +904,40 @@ class SaveSystemTest(unittest.TestCase):
         )
         loaded = restore_save_document(document, **catalog)
         self.assertIn(HIDEOUT_ENABLED, loaded.save_data.event_flags)
+        self.assertEqual(document["party"]["hideout_eligible_character_keys"], ["Fiora", "Iris", "Kasumi"])
+        self.assertEqual(loaded.save_data.hideout_eligible_character_keys, {"Fiora", "Iris", "Kasumi"})
         self.assertEqual([m.definition.key for m in loaded.active_party], ["Fiora", "Cerion", "Liza"])
         waiting = loaded.character_states["Kasumi"]
         self.assertTrue(waiting.has_joined)
         self.assertEqual(waiting.departure_level, party.character_states["Kasumi"].departure_level)
+
+    def test_missing_hideout_eligibility_migrates_old_playthrough_and_keeps_explicit_values(self) -> None:
+        catalog = {"character_records": load_mock_character_records(), "items": self.items, "skills": self.skills}
+        members = load_mock_party(self.items, self.skills, character_keys=("Fiora", "Elika", "Cress"))
+        for member in members[1:]:
+            member.record_departure()
+        document = create_save_document(
+            save_data=SaveData(event_flags={HIDEOUT_ENABLED}), active_party=members[:1],
+            character_states={member.definition.key: member for member in members},
+            inventory=InventorySystem(self.items), playthrough=True,
+        )
+        explicit = restore_save_document(document, **catalog).save_data
+        self.assertEqual(explicit.hideout_eligible_character_keys, set())
+        self.assertNotIn("Elika", explicit.departure_locked_character_keys)
+
+        for value in (None, [1], ["Elika", "Elika"], ["Unknown"]):
+            with self.subTest(value=value):
+                document["party"]["hideout_eligible_character_keys"] = value
+                with self.assertRaisesRegex(SaveSystemError, "party.hideout_eligible_character_keys"):
+                    restore_save_document(document, **catalog)
+        del document["party"]["hideout_eligible_character_keys"]
+        legacy = restore_save_document(document, **catalog).save_data
+        self.assertEqual(legacy.hideout_eligible_character_keys, {"Fiora", "Elika"})
+        self.assertIn("Elika", legacy.departure_locked_character_keys)
+
+        document["event_flags"] = []
+        before_unlock = restore_save_document(document, **catalog).save_data
+        self.assertEqual(before_unlock.hideout_eligible_character_keys, set())
 
     def test_invalid_saved_monster_levels_are_rejected(self) -> None:
         for value in (None, True, "2", 2.0, -1, 0, 1, 10):

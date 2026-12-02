@@ -223,6 +223,22 @@ test('both event editors offer the Dragon Trial party command without arguments'
   }
 });
 
+test('both event editors can turn hideout eligibility off and undo the change', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers, state } = editor(isPlaythrough);
+    state.catalogs.character_keys = ['Elika', 'Cress'];
+    const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'set_hideout_eligibility');
+    assert.deepEqual(command(), {command: 'set_hideout_eligibility', character_key: 'Elika', eligible: true});
+    assert.match(context.renderCommand(command(), '0', '', 0), /data-command-field="eligible" checked/);
+    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'eligible'}, checked: false}});
+    assert.equal(command().eligible, false);
+    context.undo();
+    assert.equal(command().eligible, true);
+  }
+});
+
 test('both event editors save bulk sub PC departure without any arguments', () => {
   for (const isPlaythrough of [false, true]) {
     const { context } = editor(isPlaythrough);

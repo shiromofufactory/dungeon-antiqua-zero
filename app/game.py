@@ -2552,7 +2552,7 @@ class Game:
             raise RuntimeError("debug dungeon transition has no selected dungeon")
         self.debug_dungeon_scene = DebugDungeonScene(
             dungeon=self.pending_debug_dungeon, party=self.party, settings=self.settings,
-            event_flags=self.save_data.event_flags,
+            save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
             on_battle=self._start_debug_dungeon_battle,
             on_event=self._start_field_event,
@@ -3865,6 +3865,8 @@ class Game:
                 self.event_message = TrialPartyOverlay(
                     fixed_members=effect.fixed_members, candidates=effect.candidates,
                     active_keys=effect.active_keys, on_invalid_action=self.alert.start,
+                    visible_fixed_keys=effect.visible_fixed_keys,
+                    required_candidate_keys=effect.required_candidate_keys,
                     member_limit=effect.member_limit,
                     settings=self.settings, fonts=self.fonts, texts=self.texts,
                     faces=self.faces, palette_shifter=self.palette_shifter,

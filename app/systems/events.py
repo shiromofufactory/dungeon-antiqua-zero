@@ -10,7 +10,7 @@ if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
-    from member import BATTLE_PARTY_MEMBER_COUNT, Member
+    from member import BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY, Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from resources.maps import MapDestination
     from skill import Skill
@@ -22,7 +22,7 @@ else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..member import BATTLE_PARTY_MEMBER_COUNT, Member
+    from ..member import BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY, Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..resources.maps import MapDestination
     from ..skill import Skill
@@ -93,6 +93,8 @@ class TrialPartyChoiceEffect:
     fixed_members: tuple[Member, ...]
     candidates: tuple[Member, ...]
     active_keys: tuple[str, ...]
+    visible_fixed_keys: frozenset[str]
+    required_candidate_keys: frozenset[str]
     command_path: str
     member_limit: int
 
@@ -338,6 +340,7 @@ class EventRunner:
         *, replace_character_key: str | None = None,
     ) -> JoinPartyReplacementEffect | None:
         party_member_limit = self.save_data.party_member_limit
+        hideout_enabled = HIDEOUT_ENABLED in self.save_data.event_flags
         try:
             joined = self.party.join(
                 character_key,
@@ -345,7 +348,7 @@ class EventRunner:
                 proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                 sub_pc_limit=self.save_data.sub_pc_limit,
                 party_member_limit=party_member_limit,
-                send_overflow_to_hideout=HIDEOUT_ENABLED in self.save_data.event_flags,
+                send_overflow_to_hideout=hideout_enabled,
                 replace_character_key=replace_character_key,
                 departure_locked_character_keys=self.save_data.departure_locked_character_keys,
             )
@@ -361,6 +364,8 @@ class EventRunner:
                 message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
             )
         if joined:
+            if hideout_enabled:
+                self.save_data.hideout_eligible_character_keys.add(character_key)
             self.inventory.record_equipment(
                 (self.party.character_states[character_key],)
             )
@@ -402,6 +407,7 @@ class EventRunner:
                     companion_keys, inventory=self.inventory,
                     shared_experience=self.save_data.experience,
                     proficiency_level_limit=self.launch_mode.proficiency_level_limit,
+                    hideout_eligible_character_keys=self.save_data.hideout_eligible_character_keys,
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                     member_limit=effect.member_limit,
                 ):
@@ -420,7 +426,7 @@ class EventRunner:
         try:
             if command_type == "set_flag":
                 set_event_flag(
-                    str(command["flag_id"]), self.save_data.event_flags,
+                    str(command["flag_id"]), self.save_data,
                     self.party.active_party,
                 )
                 return None
@@ -434,7 +440,10 @@ class EventRunner:
                 character_key = str(command["character_key"])
                 limit_message_id = command.get("limit_message_id")
                 if command.get("optional", False):
-                    if self.party.contains(character_key):
+                    if (
+                        character_key in self.save_data.hideout_eligible_character_keys
+                        or self.party.contains(character_key)
+                    ):
                         return None
                     return JoinPartyChoiceEffect(
                         candidate=self.party.preview_join(
@@ -467,14 +476,28 @@ class EventRunner:
             if command_type == "open_trial_party":
                 self._require_field(command_type)
                 locks = self.save_data.departure_locked_character_keys
+                eligible_keys = self.save_data.hideout_eligible_character_keys
                 member_limit = min(BATTLE_PARTY_MEMBER_COUNT, self.save_data.party_member_limit)
-                fixed_keys = self.party.trial_party_fixed_keys(locks, member_limit=member_limit)
+                fixed_keys = self.party.trial_party_fixed_keys(eligible_keys, locks, member_limit=member_limit)
                 fixed_members = tuple(self.party.character_states[key] for key in fixed_keys)
+                candidates = self.party.trial_party_candidates(eligible_keys, locks)
                 return TrialPartyChoiceEffect(
-                    fixed_members=fixed_members, candidates=self.party.trial_party_candidates(locks),
+                    fixed_members=fixed_members, candidates=candidates,
                     active_keys=tuple(member.definition.key for member in self.party.active_party),
+                    visible_fixed_keys=frozenset(
+                        eligible_keys.intersection(fixed_keys, (FIORA_CHARACTER_KEY, ELIKA_CHARACTER_KEY))
+                    ),
+                    required_candidate_keys=frozenset(
+                        member.definition.key for member in candidates if member.definition.key in locks
+                    ),
                     command_path=path, member_limit=member_limit,
                 )
+            if command_type == "set_hideout_eligibility":
+                self.party.set_hideout_eligibility(
+                    str(command["character_key"]), eligible=command["eligible"],
+                    hideout_eligible_character_keys=self.save_data.hideout_eligible_character_keys,
+                )
+                return None
             if command_type == "set_party_departure_lock":
                 self.party.set_departure_lock(
                     str(command["character_key"]), locked=command["locked"],

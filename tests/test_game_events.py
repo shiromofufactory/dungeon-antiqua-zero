@@ -548,6 +548,7 @@ class GameEventTriggerTest(unittest.TestCase):
         for member in members[5:]:
             member.record_departure()
         game.save_data.departure_locked_character_keys.update({"Elika", "Cerion", "Iris"})
+        game.save_data.hideout_eligible_character_keys.update(m.definition.key for m in members)
         game.party_system = PartySystem(
             character_records=load_mock_character_records(), items=items, skills=skills,
             active_party=game.party, character_states={m.definition.key: m for m in members},
@@ -627,7 +628,7 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNotNone(game.character_states["Sylpha"].departure_level)
         self.assertIsNone(game.character_states["Liza"].departure_level)
 
-    def test_trial_party_allows_leaving_elika_at_the_hideout_or_choosing_her_again(self) -> None:
+    def test_trial_party_alerts_until_required_elika_is_selected(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
         game.save_data.departure_locked_character_keys.add("Elika")
@@ -643,8 +644,8 @@ class GameEventTriggerTest(unittest.TestCase):
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [
                 {"id": "sample.leave", "name": "エリカ離脱", "commands": [
+                    {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
                     {"command": "leave_party", "character_key": "Elika"},
-                    {"command": "set_party_departure_lock", "character_key": "Elika", "locked": False},
                 ]},
                 {"id": "sample.trial", "name": "試練の編成", "commands": [
                     {"command": "open_trial_party"},
@@ -661,28 +662,34 @@ class GameEventTriggerTest(unittest.TestCase):
         overlay = game.event_message
         self.assertEqual(overlay.party_panel.visible_party, current_party)
         elika = next(text for text in overlay.candidate_window.texts if text.text == "エリカ")
-        self.assertEqual(elika.color, DEFAULT_TEXT_COLOR)
+        self.assertEqual(elika.color, POSITIVE_COLOR)
 
         overlay.cursor.select_key("confirm")
         game._update_event(confirm)
-        self.assertIsNone(game.event_runner)
+        self.assertIs(game.event_message, overlay)
+        game.alert.start.assert_called_once_with()
         self.assertEqual(game.party, current_party)
         self.assertFalse(game.party_system.contains("Elika"))
-        self.assertEqual(game.save_data.event_flags, {"sample.done"})
+        self.assertNotIn("sample.done", game.save_data.event_flags)
 
-        self.assertTrue(game._start_simple_event("sample.trial"))
-        overlay = game.event_message
+        overlay.cursor.select_key("Elika")
+        game._update_event(confirm)
+        self.assertEqual(game.alert.start.call_count, 2)
         overlay.cursor.select_key("Dain")
         game._update_event(confirm)
         overlay.cursor.select_key("Elika")
         game._update_event(confirm)
         self.assertEqual(overlay.cursor.selected_key, "confirm")
         self.assertEqual(game.party, current_party)
+        overlay.cursor.select_key("Elika")
+        game._update_event(confirm)
+        self.assertEqual(game.alert.start.call_count, 3)
+        overlay.cursor.select_key("confirm")
         game._update_event(confirm)
         self.assertIsNone(game.event_runner)
         self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Alvan", "Ragna", "Elika"])
-        self.assertNotIn("Elika", game.save_data.departure_locked_character_keys)
-        game.alert.start.assert_not_called()
+        self.assertIn("Elika", game.save_data.departure_locked_character_keys)
+        self.assertIn("sample.done", game.save_data.event_flags)
 
     def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
         game = game_for(None)

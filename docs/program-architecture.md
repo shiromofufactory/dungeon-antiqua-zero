@@ -1426,9 +1426,10 @@ EventRunnerは加入時に現在値を `PartySystem` へ渡し、`PartySystem` �
 EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満員のときの交代候補とイベントの任意離脱は
 同じ離脱可否を参照し、決定時にも照合する。
 試練の編成では、EventRunnerが固定メンバーと加入済み候補を効果で渡し、選択中の編成はOverlayが保持する。
-任意離脱不可メンバーを選択対象から外し、同行中のメンバーは編成案に固定で残す。
+`SaveData.hideout_eligible_character_keys` が編成可否を保持する。アジト解放時に同行中のキーを登録し、
+解放後の加入処理と個別変更コマンドが更新する。編成不可や任意離脱不可の同行者は編成案に固定で残す。
 Overlayは呪文画面と同じ `PartyStatusPanel` を使って現在の編成案を描画する。
-エリカの固定・任意は他の仲間と同じ任意離脱不可の状態で判断する。
+エリカが編成可能かつ任意離脱不可で離脱中なら、EventRunnerは選択必須の候補として渡す。
 確定時は `PartySystem` が編成を検証し、`InventorySystem` が離脱するNPCの装備をまとめて返却できることを確認してから、離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。

@@ -138,6 +138,7 @@ class ProficiencyAptitude(IntEnum):
 EnumValue = TypeVar("EnumValue", bound=StrEnum)
 
 FIORA_CHARACTER_KEY = "Fiora"
+ELIKA_CHARACTER_KEY = "Elika"
 BATTLE_PARTY_MEMBER_COUNT = 5
 MAX_MEMBER_SKILL_COUNT = 2
 MIN_INTERNAL_LEVEL = 1

@@ -552,6 +552,7 @@ class EventRunnerTest(unittest.TestCase):
         guest = self.party.character_states["Guest"]
         self.assertTrue(guest.has_joined)
         self.assertIsNotNone(guest.departure_level)
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Guest"})
         self.assertIn("sample.done", self.save_data.event_flags)
 
     def test_sub_pc_limit_deltas_apply_to_current_value_and_clamp_to_valid_range(self) -> None:
@@ -610,6 +611,7 @@ class EventRunnerTest(unittest.TestCase):
         for key in ("Elika", "Alvan", "Guest"):
             self.party.join(key)
         self.save_data.departure_locked_character_keys.update({"Elika", "Guest", "B", "Ragna"})
+        self.save_data.hideout_eligible_character_keys.update({"Fiora", "Elika", "Alvan", "Guest", "B", "C", "Ragna", "Unjoined"})
         self.save_data.sub_pc_limit = 2
         commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
         runner = self.runner(commands)
@@ -646,7 +648,7 @@ class EventRunnerTest(unittest.TestCase):
         effect = self.runner(commands).advance()
         self.assertIn("Ragna", {member.definition.key for member in effect.candidates})
 
-    def test_trial_party_makes_elika_optional_after_the_departure_event_unlocks_her(self) -> None:
+    def test_trial_party_requires_eligible_elika_to_be_selected_after_scripted_departure(self) -> None:
         self.party = PartySystem(
             character_records=(*self.records, character_record("Elika", "NPC")),
             items=self.items, skills={}, active_party=self.party.active_party,
@@ -654,6 +656,7 @@ class EventRunnerTest(unittest.TestCase):
         self.party.join("Elika")
         self.party.join("Alvan")
         self.save_data.departure_locked_character_keys.add("Elika")
+        self.runner([{"command": "set_flag", "flag_id": HIDEOUT_ENABLED}]).advance()
         commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
         runner = self.runner(commands)
         effect = runner.advance()
@@ -663,24 +666,21 @@ class EventRunnerTest(unittest.TestCase):
         runner.complete_trial_party(effect, companion_keys=None)
         self.assertIsNone(runner.advance())
 
-        self.runner([
-            {"command": "leave_party", "character_key": "Elika"},
-            {"command": "set_party_departure_lock", "character_key": "Elika", "locked": False},
-        ]).advance()
+        self.runner([{"command": "leave_party", "character_key": "Elika"}]).advance()
         runner = self.runner(commands)
         effect = runner.advance()
         self.assertNotIn(elika, effect.fixed_members)
         self.assertIn(elika, effect.candidates)
-        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan",)))
-        self.assertIsNone(runner.advance())
+        self.assertEqual(effect.required_candidate_keys, {"Elika"})
+        with self.assertRaisesRegex(EventRuntimeError, "required Dragon Trial member is missing"):
+            runner.complete_trial_party(effect, companion_keys=("Alvan",))
         self.assertFalse(self.party.contains("Elika"))
-        self.assertEqual(self.save_data.event_flags, {"sample.done"})
 
-        runner = self.runner(commands)
-        effect = runner.advance()
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan", "Elika")))
+        self.assertIsNone(runner.advance())
         self.assertIs(self.party.active_party[-1], elika)
-        self.assertNotIn("Elika", self.save_data.departure_locked_character_keys)
+        self.assertIn("Elika", self.save_data.departure_locked_character_keys)
+        self.assertIn(elika, self.runner(commands).advance().fixed_members)
 
     def test_trial_party_retries_without_partial_changes_when_npc_gear_cannot_be_returned(self) -> None:
         cap = item_record("CAP", equip_type="HEAD")
@@ -695,6 +695,7 @@ class EventRunnerTest(unittest.TestCase):
         for key in ("A", "B"):
             self.party.join(key)
             self.assertTrue(self.inventory.equip(self.party.character_states[key], EquipmentSlot.HEAD, cap))
+        self.runner([{"command": "set_flag", "flag_id": HIDEOUT_ENABLED}]).advance()
         self.assertTrue(self.inventory.add(cap, self.inventory.stack_limit(cap) - 1))
         before = self.party.active_party
         runner = self.runner([{"command": "open_trial_party"}])
@@ -768,6 +769,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(runner.is_complete)
         self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Alvan", "B"])
         self.assertEqual(self.save_data.event_flags, {HIDEOUT_ENABLED, "sample.done"})
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Fiora", "Alvan", "B", "C"})
         waiting = self.party.character_states["C"]
         self.assertTrue(waiting.has_joined)
         self.assertEqual(waiting.departure_level, waiting.internal_level)
@@ -778,6 +780,30 @@ class EventRunnerTest(unittest.TestCase):
                      {"command": "join_party", "character_key": "C"}]).advance()
         self.assertIs(self.party.active_party[-1], waiting)
         self.assertIsNone(waiting.departure_level)
+
+    def test_hideout_unlock_registers_current_party_and_allows_individual_changes(self) -> None:
+        self.party = PartySystem(
+            character_records=(*self.records, character_record("Guest", "NPC")),
+            items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Alvan")
+        self.party.join("Guest")
+        self.party.leave("Guest")
+        unlock = {"command": "set_flag", "flag_id": HIDEOUT_ENABLED}
+        open_trial = {"command": "open_trial_party"}
+        self.runner([unlock]).advance()
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Fiora", "Alvan"})
+        runner = self.runner([
+            {"command": "set_hideout_eligibility", "character_key": "Guest", "eligible": True},
+            {"command": "set_hideout_eligibility", "character_key": "Alvan", "eligible": False},
+            unlock,
+            open_trial,
+        ])
+        effect = runner.advance()
+        self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Fiora", "Guest"})
+        self.assertEqual([member.definition.key for member in effect.candidates], ["Guest"])
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Guest",)))
+        self.assertEqual([member.definition.key for member in self.party.active_party], ["Fiora", "Alvan", "Guest"])
 
     def test_mutates_state_and_waits_for_external_effects_in_order(self) -> None:
         runner = self.runner(
@@ -803,6 +829,28 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(runner.advance())
         self.assertTrue(runner.is_complete)
         self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_optional_join_skips_hideout_member_and_continues_the_event(self) -> None:
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        self.party.leave("Alvan")
+        self.save_data.hideout_eligible_character_keys.add("Alvan")
+
+        join = {"command": "join_party", "character_key": "Alvan"}
+        runner = self.runner([
+            {**join, "optional": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+
+        self.assertIsNone(runner.advance())
+        self.assertTrue(runner.is_complete)
+        self.assertEqual(self.save_data.event_flags, {"sample.done"})
+        self.assertFalse(self.party.contains("Alvan"))
+        self.assertIsNotNone(alvan.departure_level)
+
+        self.assertIsNone(self.runner([join]).advance())
+        self.assertIs(self.party.active_party[-1], alvan)
+        self.assertIsNone(alvan.departure_level)
 
     def test_optional_rejoin_previews_growth_and_applies_it_only_on_acceptance(self) -> None:
         self.party.join("Alvan")
