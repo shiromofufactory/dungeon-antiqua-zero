@@ -520,6 +520,10 @@
           {
             "type": "flag_set",
             "flag_id": "moutain_pass.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "fairy_village.event_3"
           }
         ]
       }
@@ -802,14 +806,51 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_not_set",
-            "flag_id": "lorewick.event_1"
+            "type": "all",
+            "conditions": [
+              {
+                "type": "any",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "riannor.event_2"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "lorewick.event_1"
+                  }
+                ]
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "silvalia.event_3"
+              }
+            ]
           },
           "then": [
             {
               "command": "join_party",
               "character_key": "Sylpha",
               "optional": true
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "riannor.event_2"
+              },
+              "then": [
+                {
+                  "command": "set_party_departure_lock",
+                  "character_key": "Sylpha",
+                  "locked": false
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "silvalia.event_3"
+                }
+              ],
+              "else": []
             }
           ],
           "else": []
@@ -1116,6 +1157,14 @@
               "command": "leave_all_sub_pcs"
             },
             {
+              "command": "set_party_member_limit",
+              "limit": 5
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "progress.hideout_enabled"
+            },
+            {
               "command": "replace_npc_equipment",
               "character_key": "Bartholome",
               "slot": "RIGHT",
@@ -1140,10 +1189,6 @@
             {
               "command": "set_flag",
               "flag_id": "riannor.event_2"
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "progress.hideout_enabled"
             },
             {
               "command": "force_field_move"
@@ -1639,6 +1684,66 @@
         {
           "command": "branch",
           "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "riannor.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "valens.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "not",
+                "condition": {
+                  "type": "member_in_party",
+                  "character_key": "Elika"
+                }
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "エリカを連れてきましょう"
+                  ]
+                },
+                {
+                  "command": "end_event"
+                }
+              ],
+              "else": []
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Elika",
+              "slot": "RIGHT",
+              "item_key": "MURASAME!"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "valens.event_2"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ドラゴンの秘宝であるムラサメを",
+                "エリカが譲り受けました",
+                "地下水路を通って試練の塔に",
+                "行けるようになりました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_not_set",
             "flag_id": "valens.event_1"
           },
@@ -1679,6 +1784,21 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "valens.event_2"
+          },
+          "then": [
+            {
+              "command": "join_party",
+              "character_key": "Vald",
+              "optional": true
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "VALENS_ARMORY"
         },
@@ -1692,6 +1812,48 @@
       "id": "dry_run.event_20",
       "name": "セレノス",
       "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "serenos.event_1"
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "party_size_below",
+                "count": 5
+              },
+              "then": [
+                {
+                  "command": "join_party",
+                  "character_key": "Rizel",
+                  "optional": false
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "serenos.event_1"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "リゼルが無理やり仲間に加わりました"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "リゼルに会いましたが、去っていきました"
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": []
+        },
         {
           "command": "recover_party"
         },
@@ -1715,6 +1877,36 @@
             {
               "command": "clear_flag",
               "flag_id": "moutain_pass.test_1"
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "member_in_party",
+                    "character_key": "Elika"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "fairy_village.event_3"
+                  }
+                ]
+              },
+              "then": [
+                {
+                  "command": "leave_party",
+                  "character_key": "Elika"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "エリカが抜けました",
+                    "シルヴァリアで待っています"
+                  ]
+                }
+              ],
+              "else": []
             }
           ],
           "else": [
@@ -1753,35 +1945,70 @@
       ]
     },
     {
-      "id": "dry_run.event_23",
-      "name": "妖精の里（壊滅後）",
+      "id": "dry_run.dragon_trial_complete",
+      "name": "ドラゴンの試練クリア",
       "commands": [
         {
-          "command": "join_party",
-          "character_key": "Cerion",
-          "optional": false
-        },
-        {
-          "command": "set_party_departure_lock",
-          "character_key": "Cerion",
-          "locked": false
-        },
-        {
-          "command": "set_sub_pc_limit",
-          "delta": 1
+          "command": "set_party_member_limit",
+          "limit": 6
         },
         {
           "command": "message",
           "text_ja": [
-            "セリオンに再開し、",
-            "妖精の長老に会いました",
-            "長老はフィオラとセリオンに最後の",
-            "プレゼントを贈って、消えてゆきました"
+            "ドラゴンの試練を終えました",
+            "パーティを6人まで編成できます"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_23",
+      "name": "妖精の里（壊滅後）",
+      "commands": [
         {
-          "command": "set_flag",
-          "flag_id": "eisental.event_1"
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "fairy_village.event_3"
+          },
+          "then": [
+            {
+              "command": "set_party_member_limit",
+              "limit": 6
+            },
+            {
+              "command": "join_party",
+              "character_key": "Cerion",
+              "optional": false
+            },
+            {
+              "command": "set_party_departure_lock",
+              "character_key": "Cerion",
+              "locked": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "セリオンに再開し、",
+                "妖精の長老に会いました",
+                "長老はフィオラとセリオンに最後の",
+                "プレゼントを贈って、消えてゆきました"
+              ]
+            },
+            {
+              "command": "add_skill",
+              "character_key": "Fiora"
+            },
+            {
+              "command": "add_skill",
+              "character_key": "Cerion"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "fairy_village.event_3"
+            }
+          ],
+          "else": []
         }
       ]
     }

@@ -10,7 +10,6 @@ if __package__ == "systems":
     from member import (
         FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
-        MAX_PARTY_MEMBER_COUNT,
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
@@ -19,13 +18,13 @@ if __package__ == "systems":
         required_experience_for_level,
     )
     from skill import Skill
+    from state import MAX_PARTY_MEMBER_COUNT
 else:
     from ..event_flags import FIORA_AWAKENED
     from ..item import Item
     from ..member import (
         FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
-        MAX_PARTY_MEMBER_COUNT,
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
@@ -34,6 +33,7 @@ else:
         required_experience_for_level,
     )
     from ..skill import Skill
+    from ..state import MAX_PARTY_MEMBER_COUNT
 
 MIN_OTHER_MEMBER_COUNT = 0
 MAX_OTHER_MEMBER_COUNT = MAX_PARTY_MEMBER_COUNT - 1

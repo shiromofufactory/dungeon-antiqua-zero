@@ -2431,7 +2431,6 @@ class BattleScene:
             *SPELL_WINDOW_GRID,
             (),
             thin_frame=True,
-            horizontal_navigation=True,
             opened=False,
         )
         spell_guide_window = windows.create(
@@ -5173,6 +5172,9 @@ class BattleScene:
                 self.spell_cursor.select_key(selected_key)
             except ValueError:
                 pass
+        self.spell_window.horizontal_navigation = (
+            len({spell.type for spell in self.spell_candidates}) > 1
+        )
         self.spell_window.vertical_navigation = any(
             spell.level not in visible_levels
             for spell in self._spell_candidates_for_type(self.spell_type)

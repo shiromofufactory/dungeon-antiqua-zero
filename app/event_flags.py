@@ -15,7 +15,7 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
     TELEPORT_UNSEALED: "峠の道で理術の封印を解き、テレポートを解放",
     REVIVE2_UNSEALED: "大雪原で聖術の封印を解き、リヴァイヴ2を解放",
     ABYSS_NOVA_UNSEALED: "漆黒の森で冥術の封印を解き、アビスノヴァを解放",
-    HIDEOUT_ENABLED: "アジト有効。加入枠を超えたサブPCはシルヴァリアで待機する",
+    HIDEOUT_ENABLED: "アジト有効。加入枠を超えた仲間はシルヴァリアで待機する",
 })
 PERMANENT_EVENT_FLAGS = frozenset({FIORA_AWAKENED})
 

@@ -14,6 +14,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["branch", "条件分岐"],
   ["end_event", "イベント終了"],
   ["join_party", "パーティに加入"],
+  ["set_party_member_limit", "パーティの最大人数を変更"],
   ["set_sub_pc_limit", "サブPC加入可能数を変更"],
   ["leave_party", "パーティから離脱"],
   ["leave_all_sub_pcs", "サブPCを全て離脱"],
@@ -800,6 +801,8 @@ function renderCondition(condition, commandPath, path) {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(condition.flag_id)}</select>`);
   } else if (type === "member_in_party") {
     fields = field("メンバー", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], condition.character_key)}</select>`);
+  } else if (type === "party_size_below") {
+    fields = field("人数（n）", `<input type="number" min="1" step="1" value="${esc(condition.count)}" ${attr("count")}>`);
   } else if (type === "item_at_least") {
     fields = field("アイテム", `<select ${attr("item_key")}>${options(state.catalogs.item_keys || [], condition.item_key)}</select>`)
       + field("個数", `<input type="number" min="1" value="${Number(condition.quantity) || 1}" ${attr("quantity")}>`);
@@ -810,8 +813,12 @@ function renderCondition(condition, commandPath, path) {
       <div class="condition-child">${renderCondition(child, commandPath, `${path}/conditions/${index}`)}<button class="danger icon" data-action="delete-condition" data-command-path="${commandPath}" data-condition-path="${path}" data-index="${index}">条件を削除</button></div>
     `).join("")}<button class="icon" data-action="add-condition" data-command-path="${commandPath}" data-condition-path="${path}">子条件を追加</button></div>`;
   }
-  const types = ["flag_set", "flag_not_set", "member_in_party", "any_member_dead", "item_at_least", "launch_mode", "all", "any", "not"];
-  const typeOptions = types.map((value) => `<option value="${value}" ${value === type ? "selected" : ""}>${value === "any_member_dead" ? "誰かが死亡状態のとき" : value === "launch_mode" ? "起動モード" : value}</option>`).join("");
+  const types = [
+    ["flag_set"], ["flag_not_set"], ["member_in_party"],
+    ["party_size_below", "パーティの人数がn人未満"], ["any_member_dead", "誰かが死亡状態のとき"],
+    ["item_at_least"], ["launch_mode", "起動モード"], ["all"], ["any"], ["not"],
+  ];
+  const typeOptions = types.map(([value, label = value]) => `<option value="${value}" ${value === type ? "selected" : ""}>${label}</option>`).join("");
   return `<div class="condition">
     <div class="condition-fields">${field("条件", `<select ${attr("type")}>${typeOptions}</select>`)}${fields}</div>
     ${children}
@@ -838,7 +845,7 @@ function renderCommand(command, path, listPath, index) {
       fields += field(label, `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
     }
     if (type === "join_party" && !isPlaythrough) {
-      fields += field("サブPC上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
+      fields += field("加入上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
       if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
     }
   } else if (type === "add_skill") {
@@ -862,6 +869,8 @@ function renderCommand(command, path, listPath, index) {
         + renderMessagePreview(command.message_id);
   } else if (type === "set_monster_level") {
     fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
+  } else if (type === "set_party_member_limit") {
+    fields = field("最大人数（1〜6）", `<input type="number" min="1" max="6" value="${esc(command.limit)}" ${attr("limit")}>`);
   } else if (type === "set_sub_pc_limit") {
     const deltas = [-3, -2, -1, 0, 1, 2, 3].map((delta) => {
       const label = delta === 0 ? "±0" : delta > 0 ? `+${delta}` : String(delta);
@@ -1140,6 +1149,7 @@ function defaultCondition(type = "flag_set") {
   if (type === "any_member_dead") return {type};
   if (type === "flag_set" || type === "flag_not_set") return {type, flag_id: fullFlags()[0] || ""};
   if (type === "member_in_party") return {type, character_key: state.catalogs.character_keys?.[0] || ""};
+  if (type === "party_size_below") return {type, count: 2};
   if (type === "item_at_least") return {type, item_key: state.catalogs.item_keys?.[0] || "", quantity: 1};
   if (type === "not") return {type, condition: defaultCondition()};
   return {type, conditions: [defaultCondition()]};
@@ -1160,6 +1170,7 @@ function defaultCommand(type) {
   if (type === "message") return isPlaythrough ? {command: type, text_ja: []} : one("message_id", messageIds());
   if (type === "set_monster_level") return {command: type, level: 2};
   if (type === "set_sub_pc_limit") return {command: type, delta: 0};
+  if (type === "set_party_member_limit") return {command: type, limit: 6};
   if (type === "play_se") return one("se_id", state.catalogs.se_ids);
   if (type === "change_bgm") return one("bgm_id", state.catalogs.bgm_ids);
   if (type === "stop_bgm" || type === "reset_game") return {command: type};
@@ -1501,7 +1512,7 @@ $("event-editor").addEventListener("change", (event) => {
       }
       command[fieldName] = ["show_message", "optional", "locked"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
-        : ["quantity", "steps", "frames", "percent", "level", "delta"].includes(fieldName)
+        : ["quantity", "steps", "frames", "percent", "level", "delta", "limit"].includes(fieldName)
         ? Number(target.value)
         : target.value;
       if (command.command === "replace_npc_equipment" && fieldName === "slot") {
@@ -1529,7 +1540,7 @@ $("event-editor").addEventListener("change", (event) => {
           Object.assign(condition, replacement);
         }
       } else {
-        condition[fieldName] = fieldName === "quantity" ? Number(target.value) : target.value;
+        condition[fieldName] = ["quantity", "count"].includes(fieldName) ? Number(target.value) : target.value;
       }
     });
   }

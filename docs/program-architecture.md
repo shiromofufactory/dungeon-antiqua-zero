@@ -1417,8 +1417,8 @@ NPCの固定装備を決定して交換しようとした場合は候補一覧�
 離脱時の内部LV保存と復活を `Member.record_departure()` に委ねる。再加入時は
 `Member.refresh_rejoining_growth()` で [再加入時の規則](./features/events.md#パーティとアイテム) を適用する。
 `ProficiencyAptitude` は初加入と再加入で共通の内部LVあたりの熟練度係数を提供する。
-サブPC加入上限は `SaveData.sub_pc_limit` が所有する。EventRunnerは加入時に現在値を `PartySystem` へ渡し、
-`PartySystem` はメンバーを新規生成・再加入処理する前に活動パーティの `type=SUB` の人数を検査する。
+パーティ全体とサブPCの加入上限は `SaveData.party_member_limit` と `SaveData.sub_pc_limit` が所有する。
+EventRunnerは加入時に現在値を `PartySystem` へ渡し、`PartySystem` はメンバーを新規生成・再加入処理する前に活動パーティ全体と `type=SUB` の人数を検査する。
 枠がなければ、EventRunnerは `progress.hideout_enabled` に従って離脱状態として登録するか、
 入れ替え候補とメッセージIDを効果として返し、GameがOverlayを開く。`PartySystem` は候補の加入を準備してから
 選ばれた仲間の離脱と加入を適用し、アジトで待機する候補には通常の離脱処理を適用する。

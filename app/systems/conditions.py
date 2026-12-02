@@ -29,6 +29,8 @@ def evaluate_condition(
         return condition["flag_id"] not in save_data.event_flags
     if condition_type == "member_in_party":
         return party.contains(str(condition["character_key"]))
+    if condition_type == "party_size_below":
+        return len(party.active_party) < int(condition["count"])
     if condition_type == "any_member_dead":
         return any(member.is_dead for member in party.active_party)
     if condition_type == "item_at_least":

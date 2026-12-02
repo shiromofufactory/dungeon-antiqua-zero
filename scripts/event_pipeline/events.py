@@ -16,7 +16,7 @@ from app.resources.events import (
     SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands, simple_message_is_valid, valid_monster_level,
 )
 from app.skill import EVENT_SKILL_CHARACTER_KEYS
-from app.state import LaunchMode, valid_sub_pc_limit_delta
+from app.state import LaunchMode, valid_party_member_limit, valid_sub_pc_limit_delta
 
 
 EVENT_SOURCE_FORMAT_VERSION = 1
@@ -155,6 +155,10 @@ def _validate_condition(
         key = value.get("character_key")
         if not isinstance(key, str) or key not in character_keys:
             _diagnostic(diagnostics, "error", "unknown_character", f"{path}.character_key", f"存在しないキャラクターです: {key}")
+    elif condition_type == "party_size_below":
+        _known_fields(value, {"type", "count"}, diagnostics, path)
+        if not _is_positive_int(value.get("count")):
+            _diagnostic(diagnostics, "error", "invalid_party_count", f"{path}.count", "人数は1以上の整数で指定してください。")
     elif condition_type == "item_at_least":
         _known_fields(value, {"type", "item_key", "quantity"}, diagnostics, path)
         key = value.get("item_key")
@@ -350,6 +354,10 @@ def _validate_command_list(
             _known_fields(command, {"command", "delta"}, diagnostics, command_path)
             if not valid_sub_pc_limit_delta(command.get("delta")):
                 _diagnostic(diagnostics, "error", "invalid_sub_pc_limit_delta", f"{command_path}.delta", "サブPC加入可能数の増減は-3〜+3の整数で指定してください。")
+        elif command_type == "set_party_member_limit":
+            _known_fields(command, {"command", "limit"}, diagnostics, command_path)
+            if not valid_party_member_limit(command.get("limit")):
+                _diagnostic(diagnostics, "error", "invalid_party_member_limit", f"{command_path}.limit", "パーティの最大人数は1〜6の整数で指定してください。")
         elif command_type == "play_se":
             _known_fields(command, {"command", "se_id"}, diagnostics, command_path)
             se_id = command.get("se_id")

@@ -5860,7 +5860,7 @@ class BattleScreenMockTest(unittest.TestCase):
             "FIRE1"
         )
 
-    def test_left_and_right_switch_the_displayed_spell_school(self) -> None:
+    def test_spell_school_navigation_requires_multiple_schools(self) -> None:
         items = load_mock_items()
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = load_mock_party(
@@ -5896,6 +5896,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._refresh_spell_guide = Mock()
 
         mock._refresh_spell_options()
+        self.assertTrue(mock.spell_window.horizontal_navigation)
         self.assertTrue(mock._move_spell(Direction.RIGHT))
 
         self.assertIs(mock.spell_type, spells["HEALING1"].type)
@@ -5903,6 +5904,17 @@ class BattleScreenMockTest(unittest.TestCase):
             [target.key for target in mock.spell_cursor.targets],
             ["HEALING1", "CURE", "PROTECTION", "SILENCE"],
         )
+        self.assertTrue(mock._move_spell(Direction.LEFT))
+        self.assertIs(mock.spell_type, spells["FIRE1"].type)
+
+        mock.spell_candidates = (spells["FIRE1"], spells["SLOW"])
+        mock._refresh_spell_options(preferred_key="FIRE1")
+
+        self.assertFalse(mock.spell_window.horizontal_navigation)
+        self.assertFalse(mock._move_spell(Direction.LEFT))
+        self.assertFalse(mock._move_spell(Direction.RIGHT))
+        self.assertTrue(mock._move_spell(Direction.DOWN))
+        self.assertEqual(mock.selected_spell.key, "SLOW")
 
     def test_unaffordable_spells_remain_navigable_and_alert_on_confirm(self) -> None:
         items = load_mock_items()
@@ -5931,6 +5943,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
         mock._refresh_spell_options()
 
+        self.assertTrue(mock.spell_window.horizontal_navigation)
         self.assertEqual(mock.selected_spell.key, "FIRE1")
         self.assertTrue(all(target.selectable for target in mock.spell_cursor.targets))
         self.assertTrue(mock._move_spell(Direction.DOWN))

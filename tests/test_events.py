@@ -114,14 +114,17 @@ class EventRunnerTest(unittest.TestCase):
         ])
         choice = runner.advance()
         self.assertEqual([skill.key for skill in choice.skills], ["Aim", "Focus", "Reflect"])
+        self.assertEqual(choice.learnable_skill_keys, {"Aim", "Focus", "Reflect"})
         self.assertFalse(self.party.character_states["Fiora"].skills)
         self.assertIs(runner.advance(), choice)
         self.assertNotIn("sample.done", self.save_data.event_flags)
         runner.complete_skill_choice(choice, skill_key="Aim")
         choice = runner.advance()
-        self.assertEqual([skill.key for skill in choice.skills], ["Focus", "Reflect"])
+        self.assertEqual([skill.key for skill in choice.skills], ["Aim", "Focus", "Reflect"])
+        self.assertEqual(choice.learnable_skill_keys, {"Focus", "Reflect"})
         with self.assertRaisesRegex(EventRuntimeError, "not an offered choice"):
             runner.complete_skill_choice(choice, skill_key="Aim")
+        self.assertIs(runner.advance(), choice)
         runner.complete_skill_choice(choice, skill_key="Reflect")
         self.assertIsNone(runner.advance())
         self.assertTrue(runner.is_complete)
@@ -129,13 +132,6 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIn("sample.done", self.save_data.event_flags)
         self.assertFalse(self.party.contains("Cerion"))
         self.assertEqual([skill.key for skill in self.party.character_states["Cerion"].skills], ["Aim", "Reflect"])
-
-        repeat = self.runner([fiora])
-        choice = repeat.advance()
-        self.assertEqual([skill.key for skill in choice.skills], ["Focus", "Reflect"])
-        repeat.complete_skill_choice(choice, skill_key=None)
-        self.assertIsNone(repeat.advance())
-        self.assertEqual([skill.key for skill in self.party.character_states["Fiora"].skills], ["Aim"])
 
         document = create_save_document(
             save_data=self.save_data, active_party=self.party.active_party,
@@ -511,6 +507,53 @@ class EventRunnerTest(unittest.TestCase):
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
 
+    def test_total_party_limit_offers_sub_pc_replacement_for_an_npc_and_can_be_raised(self) -> None:
+        records = (*self.records, *(character_record(key, "NPC") for key in ("Guest", "Another")))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.assertEqual(self.save_data.party_member_limit, 6)
+        self.party.join("Alvan")
+        runner = self.runner([
+            {"command": "set_party_member_limit", "limit": 2},
+            {"command": "join_party", "character_key": "Guest"},
+            {"command": "set_party_member_limit", "limit": 6},
+            {"command": "join_party", "character_key": "Another"},
+        ])
+        effect = runner.advance()
+        self.assertIsInstance(effect, JoinPartyReplacementEffect)
+        self.assertEqual(self.save_data.party_member_limit, 2)
+        self.assertEqual([member.definition.key for member in effect.candidates], ["Alvan"])
+        self.assertNotIn("Guest", self.party.character_states)
+        runner.complete_join_replacement(effect, replace_character_key="Alvan")
+        self.assertIsNone(runner.advance())
+        self.assertEqual(self.save_data.party_member_limit, 6)
+        self.assertEqual([member.definition.key for member in self.party.active_party], ["Fiora", "Guest", "Another"])
+        self.assertIsNotNone(self.party.character_states["Alvan"].departure_level)
+
+    def test_total_party_overflow_joins_then_records_departure_with_hideout_enabled(self) -> None:
+        records = (*self.records, character_record("Guest", "NPC"))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Alvan")
+        self.save_data.event_flags.add(HIDEOUT_ENABLED)
+        runner = self.runner([
+            {"command": "set_party_member_limit", "limit": 1},
+            {"command": "join_party", "character_key": "Guest", "optional": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+        original = self.party.active_party
+        effect = runner.advance()
+        self.assertIsInstance(effect, JoinPartyChoiceEffect)
+        runner.complete_join_choice(effect, accepted=True)
+        self.assertIsNone(runner.advance())
+        self.assertEqual(self.party.active_party, original)
+        guest = self.party.character_states["Guest"]
+        self.assertTrue(guest.has_joined)
+        self.assertIsNotNone(guest.departure_level)
+        self.assertIn("sample.done", self.save_data.event_flags)
+
     def test_sub_pc_limit_deltas_apply_to_current_value_and_clamp_to_valid_range(self) -> None:
         for delta, expected in ((0, 3), (-3, 2), (1, 3), (3, 5), (0, 5), (-2, 3)):
             with self.subTest(delta=delta, expected=expected):
@@ -860,6 +903,39 @@ class EventRunnerTest(unittest.TestCase):
         self.party.leave("Alvan")
         self.assertIs(self.party.character_states["Alvan"], alvan)
         self.assertEqual(self.runner(commands).advance(), MessageEffect("sample.alive"))
+
+    def test_branch_counts_dead_reserve_until_leaving_the_party(self) -> None:
+        records = (*self.records, *(
+            character_record(key, "NPC") for key in ("A", "B", "C", "D")
+        ))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={},
+            active_party=self.party.active_party,
+        )
+        for key in ("A", "B", "C", "D"):
+            self.party.join(key)
+        branch = {
+            "command": "branch", "condition": {"type": "party_size_below", "count": 6},
+            "then": [{"command": "message", "message_id": "sample.room"}],
+            "else": [{"command": "message", "message_id": "sample.full"}],
+        }
+        runner = self.runner([
+            branch, {"command": "join_party", "character_key": "Alvan"}, branch,
+            {"command": "leave_party", "character_key": "Alvan"}, branch,
+        ])
+        effect = runner.advance()
+        self.assertEqual(effect, MessageEffect("sample.room"))
+        runner.complete_effect(effect)
+
+        effect = runner.advance()
+        self.assertEqual(effect, MessageEffect("sample.full"))
+        alvan = self.party.active_party[5]
+        alvan.hp = 0
+        self.assertEqual(self.runner([branch]).advance(), MessageEffect("sample.full"))
+        runner.complete_effect(effect)
+
+        self.assertEqual(runner.advance(), MessageEffect("sample.room"))
+        self.assertIs(self.party.character_states["Alvan"], alvan)
 
     def test_death_condition_rechecks_health_after_event_recovery(self) -> None:
         self.party.join("Alvan")

@@ -7,11 +7,15 @@ from enum import StrEnum
 import re
 from typing import Mapping
 
-
 MAX_EXPERIENCE = 999_999
+MAX_PARTY_MEMBER_COUNT = 6
 MIN_SUB_PC_LIMIT = 2
 INITIAL_SUB_PC_LIMIT = 3
 MAX_SUB_PC_LIMIT = 5
+
+
+def valid_party_member_limit(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_PARTY_MEMBER_COUNT
 
 
 def valid_sub_pc_limit(value: object) -> bool:
@@ -326,6 +330,7 @@ class SaveData:
     sub_pc_limit: int = INITIAL_SUB_PC_LIMIT
     forged_item_keys: set[str] = field(default_factory=set)
     departure_locked_character_keys: set[str] = field(default_factory=set)
+    party_member_limit: int = MAX_PARTY_MEMBER_COUNT
 
     def __post_init__(self) -> None:
         for name in (
@@ -348,6 +353,8 @@ class SaveData:
             raise ValueError("monster_level must be from 2 to 9")
         if not valid_sub_pc_limit(self.sub_pc_limit):
             raise ValueError("sub_pc_limit must be an integer from 2 to 5")
+        if not valid_party_member_limit(self.party_member_limit):
+            raise ValueError(f"party_member_limit must be an integer from 1 to {MAX_PARTY_MEMBER_COUNT}")
         if not isinstance(self.auto_battle, AutoBattleConfig):
             raise TypeError("auto_battle must be AutoBattleConfig")
         if not isinstance(self.auto_recovery, AutoRecoveryConfig):

@@ -10,25 +10,31 @@ if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
-    from member import Member
+    from member import BATTLE_PARTY_MEMBER_COUNT, Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from resources.maps import MapDestination
     from skill import Skill
-    from state import MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData, valid_sub_pc_limit_delta
+    from state import (
+        MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData,
+        valid_party_member_limit, valid_sub_pc_limit_delta,
+    )
 else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..member import Member
+    from ..member import BATTLE_PARTY_MEMBER_COUNT, Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..resources.maps import MapDestination
     from ..skill import Skill
-    from ..state import MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData, valid_sub_pc_limit_delta
+    from ..state import (
+        MAX_SUB_PC_LIMIT, MIN_SUB_PC_LIMIT, LaunchMode, SaveData,
+        valid_party_member_limit, valid_sub_pc_limit_delta,
+    )
 
 from .conditions import evaluate_condition
 from .event_progression import clear_event_flag, set_event_flag
 from .inventory import InventorySystem
-from .party import PartySystem, SubPcLimitReached
+from .party import PartyMemberLimitReached, PartySystem, SubPcLimitReached
 
 
 class EventContext(StrEnum):
@@ -88,12 +94,14 @@ class TrialPartyChoiceEffect:
     candidates: tuple[Member, ...]
     active_keys: tuple[str, ...]
     command_path: str
+    member_limit: int
 
 
 @dataclass(frozen=True)
 class LearnSkillChoiceEffect:
     member: Member
     skills: tuple[Skill, ...]
+    learnable_skill_keys: frozenset[str]
     command_path: str
 
 
@@ -329,21 +337,25 @@ class EventRunner:
         self, character_key: str, path: str, limit_message_id: str | None,
         *, replace_character_key: str | None = None,
     ) -> JoinPartyReplacementEffect | None:
+        party_member_limit = self.save_data.party_member_limit
         try:
             joined = self.party.join(
                 character_key,
                 shared_experience=self.save_data.experience,
                 proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                 sub_pc_limit=self.save_data.sub_pc_limit,
+                party_member_limit=party_member_limit,
                 send_overflow_to_hideout=HIDEOUT_ENABLED in self.save_data.event_flags,
                 replace_character_key=replace_character_key,
                 departure_locked_character_keys=self.save_data.departure_locked_character_keys,
             )
-        except SubPcLimitReached:
+        except (PartyMemberLimitReached, SubPcLimitReached):
             return JoinPartyReplacementEffect(
                 character_key=character_key,
-                candidates=self.party.sub_pc_replacement_candidates(
-                    self.save_data.sub_pc_limit, self.save_data.departure_locked_character_keys,
+                candidates=self.party.recruitment_replacement_candidates(
+                    character_key, party_member_limit=party_member_limit,
+                    sub_pc_limit=self.save_data.sub_pc_limit,
+                    departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                 ),
                 command_path=path,
                 message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
@@ -368,16 +380,15 @@ class EventRunner:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
 
-    def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str | None) -> None:
+    def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
-        if skill_key is not None:
-            try:
-                if not any(skill.key == skill_key for skill in effect.skills):
-                    raise ValueError(f"skill is not an offered choice: {skill_key}")
-                self.party.add_event_skill(effect.member.definition.key, skill_key)
-            except (KeyError, TypeError, ValueError) as error:
-                raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        try:
+            if skill_key not in effect.learnable_skill_keys:
+                raise ValueError(f"skill is not an offered choice: {skill_key}")
+            self.party.add_event_skill(effect.member.definition.key, skill_key)
+        except (KeyError, TypeError, ValueError) as error:
+            raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
 
     def complete_trial_party(
@@ -394,6 +405,7 @@ class EventRunner:
                     shared_experience=self.save_data.experience,
                     proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
+                    member_limit=effect.member_limit,
                 ):
                     return False
             except (KeyError, TypeError, ValueError) as error:
@@ -457,7 +469,8 @@ class EventRunner:
             if command_type == "open_trial_party":
                 self._require_field(command_type)
                 locks = self.save_data.departure_locked_character_keys
-                fixed_keys = self.party.trial_party_fixed_keys(locks)
+                member_limit = min(BATTLE_PARTY_MEMBER_COUNT, self.save_data.party_member_limit)
+                fixed_keys = self.party.trial_party_fixed_keys(locks, member_limit=member_limit)
                 fixed_members = tuple(
                     self.party.character_states[key] if self.party.contains(key) else self.party.preview_join(
                         key, shared_experience=self.save_data.experience,
@@ -467,7 +480,7 @@ class EventRunner:
                 )
                 return TrialPartyChoiceEffect(
                     fixed_members, self.party.trial_party_candidates(locks),
-                    tuple(member.definition.key for member in self.party.active_party), path,
+                    tuple(member.definition.key for member in self.party.active_party), path, member_limit,
                 )
             if command_type == "set_party_departure_lock":
                 self.party.set_departure_lock(
@@ -480,7 +493,10 @@ class EventRunner:
                 choices = self.party.event_skill_choices(character_key)
                 if not choices:
                     return None
-                return LearnSkillChoiceEffect(self.party.character_states[character_key], choices, path)
+                return LearnSkillChoiceEffect(
+                    self.party.character_states[character_key], self.party.event_skills,
+                    frozenset(skill.key for skill in choices), path,
+                )
             if command_type == "replace_npc_equipment":
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
@@ -550,6 +566,12 @@ class EventRunner:
                 self.save_data.sub_pc_limit = min(
                     MAX_SUB_PC_LIMIT, max(MIN_SUB_PC_LIMIT, self.save_data.sub_pc_limit + delta),
                 )
+                return None
+            if command_type == "set_party_member_limit":
+                limit = command["limit"]
+                if not valid_party_member_limit(limit):
+                    raise ValueError("party member limit must be an integer from 1 to 6")
+                self.save_data.party_member_limit = limit
                 return None
             if command_type == "play_se":
                 return PlaySeEffect(str(command["se_id"]))

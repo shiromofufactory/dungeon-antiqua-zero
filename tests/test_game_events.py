@@ -37,10 +37,11 @@ from scenes.battle import BattleEncounter, BattlePhase, BattleResult
 from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
-from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
+from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
+from ui.tagged_text import split_tagged_text
 from systems import (
     StopBgmEffect,
     ChangeBrightnessEffect,
@@ -175,8 +176,12 @@ class GameEventTriggerTest(unittest.TestCase):
                 game.settings = Settings()
                 game.fonts = FontResources()
                 game.texts = TextCatalog.from_records([
-                    {"text_key": "event.add_skill.question", "text_ja": "$MEMBER$の習得スキルを選ぶ"},
-                    {"text_key": "event.add_skill.guide", "text_ja": "%CONFIRM%：習得  %CANCEL%：やめる"},
+                    {"text_key": "event.add_skill.question", "text_ja": "$MEMBER$の習得スキルを選んでください"},
+                    {"text_key": "event.add_skill.confirm", "text_ja": [
+                        "追加スキルは %COL_BLUE%$SKILL$%COL_END%", "でよろしいですか？",
+                    ]},
+                    {"text_key": "settings.yes", "text_ja": "はい"},
+                    {"text_key": "settings.no", "text_ja": "いいえ"},
                 ])
                 game._refresh_playthrough_menu = Mock()
                 commands = [
@@ -201,23 +206,88 @@ class GameEventTriggerTest(unittest.TestCase):
                 overlay = game.event_message
                 self.assertIsInstance(overlay, LearnSkillOverlay)
                 self.assertEqual([target.key for target in overlay.cursor.targets], [
-                    "Hide", "Identify", "Pray", "Cover", "Focus", "Two-Handed", "Dual-Wield",
+                    "Aim", "Hide", "Identify", "Pray", "Cover", "Focus", "Two-Handed", "Dual-Wield",
                     "Power Hit", "Lethal", "Regenerate", "Retaliate", "Reflect", "Vigilance",
                 ])
+                self.assertEqual(
+                    [label.text for label in overlay.window.texts if label.color == DISABLED_COLOR],
+                    ["ねらう"],
+                )
+                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual(overlay.message_window.texts[0].text, "セリオンの習得スキルを選んでください")
+                self.assertEqual(overlay.message_window.y + overlay.message_window.height, overlay.window.y)
+                self.assertEqual(overlay.window.y + overlay.window.height, overlay.detail_window.y)
+                self.assertTrue(all(
+                    label.font is game.fonts.font_for(Language.JAPANESE) for label in overlay.window.texts
+                ))
+                self.assertTrue(overlay.detail_window.texts)
+                for line in overlay.detail_window.texts:
+                    self.assertNotIn("やめる", line.text)
                 self.assertNotIn("sample.done", game.save_data.event_flags)
-                game._update_event(InputState(cancel=InputButton(triggered=True)))
-                self.assertIsNone(game.event_message)
-                self.assertTrue(cerion.has_skill("Aim"))
-                self.assertEqual(len(cerion.skills), 1)
-                self.assertIn("sample.done", game.save_data.event_flags)
 
-                game.save_data.event_flags.clear()
-                self.assertTrue(start("sample.learn"))
+                cancel = InputState(cancel=InputButton(triggered=True))
+                confirm = InputState(confirm=InputButton(triggered=True, held=True))
+                game._update_event(cancel)
+                self.assertIs(game.event_message, overlay)
+                game._update_event(InputState(navigation=Direction.UP))
+                self.assertEqual(overlay.cursor.selected_key, "Aim")
+                self.assertIn("ヒットする", overlay.detail_window.texts[0].text)
+                game._update_event(confirm)
+                game.alert.start.assert_called_once_with()
+                self.assertIs(game.event_message, overlay)
+                self.assertIsNone(overlay.confirmation_window)
+                self.assertEqual(overlay.cursor.selected_key, "Aim")
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+
+                game._update_event(InputState(navigation=Direction.DOWN))
+                game._update_event(confirm)
+                confirmation = overlay.confirmation_window
+                self.assertIsNotNone(confirmation)
+                self.assertEqual([text.text for text in confirmation.texts], ["はい", "いいえ"])
+                self.assertEqual(confirmation.y, overlay.message_window.y + overlay.message_window.height)
+                prompt, continuation = overlay.message_window.texts
+                message_font = game.fonts.font_for(Language.JAPANESE, role=FontRole.LARGE)
+                self.assertIs(prompt.font, message_font)
+                self.assertIs(continuation.font, message_font)
+                self.assertEqual(continuation.text, "でよろしいですか？")
+                color_parts = split_tagged_text(prompt.text)
+                self.assertEqual(color_parts[1].color, BLUE_TEXT_COLOR)
+                self.assertEqual(color_parts[2], "かくれる")
+                self.assertFalse(overlay.cursor.active)
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+
+                self.assertEqual(confirmation.cursor.selected_key, "yes")
+                game._update_event(cancel)
+                self.assertIs(game.event_message, overlay)
+                self.assertIsNone(overlay.confirmation_window)
+                self.assertTrue(overlay.cursor.active)
+                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+
+                game._update_event(confirm)
+                confirmation = overlay.confirmation_window
+                game._update_event(InputState(navigation=Direction.DOWN))
+                self.assertEqual(confirmation.cursor.selected_key, "no")
+                game._update_event(confirm)
+                self.assertIsNone(overlay.confirmation_window)
+                self.assertEqual(overlay.message_window.texts[0].text, "セリオンの習得スキルを選んでください")
+                self.assertTrue(overlay.cursor.active)
+                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+
                 game._update_event(InputState(navigation=Direction.RIGHT))
                 game._update_event(InputState(navigation=Direction.DOWN))
-                self.assertEqual(game.event_message.cursor.selected_key, "Lethal")
-                self.assertIn("いちげき", game.event_message.detail_window.texts[0].text)
-                game._update_event(InputState(confirm=InputButton(triggered=True, held=True)))
+                self.assertEqual(overlay.cursor.selected_key, "Lethal")
+                self.assertIn("いちげき", overlay.detail_window.texts[0].text)
+                game._update_event(confirm)
+                self.assertEqual(split_tagged_text(overlay.message_window.texts[0].text)[2], "ひっさつ")
+                game._update_event(InputState(confirm=InputButton(held=True)))
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
+                game._update_event(confirm)
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim", "Lethal"])
                 self.assertIsNone(game.event_runner)
                 self.assertIsNone(game.event_message)

@@ -3865,6 +3865,7 @@ class Game:
                 self.event_message = TrialPartyOverlay(
                     fixed_members=effect.fixed_members, candidates=effect.candidates,
                     active_keys=effect.active_keys, on_invalid_action=self.alert.start,
+                    member_limit=effect.member_limit,
                     settings=self.settings, fonts=self.fonts, texts=self.texts,
                     faces=self.faces, palette_shifter=self.palette_shifter,
                 )
@@ -3872,6 +3873,7 @@ class Game:
             if isinstance(effect, LearnSkillChoiceEffect):
                 self.event_message = LearnSkillOverlay(
                     member=effect.member, skills=effect.skills,
+                    learnable_skill_keys=effect.learnable_skill_keys, on_invalid_action=self.alert.start,
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
@@ -4032,7 +4034,7 @@ class Game:
                     selection = overlay.update(input_state)
                     if selection is None:
                         return
-                    runner.complete_skill_choice(effect, skill_key=None if selection is False else selection)
+                    runner.complete_skill_choice(effect, skill_key=selection)
                 elif isinstance(effect, TrialPartyChoiceEffect) and isinstance(overlay, TrialPartyOverlay):
                     selection = overlay.update(input_state)
                     if selection is None:

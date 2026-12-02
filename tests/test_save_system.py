@@ -127,7 +127,8 @@ class SaveSystemTest(unittest.TestCase):
         cls.all_members = load_mock_party(cls.items, cls.skills)
 
     def save_document(
-        self, memory=None, *, monster_level=7, sub_pc_limit=3, auto_battle=AutoBattleConfig(),
+        self, memory=None, *, monster_level=7, sub_pc_limit=3, party_member_limit=6,
+        auto_battle=AutoBattleConfig(),
     ) -> dict[str, object]:
         inventory = InventorySystem(self.items)
         party = self.all_members[:2]
@@ -142,6 +143,7 @@ class SaveSystemTest(unittest.TestCase):
                 encounter_count=83,
                 monster_level=monster_level,
                 sub_pc_limit=sub_pc_limit,
+                party_member_limit=party_member_limit,
                 auto_battle=auto_battle,
                 difficulty=Difficulty.HARD,
                 play_time_frames=890,
@@ -450,6 +452,7 @@ class SaveSystemTest(unittest.TestCase):
                 "encounter_count": 83,
                 "monster_level": 7,
                 "sub_pc_limit": 3,
+                "party_member_limit": 6,
                 "difficulty": "hard",
                 "play_time_frames": 890,
             },
@@ -833,6 +836,25 @@ class SaveSystemTest(unittest.TestCase):
                 document["progress"]["sub_pc_limit"] = value
                 with self.assertRaisesRegex(SaveSystemError, "progress.sub_pc_limit"):
                     restore(document)
+
+    def test_party_member_limit_round_trips_and_defaults_for_existing_saves(self) -> None:
+        catalog = {"character_records": load_mock_character_records(),
+                   "items": self.items, "skills": self.skills}
+        document = self.save_document()
+        del document["progress"]["party_member_limit"]
+        self.assertEqual(restore_save_document(document, **catalog).save_data.party_member_limit, 6)
+        with tempfile.TemporaryDirectory() as directory:
+            repository = SaveRepository(Path(directory))
+            for slot, limit in ((1, 5), (AUTO_SAVE_SLOT, 1)):
+                repository.save(slot, self.save_document(party_member_limit=limit))
+                restored = restore_save_document(repository.load(slot), **catalog)
+                self.assertEqual(restored.save_data.party_member_limit, limit)
+                self.assertEqual(len(restored.active_party), 2)
+        for invalid in (None, True, "5", 5.0, 0, 7):
+            with self.subTest(value=invalid):
+                document["progress"]["party_member_limit"] = invalid
+                with self.assertRaisesRegex(SaveSystemError, "progress.party_member_limit"):
+                    restore_save_document(document, **catalog)
 
     def test_departure_lock_round_trips_and_legacy_saves_use_character_defaults(self) -> None:
         catalog = {"character_records": load_mock_character_records(),

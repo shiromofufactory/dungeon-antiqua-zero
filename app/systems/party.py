@@ -9,21 +9,21 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
-        MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
     from skill import EVENT_GRANTABLE_SKILL_KEYS, EVENT_SKILL_CHARACTER_KEYS, Skill
-    from state import INITIAL_SUB_PC_LIMIT
+    from state import INITIAL_SUB_PC_LIMIT, MAX_PARTY_MEMBER_COUNT, valid_party_member_limit
 else:
     from ..item import Item
     from ..member import (
-        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
-        MAX_MEMBER_SKILL_COUNT, MAX_PARTY_MEMBER_COUNT,
+        FIORA_CHARACTER_KEY,
+        MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
     from ..skill import EVENT_GRANTABLE_SKILL_KEYS, EVENT_SKILL_CHARACTER_KEYS, Skill
-    from ..state import INITIAL_SUB_PC_LIMIT
+    from ..state import INITIAL_SUB_PC_LIMIT, MAX_PARTY_MEMBER_COUNT, valid_party_member_limit
 
 if TYPE_CHECKING:
     from .inventory import InventorySystem
@@ -36,7 +36,11 @@ class PartySystemError(ValueError):
 
 
 class SubPcLimitReached(PartySystemError):
-    """Raised when recruiting a SUB would exceed either party capacity limit."""
+    """Raised when recruiting a SUB would exceed the SUB capacity limit."""
+
+
+class PartyMemberLimitReached(PartySystemError):
+    """Raised when recruiting would exceed the total party capacity limit."""
 
 
 class PartySystem:
@@ -100,6 +104,7 @@ class PartySystem:
         shared_experience: int = 0,
         proficiency_level_limit: int | None = None,
         sub_pc_limit: int = INITIAL_SUB_PC_LIMIT,
+        party_member_limit: int = MAX_PARTY_MEMBER_COUNT,
         send_overflow_to_hideout: bool = False,
         replace_character_key: str | None = None,
         departure_locked_character_keys: Collection[str] = (),
@@ -113,22 +118,26 @@ class PartySystem:
         self._require_character(character_key)
         if self.contains(character_key):
             return False
-        party_full = len(self._active_party) >= MAX_PARTY_MEMBER_COUNT
+        if not valid_party_member_limit(party_member_limit):
+            raise PartySystemError("invalid party member limit")
+        party_full = len(self._active_party) >= party_member_limit
         is_sub = self._records[character_key].get("type") == CharacterType.SUB
-        sub_overflow = is_sub and (party_full or self._sub_pc_count() >= sub_pc_limit)
-        wait_at_hideout = sub_overflow and send_overflow_to_hideout
+        sub_overflow = is_sub and self._sub_pc_count() >= sub_pc_limit
+        overflow = party_full or sub_overflow
+        wait_at_hideout = overflow and send_overflow_to_hideout
         if replace_character_key is not None:
-            if not sub_overflow or wait_at_hideout or not any(
+            if not overflow or wait_at_hideout or not any(
                 member.definition.key == replace_character_key
-                for member in self.sub_pc_replacement_candidates(
-                    sub_pc_limit, departure_locked_character_keys,
+                for member in self.recruitment_replacement_candidates(
+                    character_key, party_member_limit=party_member_limit,
+                    sub_pc_limit=sub_pc_limit, departure_locked_character_keys=departure_locked_character_keys,
                 )
             ):
                 raise PartySystemError("character cannot be replaced for this recruitment")
+        elif party_full and not wait_at_hideout:
+            raise PartyMemberLimitReached("party member limit reached")
         elif sub_overflow and not wait_at_hideout:
             raise SubPcLimitReached("sub PC recruitment limit reached")
-        elif party_full and not wait_at_hideout:
-            raise PartySystemError("party is full")
         member = self._prepare_joining_member(
             character_key, shared_experience, proficiency_level_limit,
         )
@@ -168,10 +177,13 @@ class PartySystem:
         self._require_character(character_key)
         return character_key != FIORA_CHARACTER_KEY and character_key not in departure_locked_character_keys
 
-    def sub_pc_replacement_candidates(
-        self, sub_pc_limit: int, departure_locked_character_keys: Collection[str],
+    def recruitment_replacement_candidates(
+        self, character_key: str, *, party_member_limit: int, sub_pc_limit: int,
+        departure_locked_character_keys: Collection[str],
     ) -> tuple[Member, ...]:
-        if self._sub_pc_count() > sub_pc_limit:
+        incoming_sub = self._records[character_key].get("type") == CharacterType.SUB
+        remaining_sub_count = self._sub_pc_count() - (0 if incoming_sub else 1)
+        if len(self._active_party) > party_member_limit or remaining_sub_count > sub_pc_limit:
             return ()
         return tuple(
             member for member in self._active_party
@@ -281,29 +293,31 @@ class PartySystem:
             and self.can_leave_voluntarily(key, departure_locked_character_keys)
         )
 
-    def trial_party_fixed_keys(self, departure_locked_character_keys: Collection[str]) -> tuple[str, ...]:
+    def trial_party_fixed_keys(
+        self, departure_locked_character_keys: Collection[str], *, member_limit: int,
+    ) -> tuple[str, ...]:
         keys = (*TRIAL_FIXED_CHARACTER_KEYS, *(
             member.definition.key for member in self._active_party
             if member.definition.key not in TRIAL_FIXED_CHARACTER_KEYS
             and not self.can_leave_voluntarily(member.definition.key, departure_locked_character_keys)
         ))
-        if len(keys) > BATTLE_PARTY_MEMBER_COUNT:
+        if len(keys) > member_limit:
             raise PartySystemError("too many fixed Dragon Trial members")
         return keys
 
     def select_trial_party(
         self, companion_keys: tuple[str, ...], *, inventory: InventorySystem,
         shared_experience: int, proficiency_level_limit: int | None,
-        departure_locked_character_keys: Collection[str],
+        departure_locked_character_keys: Collection[str], member_limit: int,
     ) -> bool:
         """Commit the trial roster after checking that all outgoing equipment can be returned."""
 
-        fixed_keys = self.trial_party_fixed_keys(departure_locked_character_keys)
+        fixed_keys = self.trial_party_fixed_keys(departure_locked_character_keys, member_limit=member_limit)
         eligible = {
             member.definition.key for member in self.trial_party_candidates(departure_locked_character_keys)
         }
         selected = set(companion_keys)
-        if (len(fixed_keys) + len(companion_keys) > BATTLE_PARTY_MEMBER_COUNT
+        if (len(fixed_keys) + len(companion_keys) > member_limit
                 or len(selected) != len(companion_keys)
                 or selected - eligible):
             raise PartySystemError("invalid Dragon Trial companions")
@@ -354,6 +368,11 @@ class PartySystem:
             if revive or member.is_alive:
                 member.fully_recover()
 
+    @property
+    def event_skills(self) -> tuple[Skill, ...]:
+        """Return the event skill list in display order."""
+        return tuple(self._skills[key] for key in EVENT_GRANTABLE_SKILL_KEYS if key in self._skills)
+
     def event_skill_choices(self, character_key: str) -> tuple[Skill, ...]:
         """Return the new skills this character can learn in an event."""
         if character_key not in EVENT_SKILL_CHARACTER_KEYS:
@@ -365,10 +384,7 @@ class PartySystem:
             return ()
         unavailable = set(member.definition.initial_skill_keys)
         unavailable.update(skill.key for skill in member.skills)
-        return tuple(
-            self._skills[key] for key in EVENT_GRANTABLE_SKILL_KEYS
-            if key in self._skills and key not in unavailable
-        )
+        return tuple(skill for skill in self.event_skills if skill.key not in unavailable)
 
     def add_event_skill(self, character_key: str, skill_key: str) -> None:
         for skill in self.event_skill_choices(character_key):
@@ -384,4 +400,4 @@ class PartySystem:
             raise PartySystemError(f"unknown character: {character_key}")
 
 
-__all__ = ["PartySystem", "PartySystemError", "SubPcLimitReached"]
+__all__ = ["PartySystem", "PartySystemError", "PartyMemberLimitReached", "SubPcLimitReached"]

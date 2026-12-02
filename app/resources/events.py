@@ -13,12 +13,12 @@ if __package__ == "resources":
     from event_flags import PERMANENT_EVENT_FLAGS
     from item import EquipmentSlot
     from skill import EVENT_SKILL_CHARACTER_KEYS
-    from state import LaunchMode, valid_sub_pc_limit_delta
+    from state import LaunchMode, valid_party_member_limit, valid_sub_pc_limit_delta
 else:
     from ..event_flags import PERMANENT_EVENT_FLAGS
     from ..item import EquipmentSlot
     from ..skill import EVENT_SKILL_CHARACTER_KEYS
-    from ..state import LaunchMode, valid_sub_pc_limit_delta
+    from ..state import LaunchMode, valid_party_member_limit, valid_sub_pc_limit_delta
 
 
 EVENT_FORMAT_VERSION = 1
@@ -98,6 +98,8 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
         return set(value) == {"type", "character_key"} and isinstance(
             value.get("character_key"), str
         ) and bool(value["character_key"])
+    if condition_type == "party_size_below":
+        return set(value) == {"type", "count"} and _positive_integer(value.get("count"))
     if condition_type == "item_at_least":
         return (
             set(value) == {"type", "item_key", "quantity"}
@@ -222,6 +224,9 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 return False
         elif command_type == "set_sub_pc_limit":
             if set(command) != {"command", "delta"} or not valid_sub_pc_limit_delta(command.get("delta")):
+                return False
+        elif command_type == "set_party_member_limit":
+            if set(command) != {"command", "limit"} or not valid_party_member_limit(command.get("limit")):
                 return False
         elif command_type in ("play_se", "change_bgm"):
             key = "se_id" if command_type == "play_se" else "bgm_id"

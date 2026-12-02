@@ -1208,6 +1208,11 @@
           "id": "event_battle_f8803eb9c2fa4737b79f011c9b47e2e4",
           "type": "event_battle",
           "battle_id": "battle_21"
+        },
+        {
+          "id": "dragon_trial_complete",
+          "type": "simple_event",
+          "event_id": "dry_run.dragon_trial_complete"
         }
       ]
     },

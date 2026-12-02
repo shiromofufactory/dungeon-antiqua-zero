@@ -156,6 +156,21 @@ class EventPipelineTest(unittest.TestCase):
         issues = validate_event_sources({"sample": source}, **CATALOGS)
         self.assertEqual([issue.code for issue in issues], ["unknown_message"])
 
+    def test_party_member_limit_command_compiles_and_requires_an_integer_from_one_to_six(self) -> None:
+        source = sample_source()
+        command = {"command": "set_party_member_limit", "limit": 5}
+        source["events"][0]["commands"] = [command]
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(compiled).event("sample.greeting").commands, (command,))
+        for value in (None, True, "5", 5.0, 0, 7):
+            with self.subTest(value=value):
+                command["limit"] = value
+                issues = validate_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual([issue.code for issue in issues], ["invalid_party_member_limit"])
+                compiled["events"]["sample.greeting"]["commands"][0]["limit"] = value
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
+
     def test_nested_npc_equipment_compiles_and_is_field_only(self) -> None:
         source = sample_source()
         command = {
@@ -272,6 +287,26 @@ class EventPipelineTest(unittest.TestCase):
         compiled["events"]["sample.greeting"]["commands"][0]["condition"] = branch["condition"]
         with self.assertRaises(EventResourceError):
             EventCatalog.from_document(compiled)
+
+    def test_party_size_condition_requires_a_positive_integer_count(self) -> None:
+        source = sample_source()
+        branch = source["events"][0]["commands"][0]
+        condition = {"type": "party_size_below", "count": 6}
+        branch["condition"] = condition
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        catalog = EventCatalog.from_document(compiled)
+        self.assertEqual(catalog.event("sample.greeting").commands[0]["condition"], condition)
+
+        for invalid in ({"type": "party_size_below"}, *(
+            {**condition, "count": count} for count in (0, -1, 2.5, 2.0, "2", True)
+        )):
+            with self.subTest(condition=invalid):
+                branch["condition"] = invalid
+                diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual([item.code for item in diagnostics], ["invalid_party_count"])
+                compiled["events"]["sample.greeting"]["commands"][0]["condition"] = invalid
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
 
     def test_bgm_stop_compiles_in_both_contexts_and_rejects_extra_fields(self) -> None:
         source = sample_source()

@@ -5,7 +5,7 @@ from typing import Literal
 
 from input import Direction, InputState
 from localization import Localizer
-from member import BATTLE_PARTY_MEMBER_COUNT, Member
+from member import Member
 from rendering import PaletteShifter
 from resources import FontResources
 from state import Settings
@@ -32,7 +32,7 @@ class TrialPartyOverlay:
     def __init__(
         self, *, fixed_members: tuple[Member, ...], candidates: tuple[Member, ...],
         active_keys: tuple[str, ...], on_invalid_action: Callable[[], None],
-        settings: Settings, fonts: FontResources, texts: TextCatalog, faces: object,
+        member_limit: int, settings: Settings, fonts: FontResources, texts: TextCatalog, faces: object,
         palette_shifter: PaletteShifter | None = None,
     ) -> None:
         self._fixed_members = fixed_members
@@ -41,7 +41,7 @@ class TrialPartyOverlay:
         )
         self._candidates = candidates
         self._members = {member.definition.key: member for member in candidates}
-        self._companion_limit = BATTLE_PARTY_MEMBER_COUNT - len(fixed_members)
+        self._companion_limit = member_limit - len(fixed_members)
         self._selected = [key for key in active_keys if key in self._members][:self._companion_limit]
         self._on_invalid_action = on_invalid_action
         self._settings = settings

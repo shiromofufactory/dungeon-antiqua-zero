@@ -279,6 +279,25 @@ test('both event editors can change the sub PC limit and undo the edit', () => {
   }
 });
 
+test('both event editors edit and save the party member limit as a number', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context, handlers } = editor(isPlaythrough);
+    const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'set_party_member_limit');
+    assert.deepEqual(savedCommand(), {command: 'set_party_member_limit', limit: 6});
+    const html = context.renderCommand(savedCommand(), '0', '', 0);
+    assert.match(html, /value="set_party_member_limit" selected>パーティの最大人数を変更/);
+    assert.match(html, /type="number" min="1" max="6" value="6"[^>]*data-command-field="limit"/);
+    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'limit'}, value: '5'}});
+    assert.equal(savedCommand().limit, 5);
+    context.undo();
+    assert.equal(savedCommand().limit, 6);
+    context.redo();
+    assert.equal(savedCommand().limit, 5);
+  }
+});
+
 test('recruitment failure messages can be selected and cleared in story events', () => {
   const { context, handlers, state } = editor();
   state.messages = [{message_id: 'sample.full'}];
@@ -562,6 +581,29 @@ test('branch death condition saves no attributes and switching types supports un
   } });
   assert.equal(state.data.events[0].commands[0].condition.type, 'item_at_least');
   assert.equal(state.data.events[0].commands[0].condition.quantity, 1);
+});
+
+test('party size condition edits and saves a numeric threshold with undo and redo', () => {
+  const { context, handlers } = editor();
+  context.addDefaultCommand('');
+  context.changeCommandType('0', 'branch');
+  const editCondition = (field, value) => handlers.get('change')({ target: {
+    dataset: { condCommand: '0', condPath: 'condition', condField: field }, value,
+  } });
+  const condition = () => JSON.parse(context.requestBody()).data.events[0].commands[0].condition;
+
+  editCondition('type', 'party_size_below');
+  assert.deepEqual(condition(), { type: 'party_size_below', count: 2 });
+  const html = context.renderCondition(condition(), '0', 'condition');
+  assert.match(html, /value="party_size_below" selected>パーティの人数がn人未満<\/option>/);
+  assert.match(html, /type="number" min="1" step="1" value="2"[^>]*data-cond-field="count"/);
+
+  editCondition('count', '6');
+  assert.deepEqual(condition(), { type: 'party_size_below', count: 6 });
+  context.undo();
+  assert.equal(condition().count, 2);
+  context.redo();
+  assert.equal(condition().count, 6);
 });
 
 test('launch mode condition edits all four modes and supports undo and redo', () => {

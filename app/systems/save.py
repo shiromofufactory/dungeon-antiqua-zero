@@ -21,7 +21,6 @@ if __package__ == "systems":
         BATTLE_PARTY_MEMBER_COUNT,
         FIORA_CHARACTER_KEY,
         MAX_INTERNAL_LEVEL,
-        MAX_PARTY_MEMBER_COUNT,
         MAX_ABILITY,
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
@@ -36,11 +35,13 @@ if __package__ == "systems":
     from state import (
         INITIAL_SUB_PC_LIMIT,
         MAX_EXPERIENCE,
+        MAX_PARTY_MEMBER_COUNT,
         AutoBattleConfig,
         AutoRecoveryConfig,
         AutoRecoveryMethod,
         Difficulty,
         SaveData,
+        valid_party_member_limit,
         valid_sub_pc_limit,
     )
     from systems.inventory import InventorySystem
@@ -57,7 +58,6 @@ else:
         BATTLE_PARTY_MEMBER_COUNT,
         FIORA_CHARACTER_KEY,
         MAX_INTERNAL_LEVEL,
-        MAX_PARTY_MEMBER_COUNT,
         MAX_ABILITY,
         MIN_INTERNAL_LEVEL,
         EquipmentSet,
@@ -72,11 +72,13 @@ else:
     from ..state import (
         INITIAL_SUB_PC_LIMIT,
         MAX_EXPERIENCE,
+        MAX_PARTY_MEMBER_COUNT,
         AutoBattleConfig,
         AutoRecoveryConfig,
         AutoRecoveryMethod,
         Difficulty,
         SaveData,
+        valid_party_member_limit,
         valid_sub_pc_limit,
     )
     from .inventory import InventorySystem
@@ -211,6 +213,7 @@ def restore_save_document(
         battle_count=_non_negative_int(progress, "battle_count", "progress"),
         monster_level=_restore_monster_level(progress.get("monster_level", 2)),
         sub_pc_limit=_validated_sub_pc_limit(progress.get("sub_pc_limit", INITIAL_SUB_PC_LIMIT)),
+        party_member_limit=_validated_party_member_limit(progress.get("party_member_limit", MAX_PARTY_MEMBER_COUNT)),
         encounter_count=_optional_non_negative_int(
             progress,
             "encounter_count",
@@ -702,6 +705,12 @@ def _restore_monster_level(value: object) -> int:
     return value
 
 
+def _validated_party_member_limit(value: object) -> int:
+    if not valid_party_member_limit(value):
+        raise SaveSystemError(f"progress.party_member_limit must be an integer from 1 to {MAX_PARTY_MEMBER_COUNT}")
+    return value
+
+
 def _validated_sub_pc_limit(value: object) -> int:
     if not valid_sub_pc_limit(value):
         raise SaveSystemError("progress.sub_pc_limit must be an integer from 2 to 5")
@@ -915,6 +924,7 @@ def create_save_document(
             "encounter_count": save_data.encounter_count,
             "monster_level": _restore_monster_level(save_data.monster_level),
             "sub_pc_limit": _validated_sub_pc_limit(save_data.sub_pc_limit),
+            "party_member_limit": _validated_party_member_limit(save_data.party_member_limit),
             "difficulty": save_data.difficulty.value,
             "play_time_frames": save_data.play_time_frames,
         },
