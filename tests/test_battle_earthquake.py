@@ -32,14 +32,14 @@ class EarthquakeRuleTest(unittest.TestCase):
         self.assertFalse(result.hit)
         self.assertEqual(result.damage, 0)
 
-    def test_sixty_percent_physical_defense_always_hits_without_critical(self):
+    def test_seventy_five_percent_attack_always_hits_without_critical(self):
         for roll in range(100):
             for defending in (False, True):
                 result = resolve_earthquake_attack(
-                    attack=96, hit=100, target_defense=10,
+                    attack=97, hit=100, target_defense=10,
                     hit_roll=roll, target_defending=defending,
                 )
-                expected = int((57 - 10) * (0.8 + (100 - roll) / 250) * 0.9 + 0.99)
+                expected = int((72 - 10) * (0.8 + (100 - roll) / 250) * 0.9 + 0.99)
                 self.assertTrue(result.hit)
                 self.assertFalse(result.critical)
                 self.assertEqual(result.damage, expected // 2 if defending else expected)
@@ -153,7 +153,7 @@ class EarthquakeSceneTest(unittest.TestCase):
         scene.defending_party_indexes = set()
         self.begin(scene, actor)
         hit = scene.action_presentation.party_damage_results[0]
-        base_attack = actor.combat_stats.attack * 3 // 5
+        base_attack = actor.combat_stats.attack * 3 // 4
         defense = member.battle_stats.defense
         hit_value = max(actor.combat_stats.hit, 100) - 99
         expected = int((base_attack - defense) * (0.8 + hit_value / 250)

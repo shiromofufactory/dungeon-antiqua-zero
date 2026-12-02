@@ -446,7 +446,7 @@ def resolve_earthquake_attack(
     target_defending: bool = False, target_floating: bool = False,
     target_resists_tribe: bool = False,
 ) -> PhysicalAttackResult:
-    """Miss floating targets; otherwise use 60% attack without evasion or criticals.
+    """Miss floating targets; otherwise use 75% attack without evasion or criticals.
 
     Guard halves damage without its extra evasion check, so even a zero-
     damage result remains a hit for the ordinary additional-effect rules.
@@ -455,7 +455,7 @@ def resolve_earthquake_attack(
     if target_floating:
         return PhysicalAttackResult(hit=False, damage=0, adjusted_hit=float(hit), hit_value=0)
     result = resolve_physical_attack(
-        attack=_nonnegative_integer(attack, "attack") * 3 // 5,
+        attack=_nonnegative_integer(attack, "attack") * 3 // 4,
         hit=hit, target_defense=target_defense, target_evasion=0,
         hit_roll=hit_roll, target_unable_to_evade=True,
         target_resists_tribe=target_resists_tribe,

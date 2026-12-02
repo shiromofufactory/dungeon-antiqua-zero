@@ -2094,7 +2094,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             equipment=self.specs[0].equipment.replaced({EquipmentSlot.RIGHT: weapon}),
         )
         for action, unresisted_damage, resisted_damage in (
-            ("attack", 156, 49), ("charge", 234, 76), ("earthquake", 51, 27),
+            ("attack", 156, 49), ("charge", 234, 76), ("earthquake", 67, 35),
         ):
             for tribe in (None, MonsterTribe.GIANT, MonsterTribe.DRAGON):
                 with self.subTest(action=action, tribe=tribe):
