@@ -7,7 +7,7 @@
   },
   {
     "name_en": "SLOW", "name_ja": "スロウ", "type": "mystic", "lv": 2, "mp": 2, "on_camp": 0, "on_battle": 1, "to_enemy": 1,
-    "to_all": 0, "attr": "", "race": "", "action": "SLOW", "intensity": 0, "rate": 16,
+    "to_all": 0, "attr": "", "race": "", "action": "SLOW", "intensity": 8, "rate": 16,
     "description_ja": ["てき１たいの", "すばやさダウン"], "description_en": ["Lowers AGI", "of one enemy"]
   },
   {

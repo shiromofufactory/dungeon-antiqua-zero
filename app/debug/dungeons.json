@@ -1092,6 +1092,14 @@
           }
         },
         {
+          "id": "treasure_c5b9219dc10741b887f3f61de8034ecc",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "TELEPORT RING"
+          }
+        },
+        {
           "id": "simple_event_c90e1806f68e456dab1dfecc02662ca5",
           "type": "simple_event",
           "event_id": "dry_run.event_25"
@@ -1217,11 +1225,6 @@
             "allow_giants": true,
             "allow_large_animals": true
           }
-        },
-        {
-          "id": "event_battle_f77f1b990fc44511b9d86c696ed6e5d8",
-          "type": "event_battle",
-          "battle_id": "battle_1"
         },
         {
           "id": "simple_event_c548be0cf6d548b3aa18a5c430c509a4",

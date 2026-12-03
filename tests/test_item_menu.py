@@ -1335,6 +1335,36 @@ class ItemMenuTest(unittest.TestCase):
                 play.assert_called_once_with(HEALING_SE_ID)
 
     @patch("ui.item_menu.play_se")
+    def test_hp_growth_notice_keeps_hp_when_cursor_moves_to_mp_item(self, _play) -> None:
+        items = load_test_items()
+        meat_key = "EAN SI MEAT"
+        elixir_key = "ELVEN'S ARCANUM"
+        inventory = InventorySystem(items, {meat_key: 1, elixir_key: 1})
+        mock = ItemMenuHarness(items=items, inventory_system=inventory)
+        target = mock.party[0]
+        old_max_hp = target.max_hp
+        confirm = InputState(confirm=InputButton(True, True))
+
+        for _ in range(3):
+            mock.update(confirm)
+
+        self.assertEqual(inventory.quantity(meat_key), 0)
+        self.assertEqual(mock.item_cursor.selected_key, elixir_key)
+        self.assertIsNotNone(mock.ability_notice_window)
+        self.assertGreater(target.max_hp, old_max_hp)
+        self.assertEqual(mock.party_window.texts[0].text, f"ＨＰ{pad(target.hp, 3)}")
+        self.assertEqual(mock.party_window.texts[1].text, f"／{pad(target.max_hp, 3)}")
+
+        mock.update(InputState(navigation=Direction.DOWN))
+        self.assertTrue(mock.party_window.texts[0].text.startswith("ＨＰ"))
+        mock.update(confirm)
+
+        self.assertIsNone(mock.ability_notice_window)
+        self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+        self.assertEqual(mock.party_window.texts[0].text, f"ＭＰ{pad(target.mp, 3)}")
+        self.assertEqual(inventory.quantity(elixir_key), 1)
+
+    @patch("ui.item_menu.play_se")
     def test_elven_arcanum_can_raise_zero_max_mp(self, _play) -> None:
         party = ItemMenuHarness().party[:1]
         target = party[0]

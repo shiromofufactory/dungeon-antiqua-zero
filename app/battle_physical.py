@@ -444,7 +444,6 @@ def resolve_intimidation_stun(*, hit: int, target_is_robot: bool, roll: int) -> 
 def resolve_earthquake_attack(
     *, attack: int, hit: int, target_defense: int, hit_roll: int,
     target_defending: bool = False, target_floating: bool = False,
-    target_resists_tribe: bool = False,
 ) -> PhysicalAttackResult:
     """Miss floating targets; otherwise use 75% attack without evasion or criticals.
 
@@ -458,7 +457,6 @@ def resolve_earthquake_attack(
         attack=_nonnegative_integer(attack, "attack") * 3 // 4,
         hit=hit, target_defense=target_defense, target_evasion=0,
         hit_roll=hit_roll, target_unable_to_evade=True,
-        target_resists_tribe=target_resists_tribe,
     )
     return replace(result, damage=result.damage // 2 if target_defending else result.damage)
 

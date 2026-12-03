@@ -819,6 +819,17 @@ class MemberDisplayIdentity:
     gender: str
 
 
+def member_is_dying(*, hp: int, max_hp: int, poisoned: bool) -> bool:
+    return poisoned or 0 < hp <= max_hp // 4
+
+
+def member_is_collapsed_in_battle(
+    *, sleeping: int, paralyzed: bool, defending: bool, dying: bool,
+) -> bool:
+    """Return whether a living member is on the ground during an enemy action."""
+    return bool(sleeping or paralyzed or (dying and not defending))
+
+
 @dataclass
 class Member:
     """Current player-character state backed by an immutable definition."""
@@ -1345,9 +1356,7 @@ class Member:
     def is_dying(self) -> bool:
         """Return DA2's near-death state, including poison at any HP."""
 
-        return self.poisoned or (
-            self.is_alive and self.hp <= self.max_hp // 4
-        )
+        return member_is_dying(hp=self.hp, max_hp=self.max_hp, poisoned=self.poisoned)
 
     @property
     def inner_steel_active(self) -> bool:

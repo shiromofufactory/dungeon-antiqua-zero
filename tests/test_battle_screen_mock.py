@@ -132,7 +132,6 @@ from tools.screen_mocks.battle import (
     PARTY_SPRITE_Y,
     PARTY_ENTRANCE_START_X,
     PARTY_ENTRANCE_STAGGER_FRAME_COUNT,
-    PARTY_CONDITION_ICON_OFFSET_X,
     MONSTER_CONDITION_ICON_OFFSET_X,
     PARALYZE_ICON_SIZE,
     PARALYZE_ICON_SOURCE_X,
@@ -166,13 +165,16 @@ from tools.screen_mocks.battle import (
     SILENCE_ICON_SOURCE_X,
     SILENCE_ICON_SOURCE_Y,
     HASTE_ICON_PATTERN_FRAME_COUNTS,
+    MAGIC_SHIELD_ICON_PATTERN_COUNT,
+    MAGIC_SHIELD_ICON_PATTERN_FRAME_COUNT,
+    MAGIC_SHIELD_ICON_SOURCE_X,
+    MAGIC_SHIELD_ICON_SOURCE_Y,
     SLOW_ICON_PATTERN_FRAME_COUNT,
     SPEED_ICON_NEGATIVE_SOURCE_Y,
     SPEED_ICON_POSITIVE_SOURCE_Y,
     SPEED_ICON_SIZE,
     SPEED_ICON_SOURCE_X,
     SPEED_ICON_TRANSPARENT_INDEX,
-    PROTECTION_ICON_NAME_OFFSET_X,
     PROTECTION_ICON_PATTERN_FRAME_COUNTS,
     PROTECTION_ICON_SIZE,
     PROTECTION_ICON_SOURCE_X,
@@ -431,7 +433,6 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._draw_target_cursor = Mock()
         mock._draw_timeline = Mock()
         mock._draw_windows = Mock()
-        mock._draw_protection_icons = Mock()
 
         manager = Mock()
         manager.attach_mock(mock._draw_background, "background")
@@ -453,7 +454,6 @@ class BattleScreenMockTest(unittest.TestCase):
         manager.attach_mock(mock._draw_target_cursor, "target")
         manager.attach_mock(mock._draw_timeline, "timeline")
         manager.attach_mock(mock._draw_windows, "windows")
-        manager.attach_mock(mock._draw_protection_icons, "protection_icons")
 
         mock.draw()
 
@@ -475,7 +475,6 @@ class BattleScreenMockTest(unittest.TestCase):
                 call.monster_attack(),
                 call.timeline(),
                 call.windows(),
-                call.protection_icons(),
                 call.target(),
             ],
         )
@@ -6779,7 +6778,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.spell_damage_popups, [])
 
     def test_slow_uses_authored_rate_and_applies_zero_speed_formula(self) -> None:
-        spell = load_mock_spells()["SLOW"]
+        spell = replace(load_mock_spells()["SLOW"], intensity=16)
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = load_mock_party(
             load_mock_items(),
@@ -6824,9 +6823,9 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.monsters[0].state.speed_modifier, -1)
         self.assertEqual(mock.monsters[0].effective_agility, 12)
         self.assertEqual(mock.timeline, (caster, other, mock.monsters[0]))
-        self.assertEqual(tuple(entry.gauge for entry in mock._timeline_order.entries), (64, 56, 52))
+        self.assertEqual(tuple(entry.gauge for entry in mock._timeline_order.entries), (64, 56, 44))
         mock._apply_action_results(mock.action_presentation)
-        self.assertEqual(mock._timeline_order.entries[-1].gauge, 52)
+        self.assertEqual(mock._timeline_order.entries[-1].gauge, 44)
         self.assertEqual(mock.spell_damage_popups, [])
         randint.assert_called_once_with(0, 19)
 
@@ -7450,8 +7449,8 @@ class BattleScreenMockTest(unittest.TestCase):
             blt.call_args_list,
             [
                 call(
-                    168,
-                    64,
+                    174,
+                    72,
                     0,
                     SLEEP_ICON_SOURCE_X + SLEEP_ICON_SIZE,
                     SLEEP_ICON_SOURCE_Y,
@@ -7522,14 +7521,11 @@ class BattleScreenMockTest(unittest.TestCase):
             ],
         )
 
-    def test_protection_icon_animates_left_of_name_at_stage_speed(self) -> None:
+    def test_protection_icon_animates_in_party_grid_at_stage_speed(self) -> None:
         member = SimpleNamespace(protection_level=2)
-        window = Window(52, 16, 7, 5, transparent=True)
         mock = BattleScreenMock.__new__(BattleScreenMock)
-        mock.phase = BattleMockPhase.COMMAND
-        mock.party = (member,)
-        mock.party_status_windows = (window,)
-        mock.escaped_party_indexes = set()
+        mock.party_visuals = (SimpleNamespace(member=member),)
+        mock._party_draw_position = Mock(return_value=(156, 64))
 
         with (
             patch(
@@ -7538,11 +7534,11 @@ class BattleScreenMockTest(unittest.TestCase):
             ),
             patch("tools.screen_mocks.battle.pyxel.blt") as blt,
         ):
-            mock._draw_protection_icons()
+            mock._draw_speed_modifier_icons()
 
         blt.assert_called_once_with(
-            window.pixel_x + PROTECTION_ICON_NAME_OFFSET_X,
-            window.pixel_y,
+            174,
+            72,
             0,
             PROTECTION_ICON_SOURCE_X + PROTECTION_ICON_SIZE,
             PROTECTION_ICON_SOURCE_Y,
@@ -7701,8 +7697,8 @@ class BattleScreenMockTest(unittest.TestCase):
             mock._draw_speed_modifier_icons()
 
         blt.assert_called_once_with(
-            188 + 22,
-            PARTY_SPRITE_Y[0] + 24,
+            178,
+            PARTY_SPRITE_Y[0] + 8,
             0,
             SPEED_ICON_SOURCE_X + SPEED_ICON_SIZE,
             SPEED_ICON_POSITIVE_SOURCE_Y,
@@ -7740,84 +7736,71 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         self.assertEqual(dither.call_args_list, [call(0.5), call(1.0)])
 
-    def test_party_condition_icons_line_up_from_the_character_upper_right(
-        self,
-    ) -> None:
+    def test_eight_party_condition_icons_fit_four_columns_and_two_rows(self) -> None:
         member = SimpleNamespace(
             is_alive=True,
             poisoned=True,
             sleeping=2,
+            silenced=2,
             paralyzed=True,
             stunned=True,
+            protection_level=1,
+            speed_modifier=-1,
+            magic_shield=True,
         )
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party_visuals = (SimpleNamespace(member=member),)
         mock.monsters = ()
-        mock._party_draw_position = Mock(return_value=(156, 64))
-
-        with (
-            patch(
-                "tools.screen_mocks.battle.pyxel.frame_count",
-                POISON_ICON_PATTERN_FRAME_COUNT,
-            ),
-            patch("tools.screen_mocks.battle.pyxel.blt") as blt,
-            patch("tools.screen_mocks.battle.pyxel.dither"),
-        ):
-            mock._draw_sleeping_icons()
-            mock._draw_poison_icons()
-            mock._draw_paralyze_icons()
-            mock._draw_stun_icons()
-
-        first_x = 156 + PARTY_CONDITION_ICON_OFFSET_X
-        self.assertEqual(
-            blt.call_args_list,
-            [
-                call(
-                    first_x + SLEEP_ICON_SIZE,
-                    64,
-                    0,
-                    SLEEP_ICON_SOURCE_X + SLEEP_ICON_SIZE,
-                    SLEEP_ICON_SOURCE_Y,
-                    SLEEP_ICON_SIZE,
-                    SLEEP_ICON_SIZE,
-                    1,
-                ),
-                call(
-                    first_x,
-                    64,
-                    0,
-                    POISON_ICON_SOURCE_X,
-                    POISON_ICON_SOURCE_Y,
-                    POISON_ICON_SIZE,
-                    POISON_ICON_SIZE,
-                    1,
-                ),
-                call(
-                    first_x + PARALYZE_ICON_SIZE * 2,
-                    64,
-                    0,
-                    PARALYZE_ICON_SOURCE_X,
-                    PARALYZE_ICON_SOURCE_Y,
-                    PARALYZE_ICON_SIZE,
-                    PARALYZE_ICON_SIZE,
-                    1,
-                ),
-                call(
-                    first_x + STUN_ICON_SIZE * 3,
-                    64,
-                    0,
-                    STUN_ICON_SOURCE_X,
-                    STUN_ICON_SOURCE_Y,
-                    STUN_ICON_SIZE,
-                    STUN_ICON_SIZE,
-                    1,
-                ),
-            ],
-        )
-        self.assertEqual(
+        mock._party_draw_position = Mock()
+        visible_frame = POISON_ICON_PATTERN_FRAME_COUNT * 2
+        shield_pattern = (
+            visible_frame // MAGIC_SHIELD_ICON_PATTERN_FRAME_COUNT
+        ) % MAGIC_SHIELD_ICON_PATTERN_COUNT
+        sources = (
+            (POISON_ICON_SOURCE_X, POISON_ICON_SOURCE_Y),
+            (SLEEP_ICON_SOURCE_X + 16, SLEEP_ICON_SOURCE_Y),
+            (SILENCE_ICON_SOURCE_X, SILENCE_ICON_SOURCE_Y),
             (PARALYZE_ICON_SOURCE_X, PARALYZE_ICON_SOURCE_Y),
-            (40, 16),
+            (STUN_ICON_SOURCE_X, STUN_ICON_SOURCE_Y),
+            (PROTECTION_ICON_SOURCE_X + 8, PROTECTION_ICON_SOURCE_Y),
+            (SPEED_ICON_SOURCE_X + 8, SPEED_ICON_NEGATIVE_SOURCE_Y),
+            (MAGIC_SHIELD_ICON_SOURCE_X + shield_pattern * 8, MAGIC_SHIELD_ICON_SOURCE_Y),
         )
+        for sprite, grid in (((156, 64), (174, 72)), ((188, 176), (154, 184))):
+            with self.subTest(sprite=sprite):
+                mock._party_draw_position.return_value = sprite
+                x, y = grid
+                positions = [
+                    (x + column * 8, y + row * 8)
+                    for row in range(2) for column in range(4)
+                ]
+                self.assertTrue(all(icon_x + 8 <= 208 for icon_x, _ in positions))
+                for frame in (visible_frame, 0):
+                    with (
+                        patch("tools.screen_mocks.battle.pyxel.frame_count", frame),
+                        patch("tools.screen_mocks.battle.pyxel.blt") as blt,
+                        patch("tools.screen_mocks.battle.pyxel.dither"),
+                    ):
+                        mock._draw_sleeping_icons()
+                        mock._draw_silence_icons()
+                        mock._draw_poison_icons()
+                        mock._draw_paralyze_icons()
+                        mock._draw_stun_icons()
+                        mock._draw_speed_modifier_icons()
+                        mock._draw_magic_shield_icons()
+                    if frame == visible_frame:
+                        self.assertCountEqual(
+                            blt.call_args_list,
+                            [
+                                call(*pos, 0, *source, 8, 8, 1)
+                                for pos, source in zip(positions, sources)
+                            ],
+                        )
+                    else:
+                        self.assertCountEqual(
+                            [draw.args[:2] for draw in blt.call_args_list],
+                            positions[1:],
+                        )
 
     def test_stun_icon_uses_authored_bank_zero_sprite_beside_monster(self) -> None:
         monster = _damage_test_monster()

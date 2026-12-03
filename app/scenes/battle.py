@@ -102,7 +102,6 @@ from battle_speed import (
     IAI_GAUGE_ADJUSTMENT,
     MAX_SPEED_MODIFIER,
     MIN_SPEED_MODIFIER,
-    SLOW_GAUGE_ADJUSTMENT,
     modified_agility,
 )
 from battle_physical import (
@@ -161,6 +160,7 @@ from member import (
     MAX_PROTECTION_LEVEL,
     Member,
     Race,
+    member_is_collapsed_in_battle,
 )
 from monster import (
     MonsterDataError,
@@ -309,6 +309,7 @@ ATTACK_BLUNT_SE_ID = "battle_weapon_blunt"
 ATTACK_LIGHT_SE_ID = "battle_weapon_light"
 FADE_ESCAPE_BGM_FADE_FRAME_COUNT = DEFAULT_FADE_FRAME_COUNT
 PARTY_SPRITE_Y = (64, 92, 120, 148, 176)
+PARTY_STATUS_X = 52
 # Reuse the battle's otherwise unused dimmed block, as the former actor pulse did.
 ACTIVE_PARTY_CURSOR_PALETTE = DIMMED_PALETTE
 ACTIVE_PARTY_CURSOR_TARGET_COLOR = 0xFFFFFF
@@ -567,14 +568,18 @@ MONSTER_CONDITION_ICON_FIELDS = (
     "speed_modifier",
     "magic_shield",
 )
-PARTY_CONDITION_ICON_OFFSET_X = 12
+PARTY_CONDITION_ICON_COLUMNS = 4
+PARTY_CONDITION_ICON_GAP_X = 2
+PARTY_CONDITION_ICON_OFFSET_Y = 8
 PARTY_CONDITION_ICON_FIELDS = (
-    "silenced",
     "poisoned",
     "sleeping",
     "confused",
+    "silenced",
     "paralyzed",
     "stunned",
+    "protection_level",
+    "speed_modifier",
     "magic_shield",
 )
 SPEED_ICON_SOURCE_X = 96
@@ -598,7 +603,6 @@ PROTECTION_ICON_PATTERN_FRAME_COUNTS = (
     3 * FPS // DA2_REFERENCE_FPS,
 )
 DEFENSE_DOWN_ICON_PATTERN_FRAME_COUNT = 6 * FPS // DA2_REFERENCE_FPS
-PROTECTION_ICON_NAME_OFFSET_X = -PROTECTION_ICON_SIZE
 MISS_SPRITE_SOURCE_X = DAMAGE_NUMBER_SPRITE_X + DAMAGE_NUMBER_SPRITE_SIZE * 10
 MISS_SPRITE_WIDTH = 16
 UNSELECTABLE_TARGET_PALETTE = "unselectable_target"
@@ -1022,6 +1026,7 @@ class BattleSlowResult:
     success: bool
     popup_x: int
     popup_y: int
+    gauge_delay: int
 
 
 @dataclass(frozen=True)
@@ -1130,6 +1135,7 @@ class BattlePartySlowResult:
     success: bool
     popup_x: int
     popup_y: int
+    gauge_delay: int
 
 
 @dataclass(frozen=True)
@@ -2714,7 +2720,7 @@ class BattleScene:
         self.party_status_texts: list[tuple[WindowText, WindowText]] = []
 
         for i, visual in enumerate(self.party_visuals):
-            window = windows.create(52, 16 + i * 7, 7, 5, transparent=True)
+            window = windows.create(PARTY_STATUS_X, 16 + i * 7, 7, 5, transparent=True)
             # 現在アクティブなキャラクターは白文字、それ以外は灰色
             c = 5 if i == 0 else 4
             member = visual.member
@@ -6280,6 +6286,7 @@ class BattleScene:
                     success=success,
                     popup_x=center_x,
                     popup_y=base_y + monster.height - 8,
+                    gauge_delay=spell.intensity,
                 )
             )
         return tuple(results)
@@ -6783,7 +6790,7 @@ class BattleScene:
             if result.success and monster.state.apply_slow(
                 random.randint(*debuff_turn_range(monster.resistances))
             ):
-                self._delay_slow_target(monster)
+                self._delay_slow_target(monster, result.gauge_delay)
             else:
                 damage_popups.append(
                     BattleSpellDamagePopup(
@@ -6939,7 +6946,7 @@ class BattleScene:
             if result.success and member.apply_slow(
                 random.randint(*debuff_turn_range(member.resistances))
             ):
-                self._delay_slow_target(member)
+                self._delay_slow_target(member, result.gauge_delay)
             else:
                 damage_popups.append(
                     BattleSpellDamagePopup(
@@ -7004,7 +7011,7 @@ class BattleScene:
                         hit_se = BATTLE_DRAIN_SE_ID
                 play_se(hit_se)
 
-    def _delay_slow_target(self, target: Member | BattleMonster) -> None:
+    def _delay_slow_target(self, target: Member | BattleMonster, gauge_delay: int) -> None:
         """Reflect a successful SLOW in its target's waiting turn immediately."""
 
         order = getattr(self, "_timeline_order", None)
@@ -7018,7 +7025,7 @@ class BattleScene:
                 self._timeline_order = adjust_timeline_entry_gauge(
                     order,
                     entry_index=index,
-                    gauge_adjustment=SLOW_GAUGE_ADJUSTMENT,
+                    gauge_adjustment=-gauge_delay,
                 )
                 self.timeline = self._timeline_order.actors
                 return
@@ -10953,20 +10960,20 @@ class BattleScene:
                 attack=actor.combat_stats.attack, hit=actor.combat_stats.hit,
                 target_defense=member.battle_stats.defense,
                 target_defending=defending, hit_roll=random.randint(0, 99),
-                target_floating=self._party_member_is_fairy(index),
-                target_resists_tribe=member.equipment.resists_tribe(actor.tribe),
+                target_floating=(
+                    self._party_member_is_fairy(index) and not self._party_member_is_collapsed(index)
+                ),
             )
             stun_success = result.hit and resolve_physical_additional_effect(
                 effect=AdditionalEffect.STUN, adjusted_hit=result.adjusted_hit,
                 effect_roll=random.randint(0, 99), target_is_member=True,
                 target_has_boss_resistance=ResistanceType.DEATH in resistances,
-                target_is_resistant=result.tribe_resisted or ResistanceType.STUN in resistances,
+                target_is_resistant=ResistanceType.STUN in resistances,
                 target_defending=defending,
             ).success
             x, y = self._party_draw_position(index) or (self._party_sprite_x(index), PARTY_SPRITE_Y[index])
             damages.append(BattleSpellDamageResult(
-                index, result.damage,
-                SpellAffinity.RESIST if result.tribe_resisted else SpellAffinity.NORMAL,
+                index, result.damage, SpellAffinity.NORMAL,
                 x + 6, y + 16, x + 8 - AFFINITY_ICON_WIDTH // 2, y - 8,
                 is_miss=not result.hit,
             ))
@@ -10977,9 +10984,6 @@ class BattleScene:
             post_effect_wait_frame_count=EARTHQUAKE_SHAKE_FRAME_COUNT + DAMAGE_POPUP_FRAME_COUNT,
         )
         self.phase = BattlePhase.ACTION_PRESENTATION
-        self._queue_spell_affinity_popups(
-            damages, dict.fromkeys(indexes, EARTHQUAKE_SHAKE_FRAME_COUNT),
-        )
         self._show_monster_action_message("battle.monster.earthquake")
         play_se(BATTLE_EARTHQUAKE_SE_ID)
         self._record_monster_area_attack(actor)
@@ -11452,6 +11456,7 @@ class BattleScene:
                     success=success,
                     popup_x=x + 6,
                     popup_y=y + 16,
+                    gauge_delay=spell.intensity,
                 )
             )
         return tuple(results)
@@ -12445,7 +12450,6 @@ class BattleScene:
         self._draw_critical_markers()
         self._draw_timeline()
         self._draw_windows()
-        self._draw_protection_icons()
         self._draw_target_cursor()
         self._draw_identify_result()
         auto_battle_screen = getattr(self, "auto_battle_screen", None)
@@ -13330,11 +13334,14 @@ class BattleScene:
             return bool(is_dead)
         return getattr(member, "hp", 1) <= 0
 
-    def _party_member_is_dying(self, index: int) -> bool:
+    def _party_member_is_collapsed(self, index: int) -> bool:
         member = self.party_visuals[index].member
-        if isinstance(member, Member):
-            return member.is_dying
-        return bool(getattr(member, "is_dying", False))
+        return member_is_collapsed_in_battle(
+            sleeping=getattr(member, "sleeping", 0),
+            paralyzed=getattr(member, "paralyzed", False),
+            defending=index in getattr(self, "defending_party_indexes", ()),
+            dying=bool(getattr(member, "is_dying", False)),
+        )
 
     def _party_sprite_width(self, index: int, *, is_escaping: bool) -> int:
         width = (
@@ -13435,13 +13442,10 @@ class BattleScene:
                 ) % 2
                 return pattern * FORMATION_SPRITE_STEP_X
             return SPELL_CAST_SPRITE_SOURCE_X if self.action_uses_cast_pose else 0
-        member = self.party_visuals[index].member
-        if getattr(member, "sleeping", 0) or getattr(member, "paralyzed", False):
+        if self._party_member_is_collapsed(index):
             return NEAR_DEATH_SPRITE_SOURCE_X
         if index in getattr(self, "defending_party_indexes", ()):
             return DEFEND_SPRITE_SOURCE_X
-        if self._party_member_is_dying(index):
-            return NEAR_DEATH_SPRITE_SOURCE_X
         return 0
 
     def _visible_previous_monster_attack_popup(self) -> BattleMonsterAttackPopup | None:
@@ -14050,31 +14054,30 @@ class BattleScene:
 
         for index, visual in enumerate(getattr(self, "party_visuals", ())):
             member = visual.member
+            defense = getattr(member, "protection_level", 0)
             modifier = getattr(member, "speed_modifier", 0)
-            defense_down = getattr(member, "protection_level", 0) < 0
-            if not getattr(member, "is_alive", True) or (
-                modifier == 0 and not defense_down
-            ):
-                continue
-            position = self._party_draw_position(index)
-            if position is None:
-                continue
-            x, y = position
-            if defense_down:
-                defense_pattern = (
-                    pyxel.frame_count // DEFENSE_DOWN_ICON_PATTERN_FRAME_COUNT
-                ) % PROTECTION_ICON_PATTERN_COUNT
+            if defense:
+                position = self._party_condition_icon_position(index, "protection_level")
+                if position is None:
+                    continue
+                interval = (
+                    DEFENSE_DOWN_ICON_PATTERN_FRAME_COUNT if defense < 0
+                    else PROTECTION_ICON_PATTERN_FRAME_COUNTS[defense - 1]
+                )
+                pattern = (pyxel.frame_count // interval) % PROTECTION_ICON_PATTERN_COUNT
                 pyxel.blt(
-                    x + 22,
-                    y + 24,
+                    *position,
                     0,
-                    PROTECTION_ICON_SOURCE_X + defense_pattern * PROTECTION_ICON_SIZE,
-                    DEFENSE_DOWN_ICON_SOURCE_Y,
+                    PROTECTION_ICON_SOURCE_X + pattern * PROTECTION_ICON_SIZE,
+                    DEFENSE_DOWN_ICON_SOURCE_Y if defense < 0 else PROTECTION_ICON_SOURCE_Y,
                     PROTECTION_ICON_SIZE,
                     PROTECTION_ICON_SIZE,
                     TRANSPARENT_INDEX,
                 )
             if modifier == 0:
+                continue
+            position = self._party_condition_icon_position(index, "speed_modifier")
+            if position is None:
                 continue
             frame_count = (
                 SLOW_ICON_PATTERN_FRAME_COUNT
@@ -14088,8 +14091,7 @@ class BattleScene:
                 else SPEED_ICON_POSITIVE_SOURCE_Y
             )
             pyxel.blt(
-                x + 22,
-                y + (15 if defense_down else 24),
+                *position,
                 0,
                 SPEED_ICON_SOURCE_X + pattern * SPEED_ICON_SIZE,
                 source_y,
@@ -14349,71 +14351,31 @@ class BattleScene:
         index: int,
         condition: str,
     ) -> tuple[int, int] | None:
-        """Place active party condition icons in one compact upper-right row."""
+        """Fill the party's four-column condition grid beside the sprite."""
 
-        visual = self.party_visuals[index]
-        member = visual.member
+        member = self.party_visuals[index].member
         if not getattr(member, "is_alive", True):
             return None
         position = self._party_draw_position(index)
         if position is None:
             return None
-        preceding_count = sum(
-            bool(getattr(member, field, False))
-            for field in PARTY_CONDITION_ICON_FIELDS[
-                : PARTY_CONDITION_ICON_FIELDS.index(condition)
-            ]
+        active_fields = tuple(
+            field for field in PARTY_CONDITION_ICON_FIELDS
+            if getattr(member, field, False)
+            and (field != "confused" or not getattr(member, "sleeping", 0))
         )
+        if condition not in active_fields:
+            return None
+        row, column = divmod(active_fields.index(condition), PARTY_CONDITION_ICON_COLUMNS)
         x, y = position
+        width = min(len(active_fields), PARTY_CONDITION_ICON_COLUMNS) * SLEEP_ICON_SIZE
+        start_x = x + PARTY_SPRITE_WIDTH + PARTY_CONDITION_ICON_GAP_X
+        if start_x + width > PARTY_STATUS_X * TEXT_GRID_X:
+            start_x = x - PARTY_CONDITION_ICON_GAP_X - width
         return (
-            x + PARTY_CONDITION_ICON_OFFSET_X + preceding_count * SLEEP_ICON_SIZE,
-            y,
+            start_x + column * SLEEP_ICON_SIZE,
+            y + PARTY_CONDITION_ICON_OFFSET_Y + row * SLEEP_ICON_SIZE,
         )
-
-    def _draw_protection_icons(self) -> None:
-        """Animate each defense stage immediately left of its party name."""
-
-        phase = getattr(self, "phase", None)
-        if phase in (
-            BattlePhase.VICTORY_SUMMARY,
-            BattlePhase.RESULT_TRANSITION,
-            BattlePhase.ESCAPE_MESSAGE,
-            BattlePhase.ESCAPE,
-        ):
-            return
-        if phase is BattlePhase.ENTRANCE and getattr(
-            self, "entrance_animation_frame", 0
-        ) < getattr(
-            self,
-            "party_entrance_complete_frame",
-            PARTY_ENTRANCE_COMPLETE_FRAME,
-        ):
-            return
-
-        hidden_indexes = set(getattr(self, "escaped_party_indexes", set()))
-        hidden_indexes.update(getattr(self, "escape_start_frame_by_party_index", {}))
-
-        for index, (member, window) in enumerate(
-            zip(
-                getattr(self, "party", ()),
-                getattr(self, "party_status_windows", ()),
-            )
-        ):
-            level = member.protection_level
-            if index in hidden_indexes or level <= 0:
-                continue
-            interval = PROTECTION_ICON_PATTERN_FRAME_COUNTS[level - 1]
-            pattern = (pyxel.frame_count // interval) % PROTECTION_ICON_PATTERN_COUNT
-            pyxel.blt(
-                window.pixel_x + PROTECTION_ICON_NAME_OFFSET_X,
-                window.pixel_y,
-                0,
-                PROTECTION_ICON_SOURCE_X + pattern * PROTECTION_ICON_SIZE,
-                PROTECTION_ICON_SOURCE_Y,
-                PROTECTION_ICON_SIZE,
-                PROTECTION_ICON_SIZE,
-                TRANSPARENT_INDEX,
-            )
 
     def _draw_healing_popups(self) -> None:
         """Draw HEAL numbers from the sprite row below damage digits."""

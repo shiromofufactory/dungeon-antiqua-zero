@@ -2026,6 +2026,9 @@
               "battle_id": "battle_21"
             },
             {
+              "command": "recover_party"
+            },
+            {
               "command": "set_party_member_limit",
               "limit": 6
             },
@@ -2040,7 +2043,9 @@
             {
               "command": "message",
               "text_ja": [
+                "ドラゴンの試練に合格！",
                 "パーティの魔力が解放されました",
+                "試練が終わったので、",
                 "パーティを6人まで編成できます"
               ]
             }
@@ -2123,6 +2128,13 @@
         {
           "command": "set_flag",
           "flag_id": "underground_passage.event_1"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "地下水路を踏破しました",
+            "試練の塔に行けるようになります"
+          ]
         }
       ]
     }

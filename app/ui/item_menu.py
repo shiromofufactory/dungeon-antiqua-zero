@@ -395,6 +395,8 @@ class ItemMenuOverlay:
             self.party_panel.refresh_points(show_mp=show_mp)
 
     def _should_show_mp(self) -> bool:
+        if self.ability_notice_window is not None:
+            return self.party_panel.show_mp
         return self._show_mp_result or (
             self.category is ItemCategory.USE
             and self.phase in (ItemSelectionPhase.ITEM, ItemSelectionPhase.TARGET)
@@ -744,8 +746,8 @@ class ItemMenuOverlay:
             increased = target.boost_max_mp(spell.intensity)
         if not increased:
             raise RuntimeError("accepted growth item could not increase the selected stat")
-        self._refresh_after_target_item(item, spell, target_index)
         self.ability_notice_window = window
+        self._refresh_after_target_item(item, spell, target_index)
         play_se(HEALING_SE_ID)
         return True
 
@@ -926,6 +928,7 @@ class ItemMenuOverlay:
         if self.ability_notice_window is not None:
             if input_state.confirm.triggered or input_state.cancel.triggered:
                 self.ability_notice_window = None
+                self.party_panel.refresh_points(show_mp=self._should_show_mp())
             return False
 
         if self.teleport_menu is not None:

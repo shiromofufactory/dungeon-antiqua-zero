@@ -1865,14 +1865,15 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             self.specs[0], self.enemy(), self.enemy(number=6),
             gauges=((0, 64), (5, 60), (6, 56)),
         ), 0)
+        forecast.spells["SLOW"] = replace(self.spells["SLOW"], intensity=12)
         enemy = forecast.actors[5]
         with patch.object(forecast, "status_success", return_value=True):
             forecast.cast(forecast.actors[0], AutoAction(BattleCommand.SPELL, (5,), spell_key="SLOW"))
         self.assertEqual(forecast.order.actors, (0, 6, 5))
-        self.assertEqual(tuple(e.gauge for e in forecast.order.entries), (64, 56, 52))
+        self.assertEqual(tuple(e.gauge for e in forecast.order.entries), (64, 56, 48))
         self.assertEqual(enemy.agility, 7)
-        forecast.apply_slow(enemy)
-        self.assertEqual(forecast.order.entries[-1].gauge, 52)
+        forecast.apply_slow(enemy, gauge_delay=12)
+        self.assertEqual(forecast.order.entries[-1].gauge, 48)
         forecast.execute(0, AutoAction(BattleCommand.DEFEND))
         self.assertEqual(forecast.order.entries[0].actor, 6)
         forecast.enemy_turn(forecast.actors[6])
@@ -1884,17 +1885,19 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
     def test_slow_cancels_haste_and_delays_the_gauge_on_each_success(self):
         forecast = BattleForecast(self.snapshot(self.specs[0], self.enemy(speed=2)), 0)
         target = forecast.actors[5]
-        for stage, gauge in ((0, 46), (-1, 38), (-1, 38)):
-            forecast.apply_slow(target)
+        for stage, gauge in ((0, 42), (-1, 30), (-1, 30)):
+            forecast.apply_slow(target, gauge_delay=12)
             self.assertEqual(target.speed, stage)
             self.assertEqual(forecast.order.entries[1].gauge, gauge)
 
     def test_enemy_slow_forecast_delays_a_waiting_ally_immediately(self):
-        enemy = self.enemy(spells=(self.spells["SLOW"],), magic=7, mp=12, max_mp=12)
+        slow = replace(self.spells["SLOW"], intensity=16)
+        enemy = self.enemy(spells=(slow,), magic=7, mp=12, max_mp=12)
         forecast = BattleForecast(self.snapshot(
             self.specs[0], self.specs[1], enemy, active=5,
             gauges=((5, 64), (0, 60), (1, 56)),
         ), 0)
+        forecast.spells["SLOW"] = slow
         with (
             patch("auto_battle_simulation.monster_action_candidates", return_value=(MonsterSpellAction("SLOW"),)),
             patch.object(forecast, "status_success", return_value=True),
@@ -1905,7 +1908,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[0].agility, max(1, self.specs[0].agility - 8))
         self.assertEqual(forecast.order.actors, (1, 0, 5))
         gauges = {entry.actor: entry.gauge for entry in forecast.order.entries}
-        self.assertEqual(gauges[1] - gauges[0], 4)
+        self.assertEqual(gauges[1] - gauges[0], 12)
 
     def test_haste_forecast_adds_eight_per_stage_without_changing_waiting_gauges(self):
         forecast = BattleForecast(self.snapshot(self.specs[0], self.specs[1], self.enemy()), 0)
@@ -2115,22 +2118,16 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             equipment=self.specs[0].equipment.replaced({EquipmentSlot.RIGHT: weapon}),
         )
         for action, unresisted_damage, resisted_damage in (
-            ("attack", 156, 49), ("charge", 234, 76), ("earthquake", 67, 35),
+            ("attack", 156, 49), ("charge", 234, 76),
         ):
             for tribe in (None, MonsterTribe.GIANT, MonsterTribe.DRAGON):
                 with self.subTest(action=action, tribe=tribe):
-                    enemy = self.enemy(
-                        tribe=tribe, attack=96, hit=100, front=action != "earthquake",
-                        special_actions=(MonsterSpecialAction.POWER_HIT, MonsterSpecialAction.EARTHQUAKE),
-                    )
+                    enemy = self.enemy(tribe=tribe, attack=96, hit=100,
+                                       special_actions=(MonsterSpecialAction.POWER_HIT,))
                     forecast = BattleForecast(self.snapshot(member, enemy), 0)
                     forecast.roll = Mock(return_value=0.0)
                     attacker, target = forecast.actors[5], forecast.actors[0]
-                    if action == "earthquake":
-                        forecast.enemy_turn(attacker)
-                        self.assertEqual(target.stunned, tribe is not MonsterTribe.GIANT)
-                    else:
-                        forecast.enemy_physical(attacker, target, charged=action == "charge")
+                    forecast.enemy_physical(attacker, target, charged=action == "charge")
                     expected = resisted_damage if tribe is MonsterTribe.GIANT else unresisted_damage
                     self.assertEqual(1000 - target.hp, expected)
 

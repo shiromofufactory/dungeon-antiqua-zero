@@ -18,7 +18,7 @@ from resistance import ResistanceType
 from scenes.battle import (
     ADDITIONAL_EFFECT_MARKER_FRAME_COUNT, ADDITIONAL_EFFECT_MARKER_HEIGHT,
     BattleMonster, DAMAGE_POPUP_FRAME_COUNT, EARTHQUAKE_SHAKE_FRAME_COUNT,
-    EARTHQUAKE_SHAKE_AMPLITUDE,
+    EARTHQUAKE_SHAKE_AMPLITUDE, NEAR_DEATH_SPRITE_SOURCE_X,
 )
 from tests import test_battle_poison_breath as poison_tests
 from tests.test_auto_battle import AutoBattleFixtures
@@ -145,11 +145,13 @@ class EarthquakeSceneTest(unittest.TestCase):
                 self.begin(scene, actor, stun_roll=roll)
             self.assertEqual(tuple(r.success for r in scene.action_presentation.party_stun_results), (success, success))
 
-    def test_matching_tribe_reduces_damage_and_blocks_earthquake_stun_on_impact(self):
+    def test_earthquake_ignores_matching_tribe_resistance_on_impact(self):
         scene, actor = self.scene()
         actor.tribe = MonsterTribe.GIANT
         member = scene.party[0]
-        member.equipment = member.equipment.replaced({EquipmentSlot.RIGHT: load_mock_items()["ONIGOROSHI"]})
+        member.equipment = member.equipment.replaced({EquipmentSlot.BODY: load_mock_items()["DWARVEN VEST"]})
+        self.assertTrue(member.equipment.resists_tribe(actor.tribe))
+        member.hp = member.max_hp = 100
         scene.defending_party_indexes = set()
         self.begin(scene, actor)
         hit = scene.action_presentation.party_damage_results[0]
@@ -157,15 +159,17 @@ class EarthquakeSceneTest(unittest.TestCase):
         defense = member.battle_stats.defense
         hit_value = max(actor.combat_stats.hit, 100) - 99
         expected = int((base_attack - defense) * (0.8 + hit_value / 250)
-                       * (1 - defense / 200) + 0.99) // 2
+                       * (1 - defense / 100) + 0.99)
         self.assertEqual(hit.damage, expected)
-        self.assertEqual(hit.affinity, SpellAffinity.RESIST)
-        self.assertFalse(scene.action_presentation.party_stun_results[0].success)
+        self.assertEqual(hit.affinity, SpellAffinity.NORMAL)
+        self.assertTrue(scene.action_presentation.party_stun_results[0].success)
         self.assertEqual(scene.affinity_popups, [])
         with patch("scenes.battle.random.randint", return_value=0):
             for _ in range(EARTHQUAKE_SHAKE_FRAME_COUNT):
                 scene._update_action_presentation()
-        self.assertEqual([popup.affinity for popup in scene.affinity_popups], [SpellAffinity.RESIST])
+        self.assertEqual(scene.affinity_popups, [])
+        self.assertEqual(member.hp, 100 - expected)
+        self.assertTrue(member.stunned)
 
     def test_hidden_and_rear_grounded_members_remain_targets(self):
         scene, actor = self.scene()
@@ -182,7 +186,6 @@ class EarthquakeSceneTest(unittest.TestCase):
         scene, actor = self.scene()
         member = scene.party[0]
         member.definition = replace(member.definition, race=Race.FAIRY)
-        member.sleeping = 2
         member.confused = 2
         hp = member.hp
         scene.defending_party_indexes = set()
@@ -194,13 +197,38 @@ class EarthquakeSceneTest(unittest.TestCase):
             for _ in range(EARTHQUAKE_SHAKE_FRAME_COUNT):
                 scene._update_action_presentation()
         self.assertEqual(member.hp, hp)
-        self.assertEqual((member.sleeping, member.confused), (2, 2))
+        self.assertEqual(member.confused, 2)
         self.assertFalse(member.stunned)
         self.assertEqual(scene.focused_target_by_party_index[0], 0)
         self.assertTrue(scene.spell_damage_popups[0].is_miss)
         self.assertFalse(scene.spell_damage_popups[1].is_miss)
         self.assertFalse(presentation.party_damage_motion_visible(0))
         self.assertTrue(presentation.party_damage_motion_visible(1))
+
+    def test_grounded_fairy_takes_earthquake_damage(self):
+        for condition, value in (
+            ("poisoned", True), ("sleeping", 2), ("paralyzed", True), ("hp", 25),
+        ):
+            with self.subTest(condition=condition):
+                scene, actor = self.scene()
+                member = scene.party[0]
+                member.definition = replace(member.definition, race=Race.FAIRY)
+                member.hp = member.max_hp = 100
+                scene.defending_party_indexes = set()
+                setattr(member, condition, value)
+                hp = member.hp
+                self.begin(scene, actor)
+                sprite_source_x = scene._party_sprite_source_x(0)
+                self.assertEqual(sprite_source_x, NEAR_DEATH_SPRITE_SOURCE_X)
+                self.assertFalse(scene._party_floating_is_enabled(0, sprite_source_x))
+                result = scene.action_presentation.party_damage_results[0]
+                self.assertFalse(result.is_miss)
+                self.assertGreater(result.damage, 0)
+                with patch("scenes.battle.random.randint", return_value=0):
+                    for _ in range(EARTHQUAKE_SHAKE_FRAME_COUNT):
+                        scene._update_action_presentation()
+                self.assertEqual(member.hp, max(0, hp - result.damage))
+                self.assertEqual(member.stunned, member.is_alive)
 
     def test_dead_and_escaped_members_are_excluded_and_no_targets_skips(self):
         for condition in ("dead", "escaped"):
@@ -248,9 +276,11 @@ class EarthquakeSceneTest(unittest.TestCase):
 
 class EarthquakeForecastTest(AutoBattleFixtures, unittest.TestCase):
     def test_forecast_has_guaranteed_physical_damage_and_ordinary_stun(self):
-        enemy = self.enemy(front=False, attack=96,
+        enemy = self.enemy(front=False, attack=96, tribe=MonsterTribe.GIANT,
                            special_actions=(MonsterSpecialAction.POWER_HIT, MonsterSpecialAction.EARTHQUAKE))
         ally = replace(self.specs[0], hp=100, max_hp=100, defense=10, evasion=1000, hidden=True, floating=False)
+        ally = replace(ally, equipment=ally.equipment.replaced({EquipmentSlot.BODY: self.items["DWARVEN VEST"]}))
+        self.assertTrue(ally.equipment.resists_tribe(enemy.tribe))
         immune = replace(self.specs[1], hp=100, max_hp=100, defense=10,
                          resistances=frozenset((ResistanceType.STUN,)), floating=False)
         forecast = BattleForecast(self.snapshot(ally, immune, enemy), 0)
@@ -261,23 +291,43 @@ class EarthquakeForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertTrue(forecast.actors[0].stunned)
         self.assertFalse(forecast.actors[1].stunned)
 
-    def test_member_snapshot_and_forecast_keep_fairies_immune_to_damage_and_stun(self):
-        fairy = self.specs[0]
+    def test_member_snapshot_and_forecast_keep_floating_fairies_immune(self):
+        fairy = replace(self.specs[0], hp=26, max_hp=100)
         self.assertTrue(fairy.floating)
         grounded = replace(self.specs[1], floating=False, hp=100, max_hp=100, defense=10)
         enemy = self.enemy(front=False, attack=96,
                            special_actions=(MonsterSpecialAction.EARTHQUAKE,))
         forecast = BattleForecast(self.snapshot(fairy, grounded, enemy), 0)
         forecast.roll = lambda *args: 0.0
-        forecast.actors[0].sleeping = 2
+        forecast.actors[0].confused = 2
         forecast.actors[0].focus = 5
         forecast.enemy_turn(forecast.actors[5])
         self.assertEqual(forecast.actors[0].hp, fairy.hp)
-        self.assertEqual(forecast.actors[0].sleeping, 2)
+        self.assertEqual(forecast.actors[0].confused, 2)
         self.assertEqual(forecast.actors[0].focus, 5)
         self.assertFalse(forecast.actors[0].stunned)
         self.assertLess(forecast.actors[1].hp, 100)
         self.assertTrue(forecast.actors[1].stunned)
+
+    def test_forecast_earthquake_uses_current_fairy_state(self):
+        fairy = replace(self.specs[0], hp=100, max_hp=100, defense=10)
+        enemy = self.enemy(front=False, attack=20,
+                           special_actions=(MonsterSpecialAction.EARTHQUAKE,))
+        for condition, value, defending, hits in (
+            ("poisoned", True, False, True), ("sleeping", 2, False, True),
+            ("paralyzed", True, False, True), ("hp", 25, False, True),
+            ("poisoned", True, True, False), ("sleeping", 2, True, True),
+        ):
+            with self.subTest(condition=condition, defending=defending):
+                forecast = BattleForecast(self.snapshot(fairy, enemy), 0)
+                forecast.roll = lambda *args: 0.0
+                target = forecast.actors[0]
+                setattr(target, condition, value)
+                target.defending = defending
+                hp = target.hp
+                forecast.enemy_turn(forecast.actors[5])
+                self.assertEqual(target.hp < hp, hits)
+                self.assertEqual(target.stunned, hits and not defending)
 
 
 if __name__ == "__main__":

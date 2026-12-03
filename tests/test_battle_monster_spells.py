@@ -331,7 +331,7 @@ class MonsterSpellTest(unittest.TestCase):
     ) -> None:
         actor = spellcaster(magic=7, spell_key="SLOW")
         mock = spell_scene(actor)
-        spell = mock.spells["SLOW"]
+        spell = replace(mock.spells["SLOW"], intensity=12)
         visuals = tuple(BattleMockCharacter(member, 0, 0, index) for index, member in enumerate(mock.party))
         mock._timeline_order = TimelineOrder((
             TimelineEntry(actor, actor.agility, 64),
@@ -359,9 +359,9 @@ class MonsterSpellTest(unittest.TestCase):
         self.assertEqual(mock.party[1].speed_modifier, -1)
         self.assertEqual(mock.party[1].effective_agility, max(1, mock.party[1].adjusted_abilities.agility - 8))
         self.assertEqual(mock.timeline, (actor, visuals[0], visuals[1]))
-        self.assertEqual(tuple(entry.gauge for entry in mock._timeline_order.entries), (64, 56, 52))
+        self.assertEqual(tuple(entry.gauge for entry in mock._timeline_order.entries), (64, 56, 48))
         mock._apply_action_results(presentation)
-        self.assertEqual(mock._timeline_order.entries[-1].gauge, 52)
+        self.assertEqual(mock._timeline_order.entries[-1].gauge, 48)
         self.assertEqual(actor.state.mp, 10)
         mock._show_spell_cast_message.assert_called_once_with(
             spell,
@@ -552,9 +552,9 @@ class BattleDebuffRecoveryTest(unittest.TestCase):
             scene = spell_scene(monster)
             scene._delay_slow_target = Mock()
             presentation = BattleActionPresentation(
-                (), slow_results=(BattleSlowResult(0, True, 0, 0),),
+                (), slow_results=(BattleSlowResult(0, True, 0, 0, gauge_delay=8),),
                 break_results=(BattleBreakResult(0, True, 0, 0),),
-                party_slow_results=(BattlePartySlowResult(0, True, 0, 0),),
+                party_slow_results=(BattlePartySlowResult(0, True, 0, 0, gauge_delay=8),),
                 party_break_results=(BattlePartyBreakResult(0, True, 0, 0),),
             )
             with (

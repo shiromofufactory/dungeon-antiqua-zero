@@ -69,7 +69,7 @@ if __package__:
     )
     from .battle_speed import (
         AIM_GAUGE_ADJUSTMENT, ATK_REDUCE_WT_GAUGE_ADJUSTMENT, IAI_GAUGE_ADJUSTMENT,
-        MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility,
+        MAX_SPEED_MODIFIER, modified_agility,
     )
     from .battle_timeline import (
         GAUGE_READY_VALUE,
@@ -81,7 +81,7 @@ if __package__:
         ready_timeline_head,
     )
     from .item import AdditionalEffect, ItemEquipType, ItemSpecial
-    from .member import EquipmentSlot, Gender
+    from .member import EquipmentSlot, Gender, member_is_collapsed_in_battle, member_is_dying
     from .monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from .monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
@@ -160,7 +160,7 @@ else:
     )
     from battle_speed import (
         AIM_GAUGE_ADJUSTMENT, ATK_REDUCE_WT_GAUGE_ADJUSTMENT, IAI_GAUGE_ADJUSTMENT,
-        MAX_SPEED_MODIFIER, SLOW_GAUGE_ADJUSTMENT, modified_agility,
+        MAX_SPEED_MODIFIER, modified_agility,
     )
     from battle_timeline import (
         GAUGE_READY_VALUE,
@@ -172,7 +172,7 @@ else:
         ready_timeline_head,
     )
     from item import AdditionalEffect, ItemEquipType, ItemSpecial
-    from member import EquipmentSlot, Gender
+    from member import EquipmentSlot, Gender, member_is_collapsed_in_battle, member_is_dying
     from monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
@@ -1404,7 +1404,9 @@ class BattleForecast:
                                 actor, target, AdditionalEffect.CONFUSE, roll_target=roll_target
                             )
                         elif spell.action is SpellAction.SLOW:
-                            self.apply_slow(target, actor, roll_target=roll_target)
+                            self.apply_slow(
+                                target, actor, gauge_delay=spell.intensity, roll_target=roll_target
+                            )
                         elif spell.action is SpellAction.BREAK:
                             target.protection = (
                                 0 if target.protection > 0 else -1
@@ -1457,7 +1459,7 @@ class BattleForecast:
 
     def apply_slow(
         self, target: ForecastActor, actor: ForecastActor | None = None,
-        *, roll_target: int | None = None,
+        *, gauge_delay: int, roll_target: int | None = None,
     ) -> None:
         """Use the live speed stages and immediate waiting-gauge penalty."""
 
@@ -1473,7 +1475,7 @@ class BattleForecast:
                 self.order = adjust_timeline_entry_gauge(
                     self.order,
                     entry_index=index,
-                    gauge_adjustment=SLOW_GAUGE_ADJUSTMENT,
+                    gauge_adjustment=-gauge_delay,
                 )
                 return
 
@@ -1759,12 +1761,16 @@ class BattleForecast:
         elif action is MonsterAction.EARTHQUAKE:
             self.record_monster_area_attack(actor)
             for target in allies:
+                floating = target.spec.floating and not member_is_collapsed_in_battle(
+                    sleeping=target.sleeping, paralyzed=target.paralyzed,
+                    defending=target.defending,
+                    dying=member_is_dying(hp=target.hp, max_hp=target.max_hp, poisoned=target.poisoned),
+                )
                 result = resolve_earthquake_attack(
                     attack=actor.spec.attack, hit=actor.spec.hit,
                     target_defense=target.defense, target_defending=target.defending,
                     hit_roll=int(self.roll(actor, target.spec.number, 2) * 100),
-                    target_floating=target.spec.floating,
-                    target_resists_tribe=target.spec.equipment.resists_tribe(actor.spec.tribe),
+                    target_floating=floating,
                 )
                 if not result.hit:
                     continue
@@ -1773,9 +1779,7 @@ class BattleForecast:
                     effect_roll=int(self.roll(actor, target.spec.number, 4) * 100),
                     target_is_member=True,
                     target_has_boss_resistance=ResistanceType.DEATH in target.spec.resistances,
-                    target_is_resistant=(
-                        result.tribe_resisted or ResistanceType.STUN in target.spec.resistances
-                    ),
+                    target_is_resistant=ResistanceType.STUN in target.spec.resistances,
                     target_defending=target.defending,
                 ).success
                 target.damage(result.damage)
@@ -1938,7 +1942,9 @@ class BattleForecast:
                             elif spell.action is SpellAction.SILENCE:
                                 self.apply_extra(actor, target, AdditionalEffect.SILENCE, roll_target=n)
                             elif spell.action is SpellAction.SLOW:
-                                self.apply_slow(target, actor, roll_target=n)
+                                self.apply_slow(
+                                    target, actor, gauge_delay=spell.intensity, roll_target=n
+                                )
                             else:
                                 target.protection = (
                                     0 if target.protection > 0 else -1

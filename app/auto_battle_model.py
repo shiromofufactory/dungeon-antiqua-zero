@@ -140,7 +140,7 @@ class AutoCombatant:
     hp_display_locked: bool = False
     species_key: str = ""
     tribe: MonsterTribe | None = None
-    floating: bool = False
+    floating: bool = False  # Whether the combatant can float when standing.
     robot: bool = False
     slow_turns: int = 0
     defense_down_turns: int = 0
