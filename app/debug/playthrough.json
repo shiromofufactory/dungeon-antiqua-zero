@@ -875,6 +875,85 @@
             "type": "all",
             "conditions": [
               {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "silvalia.event_4"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "silvalia.event_4"
+            },
+            {
+              "command": "set_sub_pc_limit",
+              "delta": 1
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Elika"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Ragna",
+              "optional": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Ragna",
+              "eligible": true
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Alphard",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Bartholome",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Cress",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Dain",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Elika",
+              "eligible": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "クレスの要望により、",
+                "クレス・アルファード・バルトロメ・",
+                "エリカ・ダインが残ることになりました",
+                "代わりにラグナが再加入しました",
+                "リンデンに乗り込むことにします",
+                "",
+                "イザヨイの村でいけにえを求める",
+                "怪物の噂を耳にしました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
                 "type": "any",
                 "conditions": [
                   {
@@ -2029,8 +2108,18 @@
               "command": "recover_party"
             },
             {
-              "command": "set_party_member_limit",
-              "limit": 6
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "fairy_village.event_3"
+              },
+              "then": [
+                {
+                  "command": "set_party_member_limit",
+                  "limit": 6
+                }
+              ],
+              "else": []
             },
             {
               "command": "set_flag",
@@ -2041,12 +2130,15 @@
               "flag_id": "progress.party_magic_boosted"
             },
             {
+              "command": "set_monster_level",
+              "level": 6
+            },
+            {
               "command": "message",
               "text_ja": [
                 "ドラゴンの試練に合格！",
                 "パーティの魔力が解放されました",
-                "試練が終わったので、",
-                "パーティを6人まで編成できます"
+                "シルヴァリアに戻りましょう"
               ]
             }
           ],

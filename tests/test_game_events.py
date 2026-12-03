@@ -14,7 +14,7 @@ from game import (
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
-from member import EquipmentSlot, required_experience_for_level
+from member import EquipmentSlot, FormationRow, required_experience_for_level
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
@@ -550,8 +550,11 @@ class GameEventTriggerTest(unittest.TestCase):
         liza = members[5]
         previous_max_hp = liza.max_hp
         game.save_data.experience = required_experience_for_level(8)
+        game.save_data.party_member_limit = 5
         game.save_data.departure_locked_character_keys.update({"Elika", "Cerion", "Iris"})
-        game.save_data.hideout_eligible_character_keys.update(m.definition.key for m in members)
+        game.save_data.hideout_eligible_character_keys.update(
+            member.definition.key for member in members if member.definition.key != "Cerion"
+        )
         game.party_system = PartySystem(
             character_records=load_mock_character_records(), items=items, skills=skills,
             active_party=game.party, character_states={m.definition.key: m for m in members},
@@ -565,6 +568,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.texts = TextCatalog.from_records([
             {"text_key": "menu.member.hp", "text_ja": "HP"},
             {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
+            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
             {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
             {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
         ])
@@ -578,11 +582,14 @@ class GameEventTriggerTest(unittest.TestCase):
         })
         confirm = InputState(confirm=InputButton(triggered=True, held=True))
         original_party = game.party
-        for action in ("cancel", "back", "confirm"):
+        for action in ("cancel", "confirm"):
             game.save_data.event_flags.discard("sample.done")
             self.assertTrue(game._start_simple_event("sample.trial"))
             overlay = game.event_message
-            self.assertEqual(overlay.message_window.texts[0].text, "パーティを編成してください")
+            self.assertEqual(
+                [line.text for line in overlay.message_window.texts],
+                ["パーティを編成してください", "５人まで編成できます"],
+            )
             placements = overlay.candidate_window.texts
             names = {text.text: text for text in placements if text.text != "●"}
             self.assertEqual(set(names), {
@@ -597,8 +604,9 @@ class GameEventTriggerTest(unittest.TestCase):
                 {(names[name].x, names[name].y) for name in ("フィオラ", "エリカ", "クレス", "シルファ")},
             )
             self.assertEqual(overlay.party_panel.visible_party, original_party)
+            self.assertEqual(overlay.cursor.selected_key, "confirm")
             game.alert.start.reset_mock()
-            game._update_event(InputState(navigation=Direction.LEFT))
+            game._update_event(InputState(navigation=Direction.DOWN))
             self.assertEqual(overlay.cursor.selected_key, "Elika")
             game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "Elika")
@@ -620,11 +628,8 @@ class GameEventTriggerTest(unittest.TestCase):
             preview_hp = (displayed_member.hp, displayed_member.max_hp)
             self.assertGreater(preview_hp[1], previous_max_hp)
             self.assertEqual(game.party, original_party)
-            if action == "back":
-                game._update_event(InputState(cancel=InputButton(triggered=True, held=True)))
-            else:
-                overlay.cursor.select_key(action)
-                game._update_event(confirm)
+            overlay.cursor.select_key(action)
+            game._update_event(confirm)
             if action != "confirm":
                 self.assertEqual(game.party, original_party)
             else:
@@ -639,6 +644,7 @@ class GameEventTriggerTest(unittest.TestCase):
     def test_trial_party_alerts_until_required_elika_is_selected(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
+        game.save_data.party_member_limit = 5
         game.save_data.departure_locked_character_keys.add("Elika")
         game.settings = Settings()
         game.fonts = FontResources()
@@ -646,6 +652,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.texts = TextCatalog.from_records([
             {"text_key": "menu.member.hp", "text_ja": "HP"},
             {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
+            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
             {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
             {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
         ])
@@ -692,12 +699,93 @@ class GameEventTriggerTest(unittest.TestCase):
         overlay.cursor.select_key("Elika")
         game._update_event(confirm)
         self.assertEqual(game.alert.start.call_count, 3)
-        overlay.cursor.select_key("confirm")
+        back = InputState(cancel=InputButton(triggered=True, held=True))
+        for key in ("Ragna", "Alvan", "Cerion"):
+            game._update_event(back)
+            self.assertEqual(overlay.cursor.selected_key, key)
+        self.assertEqual([m.definition.key for m in overlay.party_panel.visible_party], ["Fiora", "Elika"])
+        game._update_event(back)
+        self.assertEqual(game.alert.start.call_count, 4)
+        self.assertIs(game.event_message, overlay)
+        self.assertEqual(game.party, current_party)
+        for key in ("Cerion", "Alvan", "Ragna"):
+            overlay.cursor.select_key(key)
+            game._update_event(confirm)
+        self.assertEqual(overlay.cursor.selected_key, "confirm")
         game._update_event(confirm)
         self.assertIsNone(game.event_runner)
-        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Alvan", "Ragna", "Elika"])
+        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Elika", "Cerion", "Alvan", "Ragna"])
         self.assertIn("Elika", game.save_data.departure_locked_character_keys)
         self.assertIn("sample.done", game.save_data.event_flags)
+
+    def test_hideout_displays_locked_ragna_and_allows_the_sixth_member_after_unlock(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game._refresh_playthrough_menu = Mock()
+        game.save_data.party_member_limit = 5
+        game.save_data.departure_locked_character_keys.add("Ragna")
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.texts = TextCatalog.from_records([
+            {"text_key": "menu.member.hp", "text_ja": "HP"},
+            {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
+            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
+            {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
+            {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
+        ])
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "sample.setup", "name": "試練クリア", "commands": [
+                    {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
+                    {"command": "leave_party", "character_key": "Dain"},
+                    {"command": "set_party_member_limit", "limit": 6},
+                ]},
+                {"id": "sample.trial", "name": "アジトの編成", "commands": [
+                    {"command": "open_trial_party"},
+                ]},
+            ],
+        })
+        self.assertTrue(game._start_simple_event("sample.setup"))
+        original_party = game.party
+        dain = game.character_states["Dain"]
+        dain.formation_row = FormationRow.BACK
+
+        self.assertTrue(game._start_simple_event("sample.trial"))
+        overlay = game.event_message
+        self.assertEqual(overlay.message_window.texts[1].text, "６人まで編成できます")
+        placements = overlay.candidate_window.texts
+        ragna = next(placement for placement in placements if placement.text == "ラグナ")
+        self.assertEqual(ragna.color, POSITIVE_COLOR)
+        self.assertIn(("●", ragna.x - 2, ragna.y), {(text.text, text.x, text.y) for text in placements})
+        confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        overlay.cursor.select_key("Ragna")
+        game._update_event(confirm)
+        game.alert.start.assert_called_once_with()
+        overlay.cursor.select_key("Dain")
+        game._update_event(confirm)
+        self.assertEqual(overlay.cursor.selected_key, "confirm")
+        self.assertEqual(game.party, original_party)
+        preview_party = overlay.party_panel.visible_party
+        self.assertEqual(len(preview_party), 5)
+        self.assertNotIn(dain, preview_party)
+        self.assertFalse(overlay.party_panel.window.horizontal_navigation)
+
+        game._update_event(InputState(cancel=InputButton(triggered=True, held=True)))
+        self.assertIs(game.event_message, overlay)
+        self.assertEqual(game.party, original_party)
+        self.assertEqual(overlay.cursor.selected_key, "Dain")
+        dain_name = next(placement for placement in overlay.candidate_window.texts if placement.text == "ダイン")
+        self.assertNotIn(
+            ("●", dain_name.x - 2, dain_name.y),
+            {(text.text, text.x, text.y) for text in overlay.candidate_window.texts},
+        )
+        game._update_event(confirm)
+        self.assertEqual(overlay.cursor.selected_key, "confirm")
+        game._update_event(confirm)
+        self.assertEqual(game.party, (*preview_party, dain))
+        self.assertTrue(game.party_system.contains("Ragna"))
+        self.assertTrue(dain.is_front_row)
+        self.assertIsNone(game.event_runner)
 
     def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
         game = game_for(None)

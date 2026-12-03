@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -18,7 +18,7 @@ if __package__ == "systems":
 else:
     from ..item import Item
     from ..member import (
-        ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -372,12 +372,15 @@ class PartySystem:
     ) -> None:
         for member in departing:
             member.record_departure()
-        if not any(member.is_front_row for member in remaining):
+        battle_party = remaining[:BATTLE_PARTY_MEMBER_COUNT]
+        if not any(member.is_front_row for member in battle_party):
             promoted = next(
-                (member for member in remaining if member.is_alive and not member.paralyzed),
-                remaining[0],
+                (member for member in battle_party if member.is_alive and not member.paralyzed),
+                battle_party[0],
             )
             promoted.formation_row = FormationRow.FRONT
+        if len(remaining) > BATTLE_PARTY_MEMBER_COUNT:
+            remaining[-1].formation_row = FormationRow.FRONT
         self._active_party = remaining
 
     def recover_all(self, *, revive: bool = True) -> None:

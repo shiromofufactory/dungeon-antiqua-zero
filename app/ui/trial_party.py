@@ -4,8 +4,8 @@ from collections.abc import Callable
 from typing import Literal
 
 from input import Direction, InputState
-from localization import Localizer
-from member import Member
+from localization import Localizer, format_number
+from member import BATTLE_PARTY_MEMBER_COUNT, Member
 from rendering import PaletteShifter
 from resources import FontResources
 from state import Settings
@@ -13,7 +13,7 @@ from text_catalog import TextCatalog
 
 from .colors import POSITIVE_COLOR
 from .event_message import (
-    EVENT_MESSAGE_FIRST_TEXT_Y, EVENT_MESSAGE_FONT_ROLE, EVENT_MESSAGE_TEXT_X,
+    EVENT_MESSAGE_CJK_LINE_STEP, EVENT_MESSAGE_FIRST_TEXT_Y, EVENT_MESSAGE_FONT_ROLE, EVENT_MESSAGE_TEXT_X,
     EVENT_MESSAGE_WINDOW_GRID, MessageOverlay,
 )
 from .localized_text import LocalizedWindowTextFactory
@@ -53,16 +53,24 @@ class TrialPartyOverlay:
         self._localizer = Localizer(settings.language)
         language = settings.language
         message_text = LocalizedWindowTextFactory.from_language(fonts, language, role=EVENT_MESSAGE_FONT_ROLE)
+        limit_text = texts.formatted_text(
+            "event.trial_party.member_limit", self._localizer, {"COUNT": format_number(member_limit)},
+        )
         self.message_window = WindowFactory(message_text.font).create(
             *EVENT_MESSAGE_WINDOW_GRID,
-            (message_text.create(self._text("prompt"), EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_FIRST_TEXT_Y),),
+            (
+                message_text.create(self._text("prompt"), EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_FIRST_TEXT_Y),
+                message_text.create(
+                    limit_text, EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_FIRST_TEXT_Y + EVENT_MESSAGE_CJK_LINE_STEP,
+                ),
+            ),
         )
         self._placements = LocalizedWindowTextFactory.from_language(fonts, language)
         self.candidate_window = WindowFactory(
             self._placements.font, text_style=self._placements.apply,
         ).create(*CANDIDATE_WINDOW_GRID)
         self._error: MessageOverlay | None = None
-        self._refresh(candidates[0].definition.key if candidates else "confirm")
+        self._refresh(keep_key="confirm")
 
     def _text(self, key: str) -> str:
         return self._texts.text(f"event.trial_party.{key}", self._localizer)
@@ -90,8 +98,9 @@ class TrialPartyOverlay:
         if keep_key is not None:
             self.cursor.select_key(keep_key)
 
+        draft_party = (*self._fixed_members, *(self._members[key] for key in self._selected))
         self.party_panel = PartyStatusPanel(
-            party=(*self._fixed_members, *(self._members[key] for key in self._selected)),
+            party=draft_party[:BATTLE_PARTY_MEMBER_COUNT],
             localizer=self._localizer, texts=self._texts, text_factory=self._placements,
             faces=self._faces, palette_shifter=self._palette_shifter,
         )
@@ -107,7 +116,16 @@ class TrialPartyOverlay:
                 self._error = None
             return None
         if input_state.cancel.triggered:
-            return False
+            last_removable = next(
+                (key for key in reversed(self._selected) if key not in self._required_candidate_keys),
+                None,
+            )
+            if last_removable is None:
+                self._on_invalid_action()
+            else:
+                self._selected.remove(last_removable)
+                self._refresh(keep_key=last_removable)
+            return None
         if input_state.confirm.triggered:
             key = self.cursor.selected_key
             if key == "confirm":

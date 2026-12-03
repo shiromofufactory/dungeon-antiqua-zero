@@ -10,7 +10,7 @@ if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
-    from member import BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY, Member
+    from member import Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from resources.maps import MapDestination
     from skill import Skill
@@ -22,7 +22,7 @@ else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..member import BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY, Member
+    from ..member import Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..resources.maps import MapDestination
     from ..skill import Skill
@@ -475,7 +475,7 @@ class EventRunner:
                 self._require_field(command_type)
                 locks = self.save_data.departure_locked_character_keys
                 eligible_keys = self.save_data.hideout_eligible_character_keys
-                member_limit = min(BATTLE_PARTY_MEMBER_COUNT, self.save_data.party_member_limit)
+                member_limit = self.save_data.party_member_limit
                 fixed_keys = self.party.trial_party_fixed_keys(eligible_keys, locks, member_limit=member_limit)
                 self.party.refresh_hideout_growth(
                     eligible_keys, shared_experience=self.save_data.experience,
@@ -486,9 +486,7 @@ class EventRunner:
                 return TrialPartyChoiceEffect(
                     fixed_members=fixed_members, candidates=candidates,
                     active_keys=tuple(member.definition.key for member in self.party.active_party),
-                    visible_fixed_keys=frozenset(
-                        eligible_keys.intersection(fixed_keys, (FIORA_CHARACTER_KEY, ELIKA_CHARACTER_KEY))
-                    ),
+                    visible_fixed_keys=frozenset(eligible_keys.intersection(fixed_keys)),
                     required_candidate_keys=frozenset(
                         member.definition.key for member in candidates if member.definition.key in locks
                     ),
