@@ -549,6 +549,32 @@ test('NPC equipment picks compatible gear and restores the selection with undo',
   assert.equal(saved().item_key, '');
 });
 
+test('both event editors can remove equipment from a selected PC or NPC', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { state, context, handlers } = editor(isPlaythrough);
+    state.catalogs.character_keys = ['Fiora', 'Alvan'];
+    state.catalogs.npc_keys = ['Alvan'];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'remove_character_equipment');
+    const saved = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    assert.deepEqual(saved(), {command: 'remove_character_equipment', character_key: 'Fiora'});
+    const html = context.renderCommand(saved(), '0', '', 0);
+    assert.match(html, /value="remove_character_equipment" selected>キャラクタの装備を外す/);
+    assert.match(html, /value="Fiora" selected/);
+    assert.match(html, /value="Alvan"/);
+    assert.doesNotMatch(html, /data-command-field="(?:slot|item_key|optional)"/);
+
+    handlers.get('change')({target: {
+      dataset: {commandPath: '0', commandField: 'character_key'}, value: 'Alvan',
+    }});
+    assert.deepEqual(saved(), {command: 'remove_character_equipment', character_key: 'Alvan'});
+    context.undo();
+    assert.equal(saved().character_key, 'Fiora');
+    context.redo();
+    assert.equal(saved().character_key, 'Alvan');
+  }
+});
+
 test('the unset flag condition preserves the selected flag and can be undone in both editors', () => {
   for (const isPlaythrough of [false, true]) {
     const { state, context, handlers } = editor(isPlaythrough);

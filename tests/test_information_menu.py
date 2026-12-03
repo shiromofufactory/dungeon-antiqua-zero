@@ -552,19 +552,20 @@ class InformationMenuOverlayTest(unittest.TestCase):
             any(text.startswith("さいだいＭＰ") and "？？？？" not in text for text in detail)
         )
 
-    def test_type_two_boss_hp_requires_the_identified_defeat_record(self) -> None:
-        monster = next(monster for monster in load_fixture_monsters() if monster.boss_type == 2)
-        for unlocked in (False, True):
-            with self.subTest(unlocked=unlocked):
+    def test_boss_hp_is_shown_in_the_bestiary_after_required_discoveries(self) -> None:
+        monsters = load_fixture_monsters()
+        for boss_type, defeated, shows_hp in ((1, False, True), (2, False, False), (2, True, True)):
+            with self.subTest(boss_type=boss_type, defeated=defeated):
+                monster = next(monster for monster in monsters if monster.boss_type == boss_type)
                 fields = set(MONSTER_COMBAT_FIELD_KEYS)
-                if unlocked:
+                if defeated:
                     fields.add(MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY)
                 overlay = self.create_overlay({monster.key: fields})
                 self.open_monster_book(overlay)
                 detail = [text.text for text in overlay.monster_detail_window.texts]
                 hp_line = next(line for line in detail if line.startswith("さいだいＨＰ"))
                 mp_line = next(line for line in detail if line.startswith("さいだいＭＰ"))
-                self.assertEqual("？？？？" in hp_line, not unlocked)
+                self.assertEqual("？？？？" in hp_line, not shows_hp)
                 self.assertNotIn("？？？？", mp_line)
 
     def test_up_down_and_page_inputs_move_through_all_registered_entries(self) -> None:

@@ -156,6 +156,7 @@ def monster_detail_texts(
     texts: TextCatalog,
     localizer: Localizer,
     text_factory: LocalizedWindowTextFactory,
+    hide_boss_hp: bool = False,
     text_x: int = MONSTER_DETAIL_TEXT_X,
     first_y: int = MONSTER_DETAIL_FIRST_Y,
     row_height: int = MONSTER_DETAIL_ROW_HEIGHT,
@@ -165,7 +166,11 @@ def monster_detail_texts(
     fully_identified = MONSTER_COMBAT_FIELD_KEYS.issubset(revealed_fields)
     hp_value = (
         pad(monster.max_hp, 4)
-        if fully_identified and monster_hp_is_unlocked(monster.boss_type, revealed_fields)
+        if (
+            fully_identified
+            and not (hide_boss_hp and monster.is_boss)
+            and monster_hp_is_unlocked(monster.boss_type, revealed_fields)
+        )
         else UNKNOWN_VALUE
     )
     mp_value = UNKNOWN_VALUE if not fully_identified else pad(monster.max_mp, 4)

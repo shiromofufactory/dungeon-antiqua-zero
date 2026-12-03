@@ -4575,7 +4575,10 @@ class Game:
                 if simulation.waiting_for_event:
                     if getattr(self, "event_runner", None) is not None:
                         self._update_event(input_state)
-                    if self.event_runner is None:
+                    if (
+                        self.event_runner is None
+                        and getattr(self, "suspended_field_event", None) is None
+                    ):
                         simulation.party = self.party
                         simulation.complete_event(succeeded=self.last_event_error is None)
                     return

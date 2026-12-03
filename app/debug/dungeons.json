@@ -923,6 +923,11 @@
       "bgm_id": "da3-dungeon1",
       "steps": [
         {
+          "id": "simple_event_1a86a9bedc2c46f6b604822f13a6356d",
+          "type": "simple_event",
+          "event_id": "dry_run.event_27"
+        },
+        {
           "id": "random_encounter_3b5534fef4014fdc8c13ba93e9442ad4",
           "type": "random_encounter",
           "count": 5,

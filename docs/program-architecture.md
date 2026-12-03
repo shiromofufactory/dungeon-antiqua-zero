@@ -1435,7 +1435,9 @@ EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満�
 確定時は `PartySystem` が編成を検証し、`InventorySystem` が離脱するNPCの装備をまとめて返却できることを確認してから、離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。
-交換の詳細は [イベント仕様](./features/events.md#パーティとアイテム) を参照する。
+イベントによる装備解除は、EventRunnerが加入済みのMemberを特定し、NPCの離脱と同じ
+`InventorySystem.return_removable_equipment()` を呼ぶ。
+交換と装備解除の詳細は [イベント仕様](./features/events.md#パーティとアイテム) を参照する。
 ステータスメニューOverlayでは適性0（使用不可）の武器・呪文のレベルと熟練度を `DISABLED_COLOR` で表示する。
 ステータスメニューOverlayでは適性2（得意）の武器・呪文に限り、種別アイコンの開始位置から8px左の同じ高さへ
 得意マーカー（共通画像バンクの `(152, 24)` から8×8px）を表示する。

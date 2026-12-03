@@ -1682,17 +1682,17 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast.identify(forecast.actors[6])
         self.assertEqual(forecast.info, first + 2)
 
-    def test_identify_does_not_award_current_hp_points_while_hp_is_locked(self):
-        enemy = self.enemy(hp_displayed=False, hp_display_locked=True)
-        locked = BattleForecast(self.snapshot(self.specs[0], enemy), 0)
-        unlocked = BattleForecast(
-            self.snapshot(self.specs[0], replace(enemy, hp_display_locked=False)), 0
+    def test_identify_does_not_award_current_hp_points_for_bosses(self):
+        enemy = self.enemy(hp_displayed=False)
+        normal = BattleForecast(self.snapshot(self.specs[0], enemy), 0)
+        boss = BattleForecast(
+            self.snapshot(self.specs[0], replace(enemy, is_boss=True)), 0
         )
-        for forecast in (locked, unlocked):
+        for forecast in (normal, boss):
             forecast.identify(forecast.actors[5])
-        self.assertNotIn(5, locked.hp_shown)
-        self.assertIn(5, unlocked.hp_shown)
-        self.assertEqual(unlocked.info, locked.info + 2)
+        self.assertNotIn(5, boss.hp_shown)
+        self.assertIn(5, normal.hp_shown)
+        self.assertEqual(normal.info, boss.info + 2)
 
     def test_back_row_dual_wield_forecasts_only_the_left_weapons_damage_and_effect(self):
         skills = load_mock_skills()
@@ -2727,18 +2727,17 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         self.assertIn(ResistanceType.DEATH, revealed.resistances)
         self.assertIn(ResistanceType.FIRE, revealed.weaknesses)
         scene.identified_monster_indexes.add(0)
+        self.assertFalse(scene._auto_battle_snapshot().combatants[-1].hp_displayed)
+        scene.monsters[0].boss_type = 0
         self.assertEqual(
-            scene._auto_battle_snapshot().combatants[-1], replace(revealed, hp_displayed=True)
+            scene._auto_battle_snapshot().combatants[-1],
+            replace(revealed, is_boss=False, hp_displayed=True),
         )
 
         scene.monsters[0].boss_type = 2
-        locked = scene._auto_battle_snapshot().combatants[-1]
-        self.assertTrue(locked.hp_display_locked)
-        self.assertFalse(locked.hp_displayed)
+        self.assertFalse(scene._auto_battle_snapshot().combatants[-1].hp_displayed)
         MonsterRecordSystem(scene.save_data).record_identified_defeat("Giant Spider")
-        unlocked = scene._auto_battle_snapshot().combatants[-1]
-        self.assertFalse(unlocked.hp_display_locked)
-        self.assertTrue(unlocked.hp_displayed)
+        self.assertFalse(scene._auto_battle_snapshot().combatants[-1].hp_displayed)
 
     def test_game_menu_suspends_and_resumes_the_same_partial_planner(self):
         from input import InputButton, InputState

@@ -137,7 +137,6 @@ class AutoCombatant:
     focus: int | None = None
     known_fields: frozenset[str] = frozenset()
     hp_displayed: bool = False
-    hp_display_locked: bool = False
     species_key: str = ""
     tribe: MonsterTribe | None = None
     floating: bool = False  # Whether the combatant can float when standing.

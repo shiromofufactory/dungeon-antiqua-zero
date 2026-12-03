@@ -170,18 +170,34 @@ class CounterSceneTest(unittest.TestCase):
         self.assertIn(actor, scene.timeline_advance.after.actors)
         self.assertEqual(scene._timeline_order.entries[1].gauge, enemy_gauge)
 
-    def test_counter_can_wake_from_sleep_but_stun_from_attack_cancels_it(self):
-        scene, actor = self.scene()
-        actor.state.sleeping = 2
-        actor.state.take_damage(1)
-        with patch("scenes.battle.random.randint", return_value=0):
-            scene._queue_monster_counter(0)
-        self.assertEqual(scene.pending_monster_counters, [BattleMonsterCounter(0, 0)])
-        actor.state.apply_stun()
-        self.assertFalse(scene._begin_pending_monster_counter())
+    def test_monster_counter_does_not_roll_when_hit_clears_sleep_or_confusion(self):
+        for condition in ("sleeping", "confused"):
+            with self.subTest(condition=condition):
+                scene, actor = self.scene()
+                setattr(actor.state, condition, 2)
+                before_hp = actor.state.hp
+                scene.action_party_index = 0
+                scene._action_forward_jump_in_progress = Mock(return_value=False)
+                scene._record_equipped_weapon_action = Mock()
+                scene.attack_presentation = BattleAttackPresentation(
+                    0, (BattleAttackStrike(1, (), None, 0, 1),),
+                )
+
+                with (
+                    patch("scenes.battle.random.randint", return_value=0) as roll,
+                    patch("scenes.battle.play_se"),
+                ):
+                    scene._update_attack_presentation()
+
+                self.assertEqual(actor.state.hp, before_hp - 1)
+                self.assertEqual(getattr(actor.state, condition), 0)
+                roll.assert_not_called()
+                self.assertEqual(scene.pending_monster_counters, [])
 
     def party_counter_scene(self, *, learned_retaliate=True):
         scene, actor = self.scene()
+        scene.focused_target_by_party_index.clear()
+        del scene._member_focus_is_interrupted
         if learned_retaliate:
             scene.party[0].skills.append(load_mock_skills()["Retaliate"])
         scene._timeline_order = TimelineOrder((
@@ -284,6 +300,23 @@ class CounterSceneTest(unittest.TestCase):
                 scene._show_battle_popup.assert_not_called()
                 scene._start_timeline_animation.assert_called_once_with()
 
+    def test_party_counter_does_not_roll_while_focusing(self):
+        scene, _ = self.party_counter_scene()
+        member = scene.party[0]
+        member.skills.append(load_mock_skills()["Focus"])
+        scene.focused_target_by_party_index = {0: 0}
+        scene.monster_attack_damage = 1
+        before_hp = member.hp
+
+        with patch("scenes.battle.random.randint", return_value=0) as roll:
+            scene._finish_monster_attack()
+
+        self.assertEqual(member.hp, before_hp - 1)
+        self.assertEqual(scene.focused_target_by_party_index, {0: 0})
+        roll.assert_not_called()
+        scene._show_battle_popup.assert_not_called()
+        scene._start_timeline_animation.assert_called_once_with()
+
     def test_party_counter_uses_da2_reach_and_actionability(self):
         for condition in ("surprised", "sleeping", "paralyzed", "stunned", "confused", "dead", "rear", "long_reach"):
             with self.subTest(condition=condition):
@@ -339,6 +372,23 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertIs(forecast.order, before)
         self.assertEqual(forecast.turns[5], 0)
 
+    def test_monster_counter_forecast_skips_hit_that_clears_sleep_or_confusion(self):
+        ally = replace(self.specs[0], hp=100, max_hp=100)
+        for condition in ("sleeping", "confused"):
+            with self.subTest(condition=condition):
+                enemy = self.enemy(
+                    attack=10, hp=1000, max_hp=1000,
+                    special_actions=(MonsterSpecialAction.COUNTER,), **{condition: 2},
+                )
+                forecast = BattleForecast(self.snapshot(ally, enemy), 0)
+                forecast.roll = lambda *_args: 0.0
+
+                forecast.physical(forecast.actors[0], AutoAction(BattleCommand.ATTACK, (5,)))
+
+                self.assertLess(forecast.actors[5].hp, 1000)
+                self.assertEqual(getattr(forecast.actors[5], condition), 0)
+                self.assertEqual(forecast.actors[0].hp, 100)
+
     def test_rear_defender_promoted_by_previous_iai_target_can_counter(self):
         ally = replace(self.specs[0], hp=100, max_hp=100)
         front = self.enemy(hp=1, max_hp=1)
@@ -367,6 +417,20 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertLess(forecast.actors[0].hp, 500)
                 self.assertEqual(getattr(forecast.actors[0], condition), 0)
                 self.assertEqual(forecast.actors[5].hp, 1)
+
+    def test_party_counter_forecast_skips_hit_while_focusing(self):
+        attacker = self.enemy(hp=1, max_hp=1, attack=30)
+        defender = replace(
+            self.specs[0], hp=500, max_hp=500, skills=("Focus", "Retaliate"), focus=5,
+        )
+        forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+        forecast.roll = lambda *_args: 0.0
+
+        forecast.enemy_turn(forecast.actors[5])
+
+        self.assertLess(forecast.actors[0].hp, 500)
+        self.assertEqual(forecast.actors[0].focus, 5)
+        self.assertEqual(forecast.actors[5].hp, 1)
 
     def test_party_counter_forecast_damages_original_attacker_without_using_own_turn(self):
         member = self.party[0]

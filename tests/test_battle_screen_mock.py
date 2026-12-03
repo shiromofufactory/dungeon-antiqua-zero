@@ -250,6 +250,7 @@ from systems import (
     MONSTER_IDENTIFY_FIELD_KEYS,
     MonsterRecordSystem,
 )
+from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from spell_effect import SpellEffectDefinition, SpellEffectPlayer, load_spell_effects
 from text_catalog import TextCatalog
 from tests.game_data_fixtures import (
@@ -5048,7 +5049,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         detail_window.open_immediately.assert_called_once_with()
 
-    def test_identify_detail_shows_boss_hp_and_omits_stun_affinity(self) -> None:
+    def test_identify_detail_hides_boss_hp_and_omits_stun_affinity(self) -> None:
         records = load_fixture_records("monsters.json")
         record = dict(next(record for record in records if record["is_boss"] == 1))
         record["tolerance"] = "炎止"
@@ -5071,15 +5072,14 @@ class BattleScreenMockTest(unittest.TestCase):
 
         hp_line = next(text for text in lines if text.startswith("さいだいＨＰ"))
         mp_line = next(text for text in lines if text.startswith("さいだいＭＰ"))
-        self.assertIn(ascii_to_fullwidth(str(definition.max_hp)), hp_line)
+        self.assertTrue(hp_line.endswith("？？？？"))
         self.assertIn(ascii_to_fullwidth(str(definition.max_mp)), mp_line)
-        self.assertNotIn("？？？？", hp_line)
         self.assertTrue(any(text.startswith("おたから：") for text in lines))
         self.assertFalse(any(text == "おたから：？？？？" for text in lines))
         self.assertTrue(any("%FIRE%" in text for text in lines))
         self.assertFalse(any("スタン" in text or "止" in text for text in lines))
 
-    def test_type_two_boss_hp_unlock_requires_defeating_the_identified_instance(self) -> None:
+    def test_defeating_an_identified_type_two_boss_unlocks_hp_only_in_bestiary(self) -> None:
         record = next(r for r in load_fixture_records("monsters.json") if r["is_boss"] == 2)
         monster, other = (
             BattleMockMonster.from_record(record, is_front_row=True) for _ in range(2)
@@ -5108,23 +5108,24 @@ class BattleScreenMockTest(unittest.TestCase):
             texts = scene.window_factory.create.call_args.args[-1]
             return next(text.text for text in texts if text.text.startswith("さいだいＨＰ"))
 
-        self.assertIn("？？？？", identify(0))
+        self.assertTrue(identify(0).endswith("？？？？"))
         self.assertEqual(scene.save_data.monster_records[monster.key], MONSTER_IDENTIFY_FIELD_KEYS)
         scene._draw_identified_monster_hp(0, monster, 4, 56)
         scene._draw_small_text_with_edge.assert_not_called()
 
         scene._begin_monster_death(1)
-        self.assertIn("？？？？", identify(0))
+        self.assertNotIn(
+            MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY, scene.save_data.monster_records[monster.key]
+        )
 
         scene._begin_monster_death(0)
+        self.assertIn(
+            MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY, scene.save_data.monster_records[monster.key]
+        )
         other.restore()
+        self.assertTrue(identify(1).endswith("？？？？"))
         scene._draw_identified_monster_hp(1, other, 4, 56)
         scene._draw_small_text_with_edge.assert_not_called()
-        self.assertTrue(identify(1).endswith(ascii_to_fullwidth(str(other.state.max_hp))))
-        scene._draw_identified_monster_hp(1, other, 4, 56)
-        self.assertEqual(
-            scene._draw_small_text_with_edge.call_args.args[2], str(other.state.hp)
-        )
 
     def test_identify_name_shows_flying_icon_for_both_shadow_modes(self) -> None:
         record = load_fixture_records("monsters.json")[0]
@@ -5218,6 +5219,10 @@ class BattleScreenMockTest(unittest.TestCase):
                 ),
             ],
         )
+
+        mock._draw_small_text_with_edge.reset_mock()
+        mock._draw_identified_monster_hp(0, replace(monster, boss_type=1), 4, 56)
+        mock._draw_small_text_with_edge.assert_not_called()
 
     def test_identified_monster_hp_draws_over_the_lower_monster_image(self) -> None:
         upper = replace(_damage_test_monster(hp=25), height=48)

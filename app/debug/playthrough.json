@@ -480,6 +480,10 @@
                   {
                     "type": "flag_not_set",
                     "flag_id": "moutain_pass.test_1"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "forest_black.test_1"
                   }
                 ]
               }
@@ -1455,6 +1459,52 @@
         {
           "command": "branch",
           "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_4"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "izayoi.event_1"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "いけにえにさせられたカゲトラの母を",
+                "救うため、怪物を退治します"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_31"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "izayoi.event_1"
+            },
+            {
+              "command": "join_party",
+              "character_key": "Kagetora",
+              "optional": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "カゲトラが加わりました",
+                "村に行商人が現れました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_not_set",
             "flag_id": "forest_black.event_1"
           },
@@ -1472,6 +1522,10 @@
         {
           "command": "open_shop",
           "shop_key": "IZAYOI_ARMORY"
+        },
+        {
+          "command": "open_shop",
+          "shop_key": "IZAYOI_PEDDLER"
         },
         {
           "command": "open_shop",
@@ -2227,6 +2281,121 @@
             "地下水路を踏破しました",
             "試練の塔に行けるようになります"
           ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_27",
+      "name": "孤児院襲撃",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_4"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "stoneborough.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Ragna",
+              "slot": "RIGHT",
+              "item_key": "ELIKA"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Ragna",
+              "slot": "LEFT",
+              "item_key": "ALPHARD"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Ragna",
+              "slot": "HEAD",
+              "item_key": "CRESS"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Ragna",
+              "slot": "BODY",
+              "item_key": "DAIN"
+            },
+            {
+              "command": "replace_npc_equipment",
+              "character_key": "Ragna",
+              "slot": "ARM",
+              "item_key": "BARTHOLOME"
+            },
+            {
+              "command": "remove_character_equipment",
+              "character_key": "Alphard"
+            },
+            {
+              "command": "remove_character_equipment",
+              "character_key": "Bartholome"
+            },
+            {
+              "command": "remove_character_equipment",
+              "character_key": "Cress"
+            },
+            {
+              "command": "remove_character_equipment",
+              "character_key": "Dain"
+            },
+            {
+              "command": "remove_character_equipment",
+              "character_key": "Elika"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "リンデンにメンバー集結。アバドーンの",
+                "幻影が現れ、太刀打ちできません。",
+                "クレス・アルファード・バルトロメ・",
+                "ダインが自らの姿を防具に変えました。",
+                "そこへストーンバラ孤児院襲撃の急報。",
+                "エリカは剣の姿となり、後を託します。",
+                "５部具を装備したラグナとフィオラは、",
+                "ヘルとの決戦に挑みます。"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_25"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "stoneborough.event_3"
+            },
+            {
+              "command": "set_monster_level",
+              "level": 7
+            },
+            {
+              "command": "join_party",
+              "character_key": "Iris",
+              "optional": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ストーンバラの街を守りきりました",
+                "守備隊長イリスが合流しました"
+              ]
+            },
+            {
+              "command": "force_field_move"
+            }
+          ],
+          "else": []
         }
       ]
     }

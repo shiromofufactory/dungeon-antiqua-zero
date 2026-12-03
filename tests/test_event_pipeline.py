@@ -206,6 +206,34 @@ class EventPipelineTest(unittest.TestCase):
         diagnostics = validate_event_sources({"events": source}, **catalogs)
         self.assertEqual({issue.code for issue in diagnostics}, {"field_only_battle_command"})
 
+    def test_remove_character_equipment_validates_the_character_and_context(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        command = {"command": "remove_character_equipment", "character_key": "Fiora"}
+        event["commands"] = [command]
+        sources = {"sample": source}
+        compiled = compile_event_sources(sources, **CATALOGS)
+        self.assertEqual(EventCatalog.from_document(compiled).event("sample.greeting").commands, (command,))
+
+        for changes, code in (
+            ({"character_key": "Missing"}, "unknown_character"),
+            ({"character_key": ""}, "unknown_character"),
+            ({"optional": True}, "unknown_field"),
+        ):
+            with self.subTest(changes=changes):
+                event["commands"] = [{**command, **changes}]
+                self.assertEqual([issue.code for issue in validate_event_sources(sources, **CATALOGS)], [code])
+        compiled["events"]["sample.greeting"]["commands"] = [{"command": command["command"]}]
+        with self.assertRaises(EventResourceError):
+            EventCatalog.from_document(compiled)
+
+        event["commands"] = [command]
+        event["battle_start_id"] = "guard"
+        self.assertEqual(
+            [issue.code for issue in validate_event_sources(sources, **CATALOGS)],
+            ["field_only_battle_command"],
+        )
+
     def test_complete_ids_with_shared_suffix_compile_without_extra_prefix(self) -> None:
         source = {"format_version": 1, "events": [
             {"id": "common.event_0", "commands": [{"command": "end_event"}]},

@@ -513,18 +513,22 @@ class EventRunner:
                     self.party.character_states[character_key], self.party.event_skills,
                     frozenset(skill.key for skill in choices), path,
                 )
-            if command_type == "replace_npc_equipment":
+            if command_type in ("replace_npc_equipment", "remove_character_equipment"):
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
                 member = self.party.character_states.get(character_key)
-                if member is None:
+                if member is None or not member.has_joined:
                     raise ValueError(f"character has not joined: {character_key}")
-                if not self.inventory.replace_npc_equipment(
-                    member,
-                    EquipmentSlot(command["slot"]),
-                    str(command["item_key"]),
-                    members=self.party.character_states.values(),
-                ):
+                if command_type == "replace_npc_equipment":
+                    applied = self.inventory.replace_npc_equipment(
+                        member,
+                        EquipmentSlot(command["slot"]),
+                        str(command["item_key"]),
+                        members=self.party.character_states.values(),
+                    )
+                else:
+                    applied = self.inventory.return_removable_equipment(member)
+                if not applied:
                     raise EventRuntimeError(self.event_id, path, "item capacity exceeded")
                 return None
             if command_type == "give_item":

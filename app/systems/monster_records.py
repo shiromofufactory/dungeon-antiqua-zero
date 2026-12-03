@@ -28,7 +28,7 @@ MONSTER_IDENTIFY_FIELD_KEYS = frozenset(
 
 
 def monster_hp_is_unlocked(boss_type: int, revealed_fields: Collection[str]) -> bool:
-    """Return whether Identify may disclose this monster's HP."""
+    """Return whether the bestiary's defeat requirement for HP is met."""
 
     return boss_type != 2 or MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY in revealed_fields
 
@@ -76,7 +76,7 @@ class MonsterRecordSystem:
         self._fields(monster_key).update(MONSTER_IDENTIFY_FIELD_KEYS)
 
     def record_identified_defeat(self, monster_key: str) -> None:
-        """Unlock HP for a type-2 boss defeated while identified."""
+        """Unlock bestiary HP for a type-2 boss defeated while identified."""
 
         self._fields(monster_key).add(MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY)
 

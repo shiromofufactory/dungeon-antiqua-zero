@@ -23,6 +23,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["set_party_departure_lock", "任意離脱の可否を変更"],
   ["add_skill", "スキル追加"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
+  ["remove_character_equipment", "キャラクタの装備を外す"],
   ["give_item", "アイテムを渡す"],
   ["take_item", "アイテムを減らす"],
   ["recover_party", "パーティ全快（復活含む）"],
@@ -837,13 +838,13 @@ function renderCommand(command, path, listPath, index) {
   const attr = (name) => `data-command-path="${path}" data-command-field="${name}"`;
   if (type === "set_flag" || type === "clear_flag") {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id, {clearableOnly: type === "clear_flag"})}</select>`);
-  } else if (["join_party", "leave_party", "set_party_departure_lock", "set_hideout_eligibility"].includes(type)) {
+  } else if (["join_party", "leave_party", "set_party_departure_lock", "set_hideout_eligibility", "remove_character_equipment"].includes(type)) {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
     if (type === "set_hideout_eligibility") {
       fields += field("アジト編成可能", `<input type="checkbox" ${attr("eligible")} ${command.eligible === true ? "checked" : ""}>`);
     } else if (type === "set_party_departure_lock") {
       fields += field("任意離脱不可", `<input type="checkbox" ${attr("locked")} ${command.locked === true ? "checked" : ""}>`);
-    } else {
+    } else if (type === "join_party" || type === "leave_party") {
       const label = type === "join_party" ? "任意加入" : "任意離脱";
       fields += field(label, `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
     }
@@ -1162,7 +1163,7 @@ function defaultCommand(type) {
   const one = (key, values) => ({command: type, [key]: values?.[0] || ""});
   if (type === "set_flag" || type === "clear_flag") return one("flag_id", fullFlags());
   if (type === "join_party") return {...one("character_key", state.catalogs.character_keys), optional: false};
-  if (type === "leave_party") return one("character_key", state.catalogs.character_keys);
+  if (type === "leave_party" || type === "remove_character_equipment") return one("character_key", state.catalogs.character_keys);
   if (type === "leave_all_sub_pcs") return {command: type};
   if (type === "open_trial_party") return {command: type};
   if (type === "set_hideout_eligibility") return {...one("character_key", state.catalogs.character_keys), eligible: true};

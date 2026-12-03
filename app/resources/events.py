@@ -140,13 +140,15 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 or (command_type == "clear_flag" and flag_id in PERMANENT_EVENT_FLAGS)
             ):
                 return False
-        elif command_type in ("join_party", "leave_party", "set_party_departure_lock"):
+        elif command_type in (
+            "join_party", "leave_party", "set_party_departure_lock", "remove_character_equipment",
+        ):
             fields = {"command", "character_key"}
             if command_type == "set_party_departure_lock":
                 fields.add("locked")
                 if not isinstance(command.get("locked"), bool):
                     return False
-            elif "optional" in command:
+            elif command_type in ("join_party", "leave_party") and "optional" in command:
                 fields.add("optional")
             if command_type == "join_party" and not simple and "limit_message_id" in command:
                 fields.add("limit_message_id")

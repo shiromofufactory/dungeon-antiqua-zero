@@ -1142,12 +1142,14 @@ class BattleForecast:
                 self.reveal(target, weapon.attribute.value)
             if not target.is_alive:
                 continue
+            was_sleeping_or_confused = target.sleeping or target.confused
             if result.hit:
                 target.damage(result.damage)
                 if weapon_can_drain(weapon.effect, target.spec.resistances):
                     actor.drain(result.damage)
             if (
                 hand == 0 and not is_counter and target.spec.enemy
+                and not was_sleeping_or_confused
                 and MonsterSpecialAction.COUNTER in target.spec.special_actions
             ):
                 counter = counter_attack_succeeds(
@@ -1313,6 +1315,7 @@ class BattleForecast:
                 action.command is BattleCommand.SPELL and spell.can_provoke_mp_drain
                 and target.spec.enemy and target is not actor
                 and MonsterSpecialAction.MP_DRAIN in target.spec.special_actions
+                and not (target.sleeping or target.confused)
             ):
                 mp_drain_counters.append(target)
             u = self.roll(actor, roll_target, 8)
@@ -1509,7 +1512,7 @@ class BattleForecast:
         for resistance in ResistanceType:
             self.reveal(target, resistance.value)
         self.reveal(target, "treasure_identified")
-        if not target.spec.hp_display_locked and target.spec.number not in self.hp_shown:
+        if not target.spec.is_boss and target.spec.number not in self.hp_shown:
             self.hp_shown.add(target.spec.number)
             self.info += 2
 
@@ -2133,10 +2136,10 @@ class BattleForecast:
             and AdditionalEffect.DRAIN in actor.spec.additional_effects
         ):
             actor.drain(result.damage)
-        was_actionable = target.actionable
+        could_counter_before_hit = target.actionable and target.focus is None
         target.damage(result.damage)
         counter = (
-            allow_counter and was_actionable and target.actionable
+            allow_counter and could_counter_before_hit and target.actionable
             and target.has_skill("Retaliate")
             and member_can_attack(target)
             and counter_attack_succeeds(

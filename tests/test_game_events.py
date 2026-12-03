@@ -374,6 +374,63 @@ class GameEventTriggerTest(unittest.TestCase):
         game._save_to_slot.assert_not_called()
         simulation.complete_event.assert_not_called()
 
+    def test_simple_dungeon_event_waits_for_battle_then_resumes_until_field_exit(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        simulation = Mock(waiting_for_event=True)
+        game.debug_dungeon_scene = simulation
+        game.showing_field = True
+        game.settings = Settings()
+        game.fonts = FontResources()
+        idle = InputState()
+        confirm = InputState(confirm=InputButton(True, True))
+        game.input_reader = Mock(poll=Mock(return_value=idle))
+        game._begin_random_encounter = Mock()
+        game._build_main_windows = Mock()
+        game.event_catalog = EventCatalog(battles={"guard": ("SLIME",)})
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.guard", "name": "戦闘後に退出", "commands": [
+                    {"command": "message", "text_ja": ["戦闘を始めます"]},
+                    {"command": "start_battle", "battle_id": "guard"},
+                    {"command": "message", "text_ja": ["勝利しました"]},
+                    {"command": "force_field_move"},
+                ],
+            }],
+        })
+        self.assertTrue(game._start_simple_event("sample.guard"))
+        for _ in range(60):
+            game.update()
+        game.input_reader.poll.return_value = confirm
+        game.update()
+
+        game._begin_random_encounter.assert_called_once_with()
+        self.assertIsNotNone(game.suspended_field_event)
+        simulation.complete_event.assert_not_called()
+
+        game.input_reader.poll.return_value = idle
+        game.battle_scene = Mock(return_bgm_start_sec=0.0)
+        game._begin_battle_return(BattleResult.VICTORY)
+        for _ in range(2 * game.battle_return_fade.frame_count):
+            game.update()
+
+        self.assertIsNone(game.suspended_field_event)
+        self.assertEqual(game.event_effect.lines, ("勝利しました",))
+        for _ in range(60):
+            game.update()
+        self.assertTrue(game.event_message.window.is_open)
+        game.input_reader.poll.return_value = confirm
+        game.update()
+        game.input_reader.poll.return_value = idle
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.FORCE_FIELD_MOVE)
+        for _ in range(2 * game.fade.frame_count):
+            game.update()
+
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertIsNone(game.event_runner)
+        simulation.complete_event.assert_not_called()
+        simulation.update.assert_not_called()
+
     def test_forced_field_move_rejects_blocked_arrival_before_fading(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.NORMAL)
         origin = game.current_map

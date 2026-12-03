@@ -229,7 +229,6 @@ from systems import (
     InventorySystem,
     MonsterRecordSystem,
 )
-from systems.monster_records import monster_hp_is_unlocked
 from text_catalog import TextCatalog
 from ui import (
     DEFAULT_TEXT_COLOR,
@@ -1965,6 +1964,7 @@ def identify_detail_texts(
         texts=texts,
         localizer=localizer,
         text_factory=text_factory,
+        hide_boss_hp=True,
         text_x=IDENTIFY_DETAIL_TEXT_X,
         first_y=IDENTIFY_DETAIL_FIRST_Y,
         row_height=IDENTIFY_DETAIL_ROW_HEIGHT,
@@ -3646,7 +3646,6 @@ class BattleScene:
             if index in getattr(self, "escaped_monster_indexes", ()):
                 continue
             fields = frozenset(self.save_data.monster_records.get(monster.key, ()))
-            hp_unlocked = monster_hp_is_unlocked(monster.boss_type, fields)
             state = monster.state
             assert state.hp is not None and state.mp is not None
             combatants.append(
@@ -3700,8 +3699,7 @@ class BattleScene:
                     ),
                     monster_placement=self._monster_placement(index),
                     known_fields=fields,
-                    hp_displayed=hp_unlocked and index in self.identified_monster_indexes,
-                    hp_display_locked=not hp_unlocked,
+                    hp_displayed=not monster.is_boss and index in self.identified_monster_indexes,
                 )
             )
         numbers = {id(visual): i for i, visual in enumerate(self.party_visuals)}
@@ -6077,6 +6075,7 @@ class BattleScene:
             presentation.mp_drain_counter_indexes = tuple(
                 index for index in direct
                 if MonsterSpecialAction.MP_DRAIN in self.monsters[index].special_actions
+                and not (self.monsters[index].state.sleeping or self.monsters[index].state.confused)
             )
         if monster_caster is not None and spell.to_enemy and spell.attribute is not None:
             self._record_monster_affinity_tests(monster_caster, direct, spell.attribute)
@@ -7823,7 +7822,7 @@ class BattleScene:
             raise RuntimeError("identify presentation requires a target")
         monster = self.monsters[target_index]
         self.monster_record_system.reveal_all_identify_fields(monster.key)
-        # Keep identification separate from HP visibility so defeat can unlock it.
+        # Track boss identification for the bestiary's defeat requirement.
         self.identified_monster_indexes.add(target_index)
         definition = self.monster_definitions_by_key[monster.key]
         if self.identify_text_factory is None:
@@ -8341,14 +8340,17 @@ class BattleScene:
             )
             if targets_enemy:
                 monster = self.monsters[strike_target_index]
-            provokes_counter = targets_enemy and not presentation.is_counter and (
-                strike.weapon_slot is EquipmentSlot.RIGHT
-                and (presentation.is_iai or strike is presentation.strikes[0])
-            )
             if (
                 not strike.damage_applied
                 and strike.hit_elapsed_frame(presentation.elapsed_frame) >= 0
             ):
+                provokes_counter = (
+                    monster is not None
+                    and not presentation.is_counter
+                    and strike.weapon_slot is EquipmentSlot.RIGHT
+                    and (presentation.is_iai or strike is presentation.strikes[0])
+                    and not (monster.state.sleeping or monster.state.confused)
+                )
                 if strike.is_hit:
                     applied_effects = ()
                     hit_target = False
@@ -12012,15 +12014,15 @@ class BattleScene:
         )
         if not getattr(self, "monster_attack_damage_applied", False):
             member = self.party[target_index]
-            was_sleeping_or_confused = isinstance(member, Member) and (
-                member.sleeping or member.confused
-            )
-            self._apply_monster_attack_damage(target_index, damage)
-            if (
+            can_provoke_counter = (
                 is_normal_attack
                 and getattr(self, "monster_action", None) is MonsterAction.ATTACK
-                and not was_sleeping_or_confused
-            ):
+                and isinstance(member, Member)
+                and not (member.sleeping or member.confused)
+                and target_index not in getattr(self, "focused_target_by_party_index", {})
+            )
+            self._apply_monster_attack_damage(target_index, damage)
+            if can_provoke_counter:
                 self._queue_party_counter(target_index)
             applied_effects = self._apply_additional_effects_to_member(
                 target_index,
@@ -13893,11 +13895,7 @@ class BattleScene:
     ) -> None:
         """Keep DA2's current-HP label below a monster identified this battle."""
 
-        if index not in getattr(self, "identified_monster_indexes", ()):
-            return
-        if monster.boss_type == 2 and not monster_hp_is_unlocked(
-            monster.boss_type, self.save_data.monster_records.get(monster.key, ())
-        ):
+        if index not in getattr(self, "identified_monster_indexes", ()) or monster.is_boss:
             return
         baseline_y = y + monster.height + IDENTIFIED_MONSTER_HP_OFFSET_Y
         self._draw_small_text_with_edge(

@@ -162,6 +162,28 @@ class MpDrainSceneTest(unittest.TestCase):
             self.finish_presentation()
         self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
 
+    def test_damaging_spell_wakes_target_without_provoking_mp_drain(self):
+        scene = self.scene
+        caster = scene.party[1]
+        caster.mp = scene.pending_spell.mp + 7
+        self.actor.magic = caster.adjusted_abilities.magic
+        self.actor.state.sleeping = 2
+        before_hp = self.actor.state.hp
+
+        with (
+            patch("scenes.battle.random.randint", return_value=0) as roll,
+            patch("scenes.battle.random.random", return_value=0.5),
+            patch("scenes.battle.play_se"),
+        ):
+            self.assertTrue(scene._confirm_action_target_selection())
+            self.finish_presentation()
+
+        self.assertLess(self.actor.state.hp, before_hp)
+        self.assertEqual(self.actor.state.sleeping, 0)
+        self.assertEqual(caster.mp, 7)
+        roll.assert_not_called()
+        scene._start_timeline_animation.assert_called_once_with()
+
     def test_reflected_spell_does_not_provoke_counter(self):
         scene = self.scene
         self.actor.state.defending = True
@@ -199,6 +221,24 @@ class MpDrainForecastTest(AutoBattleFixtures, unittest.TestCase):
                 forecast.execute(0, AutoAction(BattleCommand.SPELL, (5,), spell.key))
                 counter = forecast.actors[5]
                 self.assertTrue(not counter.is_alive if key == "FIRE1" else counter.sleeping)
+                self.assertEqual(forecast.actors[0].mp, 7)
+
+    def test_damaging_spell_forecast_clears_sleep_or_confusion_without_mp_drain(self):
+        spell = self.spells["FIRE1"]
+        caster = replace(self.specs[0], mp=spell.mp + 7, magic=30)
+        for condition in ("sleeping", "confused"):
+            with self.subTest(condition=condition):
+                enemy = self.enemy(
+                    hp=1000, max_hp=1000, magic=30,
+                    special_actions=(MonsterSpecialAction.MP_DRAIN,), **{condition: 2},
+                )
+                forecast = BattleForecast(self.snapshot(caster, enemy), 0)
+                forecast.roll = lambda *_args: 0.0
+
+                forecast.execute(0, AutoAction(BattleCommand.SPELL, (5,), spell.key))
+
+                self.assertLess(forecast.actors[5].hp, 1000)
+                self.assertEqual(getattr(forecast.actors[5], condition), 0)
                 self.assertEqual(forecast.actors[0].mp, 7)
 
     def test_each_counter_uses_remaining_mp_and_equipment_activation_is_exempt(self):

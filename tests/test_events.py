@@ -1353,6 +1353,53 @@ class EventRunnerTest(unittest.TestCase):
             {"NPC SWORD", "NEW SWORD", "SHIELD"},
         )
 
+    def test_remove_character_equipment_returns_pc_gear_and_only_removable_npc_gear(self) -> None:
+        self.items["CAP"] = item_record("CAP", equip_type="HEAD")
+        self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
+        replace = self.prepare_npc_equipment({"SHIELD": 9, "ARMOR": 1})
+        self.runner([
+            {"command": "join_party", "character_key": "Alvan"},
+            {**replace, "slot": "HEAD", "item_key": "CAP"},
+        ]).advance()
+        fiora, alvan = self.party.active_party
+        self.assertTrue(self.inventory.equip(fiora, EquipmentSlot.BODY, self.items["ARMOR"]))
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.LEFT, self.items["SHIELD"]))
+        remove = {"command": "remove_character_equipment", "character_key": "Alvan"}
+
+        self.assertIsNone(self.runner([
+            remove, remove, {**remove, "character_key": "Fiora"},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ]).advance())
+
+        self.assertEqual(self.party.active_party, (fiora, alvan))
+        self.assertEqual(fiora.equipment.equipped_items(), ())
+        self.assertEqual(alvan.equipment.equipped_items(), (self.items["NPC SWORD"], self.items["CAP"]))
+        self.assertTrue(alvan.is_equipment_fixed(EquipmentSlot.RIGHT))
+        self.assertTrue(alvan.is_equipment_fixed(EquipmentSlot.HEAD))
+        self.assertEqual(dict(self.inventory.quantities), {"SHIELD": 9, "ARMOR": 1})
+        self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_remove_character_equipment_fails_without_a_partial_transfer(self) -> None:
+        self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
+        self.prepare_npc_equipment({"SHIELD": 1, "ARMOR": 9})
+        command = {"command": "remove_character_equipment", "character_key": "Alvan"}
+        with self.assertRaisesRegex(EventRuntimeError, "has not joined"):
+            self.runner([command]).advance()
+
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.LEFT, self.items["SHIELD"]))
+        self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.BODY, self.items["ARMOR"]))
+        self.assertTrue(self.inventory.add("ARMOR"))
+        original = alvan.equipment
+
+        with self.assertRaisesRegex(EventRuntimeError, "capacity exceeded"):
+            self.runner([command, {"command": "set_flag", "flag_id": "sample.done"}]).advance()
+
+        self.assertIs(alvan.equipment, original)
+        self.assertEqual(dict(self.inventory.quantities), {"ARMOR": 9})
+        self.assertNotIn("sample.done", self.save_data.event_flags)
+
     def test_event_equipment_updates_departed_npc_and_clears_displaced_lock(self) -> None:
         command = self.prepare_npc_equipment()
         self.records[1]["equip_left"] = "SHIELD"
