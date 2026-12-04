@@ -604,8 +604,8 @@ class GameEventTriggerTest(unittest.TestCase):
         game.party = members[:5]
         for member in members[5:]:
             member.record_departure()
-        liza = members[5]
-        previous_max_hp = liza.max_hp
+        iris = members[6]
+        previous_max_hp = iris.max_hp
         game.save_data.experience = required_experience_for_level(8)
         game.save_data.party_member_limit = 5
         game.save_data.departure_locked_character_keys.update({"Elika", "Cerion", "Iris"})
@@ -650,9 +650,9 @@ class GameEventTriggerTest(unittest.TestCase):
             placements = overlay.candidate_window.texts
             names = {text.text: text for text in placements if text.text != "●"}
             self.assertEqual(set(names), {
-                "フィオラ", "エリカ", "クレス", "シルファ", "ライザ", "かくてい", "キャンセル",
+                "フィオラ", "エリカ", "クレス", "シルファ", "ライザ", "イリス", "かくてい", "キャンセル",
             })
-            for name in ("フィオラ", "エリカ"):
+            for name in ("フィオラ", "エリカ", "イリス"):
                 self.assertEqual(names[name].color, POSITIVE_COLOR)
             for name in ("クレス", "シルファ", "ライザ"):
                 self.assertEqual(names[name].color, DEFAULT_TEXT_COLOR)
@@ -667,20 +667,18 @@ class GameEventTriggerTest(unittest.TestCase):
             self.assertEqual(overlay.cursor.selected_key, "Elika")
             game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "Elika")
-            overlay.cursor.select_key("Liza")
+            overlay.cursor.select_key("Iris")
             game._update_event(confirm)
-            self.assertEqual(overlay.cursor.selected_key, "Liza")
+            self.assertEqual(overlay.cursor.selected_key, "Iris")
             self.assertEqual(game.alert.start.call_count, 2)
             self.assertEqual(overlay.party_panel.visible_party, original_party)
             overlay.cursor.select_key("Sylpha")
             game._update_event(confirm)
-            with self.assertRaises(ValueError):
-                overlay.cursor.select_key("Iris")
-            overlay.cursor.select_key("Liza")
+            overlay.cursor.select_key("Iris")
             game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "confirm")
             self.assertEqual(game.alert.start.call_count, 2)
-            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], liza))
+            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], iris))
             displayed_member = overlay.party_panel.visible_party[-1]
             preview_hp = (displayed_member.hp, displayed_member.max_hp)
             self.assertGreater(preview_hp[1], previous_max_hp)
@@ -694,11 +692,12 @@ class GameEventTriggerTest(unittest.TestCase):
             self.assertEqual(game.save_data.event_flags, {"sample.done"})
             self.assertIsNone(game.event_message)
 
-        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Elika", "Cerion", "Cress", "Liza"])
+        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Elika", "Cerion", "Cress", "Iris"])
         self.assertIsNotNone(game.character_states["Sylpha"].departure_level)
-        self.assertIsNone(game.character_states["Liza"].departure_level)
+        self.assertIsNone(iris.departure_level)
+        self.assertEqual(game.save_data.departure_locked_character_keys, {"Elika", "Cerion", "Iris"})
 
-    def test_trial_party_alerts_until_required_elika_is_selected(self) -> None:
+    def test_trial_party_back_button_keeps_a_selected_locked_companion(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
         game.save_data.party_member_limit = 5
@@ -735,47 +734,30 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertEqual(overlay.party_panel.visible_party, current_party)
         elika = next(text for text in overlay.candidate_window.texts if text.text == "エリカ")
         self.assertEqual(elika.color, POSITIVE_COLOR)
-
-        overlay.cursor.select_key("confirm")
         game._update_event(confirm)
         self.assertIs(game.event_message, overlay)
-        game.alert.start.assert_called_once_with()
         self.assertEqual(game.party, current_party)
-        self.assertFalse(game.party_system.contains("Elika"))
         self.assertNotIn("sample.done", game.save_data.event_flags)
 
-        overlay.cursor.select_key("Elika")
-        game._update_event(confirm)
-        self.assertEqual(game.alert.start.call_count, 2)
         overlay.cursor.select_key("Dain")
         game._update_event(confirm)
         overlay.cursor.select_key("Elika")
         game._update_event(confirm)
         self.assertEqual(overlay.cursor.selected_key, "confirm")
         self.assertEqual(game.party, current_party)
-        overlay.cursor.select_key("Elika")
-        game._update_event(confirm)
-        self.assertEqual(game.alert.start.call_count, 3)
         back = InputState(cancel=InputButton(triggered=True, held=True))
-        for key in ("Ragna", "Alvan", "Cerion"):
-            game._update_event(back)
-            self.assertEqual(overlay.cursor.selected_key, key)
-        self.assertEqual([m.definition.key for m in overlay.party_panel.visible_party], ["Fiora", "Elika"])
         game._update_event(back)
-        self.assertEqual(game.alert.start.call_count, 4)
-        self.assertIs(game.event_message, overlay)
-        self.assertEqual(game.party, current_party)
-        for key in ("Cerion", "Alvan", "Ragna"):
-            overlay.cursor.select_key(key)
-            game._update_event(confirm)
-        self.assertEqual(overlay.cursor.selected_key, "confirm")
+        self.assertEqual(overlay.cursor.selected_key, "Ragna")
+        expected_party = (*current_party[:3], game.character_states["Elika"])
+        self.assertEqual(overlay.party_panel.visible_party, expected_party)
+        overlay.cursor.select_key("confirm")
         game._update_event(confirm)
         self.assertIsNone(game.event_runner)
-        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Elika", "Cerion", "Alvan", "Ragna"])
+        self.assertEqual(game.party, expected_party)
         self.assertIn("Elika", game.save_data.departure_locked_character_keys)
         self.assertIn("sample.done", game.save_data.event_flags)
 
-    def test_hideout_displays_locked_ragna_and_allows_the_sixth_member_after_unlock(self) -> None:
+    def test_hideout_displays_locked_ragna_and_allows_the_sixth_member(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
         game.save_data.party_member_limit = 5
@@ -815,8 +797,10 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertEqual(ragna.color, POSITIVE_COLOR)
         self.assertIn(("●", ragna.x - 2, ragna.y), {(text.text, text.x, text.y) for text in placements})
         confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        initial_draft = overlay.party_panel.visible_party
         overlay.cursor.select_key("Ragna")
         game._update_event(confirm)
+        self.assertEqual(overlay.party_panel.visible_party, initial_draft)
         game.alert.start.assert_called_once_with()
         overlay.cursor.select_key("Dain")
         game._update_event(confirm)

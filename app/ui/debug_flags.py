@@ -18,15 +18,17 @@ from ui import (
 from ui.debug_text import DEBUG_TEXT
 
 FLAGS_PER_PAGE = 10
+MEMBER_FLAGS_PER_PAGE = 13
 FLAG_FIRST_Y = 7
 FLAG_ROW_HEIGHT = 3
+MEMBER_FLAG_HEADER_Y = 9
 FLAG_ID_VISIBLE_CHARS = 27
-CHARACTER_NAME_VISIBLE_CHARS = 19
+CHARACTER_NAME_VISIBLE_CHARS = 12
 FLAG_DETAIL_LINE_CHARS = 36
 
 
 class DebugFlagsOverlay:
-    """Own flag selection while editing the shared SaveData flag set."""
+    """Own selection while editing event flags or per-character flags in SaveData."""
 
     def __init__(
         self, *, flag_ids: Iterable[str], save_data: SaveData,
@@ -36,6 +38,7 @@ class DebugFlagsOverlay:
     ) -> None:
         self._character_names = character_names
         self.flag_ids = tuple(sorted(flag_ids) if character_names is None else character_names)
+        self._flags_per_page = FLAGS_PER_PAGE if character_names is None else MEMBER_FLAGS_PER_PAGE
         self.save_data = save_data
         self.party = party
         self.alert = alert
@@ -45,50 +48,69 @@ class DebugFlagsOverlay:
         self.windows = WindowFactory(fonts.font_for(Language.JAPANESE))
         self.page = 0
         self.row = 0
+        self.column = 0
         self.cursor: WindowCursor | None = None
         self._build_window()
 
     @property
     def page_count(self) -> int:
-        return max(1, (len(self.flag_ids) + FLAGS_PER_PAGE - 1) // FLAGS_PER_PAGE)
+        return max(1, (len(self.flag_ids) + self._flags_per_page - 1) // self._flags_per_page)
 
     @property
     def visible_flags(self) -> tuple[str, ...]:
-        start = self.page * FLAGS_PER_PAGE
-        return self.flag_ids[start : start + FLAGS_PER_PAGE]
+        start = self.page * self._flags_per_page
+        return self.flag_ids[start : start + self._flags_per_page]
+
+    def _flag_sets(self) -> tuple[set[str], ...]:
+        if self._character_names is None:
+            return (self.save_data.event_flags,)
+        return (
+            self.save_data.hideout_eligible_character_keys,
+            self.save_data.departure_locked_character_keys,
+        )
 
     def _build_window(self) -> None:
         names = self._character_names
         if names is None:
-            title, enabled = DEBUG_TEXT.event_flags, self.save_data.event_flags
+            title = DEBUG_TEXT.event_flags
             label_texts, label_limit = self.id_texts, FLAG_ID_VISIBLE_CHARS
+            label_x, first_y = 8, FLAG_FIRST_Y
+            column_xs = (50,)
         else:
-            title, enabled = DEBUG_TEXT.hideout_flags, self.save_data.hideout_eligible_character_keys
+            title = DEBUG_TEXT.hideout_flags
             label_texts, label_limit = self.texts, CHARACTER_NAME_VISIBLE_CHARS
+            label_x, first_y = 6, MEMBER_FLAG_HEADER_Y + FLAG_ROW_HEIGHT
+            column_xs = (34, 48)
         placements = [
             self.texts.create(title, 4, 3),
             self.texts.create(DEBUG_TEXT.flag_page(self.page + 1, self.page_count), 44, 3),
         ]
+        if names is not None:
+            placements.extend((
+                self.texts.create(DEBUG_TEXT.hideout_flag_column, 32, MEMBER_FLAG_HEADER_Y),
+                self.texts.create(DEBUG_TEXT.departure_lock_column, 45, MEMBER_FLAG_HEADER_Y),
+            ))
         targets = []
+        columns = tuple(zip(column_xs, self._flag_sets()))
         for row, flag_id in enumerate(self.visible_flags):
-            y = FLAG_FIRST_Y + row * FLAG_ROW_HEIGHT
+            y = first_y + row * FLAG_ROW_HEIGHT
             label = flag_id if names is None else names[flag_id]
             if len(label) > label_limit:
                 label = label[:label_limit - 3] + "..."
-            placements.extend((
-                label_texts.create(label, 8, y),
-                self.texts.create(
-                    DEBUG_TEXT.flag_on if flag_id in enabled
-                    else DEBUG_TEXT.flag_off,
-                    50, y,
-                ),
-            ))
-            targets.append(CursorTarget(4, y, key=flag_id))
+            placements.append(label_texts.create(label, label_x, y))
+            for column, (x, enabled) in enumerate(columns):
+                state = DEBUG_TEXT.flag_on if flag_id in enabled else DEBUG_TEXT.flag_off
+                placements.append(self.texts.create(state, x, y))
+                targets.append(CursorTarget(
+                    4 if names is None else x - 2,
+                    y,
+                    key=flag_id if names is None else (flag_id, column),
+                ))
         if not targets:
             placements.append(self.texts.create(
-                DEBUG_TEXT.no_event_flags, 6, FLAG_FIRST_Y, color=DISABLED_COLOR,
+                DEBUG_TEXT.no_event_flags, 6, first_y, color=DISABLED_COLOR,
             ))
-        else:
+        elif names is None:
             # Keep a longer selected ID readable without overlapping its state.
             flag_id = self.visible_flags[self.row]
             for line in range(2):
@@ -97,51 +119,65 @@ class DebugFlagsOverlay:
                 if line == 1 and len(flag_id) > start + FLAG_DETAIL_LINE_CHARS:
                     text = text[:-3] + "..."
                 placements.append(self.id_texts.create(text, 4, 39 + line * 3))
+        toggle_y, close_y = (47, 51) if names is None else (52, 52)
+        if names is None:
+            placements.append(self.texts.create(DEBUG_TEXT.flag_page_guide, 4, 51))
         placements.extend((
             self.texts.create(DEBUG_TEXT.flag_toggle_guide.replace(
                 "%CONFIRM%", input_icon_tag(InputAction.CONFIRM, InputDevice.KEYBOARD),
-            ), 4, 47),
-            self.texts.create(DEBUG_TEXT.flag_page_guide, 4, 51),
+            ), 4, toggle_y),
             self.texts.create(DEBUG_TEXT.close_guide.replace(
                 "%CANCEL%", input_icon_tag(InputAction.CANCEL, InputDevice.KEYBOARD),
-            ), 34, 51),
+            ), 34, close_y),
         ))
         self.window = self.windows.create(
             2, 2, 60, 56, tuple(placements),
-            horizontal_navigation=self.page_count > 1, opened=True,
+            horizontal_navigation=names is None and self.page_count > 1, opened=True,
         )
         self.cursor = self.window.set_cursor(tuple(targets)) if targets else None
         if self.cursor is not None:
-            self.cursor.select_key(self.visible_flags[self.row])
+            self.cursor.select_key(targets[self.row * len(columns) + self.column].key)
 
-    def _switch_page(self, distance: int) -> None:
+    def _switch_page(self, distance: int, *, across_rows: bool = False) -> None:
         self.page = (self.page + distance) % self.page_count
-        self.row = min(self.row, max(0, len(self.visible_flags) - 1))
+        last_row = max(0, len(self.visible_flags) - 1)
+        if across_rows:
+            self.row = last_row if distance < 0 else 0
+        else:
+            self.row = min(self.row, last_row)
         self._build_window()
 
     def update(self, input_state: InputState) -> bool:
         if input_state.cancel.triggered:
             return True
-        if input_state.navigation is Direction.LEFT or input_state.previous_page.triggered:
+        direction = input_state.navigation
+        editing_event_flags = self._character_names is None
+        if input_state.previous_page.triggered or (editing_event_flags and direction is Direction.LEFT):
             self._switch_page(-1)
-        elif input_state.navigation is Direction.RIGHT or input_state.next_page.triggered:
+        elif input_state.next_page.triggered or (editing_event_flags and direction is Direction.RIGHT):
             self._switch_page(1)
         elif input_state.confirm.triggered:
             if self.cursor is None:
                 self.alert.start()
+                return False
+            key = self.cursor.selected_key
+            if not editing_event_flags:
+                flag_id, column = key
+                self._flag_sets()[column].symmetric_difference_update((flag_id,))
+            elif key in self.save_data.event_flags:
+                if not clear_event_flag(key, self.save_data.event_flags):
+                    self.alert.start()
+                    return False
             else:
-                flag_id = self.cursor.selected_key
-                if self._character_names is not None:
-                    self.save_data.hideout_eligible_character_keys.symmetric_difference_update((flag_id,))
-                elif flag_id in self.save_data.event_flags:
-                    if not clear_event_flag(flag_id, self.save_data.event_flags):
-                        self.alert.start()
-                        return False
-                else:
-                    set_event_flag(flag_id, self.save_data, self.party)
-                self._build_window()
-        elif self.window.update(input_state.navigation) and self.cursor is not None:
-            self.row = self.visible_flags.index(self.cursor.selected_key)
+                set_event_flag(key, self.save_data, self.party)
+            self._build_window()
+        elif not editing_event_flags and self.page_count > 1 and (
+            (direction is Direction.UP and self.row == 0)
+            or (direction is Direction.DOWN and self.row == len(self.visible_flags) - 1)
+        ):
+            self._switch_page(direction.dy, across_rows=True)
+        elif self.window.update(direction) and self.cursor is not None:
+            self.row, self.column = divmod(self.cursor.selected_index, len(self._flag_sets()))
             self._build_window()
         return False
 

@@ -2385,6 +2385,16 @@
               "optional": false
             },
             {
+              "command": "set_hideout_eligibility",
+              "character_key": "Iris",
+              "eligible": true
+            },
+            {
+              "command": "set_party_departure_lock",
+              "character_key": "Iris",
+              "locked": false
+            },
+            {
               "command": "message",
               "text_ja": [
                 "ストーンバラの街を守りきりました",

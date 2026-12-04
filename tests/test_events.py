@@ -599,7 +599,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(away.departure_level, away_departure_level)
         self.assertNotIn("Unjoined", self.party.character_states)
 
-    def test_trial_party_uses_joined_companions_and_keeps_fixed_members(self) -> None:
+    def test_trial_party_uses_eligibility_for_visibility_and_departure_locks_for_fixed_slots(self) -> None:
         records = (*self.records, *(character_record(key, "NPC") for key in ("Elika", "Ragna", "Guest")),
                    *(character_record(key, "SUB") for key in ("B", "C", "Unjoined")))
         self.party = PartySystem(
@@ -611,7 +611,7 @@ class EventRunnerTest(unittest.TestCase):
         for key in ("Elika", "Alvan", "Guest"):
             self.party.join(key)
         self.save_data.departure_locked_character_keys.update({"Elika", "Guest", "B", "Ragna"})
-        self.save_data.hideout_eligible_character_keys.update({"Fiora", "Elika", "Alvan", "Guest", "B", "C", "Ragna", "Unjoined"})
+        self.save_data.hideout_eligible_character_keys.update({"Fiora", "Elika", "Alvan", "B", "C", "Ragna", "Unjoined"})
         self.save_data.sub_pc_limit = 2
         commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
         runner = self.runner(commands)
@@ -619,12 +619,14 @@ class EventRunnerTest(unittest.TestCase):
 
         self.assertIsInstance(effect, TrialPartyChoiceEffect)
         self.assertEqual([m.definition.key for m in effect.fixed_members], ["Fiora", "Elika", "Guest"])
-        self.assertEqual([m.definition.key for m in effect.candidates], ["Alvan", "C"])
+        self.assertEqual(effect.visible_fixed_keys, {"Fiora", "Elika"})
+        self.assertEqual([m.definition.key for m in effect.candidates], ["Alvan", "Ragna", "B", "C"])
+        self.assertEqual(effect.required_candidate_keys, {"Ragna", "B"})
         before = self.party.active_party
         with self.assertRaisesRegex(EventRuntimeError, "invalid Dragon Trial companions"):
-            runner.complete_trial_party(effect, companion_keys=("Ragna",))
+            runner.complete_trial_party(effect, companion_keys=("Guest",))
         with self.assertRaisesRegex(EventRuntimeError, "invalid Dragon Trial companions"):
-            runner.complete_trial_party(effect, companion_keys=("B",))
+            runner.complete_trial_party(effect, companion_keys=("Unjoined",))
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
         self.assertIsNone(runner.advance())
         self.assertEqual(self.party.active_party, before)
@@ -633,20 +635,18 @@ class EventRunnerTest(unittest.TestCase):
 
         elika = self.party.character_states["Elika"]
         runner = self.runner(commands)
-        self.assertTrue(runner.complete_trial_party(runner.advance(), companion_keys=("C", "Alvan")))
+        self.assertTrue(runner.complete_trial_party(runner.advance(), companion_keys=("Ragna", "B", "Alvan")))
         self.assertIsNone(runner.advance())
-        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "Guest", "C", "Alvan"])
-        self.assertIs(self.party.active_party[1], elika)
+        self.assertEqual(
+            [m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "Guest", "Ragna", "B", "Alvan"],
+        )
         self.assertIsNone(elika.departure_level)
         self.assertIsNone(self.party.character_states["Guest"].departure_level)
-        self.assertIsNotNone(self.party.character_states["B"].departure_level)
-        self.assertIsNotNone(self.party.character_states["Ragna"].departure_level)
+        self.assertIsNone(self.party.character_states["B"].departure_level)
+        self.assertIsNone(self.party.character_states["Ragna"].departure_level)
+        self.assertEqual(self.save_data.departure_locked_character_keys, {"Elika", "Guest", "B", "Ragna"})
         self.assertEqual(self.save_data.event_flags, {"sample.done"})
         self.assertEqual(self.save_data.sub_pc_limit, 2)
-
-        self.save_data.departure_locked_character_keys.remove("Ragna")
-        effect = self.runner(commands).advance()
-        self.assertIn("Ragna", {member.definition.key for member in effect.candidates})
 
     def test_opening_trial_party_applies_waiting_growth_once_even_after_cancel(self) -> None:
         records = (*self.records, character_record("Iris", "SUB"), character_record("Elsewhere", "NPC"))
@@ -657,7 +657,7 @@ class EventRunnerTest(unittest.TestCase):
             self.party.join(key)
             self.party.leave(key)
         self.save_data.hideout_eligible_character_keys.update({"Fiora", "Alvan", "Iris"})
-        self.save_data.departure_locked_character_keys.add("Iris")
+        self.save_data.departure_locked_character_keys.update({"Iris", "Elsewhere"})
         alvan, iris, elsewhere = (self.party.character_states[key] for key in ("Alvan", "Iris", "Elsewhere"))
         alvan.hp = iris.hp = elsewhere.hp = 1
         self.save_data.experience = required_experience_for_level(3)
@@ -666,7 +666,8 @@ class EventRunnerTest(unittest.TestCase):
         runner = self.runner(commands)
         effect = runner.advance()
 
-        self.assertEqual(effect.candidates, (alvan,))
+        self.assertEqual(effect.candidates, (alvan, iris))
+        self.assertEqual(effect.required_candidate_keys, {"Iris"})
         for member in (alvan, iris):
             self.assertEqual((member.internal_level, member.departure_level), (3, 3))
             self.assertEqual(member.hp, member.calculated_max_hp())
@@ -697,11 +698,11 @@ class EventRunnerTest(unittest.TestCase):
         effect = runner.advance()
         self.assertEqual((alvan.internal_level, alvan.departure_level), (4, 4))
         self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
-        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan",)))
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan", "Iris")))
         self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
         self.assertIsNone(alvan.departure_level)
 
-    def test_trial_party_requires_eligible_elika_to_be_selected_after_scripted_departure(self) -> None:
+    def test_trial_party_requires_a_departed_locked_companion_when_visible(self) -> None:
         self.party = PartySystem(
             character_records=(*self.records, character_record("Elika", "NPC")),
             items=self.items, skills={}, active_party=self.party.active_party,
@@ -711,20 +712,12 @@ class EventRunnerTest(unittest.TestCase):
         self.save_data.departure_locked_character_keys.add("Elika")
         self.runner([{"command": "set_flag", "flag_id": HIDEOUT_ENABLED}]).advance()
         commands = [{"command": "open_trial_party"}, {"command": "set_flag", "flag_id": "sample.done"}]
-        runner = self.runner(commands)
-        effect = runner.advance()
         elika = self.party.character_states["Elika"]
-        self.assertIn(elika, effect.fixed_members)
-        self.assertNotIn(elika, effect.candidates)
-        runner.complete_trial_party(effect, companion_keys=None)
-        self.assertIsNone(runner.advance())
-
         self.runner([{"command": "leave_party", "character_key": "Elika"}]).advance()
         runner = self.runner(commands)
         effect = runner.advance()
         self.assertNotIn(elika, effect.fixed_members)
         self.assertIn(elika, effect.candidates)
-        self.assertEqual(effect.required_candidate_keys, {"Elika"})
         with self.assertRaisesRegex(EventRuntimeError, "required Dragon Trial member is missing"):
             runner.complete_trial_party(effect, companion_keys=("Alvan",))
         self.assertFalse(self.party.contains("Elika"))

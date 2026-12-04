@@ -473,22 +473,22 @@ class EventRunner:
                 return None
             if command_type == "open_trial_party":
                 self._require_field(command_type)
-                locks = self.save_data.departure_locked_character_keys
                 eligible_keys = self.save_data.hideout_eligible_character_keys
+                departure_locks = self.save_data.departure_locked_character_keys
                 member_limit = self.save_data.party_member_limit
-                fixed_keys = self.party.trial_party_fixed_keys(eligible_keys, locks, member_limit=member_limit)
+                fixed_keys = self.party.trial_party_fixed_keys(eligible_keys, departure_locks, member_limit=member_limit)
                 self.party.refresh_hideout_growth(
                     eligible_keys, shared_experience=self.save_data.experience,
                     proficiency_level_limit=self.launch_mode.proficiency_level_limit,
                 )
                 fixed_members = tuple(self.party.character_states[key] for key in fixed_keys)
-                candidates = self.party.trial_party_candidates(eligible_keys, locks)
+                candidates = self.party.trial_party_candidates(eligible_keys, fixed_keys)
                 return TrialPartyChoiceEffect(
                     fixed_members=fixed_members, candidates=candidates,
                     active_keys=tuple(member.definition.key for member in self.party.active_party),
                     visible_fixed_keys=frozenset(eligible_keys.intersection(fixed_keys)),
                     required_candidate_keys=frozenset(
-                        member.definition.key for member in candidates if member.definition.key in locks
+                        member.definition.key for member in candidates if member.definition.key in departure_locks
                     ),
                     command_path=path, member_limit=member_limit,
                 )

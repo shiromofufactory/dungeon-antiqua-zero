@@ -908,11 +908,130 @@
           }
         },
         {
+          "id": "treasure_620b40685a2f4a9fa96260d49ed2e5f9",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "GRUDGE HELM"
+          }
+        },
+        {
           "id": "treasure_30b460eca38449b99b9bfe8e3d8358ae",
           "type": "treasure",
           "contents": {
             "type": "item",
             "item_key": "BLACK ORE"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dungeon_8c13c314ff0042008fe8ca26b78e2f52",
+      "name": "アイゼンタール鉱山（金）",
+      "bgm_id": "da3-dungeon1",
+      "steps": [
+        {
+          "id": "event_battle_1819cc6a5ebb447f8de5e7e08074fdfc",
+          "type": "event_battle",
+          "battle_id": "battle_11",
+          "flag_id": "eisental_mine.boss_4"
+        },
+        {
+          "id": "random_encounter_eca75eea49b2492bbd06621ec2bf3135",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "low",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": true,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_96870d8989db4c7fbe987e7d83a2676f",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "BOOK of WRING"
+          }
+        },
+        {
+          "id": "treasure_971667b822334f4c912e7044fa6062a5",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "WAND of DARK"
+          }
+        },
+        {
+          "id": "random_encounter_efe9acf5ceff4853931c7612fdb0d159",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": true,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_db7f00f9784744f38c49fb087b9742ed",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "EAN SI MEAT"
+          }
+        },
+        {
+          "id": "treasure_9d54ebdd841a483698a652f7470ddfce",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "PEACE RING"
+          }
+        },
+        {
+          "id": "treasure_2e720953198446f9aa20d8576b87b0f0",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "GOLD ORE"
+          }
+        },
+        {
+          "id": "random_encounter_cc440e6a1d974b77958a65d9f142653e",
+          "type": "random_encounter",
+          "count": 5,
+          "encounter": {
+            "monster_level": 8,
+            "danger": "high",
+            "polarity": "neutral",
+            "allow_demons": false,
+            "allow_humans": true,
+            "allow_giants": false,
+            "allow_large_animals": true
+          }
+        },
+        {
+          "id": "treasure_58fc7addfd484043aa1da1c398a6ea5c",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "GOLD ORE"
+          }
+        },
+        {
+          "id": "treasure_d455cb084d4b4af289a1bf8697f79514",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "FRUIT of MAG"
           }
         }
       ]

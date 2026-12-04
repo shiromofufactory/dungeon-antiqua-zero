@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 if __package__ == "systems":
     from item import Item
     from member import (
-        BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -18,7 +18,7 @@ if __package__ == "systems":
 else:
     from ..item import Item
     from ..member import (
-        BATTLE_PARTY_MEMBER_COUNT, ELIKA_CHARACTER_KEY, FIORA_CHARACTER_KEY,
+        BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
         CharacterType, FormationRow, Member,
     )
@@ -303,18 +303,15 @@ class PartySystem:
                 member.refresh_departed_growth(shared_experience, level_limit=proficiency_level_limit)
 
     def trial_party_candidates(
-        self, hideout_eligible_character_keys: Collection[str],
-        departure_locked_character_keys: Collection[str],
+        self, hideout_eligible_character_keys: Collection[str], fixed_keys: Collection[str],
     ) -> tuple[Member, ...]:
         active_keys = tuple(member.definition.key for member in self._active_party)
         ordered_keys = (*active_keys, *(key for key in self._records if key not in active_keys))
         return tuple(
             member for key in ordered_keys
-            if key in hideout_eligible_character_keys
+            if key in hideout_eligible_character_keys and key not in fixed_keys
             and (member := self._character_states.get(key)) is not None
             and member.has_joined
-            and (self.can_leave_voluntarily(key, departure_locked_character_keys)
-                 or (key == ELIKA_CHARACTER_KEY and key not in active_keys))
         )
 
     def trial_party_fixed_keys(
@@ -342,9 +339,8 @@ class PartySystem:
             hideout_eligible_character_keys, departure_locked_character_keys, member_limit=member_limit,
         )
         eligible = {
-            member.definition.key for member in self.trial_party_candidates(
-                hideout_eligible_character_keys, departure_locked_character_keys,
-            )
+            member.definition.key
+            for member in self.trial_party_candidates(hideout_eligible_character_keys, fixed_keys)
         }
         selected = set(companion_keys)
         if (len(fixed_keys) + len(companion_keys) > member_limit

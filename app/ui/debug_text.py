@@ -80,6 +80,8 @@ class DebugText:
     encounter_change_guide: str = "←→／決定：設定変更"
     event_flags: str = "イベントフラグ"
     hideout_flags: str = "アジト編成フラグ"
+    hideout_flag_column: str = "アジト編成"
+    departure_lock_column: str = "任意離脱不可"
     no_event_flags: str = "フラグが　ありません"
     flag_on: str = "ＯＮ"
     flag_off: str = "ＯＦＦ"
