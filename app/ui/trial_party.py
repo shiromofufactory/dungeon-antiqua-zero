@@ -1,29 +1,32 @@
 """Choose a Dragon Trial party and review the members' equipment."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Literal
-
-import pyxel
 
 from input import Direction, InputState
 from item import EquipmentSlot
 from localization import LocalizedText, Localizer, format_number
 from member import BATTLE_PARTY_MEMBER_COUNT, Member, ProficiencyKind
 from rendering import PaletteShifter
-from resources import FontResources
+from resources import FontResources, play_se
+from spell import Spell
 from state import Settings
 from systems import InventorySystem
 from text_catalog import TextCatalog
 
 from .colors import DISABLED_COLOR, POSITIVE_COLOR
 from .equipment_menu import (
-    EQUIPMENT_SLOTS, HEADER_TEXT_X, MAIN_TEXT_X,
+    EQUIPMENT_SLOTS, EQUIP_SE_ID, HEADER_TEXT_X, MAIN_TEXT_X,
     PROFICIENCY_LEVEL_Y_OFFSET, draw_proficiency_icons, draw_proficiency_levels,
     equipment_item_text, equippable_proficiency_kinds,
 )
-from .event_message import MessageOverlay
+from .event_message import (
+    EVENT_MESSAGE_CJK_LINE_STEP, EVENT_MESSAGE_FIRST_TEXT_Y, EVENT_MESSAGE_FONT_ROLE,
+    EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_WINDOW_GRID, MessageOverlay,
+)
 from .localized_text import LocalizedWindowTextFactory
+from .member_preview import MemberPreviewOverlay
 from .party_status import draw_member_face_at
 from .text_format import pad
 from .window import (
@@ -31,31 +34,30 @@ from .window import (
 )
 
 
-ROSTER_GRID = (0, 0, 64, 25)
-DETAIL_GRID = (0, 25, 64, 35)
+ROSTER_GRID = (0, EVENT_MESSAGE_WINDOW_GRID[3], 64, 21)
+DETAIL_GRID = (0, ROSTER_GRID[1] + ROSTER_GRID[3], 64, 27)
 ROW_STEP = 3
 CANDIDATE_COLUMNS = (4, 24, 44)
 CANDIDATE_NAME_WIDTH = (CANDIDATE_COLUMNS[1] - CANDIDATE_COLUMNS[0] - 6) * TEXT_GRID_X - 1
-CANDIDATE_FIRST_ROW = 5
+CANDIDATE_FIRST_ROW = 1
 ROWS_PER_PAGE = 5
 CANDIDATES_PER_PAGE = len(CANDIDATE_COLUMNS) * ROWS_PER_PAGE
-ROSTER_COMMAND_ROW = 21
-SLOT_FIRST_ROW = 12
+ROSTER_COMMAND_ROW = 17
+SLOT_FIRST_ROW = 11
 SLOT_ICON_X = MAIN_TEXT_X
 SLOT_ITEM_X = SLOT_ICON_X + 4
-SLOT_GUIDE_X = 42
-SLOT_BACK_ROW = 26
+PROFILE_NAME_ROW = 1
 PROFILE_NAME_WIDTH = (DETAIL_GRID[2] - HEADER_TEXT_X - 2) * TEXT_GRID_X
 SPELL_ICON_ORDER = (ProficiencyKind.MYSTIC, ProficiencyKind.SACRED, ProficiencyKind.NETHER)
 PROFICIENCY_X = 144
-WEAPON_PROFICIENCY_Y = 20
-SPELL_PROFICIENCY_Y = 34
+WEAPON_PROFICIENCY_Y = 16
+SPELL_PROFICIENCY_Y = 30
 
 
 @dataclass(frozen=True)
 class TrialPartySelection:
     companion_keys: tuple[str, ...]
-    equipment_removals: dict[str, frozenset[EquipmentSlot]]
+    equipment_removal_keys: frozenset[str]
 
 
 def _fit_text(text: str, placements: LocalizedWindowTextFactory, max_width: int) -> str:
@@ -75,7 +77,8 @@ class TrialPartyOverlay:
         active_keys: tuple[str, ...], on_invalid_action: Callable[[], None],
         visible_fixed_keys: frozenset[str], required_candidate_keys: frozenset[str],
         member_limit: int, settings: Settings, fonts: FontResources, texts: TextCatalog, faces: object,
-        inventory: InventorySystem, palette_shifter: PaletteShifter | None = None,
+        inventory: InventorySystem, spells: Mapping[str, Spell], event_spell_keys: Collection[str],
+        palette_shifter: PaletteShifter | None = None,
     ) -> None:
         self._roster = (
             *(member for member in fixed_members if member.definition.key in visible_fixed_keys),
@@ -88,8 +91,10 @@ class TrialPartyOverlay:
         candidate_keys = {member.definition.key for member in candidates}
         self._member_limit = member_limit
         self._selected = [key for key in active_keys if key in candidate_keys][:member_limit - len(fixed_members)]
-        self._removals: dict[str, frozenset[EquipmentSlot]] = {}
+        self._removal_keys: set[str] = set()
         self._inventory = inventory
+        self._spells = spells
+        self._event_spell_keys = event_spell_keys
         self._on_invalid_action = on_invalid_action
         self._settings = settings
         self._fonts = fonts
@@ -97,24 +102,32 @@ class TrialPartyOverlay:
         self._faces = faces
         self._palette_shifter = palette_shifter
         self._localizer = Localizer(settings.language)
+        self._message_placements = LocalizedWindowTextFactory.from_language(
+            fonts, settings.language, role=EVENT_MESSAGE_FONT_ROLE,
+        )
+        self.message_window = WindowFactory(
+            self._message_placements.font, text_style=self._message_placements.apply,
+        ).create(*EVENT_MESSAGE_WINDOW_GRID)
         self._placements = LocalizedWindowTextFactory.from_language(fonts, settings.language)
         windows = WindowFactory(self._placements.font, text_style=self._placements.apply)
         self.candidate_window = windows.create(*ROSTER_GRID)
         self.detail_window = windows.create(*DETAIL_GRID)
         action_text_width = max(self._placements.text_width(self._text(key)) for key in (
-            "join", "leave", "remove", "back",
+            "join", "leave", "remove", "cancel_remove", "inspect", "back",
         ))
         action_width = (action_text_width + TEXT_GRID_X - 1) // TEXT_GRID_X + 6
+        action_height = 16
         self.action_window = windows.create(
-            63 - action_width, DETAIL_GRID[1] + SLOT_FIRST_ROW, action_width, 13, transparent=True,
+            self.detail_window.x + self.detail_window.width - action_width,
+            self.detail_window.y + self.detail_window.height - action_height,
+            action_width, action_height,
         )
         self._page = 0
         self._page_count = max(1, (len(self._roster) + CANDIDATES_PER_PAGE - 1) // CANDIDATES_PER_PAGE)
         self._member = self._roster[0] if self._roster else None
         self._action_cursor: WindowCursor | None = None
-        self._slot_cursor: WindowCursor | None = None
-        self._strikes: list[tuple[int, int, int]] = []
         self._error: MessageOverlay | None = None
+        self.preview: MemberPreviewOverlay | None = None
         self._refresh_roster()
         self._refresh_detail()
 
@@ -125,20 +138,27 @@ class TrialPartyOverlay:
     def _draft_keys(self) -> tuple[str, ...]:
         return (*self._fixed_keys, *self._selected)
 
+    def _refresh_message(self) -> None:
+        window = self.message_window
+        window.clear_texts()
+        first_y = EVENT_MESSAGE_FIRST_TEXT_Y
+        second_y = first_y + EVENT_MESSAGE_CJK_LINE_STEP
+        limit = str(self._member_limit)
+        window.add_text(self._text("prompt"), EVENT_MESSAGE_TEXT_X, first_y)
+        window.add_text(self._texts.formatted_text(
+            "event.trial_party.member_limit", self._localizer, {"COUNT": limit},
+        ), EVENT_MESSAGE_TEXT_X, second_y)
+        if self._page_count > 1:
+            page = f"{self._page + 1}/{self._page_count}"
+            page_grid_width = (self._message_placements.text_width(page) + TEXT_GRID_X - 1) // TEXT_GRID_X
+            window.add_text(page, window.width - EVENT_MESSAGE_TEXT_X - page_grid_width, first_y)
+
     def _refresh_roster(self, keep_key: str | None = None) -> None:
         window = self.candidate_window
         window.clear_texts()
         draft = self._draft_keys
         positions = {key: number for number, key in enumerate(draft, start=1)}
-        window.add_text(self._text("title"), 3, 1)
-        count = self._texts.formatted_text(
-            "event.trial_party.count", self._localizer,
-            {"CURRENT": format_number(len(draft)), "LIMIT": format_number(self._member_limit)},
-        )
-        count_grid_width = (self._placements.text_width(count) + TEXT_GRID_X - 1) // TEXT_GRID_X
-        window.add_text(count, 61 - count_grid_width, 1)
-        if self._page_count > 1:
-            window.add_text(f"{self._page + 1}/{self._page_count}", 32, 1)
+        self._refresh_message()
         targets = []
         start = self._page * CANDIDATES_PER_PAGE
         for index, member in enumerate(self._roster[start:start + CANDIDATES_PER_PAGE]):
@@ -152,17 +172,11 @@ class TrialPartyOverlay:
             window.add_text(name, x + 4, y, color=color)
             targets.append(CursorTarget(x, y, key=key))
 
-        return_count = sum(len(self._pending_slots(member)) for member in self._roster)
-        if return_count:
-            window.add_text(self._texts.formatted_text(
-                "event.trial_party.return_count", self._localizer,
-                {"COUNT": format_number(return_count)},
-            ), 3, ROSTER_COMMAND_ROW)
         for action, x in (("confirm", 31), ("cancel", 50)):
             color = DISABLED_COLOR if action == "confirm" and self._required_keys.difference(draft) else DEFAULT_TEXT_COLOR
             window.add_text(self._text(action), x + 2, ROSTER_COMMAND_ROW, color=color)
             targets.append(CursorTarget(x, ROSTER_COMMAND_ROW, key=action))
-        self.cursor = window.set_cursor(targets, active=self._action_cursor is None and self._slot_cursor is None)
+        self.cursor = window.set_cursor(targets, active=self._action_cursor is None)
         if keep_key is not None:
             self.cursor.select_key(keep_key)
 
@@ -174,27 +188,9 @@ class TrialPartyOverlay:
         return member.is_npc and key in self._active_keys and key not in self._draft_keys
 
     def _pending_slots(self, member: Member) -> frozenset[EquipmentSlot]:
-        if self._returns_on_departure(member):
+        if member.definition.key in self._removal_keys or self._returns_on_departure(member):
             return self._inventory.removable_equipment_slots(member)
-        slots = self._removals.get(member.definition.key)
-        if not slots:
-            return frozenset()
-        preview = self._inventory.preview_equipment_removals(member, slots)
-        assert preview is not None
-        return frozenset(
-            slot for slot in EQUIPMENT_SLOTS
-            if member.equipment.item_at(slot) is not None and preview.item_at(slot) is None
-        )
-
-    def _editable_slots(self, member: Member) -> frozenset[EquipmentSlot]:
-        if self._returns_on_departure(member):
-            return frozenset()
-        selected = self._removals.get(member.definition.key, frozenset())
-        dependent = self._pending_slots(member) - selected
-        return frozenset(
-            slot for slot in self._inventory.removable_equipment_slots(member) - dependent
-            if self._inventory.preview_equipment_removals(member, selected ^ {slot}) is not None
-        )
+        return frozenset()
 
     def _add_profile_texts(self, member: Member) -> None:
         window = self.detail_window
@@ -202,54 +198,37 @@ class TrialPartyOverlay:
         name = member.definition.localized_name(self._localizer)
         if key in self._draft_keys[BATTLE_PARTY_MEMBER_COUNT:]:
             name += self._texts.text("term.formation.reserve", self._localizer)
-        window.add_text(_fit_text(name, self._placements, PROFILE_NAME_WIDTH), HEADER_TEXT_X, 2, color=self._member_color(key))
+        window.add_text(
+            _fit_text(name, self._placements, PROFILE_NAME_WIDTH), HEADER_TEXT_X, PROFILE_NAME_ROW,
+            color=self._member_color(key),
+        )
         for y, key, current, maximum in (
-            (5, "menu.member.hp", member.hp, member.max_hp),
-            (8, "menu.member.mp", member.mp, member.max_mp),
+            (PROFILE_NAME_ROW + ROW_STEP, "menu.member.hp", member.hp, member.max_hp),
+            (PROFILE_NAME_ROW + 2 * ROW_STEP, "menu.member.mp", member.mp, member.max_mp),
         ):
             label = self._texts.text(key, self._localizer)
             window.add_text(f"{label}　{pad(current, 3)}／{pad(maximum, 3)}", HEADER_TEXT_X, y)
 
-    def _refresh_detail(self, *, choose_slots: bool = False, keep_slot: EquipmentSlot | None = None) -> None:
+    def _refresh_detail(self) -> None:
         window = self.detail_window
         window.clear_texts()
-        window.clear_cursor()
-        self._slot_cursor = None
-        self._strikes.clear()
         member = self._member
         if member is None:
             return
         self._add_profile_texts(member)
-        editable = self._editable_slots(member) if choose_slots else frozenset()
         pending = self._pending_slots(member)
-        targets = []
+        uses_both_hands = member.equipment.uses_both_hands and EquipmentSlot.RIGHT not in pending
         for row, slot in enumerate(EQUIPMENT_SLOTS):
-            if slot is EquipmentSlot.LEFT and member.equipment.uses_both_hands:
+            if slot is EquipmentSlot.LEFT and uses_both_hands:
                 continue
             y = SLOT_FIRST_ROW + row * ROW_STEP
             window.add_text(f"%{slot.name}%：", SLOT_ICON_X, y)
+            if slot in pending:
+                continue
             item = member.equipment.item_at(slot)
             if item is not None:
-                color = DEFAULT_TEXT_COLOR
-                if member.is_equipment_fixed(slot):
-                    color = POSITIVE_COLOR
-                elif slot in pending or (choose_slots and slot not in editable):
-                    color = DISABLED_COLOR
-                item_text = equipment_item_text(item, self._localizer)
-                placement = window.add_text(item_text, SLOT_ITEM_X, y, color=color)
-                if slot in pending:
-                    x, pixel_y = window.text_position(placement)
-                    width = self._placements.text_width(item_text)
-                    self._strikes.append((x, pixel_y + 6, width))
-            if slot in editable:
-                targets.append(CursorTarget(SLOT_ICON_X - 2, y, key=slot))
-        if choose_slots:
-            window.add_text(self._text("select_slot"), SLOT_GUIDE_X, 21)
-            window.add_text(self._text("back"), SLOT_GUIDE_X, SLOT_BACK_ROW)
-            targets.append(CursorTarget(SLOT_GUIDE_X - 2, SLOT_BACK_ROW, key="back"))
-            self._slot_cursor = window.set_cursor(targets)
-            if keep_slot in editable:
-                self._slot_cursor.select_key(keep_slot)
+                color = POSITIVE_COLOR if member.is_equipment_fixed(slot) else DEFAULT_TEXT_COLOR
+                window.add_text(equipment_item_text(item, self._localizer), SLOT_ITEM_X, y, color=color)
 
     def _open_actions(self, member: Member) -> None:
         window = self.action_window
@@ -260,9 +239,12 @@ class TrialPartyOverlay:
             key not in self._fixed_keys and key not in self._required_keys
             if included else len(self._draft_keys) < self._member_limit
         )
+        can_remove = not self._returns_on_departure(member) and bool(self._inventory.removable_equipment_slots(member))
+        remove_label = "cancel_remove" if can_remove and key in self._removal_keys else "remove"
         actions = (
             ("party", "leave" if included else "join", can_change),
-            ("remove", "remove", bool(self._editable_slots(member))),
+            ("remove", remove_label, can_remove),
+            ("inspect", "inspect", True),
             ("back", "back", True),
         )
         targets = []
@@ -295,33 +277,23 @@ class TrialPartyOverlay:
                 self._back_to_roster()
                 self._refresh_roster(keep_key=key)
             elif action == "remove":
-                self._action_cursor = None
-                self._refresh_detail(choose_slots=True)
+                key = self._member.definition.key
+                if key in self._removal_keys:
+                    self._removal_keys.remove(key)
+                else:
+                    self._removal_keys.add(key)
+                play_se(EQUIP_SE_ID)
+                self._back_to_roster()
+            elif action == "inspect":
+                self.preview = MemberPreviewOverlay(
+                    member=self._member, spells=self._spells, event_spell_keys=self._event_spell_keys,
+                    settings=self._settings, texts=self._texts, fonts=self._fonts, faces=self._faces,
+                    palette_shifter=self._palette_shifter, input_device=input_state.device,
+                )
             else:
                 self._back_to_roster()
         else:
             self.action_window.update(input_state.navigation)
-
-    def _update_slots(self, input_state: InputState) -> None:
-        assert self._slot_cursor is not None and self._member is not None
-        slot = self._slot_cursor.selected_key
-        if input_state.cancel.triggered or (input_state.confirm.triggered and slot == "back"):
-            self._back_to_roster()
-        elif input_state.confirm.triggered:
-            key = self._member.definition.key
-            selected = self._removals.get(key, frozenset()) ^ {slot}
-            if selected:
-                self._removals[key] = selected
-            else:
-                self._removals.pop(key)
-            self._refresh_detail(choose_slots=True, keep_slot=slot)
-            self._refresh_roster(keep_key=key)
-        elif input_state.navigation in (Direction.UP, Direction.DOWN):
-            targets = self._slot_cursor.targets
-            next_index = (self._slot_cursor.selected_index + input_state.navigation.dy) % len(targets)
-            self._slot_cursor.select_key(targets[next_index].key)
-        else:
-            self.detail_window.update(input_state.navigation)
 
     def show_inventory_full(self) -> None:
         self._error = MessageOverlay(
@@ -329,12 +301,13 @@ class TrialPartyOverlay:
         )
 
     def update(self, input_state: InputState) -> TrialPartySelection | Literal[False] | None:
+        if self.preview is not None:
+            if self.preview.update(input_state):
+                self.preview = None
+            return None
         if self._error is not None:
             if input_state.cancel.triggered or self._error.update(input_state):
                 self._error = None
-            return None
-        if self._slot_cursor is not None:
-            self._update_slots(input_state)
             return None
         if self._action_cursor is not None:
             self._update_actions(input_state)
@@ -348,7 +321,7 @@ class TrialPartyOverlay:
                 if self._required_keys.difference(self._selected):
                     self._on_invalid_action()
                     return None
-                return TrialPartySelection(tuple(self._selected), dict(self._removals))
+                return TrialPartySelection(tuple(self._selected), frozenset(self._removal_keys))
             if key == "cancel":
                 return False
             self._show_selected_member()
@@ -396,10 +369,12 @@ class TrialPartyOverlay:
         self._select_nearest(cursor, current.x, next_y)
 
     def draw(self) -> None:
+        if self.preview is not None:
+            self.preview.draw()
+            return
+        self.message_window.draw()
         self.candidate_window.draw()
         self.detail_window.draw()
-        for x, y, width in self._strikes:
-            pyxel.line(x, y, x + width - 1, y, DEFAULT_TEXT_COLOR)
         if self._action_cursor is not None:
             self.action_window.draw()
         if self._member is not None:

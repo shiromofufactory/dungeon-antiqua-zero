@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from copy import copy
 from types import MappingProxyType
 
@@ -250,28 +250,8 @@ class InventorySystem:
             if member.equipment.item_at(slot) is not None and not member.is_equipment_fixed(slot)
         )
 
-    def preview_equipment_removals(
-        self, member: Member, slots: Collection[EquipmentSlot],
-    ) -> EquipmentSet | None:
-        """Preview selected removals, including equipment that depends on them."""
-
-        if not slots:
-            return member.equipment
-        if not self.removable_equipment_slots(member).issuperset(slots):
-            return None
-        replacements = dict.fromkeys(slots)
-        self._include_invalid_left_weapon(member, replacements)
-        if any(member.is_equipment_fixed(slot) for slot in replacements):
-            return None
-        return member.equipment.replaced(replacements)
-
-    def return_removable_equipment_for(
-        self,
-        members: Iterable[Member],
-        *,
-        selected_removals: Iterable[tuple[Member, Collection[EquipmentSlot]]] = (),
-    ) -> bool:
-        """Return all equipment for departing NPCs and any selected slots as one transfer."""
+    def return_removable_equipment_for(self, members: Iterable[Member]) -> bool:
+        """Return all removable equipment for the given members as one transfer."""
 
         equipment_changes = {
             id(member): (
@@ -279,15 +259,6 @@ class InventorySystem:
             )
             for member in members
         }
-        for member, slots in selected_removals:
-            key = id(member)
-            if key in equipment_changes:
-                continue  # The NPC already returns every removable item.
-            equipment = self.preview_equipment_removals(member, slots)
-            if equipment is None:
-                raise ValueError(f"cannot remove the selected equipment for {member.definition.key}")
-            equipment_changes[key] = member, equipment
-
         returned: Counter[str] = Counter()
         for member, equipment in equipment_changes.values():
             for slot in EquipmentSlot:

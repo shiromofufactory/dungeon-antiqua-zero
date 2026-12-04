@@ -23,8 +23,9 @@ from .event_message import (
     MessageOverlay,
 )
 from .localized_text import LocalizedWindowTextFactory
-from .spell_menu import SpellMenuOverlay, SpellSelectionPhase
-from .status_menu import StatusMenuOverlay, StatusSelectionPhase
+from .member_preview import MemberPreviewOverlay
+from .spell_menu import SpellMenuOverlay
+from .status_menu import StatusMenuOverlay
 from .window import TEXT_GRID_X, CursorTarget, Window, WindowCursor, WindowFactory
 
 
@@ -74,17 +75,15 @@ class JoinPartyOverlay:
         faces: object,
         palette_shifter: PaletteShifter | None = None,
     ) -> None:
-        self.spells = spells
-        self.event_spell_keys = event_spell_keys
-        self._view_options = dict(
-            party=(candidate,),
+        self._preview_options = dict(
+            member=candidate, spells=spells, event_spell_keys=event_spell_keys,
             settings=settings,
             texts=texts,
             fonts=fonts,
             faces=faces,
             palette_shifter=palette_shifter,
         )
-        self.preview: StatusMenuOverlay | SpellMenuOverlay | None = None
+        self._member_preview: MemberPreviewOverlay | None = None
 
         localizer = Localizer(settings.language)
         question = texts.formatted_text(
@@ -102,38 +101,16 @@ class JoinPartyOverlay:
         labels = {choice: texts.text(choice.value, localizer) for choice in _JoinChoice}
         self.choice_window, self.cursor = _create_choice_window(dialog_text, labels)
 
-    def _show_status(self, input_state: InputState) -> None:
-        self.preview = StatusMenuOverlay(
-            **self._view_options,
-            input_device=input_state.device,
-            show_page_navigation=True,
-        )
+    @property
+    def preview(self) -> StatusMenuOverlay | SpellMenuOverlay | None:
+        return None if self._member_preview is None else self._member_preview.view
 
     def update(self, input_state: InputState) -> bool | None:
         """Return the recruitment decision once the player accepts or declines."""
 
-        preview = self.preview
-        if preview is not None:
-            if (
-                not input_state.cancel.triggered
-                and preview.phase in (StatusSelectionPhase.STATUS, SpellSelectionPhase.CASTER)
-                and (
-                    input_state.navigation in (Direction.LEFT, Direction.RIGHT)
-                    or input_state.previous_page.triggered
-                    or input_state.next_page.triggered
-                )
-            ):
-                if isinstance(preview, StatusMenuOverlay):
-                    self.preview = SpellMenuOverlay(
-                        **self._view_options,
-                        spells=self.spells,
-                        event_spell_keys=self.event_spell_keys,
-                        read_only=True,
-                    )
-                else:
-                    self._show_status(input_state)
-            elif preview.update(input_state):
-                self.preview = None
+        if self._member_preview is not None:
+            if self._member_preview.update(input_state):
+                self._member_preview = None
             return None
 
         if input_state.cancel.triggered:
@@ -141,15 +118,15 @@ class JoinPartyOverlay:
         if input_state.confirm.triggered:
             choice = self.cursor.selected_key
             if choice is _JoinChoice.INSPECT:
-                self._show_status(input_state)
+                self._member_preview = MemberPreviewOverlay(**self._preview_options, input_device=input_state.device)
                 return None
             return choice is _JoinChoice.ACCEPT
         self.choice_window.update(input_state.navigation)
         return None
 
     def draw(self) -> None:
-        if self.preview is not None:
-            self.preview.draw()
+        if self._member_preview is not None:
+            self._member_preview.draw()
             return
         self.message_window.draw()
         self.choice_window.draw()

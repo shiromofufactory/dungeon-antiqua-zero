@@ -1431,12 +1431,13 @@ EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満�
 解放後の加入処理と個別変更コマンドが更新する。一覧に表示する加入済みメンバーはこの集合で判定する。
 `PartySystem` はフィオラ、編成不可の同行者、任意離脱不可の同行者を固定枠に入れる。
 編成可能で任意離脱不可の離脱者は、選択必須の候補として効果に含める。
-編成上限は `SaveData.party_member_limit` を使う。Overlayはカーソル先の顔、HP・MP、装備、返却予定を表示し、
+編成上限は `SaveData.party_member_limit` を使う。Overlayはカーソル先の顔、HP・MP、装備を表示し、
 レベルのアイコンと数字の描画は装備メニューと共有する。
-装備解除に伴って外れる品の判定は、装備メニューと共通の規則を `InventorySystem` で適用する。
+本人専用のステータス・呪文の閲覧とページ切り替えは、任意加入とアジト編成で同じ `MemberPreviewOverlay` を使う。
+アジトで装備解除を選んだメンバーと離脱するNPCは、`InventorySystem` の一括返却で着脱可能な装備を返す。
 編成開始時に `PartySystem` は編成可能な離脱中の仲間へ `Member.refresh_departed_growth()` を適用し、離脱中の成長の基準を更新する。
 確定時は `PartySystem` が編成と装備解除の対象を検証する。
-`InventorySystem` が指定部位と離脱するNPCの装備をまとめて返却できることを確認し、返却後に離脱・再加入を適用する。
+`InventorySystem` が対象者全員の装備を返却できることを確認し、返却後に離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。
 イベントによる装備解除は、EventRunnerが加入済みのMemberを特定し、NPCの離脱と同じ

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Mapping
+from typing import Collection, Mapping
 
 if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
@@ -398,7 +398,7 @@ class EventRunner:
 
     def complete_trial_party(
         self, effect: TrialPartyChoiceEffect, *, companion_keys: tuple[str, ...] | None,
-        equipment_removals: Mapping[str, frozenset[EquipmentSlot]] | None = None,
+        equipment_removal_keys: Collection[str] = (),
     ) -> bool:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
@@ -409,7 +409,7 @@ class EventRunner:
                     hideout_eligible_character_keys=self.save_data.hideout_eligible_character_keys,
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                     member_limit=effect.member_limit,
-                    equipment_removals=equipment_removals,
+                    equipment_removal_keys=equipment_removal_keys,
                 ):
                     return False
             except (KeyError, TypeError, ValueError) as error:

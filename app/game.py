@@ -3869,6 +3869,8 @@ class Game:
                     visible_fixed_keys=effect.visible_fixed_keys,
                     required_candidate_keys=effect.required_candidate_keys,
                     member_limit=effect.member_limit,
+                    spells=self.spells,
+                    event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
                     settings=self.settings, fonts=self.fonts, texts=self.texts,
                     faces=self.faces, inventory=self.inventory_system, palette_shifter=self.palette_shifter,
                 )
@@ -4045,7 +4047,7 @@ class Game:
                     if not runner.complete_trial_party(
                         effect,
                         companion_keys=None if selection is False else selection.companion_keys,
-                        equipment_removals=None if selection is False else selection.equipment_removals,
+                        equipment_removal_keys=() if selection is False else selection.equipment_removal_keys,
                     ):
                         overlay.show_inventory_full()
                         return

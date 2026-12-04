@@ -7,7 +7,7 @@ from copy import copy
 from typing import TYPE_CHECKING
 
 if __package__ == "systems":
-    from item import EquipmentSlot, Item
+    from item import Item
     from member import (
         BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
@@ -16,7 +16,7 @@ if __package__ == "systems":
     from skill import EVENT_GRANTABLE_SKILL_KEYS, EVENT_SKILL_CHARACTER_KEYS, Skill
     from state import INITIAL_SUB_PC_LIMIT, MAX_PARTY_MEMBER_COUNT, valid_party_member_limit
 else:
-    from ..item import EquipmentSlot, Item
+    from ..item import Item
     from ..member import (
         BATTLE_PARTY_MEMBER_COUNT, FIORA_CHARACTER_KEY,
         MAX_MEMBER_SKILL_COUNT,
@@ -332,7 +332,7 @@ class PartySystem:
         self, companion_keys: tuple[str, ...], *, inventory: InventorySystem,
         hideout_eligible_character_keys: Collection[str],
         departure_locked_character_keys: Collection[str], member_limit: int,
-        equipment_removals: Mapping[str, frozenset[EquipmentSlot]] | None = None,
+        equipment_removal_keys: Collection[str] = (),
     ) -> bool:
         """Commit the trial roster and equipment changes after checking all returns."""
 
@@ -354,13 +354,13 @@ class PartySystem:
         keys = (*fixed_keys, *companion_keys)
         active = {member.definition.key: member for member in self._active_party}
         outgoing = tuple(member for key, member in active.items() if key not in keys)
-        removals = equipment_removals or {}
+        removal_keys = set(equipment_removal_keys)
         visible_keys = eligible.union(key for key in fixed_keys if key in hideout_eligible_character_keys)
-        if removals.keys() - visible_keys:
+        if removal_keys - visible_keys:
             raise PartySystemError("cannot remove equipment for an unlisted Dragon Trial member")
+        removal_keys.update(member.definition.key for member in outgoing if member.is_npc)
         if not inventory.return_removable_equipment_for(
-            (member for member in outgoing if member.is_npc),
-            selected_removals=((self._character_states[key], slots) for key, slots in removals.items()),
+            member for key, member in self._character_states.items() if key in removal_keys
         ):
             return False
 
