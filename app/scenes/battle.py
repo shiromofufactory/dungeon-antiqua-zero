@@ -112,6 +112,7 @@ from battle_physical import (
     PHYSICAL_STATUS_EFFECTS,
     counter_attack_succeeds,
     counter_roll_succeeds,
+    counter_stun_succeeds,
     resolve_earthquake_attack,
     resolve_intimidation_stun,
     PhysicalAttackResult,
@@ -1247,6 +1248,7 @@ class BattleActionPresentation:
     party_poison_results: tuple[BattlePoisonResult, ...] = ()
     party_stun_results: tuple[BattlePartyStunResult, ...] = ()
     party_stun_marker_frames: dict[int, int] = field(default_factory=dict)
+    physical_monster_index: int | None = None
     black_wind_targets: tuple[int, ...] = ()
     earthquake: bool = False
     intimidation: bool = False
@@ -1632,6 +1634,7 @@ class BattleMonsterChargePresentation:
     tribe_resisted: bool = False
     elapsed_frame: int = 0
     damage_applied: bool = False
+    is_hit: bool = True
 
     def __post_init__(self) -> None:
         if self.approach_frame_count <= 0:
@@ -6872,6 +6875,11 @@ class BattleScene:
                 drained += damage
                 if result.instant_death and damage:
                     smash_position = self._party_effect_position(result.target_index)
+            elif presentation.physical_monster_index is not None:
+                self._apply_counter_stun(
+                    self.monsters[presentation.physical_monster_index],
+                    self.party[result.target_index],
+                )
             if presentation.background_tint_color is None:
                 damage_popups.append(
                     BattleSpellDamagePopup(
@@ -6981,6 +6989,10 @@ class BattleScene:
                 self._refresh_party_hp_text(result.target_index)
             elif result.target_side == "enemy":
                 monster = self.monsters[result.target_index]
+                if not result.is_hit and presentation.physical_monster_index is not None:
+                    self._apply_counter_stun(
+                        self.monsters[presentation.physical_monster_index], monster,
+                    )
                 monster.state.take_damage(result.damage)
                 applied_effects = self._apply_additional_effects_to_monster(
                     result.target_index,
@@ -8379,8 +8391,12 @@ class BattleScene:
                         if AdditionalEffect.DEATH in applied_effects:
                             self._show_instant_death_message(actor_is_enemy=False)
                         play_se(strike.sound_effect_id)
-                elif provokes_counter:
-                    self._queue_monster_counter(strike_target_index)
+                else:
+                    defender = monster if targets_enemy else member
+                    if party_index is not None and defender is not None:
+                        self._apply_counter_stun(party_index, defender)
+                    if provokes_counter:
+                        self._queue_monster_counter(strike_target_index)
                 strike.damage_applied = True
             if (
                 strike.is_hit
@@ -9925,6 +9941,7 @@ class BattleScene:
             ),
             result_start_frame=1,
             post_effect_wait_frame_count=ATTACK_HIT_FRAME_COUNT + 1,
+            physical_monster_index=actor_index,
         )
         self.phase = BattlePhase.ACTION_PRESENTATION
         return True
@@ -10984,6 +11001,7 @@ class BattleScene:
             (), party_damage_results=tuple(damages), party_stun_results=tuple(stuns),
             earthquake=True, result_start_frame=EARTHQUAKE_SHAKE_FRAME_COUNT,
             post_effect_wait_frame_count=EARTHQUAKE_SHAKE_FRAME_COUNT + DAMAGE_POPUP_FRAME_COUNT,
+            physical_monster_index=self._monster_index(actor),
         )
         self.phase = BattlePhase.ACTION_PRESENTATION
         self._show_monster_action_message("battle.monster.earthquake")
@@ -11669,6 +11687,48 @@ class BattleScene:
                 pending = self.pending_monster_counters = []
             pending.append(BattleMonsterCounter(monster_index, party_index))
 
+    def _apply_counter_stun(
+        self, attacker: int | BattleMonster, defender: Member | BattleMonster,
+    ) -> None:
+        """Apply the passive after the actual defender evades a physical strike."""
+
+        if isinstance(defender, Member):
+            has_counter_stun = defender.equipment.has_special(ItemSpecial.COUNTER_STUN)
+            actionable = defender.is_alive and not (
+                defender.sleeping or defender.paralyzed or defender.confused
+                or defender.stunned or getattr(self, "surprise_active", False)
+            )
+        elif isinstance(defender, BattleMonster):
+            has_counter_stun = MonsterSpecialAction.COUNTER_STUN in defender.special_actions
+            actionable = self._monster_can_counter(defender)
+        else:
+            return
+        if not has_counter_stun:
+            return
+
+        attacker_resistances = (
+            self.party[attacker].resistances if isinstance(attacker, int) else attacker.resistances
+        )
+        if not counter_stun_succeeds(
+            defender_has_counter_stun=has_counter_stun,
+            defender_actionable=actionable,
+            attacker_resistances=attacker_resistances,
+        ):
+            return
+        effects = (AdditionalEffect.STUN,)
+        if isinstance(attacker, int):
+            applied_effects = self._apply_additional_effects_to_member(attacker, effects)
+        else:
+            applied_effects = self._apply_additional_effects_to_monster(
+                self._monster_index(attacker), effects,
+            )
+        if applied_effects and getattr(self, "action_popup_window", None) is not None:
+            self._show_battle_popup(
+                self.texts.text("battle.attack.counter_stun", self.localizer),
+                BATTLE_POPUP_FRAME_COUNT,
+                align_left=isinstance(defender, BattleMonster),
+            )
+
     def _queue_party_counter(self, party_index: int) -> None:
         """Test the actual recipient of the enemy's first normal strike."""
 
@@ -11792,6 +11852,8 @@ class BattleScene:
         self.monster_attack_animation_frame = 0
         self.monster_attack_damage_applied = False
         tribe_resisted = getattr(result, "tribe_resisted", False)
+        if not result.hit:
+            self._apply_counter_stun(actor, self.party[target_index])
         if tribe_resisted:
             self._show_monster_tribe_resist(target_index)
         if result.hit and result.damage > 0:
@@ -11863,6 +11925,7 @@ class BattleScene:
                 and not tribe_resisted
             ),
             tribe_resisted=tribe_resisted,
+            is_hit=result.hit,
         )
         self.action_gauge_adjustment = getattr(self, "action_gauge_adjustment", 0.0) + AIM_GAUGE_ADJUSTMENT
         self._show_monster_action_message("battle.monster.charge")
@@ -11919,6 +11982,10 @@ class BattleScene:
             self.monster_attack_animation_frame = 0
             self.monster_attack_damage_applied = True
             presentation.damage_applied = True
+            if not presentation.is_hit:
+                self._apply_counter_stun(
+                    self.monsters[presentation.actor_index], self.party[presentation.target_index],
+                )
             self._apply_monster_attack_damage(
                 presentation.target_index,
                 presentation.damage,

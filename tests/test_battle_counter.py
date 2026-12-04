@@ -5,15 +5,16 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from tests.game_data_fixtures import FIXTURE_DIR, load_mock_items, load_mock_skills
-from battle_physical import counter_attack_succeeds
+from battle_physical import PhysicalAttackResult, counter_attack_succeeds
 from battle_timeline import TimelineEntry, TimelineOrder
 from item import AdditionalEffect, ItemSpecial
 from localization import Localizer
-from monster import MonsterSpecialAction
+from monster import MonsterSpecialAction, monster_special_actions_from_record
 from monster_ai import MonsterAction, monster_action_candidates
+from resistance import ResistanceType
 from scenes.battle import (
-    BattleAttackPresentation, BattleAttackStrike, BattleCharacter, BattleMonsterCounter,
-    BattlePhase, BattleScene, MONSTER_BLINK_FRAME_COUNT,
+    BATTLE_POPUP_FRAME_COUNT, BattleAttackPresentation, BattleAttackStrike, BattleCharacter,
+    BattleMonsterCounter, BattlePhase, BattleScene, BattleTimedPopup, MONSTER_BLINK_FRAME_COUNT,
 )
 from state import Language
 from text_catalog import TextCatalog
@@ -23,6 +24,7 @@ from auto_battle_simulation import BattleForecast
 from auto_battle_model import AutoAction, AutoCombatant
 from battle_commands import BattleCommand
 from member import EquipmentSlot, FormationRow
+from ui.window import Window
 
 
 class CounterRuleTest(unittest.TestCase):
@@ -47,6 +49,15 @@ class CounterRuleTest(unittest.TestCase):
         self.assertEqual(monster_action_candidates(
             special_actions=(MonsterSpecialAction.COUNTER,), is_front_row=True,
             can_attack=True, can_charge=True, spell_keys=(), escape_eligible=False,
+        ), (MonsterAction.ATTACK,))
+
+    def test_counter_stun_is_loaded_as_a_passive_trait(self):
+        traits = monster_special_actions_from_record({"special": "盾"})
+        self.assertEqual(traits, (MonsterSpecialAction.COUNTER_STUN,))
+        self.assertEqual(monster_action_candidates(
+            special_actions=traits, is_front_row=True,
+            can_attack=True, can_charge=True, spell_keys=(), escape_eligible=False,
+            intelligence=3,
         ), (MonsterAction.ATTACK,))
 
 
@@ -358,8 +369,107 @@ class CounterSceneTest(unittest.TestCase):
         scene._start_timeline_animation.assert_called_once_with()
         scene._show_battle_popup.assert_not_called()
 
+    def test_shield_stuns_on_a_left_hand_miss_without_spending_a_turn(self):
+        for condition in ("ready", "sleeping", "confused", "stunned", "dead"):
+            with self.subTest(condition=condition):
+                scene, defender = self.scene()
+                defender.special_actions = (MonsterSpecialAction.COUNTER_STUN,)
+                if condition == "dead":
+                    defender.state.defeat()
+                elif condition != "ready":
+                    setattr(defender.state, condition, 1)
+                scene.action_party_index = 0
+                scene._action_forward_jump_in_progress = Mock(return_value=False)
+                scene._record_equipped_weapon_action = Mock()
+                scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+                scene.localizer = Localizer(Language.JAPANESE)
+                font = Mock()
+                font.text_width.side_effect = lambda message: len(message) * 8
+                scene.action_popup_window = Window(60, 0, 4, 7, font=font)
+                scene.battle_popup = BattleTimedPopup()
+                scene.attack_presentation = BattleAttackPresentation(0, (
+                    BattleAttackStrike(0, (), None, 0, 1, weapon_slot=EquipmentSlot.LEFT, is_hit=False),
+                ))
+                order = scene._timeline_order
+                hp = scene.party[0].hp
+
+                scene._update_attack_presentation()
+
+                self.assertEqual(scene.party[0].stunned, condition == "ready")
+                self.assertEqual(scene.party[0].hp, hp)
+                self.assertIs(scene._timeline_order, order)
+                self.assertEqual(scene.pending_monster_counters, [])
+                self.assertEqual(scene.battle_popup.visible, condition == "ready")
+                if condition == "ready":
+                    self.assertEqual(scene.action_popup_window.texts[0].text, "アイギスのたて")
+                    self.assertEqual(scene.action_popup_window.x, 0)
+                    self.assertEqual(scene.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT)
+
+    def test_aegis_uses_actual_coverer_and_requires_evasion(self):
+        for condition in (
+            "miss", "zero_damage_hit", "unequipped", "stunned", "paralyzed", "resistant", "already_stunned",
+        ):
+            with self.subTest(condition=condition):
+                scene, attacker = self.party_counter_scene(learned_retaliate=False)
+                scene.action_popup_window = Mock()
+                defender = scene.party[0]
+                defender.equipment = defender.equipment.replaced({
+                    EquipmentSlot.RIGHT: None,
+                    EquipmentSlot.LEFT: load_mock_items()["AEGIS"] if condition != "unequipped" else None,
+                })
+                scene.cover_target_by_party_index = {0: 1}
+                if condition == "resistant":
+                    attacker.resistances = frozenset({ResistanceType.STUN})
+                if condition == "already_stunned":
+                    attacker.state.stunned = True
+                if condition in ("stunned", "paralyzed"):
+                    setattr(defender, condition, True)
+                protected_index = 0 if condition == "paralyzed" else 1
+                result = PhysicalAttackResult(
+                    hit=condition == "zero_damage_hit", damage=0, adjusted_hit=0, hit_value=0,
+                )
+                # Preserve real target selection, including the cover substitution.
+                with patch("scenes.battle.resolve_physical_attack", return_value=result):
+                    scene._begin_standard_monster_attack(attacker, target_indexes=(protected_index,))
+
+                self.assertEqual(scene.monster_attack_target_index, 0)
+                self.assertEqual(attacker.state.stunned, condition in ("miss", "already_stunned"))
+                if condition == "miss":
+                    scene._show_battle_popup.assert_called_once_with(
+                        "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
+                    )
+                else:
+                    scene._show_battle_popup.assert_not_called()
+
 
 class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_shield_and_aegis_stun_the_physical_attacker(self):
+        ally = self.specs[0]
+        defender = self.enemy(evasion=100, special_actions=(MonsterSpecialAction.COUNTER_STUN,))
+        forecast = BattleForecast(self.snapshot(ally, defender), 0)
+        forecast.roll = lambda *_args: 0.99
+
+        forecast.physical(forecast.actors[0], AutoAction(BattleCommand.ATTACK, (5,)))
+
+        self.assertTrue(forecast.actors[0].stunned)
+        self.assertEqual(forecast.actors[0].hp, ally.hp)
+        self.assertEqual(forecast.actors[5].hp, defender.hp)
+        self.assertEqual(forecast.turns[5], 0)
+
+        equipment = ally.equipment.replaced({EquipmentSlot.LEFT: self.items["AEGIS"]})
+        aegis = replace(ally, equipment=equipment)
+        attacker = self.enemy(hit=0, special_actions=(MonsterSpecialAction.DOUBLE_ACTION,))
+        forecast = BattleForecast(self.snapshot(attacker, aegis, active=5), 0)
+        forecast.roll = lambda *_args: 0.99
+
+        with patch.object(forecast, "_enemy_action", wraps=forecast._enemy_action) as action:
+            forecast.enemy_turn(forecast.actors[5])
+
+        self.assertTrue(forecast.actors[5].stunned)
+        self.assertEqual(forecast.actors[0].hp, aegis.hp)
+        self.assertEqual(forecast.actors[5].hp, attacker.hp)
+        action.assert_called_once()
+
     def test_counter_uses_same_rules_and_does_not_spend_defender_gauge(self):
         ally = replace(self.specs[0], hp=100, max_hp=100)
         enemy = self.enemy(attack=10, hp=1000, max_hp=1000,

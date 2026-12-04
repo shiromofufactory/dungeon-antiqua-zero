@@ -498,6 +498,11 @@ class EquipmentSet:
             if (item := self._items[slot]) is not None
         )
 
+    def has_special(self, special: ItemSpecial) -> bool:
+        """Return whether an equipped item grants this special effect."""
+
+        return any(item.special is special for item in self.equipped_items())
+
     def resists_tribe(self, tribe: MonsterTribe | None) -> bool:
         """Check whether any equipped item's tribe matches the attacker."""
 
@@ -1810,9 +1815,7 @@ class Member:
             return True
         item_special = _EQUIPMENT_GRANTED_SKILLS.get(key)
         active_equipment = self.equipment if equipment is None else equipment
-        return item_special is not None and any(
-            item.special is item_special for item in active_equipment.equipped_items()
-        )
+        return item_special is not None and active_equipment.has_special(item_special)
 
     def can_equip(self, item: Item) -> bool:
         """Return intrinsic eligibility for one equipment item.

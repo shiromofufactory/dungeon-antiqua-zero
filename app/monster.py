@@ -98,6 +98,7 @@ class MonsterSpecialAction(StrEnum):
     POISON_BREATH = "毒"
     FIRE_BREATH = "炎"
     COUNTER = "反"
+    COUNTER_STUN = "盾"
     EARTHQUAKE = "地"
     INTIMIDATION = "威"
     TEMPTATION = "誘"

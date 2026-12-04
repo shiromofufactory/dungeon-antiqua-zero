@@ -222,6 +222,9 @@
     "text_key": "battle.monster.counter", "text_ja": "はんげき", "text_en": "Counter", "text_zhcn": "反击"
   },
   {
+    "text_key": "battle.attack.counter_stun", "text_ja": "アイギスのたて", "text_en": "Aegis Shield", "text_zhcn": "埃癸斯之盾"
+  },
+  {
     "text_key": "battle.monster.earthquake", "text_ja": "じしん", "text_en": "Earthquake", "text_zhcn": "地震"
   },
   {

@@ -303,6 +303,28 @@
       }
     },
     {
+      "id": "menu_28",
+      "type": "dungeon",
+      "target_id": "dungeon_8c13c314ff0042008fe8ca26b78e2f52",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "eisental_mine.boss_3"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
+    },
+    {
       "id": "menu_14",
       "type": "simple_event",
       "target_id": "dry_run.event_14",

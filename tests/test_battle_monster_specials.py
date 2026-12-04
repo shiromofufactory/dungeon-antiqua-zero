@@ -673,7 +673,7 @@ class MonsterChargePresentationTest(unittest.TestCase):
         mock.monsters = (actor,)
         mock.action_gauge_adjustment = 0.0
         mock._monster_charge_target_indexes = Mock(return_value=(0, 1, 2, 3, 4))
-        result = SimpleNamespace(damage=17, critical=False)
+        result = SimpleNamespace(damage=17, critical=False, hit=True)
         mock._resolve_monster_attack = Mock(return_value=(4, result))
         mock._party_draw_position = Mock(return_value=(188, 176))
         mock._show_monster_action_message = Mock()

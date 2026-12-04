@@ -63,6 +63,7 @@ if __package__:
         resolve_physical_attack,
         counter_attack_succeeds,
         counter_roll_succeeds,
+        counter_stun_succeeds,
         resolve_earthquake_attack,
         resolve_intimidation_stun,
         weapon_can_drain,
@@ -154,6 +155,7 @@ else:
         resolve_physical_attack,
         counter_attack_succeeds,
         counter_roll_succeeds,
+        counter_stun_succeeds,
         resolve_earthquake_attack,
         resolve_intimidation_stun,
         weapon_can_drain,
@@ -1161,6 +1163,7 @@ class BattleForecast:
                     roll=int(self.roll(actor, roll_target, 16) * 20),
                 )
             if not result.hit:
+                self.apply_counter_stun(actor, target)
                 continue
             effects = []
             if weapon.effect in PHYSICAL_STATUS_EFFECTS:
@@ -1203,6 +1206,20 @@ class BattleForecast:
                 if successful and target.is_alive:
                     self.apply_extra(actor, target, effect, roll_target=roll_target)
         return counter
+
+    def apply_counter_stun(self, attacker: ForecastActor, defender: ForecastActor) -> None:
+        has_counter_stun = (
+            MonsterSpecialAction.COUNTER_STUN in defender.spec.special_actions
+            if defender.spec.enemy
+            else defender.spec.equipment.has_special(ItemSpecial.COUNTER_STUN)
+        )
+        if attacker.is_alive and counter_stun_succeeds(
+            defender_has_counter_stun=has_counter_stun,
+            defender_actionable=defender.actionable and (defender.spec.enemy or not self.surprise),
+            attacker_resistances=attacker.spec.resistances,
+        ):
+            self.apply_extra(defender, attacker, AdditionalEffect.STUN)
+            attacker.interrupt_focus()
 
     def apply_extra(self, actor, target, effect, *, roll_target=None):
         if roll_target is None:
@@ -1776,6 +1793,7 @@ class BattleForecast:
                     target_floating=floating,
                 )
                 if not result.hit:
+                    self.apply_counter_stun(actor, target)
                     continue
                 stun = resolve_physical_additional_effect(
                     effect=AdditionalEffect.STUN, adjusted_hit=result.adjusted_hit,
@@ -2131,6 +2149,8 @@ class BattleForecast:
             target_defending=defending,
             constricting=constricting,
         )
+        if not result.hit:
+            self.apply_counter_stun(actor, target)
         if (
             not constricting and not result.tribe_resisted
             and AdditionalEffect.DRAIN in actor.spec.additional_effects
@@ -2185,7 +2205,13 @@ class BattleForecast:
             if actor.spec.enemy and not friendly:
                 indexes = self.preferred_monster_party_targets(actor, indexes)
             target = indexes[int(self.roll(actor, 0, 15) * len(indexes))]
-            self.confused_physical(actor, self.actors[target])
+            if actor.spec.enemy and not friendly:
+                recipient = self.covering(target)
+                if recipient.spec.number != target:
+                    recipient.hidden = False
+            else:
+                recipient = self.actors[target]
+            self.confused_physical(actor, recipient)
         actor.hidden = False
         self.normalize()
         self.advance(actor, 0)
@@ -2209,7 +2235,10 @@ class BattleForecast:
             roll_target=target.spec.number,
         ))
         for hand, weapon, result in strikes:
-            if not target.is_alive or not result.hit:
+            if not target.is_alive:
+                continue
+            if not result.hit:
+                self.apply_counter_stun(actor, target)
                 continue
             candidates = []
             if weapon.effect in PHYSICAL_STATUS_EFFECTS:

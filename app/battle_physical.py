@@ -435,6 +435,21 @@ def resolve_monster_attack_effects(
     return tuple(successful)
 
 
+def counter_stun_succeeds(
+    *,
+    defender_has_counter_stun: bool,
+    defender_actionable: bool,
+    attacker_resistances: Collection[ResistanceType],
+) -> bool:
+    """An evaded physical attack stuns its source if the passive can act."""
+
+    return (
+        defender_has_counter_stun
+        and defender_actionable
+        and ResistanceType.STUN not in attacker_resistances
+    )
+
+
 def resolve_intimidation_stun(*, hit: int, target_is_robot: bool, roll: int) -> bool:
     """Resolve fear from the monster's hit stat, with robot immunity."""
 
@@ -500,6 +515,7 @@ __all__ = [
     "drain_healing_amount",
     "counter_attack_succeeds",
     "counter_roll_succeeds",
+    "counter_stun_succeeds",
     "resolve_earthquake_attack",
     "resolve_intimidation_stun",
     "resolve_monster_attack_effects",

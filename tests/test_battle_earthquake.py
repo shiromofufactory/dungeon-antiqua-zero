@@ -205,6 +205,24 @@ class EarthquakeSceneTest(unittest.TestCase):
         self.assertFalse(presentation.party_damage_motion_visible(0))
         self.assertTrue(presentation.party_damage_motion_visible(1))
 
+    def test_floating_aegis_wearer_stuns_the_earthquake_attacker_on_impact(self):
+        scene, actor = self.scene()
+        member = scene.party[0]
+        member.definition = replace(member.definition, race=Race.FAIRY)
+        member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: load_mock_items()["AEGIS"]})
+        scene.defending_party_indexes = set()
+        hp = member.hp
+
+        with patch("scenes.battle.random.randint", return_value=0), patch("scenes.battle.play_se"):
+            self.assertTrue(scene._begin_monster_earthquake(actor))
+            for _ in range(EARTHQUAKE_SHAKE_FRAME_COUNT - 1):
+                scene._update_action_presentation()
+            self.assertFalse(actor.state.stunned)
+            scene._update_action_presentation()
+
+        self.assertTrue(actor.state.stunned)
+        self.assertEqual(member.hp, hp)
+
     def test_grounded_fairy_takes_earthquake_damage(self):
         for condition, value in (
             ("poisoned", True), ("sleeping", 2), ("paralyzed", True), ("hp", 25),
