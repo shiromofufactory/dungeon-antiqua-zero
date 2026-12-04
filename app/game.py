@@ -3870,7 +3870,7 @@ class Game:
                     required_candidate_keys=effect.required_candidate_keys,
                     member_limit=effect.member_limit,
                     settings=self.settings, fonts=self.fonts, texts=self.texts,
-                    faces=self.faces, palette_shifter=self.palette_shifter,
+                    faces=self.faces, inventory=self.inventory_system, palette_shifter=self.palette_shifter,
                 )
                 return
             if isinstance(effect, LearnSkillChoiceEffect):
@@ -4042,7 +4042,11 @@ class Game:
                     selection = overlay.update(input_state)
                     if selection is None:
                         return
-                    if not runner.complete_trial_party(effect, companion_keys=None if selection is False else selection):
+                    if not runner.complete_trial_party(
+                        effect,
+                        companion_keys=None if selection is False else selection.companion_keys,
+                        equipment_removals=None if selection is False else selection.equipment_removals,
+                    ):
                         overlay.show_inventory_full()
                         return
                 else:

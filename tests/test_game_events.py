@@ -14,7 +14,7 @@ from game import (
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
-from member import EquipmentSlot, FormationRow, required_experience_for_level
+from member import EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
@@ -37,11 +37,12 @@ from scenes.battle import BattleEncounter, BattlePhase, BattleResult
 from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
-from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
+from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
 from ui.tagged_text import split_tagged_text
+from ui.trial_party import SLOT_ICON_X, SLOT_ITEM_X
 from systems import (
     StopBgmEffect,
     ChangeBrightnessEffect,
@@ -150,6 +151,22 @@ def game_for(
 
 
 class GameEventTriggerTest(unittest.TestCase):
+    @staticmethod
+    def _trial_party_texts() -> TextCatalog:
+        return TextCatalog.from_records([
+            {"text_key": f"event.trial_party.{key}", "text_ja": label}
+            for key, label in {
+                "back": "もどる", "cancel": "キャンセル", "confirm": "かくてい",
+                "count": "$CURRENT$／$LIMIT$", "inventory_full": "所持品に装備を戻せません",
+                "join": "くわえる", "leave": "はずす", "remove": "そうびをはずす",
+                "return_count": "もどすそうび $COUNT$こ", "title": "パーティへんせい",
+            }.items()
+        ] + [
+            {"text_key": "term.formation.reserve", "text_ja": "（ひかえ）"},
+            {"text_key": "menu.member.hp", "text_ja": "ＨＰ"},
+            {"text_key": "menu.member.mp", "text_ja": "ＭＰ"},
+        ])
+
     def _game_for_exploration_event(self, launch_mode: LaunchMode) -> Game:
         game = game_for(None)
         del game._start_field_event
@@ -622,13 +639,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.fonts = FontResources()
         game.faces = object()
         game.palette_shifter = None
-        game.texts = TextCatalog.from_records([
-            {"text_key": "menu.member.hp", "text_ja": "HP"},
-            {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
-            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
-            {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
-            {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
-        ])
+        game.texts = self._trial_party_texts()
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{
                 "id": "sample.trial", "name": "試練の編成", "commands": [
@@ -643,12 +654,10 @@ class GameEventTriggerTest(unittest.TestCase):
             game.save_data.event_flags.discard("sample.done")
             self.assertTrue(game._start_simple_event("sample.trial"))
             overlay = game.event_message
-            self.assertEqual(
-                [line.text for line in overlay.message_window.texts],
-                ["パーティを編成してください", "５人まで編成できます"],
-            )
+            self.assertEqual(overlay.cursor.selected_key, "Fiora")
             placements = overlay.candidate_window.texts
-            names = {text.text: text for text in placements if text.text != "●"}
+            self.assertEqual([line.text for line in placements[:2]], ["パーティへんせい", "５／５"])
+            names = {text.text: text for text in placements[2:] if not text.text.isdecimal()}
             self.assertEqual(set(names), {
                 "フィオラ", "エリカ", "クレス", "シルファ", "ライザ", "イリス", "かくてい", "キャンセル",
             })
@@ -657,30 +666,37 @@ class GameEventTriggerTest(unittest.TestCase):
             for name in ("クレス", "シルファ", "ライザ"):
                 self.assertEqual(names[name].color, DEFAULT_TEXT_COLOR)
             self.assertEqual(
-                {(text.x + 2, text.y) for text in placements if text.text == "●"},
-                {(names[name].x, names[name].y) for name in ("フィオラ", "エリカ", "クレス", "シルファ")},
+                {(text.text, text.x + 2, text.y) for text in placements if text.text.isdecimal()},
+                {(number, names[name].x, names[name].y) for number, name in (
+                    ("１", "フィオラ"), ("２", "エリカ"), ("４", "クレス"), ("５", "シルファ"),
+                )},
             )
-            self.assertEqual(overlay.party_panel.visible_party, original_party)
-            self.assertEqual(overlay.cursor.selected_key, "confirm")
+            self.assertEqual(overlay.detail_window.texts[0].text, "フィオラ")
             game.alert.start.reset_mock()
-            game._update_event(InputState(navigation=Direction.DOWN))
+            game._update_event(InputState(navigation=Direction.RIGHT))
             self.assertEqual(overlay.cursor.selected_key, "Elika")
+            self.assertEqual(overlay.detail_window.texts[0].text, "エリカ")
             game._update_event(confirm)
-            self.assertEqual(overlay.cursor.selected_key, "Elika")
+            self.assertFalse(overlay.action_window.cursor.targets[0].selectable)
+            back = InputState(cancel=InputButton(triggered=True))
+            game._update_event(back)
             overlay.cursor.select_key("Iris")
             game._update_event(confirm)
-            self.assertEqual(overlay.cursor.selected_key, "Iris")
-            self.assertEqual(game.alert.start.call_count, 2)
-            self.assertEqual(overlay.party_panel.visible_party, original_party)
+            self.assertFalse(overlay.action_window.cursor.targets[0].selectable)
+            game._update_event(back)
+
+            overlay.cursor.select_key("confirm")
+            game._update_event(confirm)
+            game.alert.start.assert_called_once_with()
             overlay.cursor.select_key("Sylpha")
             game._update_event(confirm)
+            game._update_event(confirm)
+            self.assertEqual(overlay.cursor.selected_key, "Sylpha")
             overlay.cursor.select_key("Iris")
             game._update_event(confirm)
+            game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "confirm")
-            self.assertEqual(game.alert.start.call_count, 2)
-            self.assertEqual(overlay.party_panel.visible_party, (*original_party[:-1], iris))
-            displayed_member = overlay.party_panel.visible_party[-1]
-            preview_hp = (displayed_member.hp, displayed_member.max_hp)
+            preview_hp = (iris.hp, iris.max_hp)
             self.assertGreater(preview_hp[1], previous_max_hp)
             self.assertEqual(game.party, original_party)
             overlay.cursor.select_key(action)
@@ -705,13 +721,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.settings = Settings()
         game.fonts = FontResources()
         game.faces = object()
-        game.texts = TextCatalog.from_records([
-            {"text_key": "menu.member.hp", "text_ja": "HP"},
-            {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
-            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
-            {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
-            {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
-        ])
+        game.texts = self._trial_party_texts()
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [
                 {"id": "sample.leave", "name": "エリカ離脱", "commands": [
@@ -731,9 +741,9 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertFalse(game.party_system.contains("Elika"))
         self.assertTrue(game._start_simple_event("sample.trial"))
         overlay = game.event_message
-        self.assertEqual(overlay.party_panel.visible_party, current_party)
         elika = next(text for text in overlay.candidate_window.texts if text.text == "エリカ")
         self.assertEqual(elika.color, POSITIVE_COLOR)
+        overlay.cursor.select_key("confirm")
         game._update_event(confirm)
         self.assertIs(game.event_message, overlay)
         self.assertEqual(game.party, current_party)
@@ -741,15 +751,16 @@ class GameEventTriggerTest(unittest.TestCase):
 
         overlay.cursor.select_key("Dain")
         game._update_event(confirm)
+        game._update_event(confirm)
         overlay.cursor.select_key("Elika")
+        game._update_event(confirm)
         game._update_event(confirm)
         self.assertEqual(overlay.cursor.selected_key, "confirm")
         self.assertEqual(game.party, current_party)
         back = InputState(cancel=InputButton(triggered=True, held=True))
         game._update_event(back)
-        self.assertEqual(overlay.cursor.selected_key, "Ragna")
-        expected_party = (*current_party[:3], game.character_states["Elika"])
-        self.assertEqual(overlay.party_panel.visible_party, expected_party)
+        self.assertEqual(overlay.cursor.selected_key, "cancel")
+        expected_party = (*current_party[:-1], game.character_states["Elika"])
         overlay.cursor.select_key("confirm")
         game._update_event(confirm)
         self.assertIsNone(game.event_runner)
@@ -765,13 +776,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.settings = Settings()
         game.fonts = FontResources()
         game.faces = object()
-        game.texts = TextCatalog.from_records([
-            {"text_key": "menu.member.hp", "text_ja": "HP"},
-            {"text_key": "event.trial_party.prompt", "text_ja": "パーティを編成してください"},
-            {"text_key": "event.trial_party.member_limit", "text_ja": "$COUNT$人まで編成できます"},
-            {"text_key": "event.trial_party.confirm", "text_ja": "かくてい"},
-            {"text_key": "event.trial_party.cancel", "text_ja": "キャンセル"},
-        ])
+        game.texts = self._trial_party_texts()
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [
                 {"id": "sample.setup", "name": "試練クリア", "commands": [
@@ -791,42 +796,183 @@ class GameEventTriggerTest(unittest.TestCase):
 
         self.assertTrue(game._start_simple_event("sample.trial"))
         overlay = game.event_message
-        self.assertEqual(overlay.message_window.texts[1].text, "６人まで編成できます")
         placements = overlay.candidate_window.texts
+        self.assertEqual(placements[1].text, "５／６")
         ragna = next(placement for placement in placements if placement.text == "ラグナ")
         self.assertEqual(ragna.color, POSITIVE_COLOR)
-        self.assertIn(("●", ragna.x - 2, ragna.y), {(text.text, text.x, text.y) for text in placements})
+        self.assertIn(("２", ragna.x - 2, ragna.y), {(text.text, text.x, text.y) for text in placements})
         confirm = InputState(confirm=InputButton(triggered=True, held=True))
-        initial_draft = overlay.party_panel.visible_party
         overlay.cursor.select_key("Ragna")
         game._update_event(confirm)
-        self.assertEqual(overlay.party_panel.visible_party, initial_draft)
-        game.alert.start.assert_called_once_with()
+        self.assertFalse(overlay.action_window.cursor.targets[0].selectable)
+        game._update_event(InputState(cancel=InputButton(triggered=True)))
         overlay.cursor.select_key("Dain")
+        game._update_event(confirm)
         game._update_event(confirm)
         self.assertEqual(overlay.cursor.selected_key, "confirm")
         self.assertEqual(game.party, original_party)
-        preview_party = overlay.party_panel.visible_party
-        self.assertEqual(len(preview_party), 5)
-        self.assertNotIn(dain, preview_party)
-        self.assertFalse(overlay.party_panel.window.horizontal_navigation)
-
-        game._update_event(InputState(cancel=InputButton(triggered=True, held=True)))
-        self.assertIs(game.event_message, overlay)
-        self.assertEqual(game.party, original_party)
-        self.assertEqual(overlay.cursor.selected_key, "Dain")
+        self.assertEqual(overlay.candidate_window.texts[1].text, "６／６")
+        self.assertEqual(overlay.detail_window.texts[0].text, "ダイン（ひかえ）")
         dain_name = next(placement for placement in overlay.candidate_window.texts if placement.text == "ダイン")
-        self.assertNotIn(
-            ("●", dain_name.x - 2, dain_name.y),
+        self.assertIn(
+            ("６", dain_name.x - 2, dain_name.y),
             {(text.text, text.x, text.y) for text in overlay.candidate_window.texts},
         )
         game._update_event(confirm)
-        self.assertEqual(overlay.cursor.selected_key, "confirm")
-        game._update_event(confirm)
-        self.assertEqual(game.party, (*preview_party, dain))
+        self.assertEqual(game.party, (
+            original_party[0], game.character_states["Ragna"],
+            *(member for member in original_party[1:] if member.definition.key != "Ragna"), dain,
+        ))
         self.assertTrue(game.party_system.contains("Ragna"))
         self.assertTrue(dain.is_front_row)
         self.assertIsNone(game.event_runner)
+
+    def test_hideout_shows_fifteen_members_and_commits_gear_with_the_roster(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game._refresh_playthrough_menu = Mock()
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.texts = self._trial_party_texts()
+        items, skills = load_mock_items(), load_mock_skills()
+        records = load_mock_character_records()
+        keys = tuple(record["name_en"] for record in records[:15])
+        members = load_mock_party(items, skills, character_keys=keys)
+        game.party = members[:6]
+        for member in members[6:]:
+            member.record_departure()
+        game.party_system = PartySystem(
+            character_records=records, items=items, skills=skills,
+            active_party=game.party, character_states={m.definition.key: m for m in members},
+        )
+        game.character_states = game.party_system.character_states
+        original_party = game.party
+        game.save_data.hideout_eligible_character_keys.update(keys)
+        ragna, liza = (game.character_states[key] for key in ("Ragna", "Liza"))
+        cap = items["LEATHER CAP"]
+        fixed_weapon = ragna.equipment.item_at(EquipmentSlot.RIGHT)
+        sword = liza.equipment.item_at(EquipmentSlot.RIGHT)
+        game.inventory_system = InventorySystem(items, {cap.key: 1})
+        self.assertTrue(game.inventory_system.equip(ragna, EquipmentSlot.HEAD, cap))
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.trial", "name": "アジトの編成", "commands": [
+                    {"command": "open_trial_party"},
+                ],
+            }],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True))
+        back = InputState(cancel=InputButton(triggered=True))
+        for commit in (False, True):
+            self.assertTrue(game._start_simple_event("sample.trial"))
+            overlay = game.event_message
+            roster = [target for target in overlay.cursor.targets if target.key in keys]
+            self.assertEqual(len(roster), 15)
+            self.assertEqual(len({target.x for target in roster}), 3)
+            self.assertEqual(sorted({target.y * 4 for target in roster}), [20, 32, 44, 56, 68])
+            commands = [target for target in overlay.cursor.targets if target.key in ("confirm", "cancel")]
+            self.assertEqual([target.y * 4 for target in commands], [84, 84])
+            self.assertLess(roster[-1].y * 4 + 12, commands[0].y * 4)
+            self.assertLess(commands[0].y * 4 + 12, overlay.candidate_window.pixel_height)
+            self.assertEqual(overlay.candidate_window.pixel_height, overlay.detail_window.pixel_y)
+            self.assertFalse(overlay.candidate_window.transparent or overlay.detail_window.transparent)
+            self.assertTrue(overlay.action_window.transparent)
+            slot_icons = [text for text in overlay.detail_window.texts if text.x == SLOT_ICON_X]
+            self.assertEqual([text.y * 4 for text in slot_icons], [48, 60, 72, 84, 96])
+            self.assertEqual(
+                [text.text for text in slot_icons],
+                ["%RIGHT%：", "%LEFT%：", "%BODY%：", "%HEAD%：", "%ARM%："],
+            )
+            self.assertNotIn("固定", {text.text for text in overlay.detail_window.texts})
+
+            overlay.cursor.select_key("Liza")
+            game._update_event(confirm)
+            self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
+            self.assertEqual(
+                [text.text for text in overlay.detail_window.texts[:3]],
+                [
+                    "ライザ",
+                    f"ＨＰ　{pad(liza.hp, 3)}／{pad(liza.max_hp, 3)}",
+                    f"ＭＰ　{pad(liza.mp, 3)}／{pad(liza.max_mp, 3)}",
+                ],
+            )
+            if not commit:
+                with patch("ui.trial_party.pyxel.blt") as blt, patch("ui.trial_party.pyxel.text") as text:
+                    overlay._draw_profile(liza)
+                schools = (ProficiencyKind.MYSTIC, ProficiencyKind.SACRED, ProficiencyKind.NETHER)
+                self.assertEqual(
+                    [args.args[3:5] for args in blt.call_args_list[-3:]],
+                    [(TEXT_ICONS[f"%{kind.name}%"].u, TEXT_ICONS[f"%{kind.name}%"].v) for kind in schools],
+                )
+                self.assertEqual(
+                    [args.args[2] for args in text.call_args_list[-3:]],
+                    [str(liza.proficiency(kind).level) for kind in schools],
+                )
+                weapon_icons = [args.args[:2] for args in blt.call_args_list[1:-3]]
+                spell_icons = [args.args[:2] for args in blt.call_args_list[-3:]]
+                self.assertEqual(weapon_icons[0][0], spell_icons[0][0])
+                self.assertGreater(weapon_icons[0][0], 128)
+                self.assertEqual({y for _x, y in weapon_icons}, {overlay.detail_window.pixel_y + 20})
+                self.assertEqual({y for _x, y in spell_icons}, {overlay.detail_window.pixel_y + 34})
+                self.assertEqual(
+                    {args.args[1] for args in text.call_args_list},
+                    {overlay.detail_window.pixel_y + 29, overlay.detail_window.pixel_y + 43},
+                )
+            game._update_event(confirm)
+            self.assertEqual(overlay.detail_window.cursor.selected_key, EquipmentSlot.RIGHT)
+            game._update_event(InputState(navigation=Direction.UP))
+            self.assertEqual(overlay.detail_window.cursor.selected_key, "back")
+            game._update_event(InputState(navigation=Direction.DOWN))
+            self.assertEqual(overlay.detail_window.cursor.selected_key, EquipmentSlot.RIGHT)
+            for expected_strikes in (1, 0, 1):
+                game._update_event(confirm)
+                self.assertEqual(len(overlay._strikes), expected_strikes)
+            self.assertIs(liza.equipment.item_at(EquipmentSlot.RIGHT), sword)
+            game._update_event(back)
+            self.assertEqual(overlay.cursor.selected_key, "Liza")
+
+            overlay.cursor.select_key("Ragna")
+            game._update_event(confirm)
+            weapon = next(text for text in overlay.detail_window.texts if text.x == SLOT_ITEM_X)
+            self.assertEqual(weapon.color, POSITIVE_COLOR)
+            self.assertEqual(weapon.text, "%SWORD%エンハンスソード")
+            game._update_event(confirm)
+            self.assertEqual(overlay.cursor.selected_key, "Ragna")
+            texts = overlay.candidate_window.texts
+            elika = next(text for text in texts if text.text == "エリカ")
+            self.assertIn(("４", elika.x - 2, elika.y), {(text.text, text.x, text.y) for text in texts})
+            self.assertEqual(len(overlay._strikes), 1)
+            self.assertIn("もどすそうび　２こ", {text.text for text in overlay.candidate_window.texts})
+            self.assertEqual(game.party, original_party)
+            if not commit:
+                game._update_event(back)
+                game._update_event(confirm)
+                self.assertIsNone(game.event_runner)
+                self.assertIs(liza.equipment.item_at(EquipmentSlot.RIGHT), sword)
+                self.assertIs(ragna.equipment.item_at(EquipmentSlot.HEAD), cap)
+                continue
+
+            inventory = game.inventory_system
+            self.assertTrue(inventory.add(cap, inventory.stack_limit(cap)))
+            overlay.cursor.select_key("confirm")
+            game._update_event(confirm)
+            self.assertIs(game.event_message, overlay)
+            self.assertEqual(game.party, original_party)
+            self.assertEqual(inventory.quantity(sword), 0)
+            self.assertIs(liza.equipment.item_at(EquipmentSlot.RIGHT), sword)
+            self.assertIs(ragna.equipment.item_at(EquipmentSlot.HEAD), cap)
+            game._update_event(back)
+            self.assertIn("もどすそうび　２こ", {text.text for text in overlay.candidate_window.texts})
+
+            self.assertTrue(inventory.remove(cap))
+            game._update_event(confirm)
+            self.assertIsNone(game.event_runner)
+            self.assertEqual(game.party, tuple(member for member in original_party if member is not ragna))
+            self.assertIsNone(liza.equipment.item_at(EquipmentSlot.RIGHT))
+            self.assertIsNone(ragna.equipment.item_at(EquipmentSlot.HEAD))
+            self.assertIs(ragna.equipment.item_at(EquipmentSlot.RIGHT), fixed_weapon)
+            self.assertEqual(inventory.quantity(sword), 1)
+            self.assertEqual(inventory.quantity(cap), inventory.stack_limit(cap))
 
     def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
         game = game_for(None)

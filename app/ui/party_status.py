@@ -42,6 +42,7 @@ def draw_member_face_at(
     faces: object,
     palette_shifter: PaletteShifter | None = None,
     dimmed: bool = False,
+    ailment_origin: tuple[int, int] | None = None,
 ) -> None:
     """Draw one face and the same poison/paralysis markers in any panel."""
 
@@ -61,7 +62,7 @@ def draw_member_face_at(
             draw_face()
     else:
         draw_face()
-    icon_x = x + PARTY_FACE_SIZE
+    icon_x, icon_y = ailment_origin or (x + PARTY_FACE_SIZE, y)
     for active, tag in (
         (member.poisoned, "%POISON%"),
         (member.paralyzed, "%PARALIZE%"),
@@ -69,7 +70,7 @@ def draw_member_face_at(
         if active:
             icon = TEXT_ICONS[tag]
             pyxel.blt(
-                icon_x, y, ICON_BANK, icon.u, icon.v,
+                icon_x, icon_y, ICON_BANK, icon.u, icon.v,
                 ICON_SIZE, ICON_SIZE, ICON_COLKEY,
             )
             icon_x += ICON_SIZE

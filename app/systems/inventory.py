@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from copy import copy
 from types import MappingProxyType
 
@@ -243,26 +243,63 @@ class InventorySystem:
     def return_removable_equipment(self, member: Member) -> bool:
         return self.return_removable_equipment_for((member,))
 
-    def return_removable_equipment_for(self, members: Iterable[Member]) -> bool:
-        """Return all non-fixed equipment for these members as a single transfer."""
+    @staticmethod
+    def removable_equipment_slots(member: Member) -> frozenset[EquipmentSlot]:
+        return frozenset(
+            slot for slot in EquipmentSlot
+            if member.equipment.item_at(slot) is not None and not member.is_equipment_fixed(slot)
+        )
 
-        equipment_changes: list[tuple[Member, EquipmentSet]] = []
+    def preview_equipment_removals(
+        self, member: Member, slots: Collection[EquipmentSlot],
+    ) -> EquipmentSet | None:
+        """Preview selected removals, including equipment that depends on them."""
+
+        if not slots:
+            return member.equipment
+        if not self.removable_equipment_slots(member).issuperset(slots):
+            return None
+        replacements = dict.fromkeys(slots)
+        self._include_invalid_left_weapon(member, replacements)
+        if any(member.is_equipment_fixed(slot) for slot in replacements):
+            return None
+        return member.equipment.replaced(replacements)
+
+    def return_removable_equipment_for(
+        self,
+        members: Iterable[Member],
+        *,
+        selected_removals: Iterable[tuple[Member, Collection[EquipmentSlot]]] = (),
+    ) -> bool:
+        """Return all equipment for departing NPCs and any selected slots as one transfer."""
+
+        equipment_changes = {
+            id(member): (
+                member, member.equipment.replaced(dict.fromkeys(self.removable_equipment_slots(member))),
+            )
+            for member in members
+        }
+        for member, slots in selected_removals:
+            key = id(member)
+            if key in equipment_changes:
+                continue  # The NPC already returns every removable item.
+            equipment = self.preview_equipment_removals(member, slots)
+            if equipment is None:
+                raise ValueError(f"cannot remove the selected equipment for {member.definition.key}")
+            equipment_changes[key] = member, equipment
+
         returned: Counter[str] = Counter()
-        for member in members:
-            replacements: dict[EquipmentSlot, Item | None] = {}
+        for member, equipment in equipment_changes.values():
             for slot in EquipmentSlot:
                 item = member.equipment.item_at(slot)
-                if item is not None and not member.is_equipment_fixed(slot):
-                    replacements[slot] = None
+                if item is not None and equipment.item_at(slot) is None:
                     returned[item.key] += 1
-            if replacements:
-                equipment_changes.append((member, member.equipment.replaced(replacements)))
 
         # The copies are already owned, so only the loose quantities increase.
         if any(not self.can_add(key, quantity) for key, quantity in returned.items()):
             return False
 
-        for member, equipment in equipment_changes:
+        for member, equipment in equipment_changes.values():
             member.equipment = equipment
         for key, quantity in returned.items():
             self._increase(key, quantity)
@@ -583,6 +620,13 @@ class InventorySystem:
             ):
                 replacements[EquipmentSlot.RIGHT] = None
 
+        self._include_invalid_left_weapon(member, replacements)
+        return replacements
+
+    @staticmethod
+    def _include_invalid_left_weapon(
+        member: Member, replacements: dict[EquipmentSlot, Item | None],
+    ) -> None:
         proposed = member.equipment.replaced(replacements)
         left = proposed.item_at(EquipmentSlot.LEFT)
         if (
@@ -591,7 +635,6 @@ class InventorySystem:
             and not member.has_skill("Dual-Wield", equipment=proposed)
         ):
             replacements[EquipmentSlot.LEFT] = None
-        return replacements
 
     def _item_key(self, item: Item | str) -> str:
         if isinstance(item, Item):

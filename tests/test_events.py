@@ -746,7 +746,8 @@ class EventRunnerTest(unittest.TestCase):
         before = self.party.active_party
         runner = self.runner([{"command": "open_trial_party"}])
         effect = runner.advance()
-        self.assertFalse(runner.complete_trial_party(effect, companion_keys=()))
+        removal = {"A": frozenset({EquipmentSlot.HEAD})}
+        self.assertFalse(runner.complete_trial_party(effect, companion_keys=("A",), equipment_removals=removal))
         self.assertIs(runner.advance(), effect)
         self.assertEqual(self.party.active_party, before)
         self.assertTrue(self.party.contains("Elika"))
@@ -756,10 +757,10 @@ class EventRunnerTest(unittest.TestCase):
             self.assertIs(member.equipment.item_at(EquipmentSlot.HEAD), cap)
             self.assertIsNone(member.departure_level)
 
-        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("A",)))
-        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "A"])
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("B",), equipment_removals=removal))
+        self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Elika", "B"])
         self.assertEqual(self.inventory.quantity(cap), self.inventory.stack_limit(cap))
-        self.assertIsNone(self.party.character_states["B"].equipment.item_at(EquipmentSlot.HEAD))
+        self.assertIsNone(self.party.character_states["A"].equipment.item_at(EquipmentSlot.HEAD))
 
     def test_optional_departure_obeys_scene_lock_and_scripted_departure_still_runs(self) -> None:
         key = "Alvan"

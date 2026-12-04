@@ -14,6 +14,7 @@ from item_detail import item_detail_lines
 from localization import Localizer, format_number
 from member import (
     BATTLE_PARTY_MEMBER_COUNT,
+    SPELL_PROFICIENCY_KINDS,
     BattleStats,
     EquipmentSlot,
     FormationRow,
@@ -65,7 +66,8 @@ HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH = ICON_SIZE + HEADER_EQUIPMENT_ICON_GAP
 HEADER_EQUIPMENT_ICON_PIXEL_Y = HEADER_EQUIPMENT_TYPES_Y * TEXT_GRID_Y + ICON_Y_OFFSET
 PYXEL_TEXT_GLYPH_WIDTH = 3
 HEADER_EQUIPMENT_LEVEL_RIGHT_OFFSET = ICON_SIZE - PYXEL_TEXT_GLYPH_WIDTH
-HEADER_EQUIPMENT_LEVEL_PIXEL_Y = HEADER_EQUIPMENT_ICON_PIXEL_Y + ICON_SIZE + 1
+PROFICIENCY_LEVEL_Y_OFFSET = ICON_SIZE + 1
+HEADER_EQUIPMENT_LEVEL_PIXEL_Y = HEADER_EQUIPMENT_ICON_PIXEL_Y + PROFICIENCY_LEVEL_Y_OFFSET
 
 EQUIPMENT_SLOTS = (
     EquipmentSlot.RIGHT,
@@ -130,6 +132,50 @@ EQUIPPABLE_ICON_ORDER = (
     ProficiencyKind.WAND,
     ProficiencyKind.SHIELD,
 )
+
+
+def equipment_item_text(item: Item, localizer: Localizer) -> str:
+    icon = f"%{item.subtype}%"
+    return (icon if icon in TEXT_ICONS else "") + item.localized_name(localizer)
+
+
+def equippable_proficiency_kinds(member: Member) -> tuple[ProficiencyKind, ...]:
+    return tuple(
+        kind for kind in EQUIPPABLE_ICON_ORDER
+        if member.proficiency(kind).aptitude is not ProficiencyAptitude.DISABLED
+    )
+
+
+def draw_proficiency_icons(kinds: tuple[ProficiencyKind, ...], x: int, y: int) -> None:
+    for index, kind in enumerate(kinds):
+        icon = TEXT_ICONS[f"%{kind.name}%"]
+        pyxel.blt(
+            x + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH, y,
+            ICON_BANK, icon.u, icon.v, ICON_SIZE, ICON_SIZE, ICON_COLKEY,
+        )
+
+
+def draw_proficiency_levels(
+    member: Member, kinds: tuple[ProficiencyKind, ...], x: int, y: int,
+) -> None:
+    equipped_subtypes = {
+        item.subtype
+        for slot in (EquipmentSlot.RIGHT, EquipmentSlot.LEFT)
+        if (item := member.equipment.item_at(slot)) is not None
+    }
+    for index, kind in enumerate(kinds):
+        proficiency = member.proficiency(kind)
+        level = "-" if kind is ProficiencyKind.SHIELD else str(proficiency.level)
+        highlighted = (
+            proficiency.aptitude is not ProficiencyAptitude.DISABLED
+            if kind in SPELL_PROFICIENCY_KINDS else kind.name in equipped_subtypes
+        )
+        pyxel.text(
+            x + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH + HEADER_EQUIPMENT_LEVEL_RIGHT_OFFSET,
+            y, level, DEFAULT_TEXT_COLOR if highlighted else DISABLED_COLOR,
+        )
+
+
 EQUIPMENT_TEXT_KEYS = {
     "formation.front": "equip.formation.front",
     "formation.back": "equip.formation.back",
@@ -441,12 +487,7 @@ class EquipmentMenuOverlay:
             label_key = f"slot.{slot.value.lower()}"
             if slot is EquipmentSlot.RIGHT and self.member.equipment.uses_both_hands:
                 label_key = "slot.both"
-            name = ""
-            if item is not None:
-                icon = f"%{item.subtype}%"
-                if icon not in TEXT_ICONS:
-                    icon = ""
-                name = icon + item.localized_name(self.localizer)
+            name = equipment_item_text(item, self.localizer) if item is not None else ""
             color_tag = "%COL_POSITIVE%" if self.member.is_equipment_fixed(slot) else ""
             text = self.labels[label_key] + color_tag + name
         return self.localized_texts.create(
@@ -456,12 +497,7 @@ class EquipmentMenuOverlay:
         )
 
     def _equippable_proficiency_kinds(self) -> tuple[ProficiencyKind, ...]:
-        return tuple(
-            kind
-            for kind in EQUIPPABLE_ICON_ORDER
-            if self.member.proficiency(kind).aptitude
-            is not ProficiencyAptitude.DISABLED
-        )
+        return equippable_proficiency_kinds(self.member)
 
     @staticmethod
     def _stat_displays(
@@ -802,44 +838,12 @@ class EquipmentMenuOverlay:
     def _draw_equipment_icons(self) -> None:
         origin_x = self.main_window.pixel_x + HEADER_TEXT_X * TEXT_GRID_X
         y = self.main_window.pixel_y + HEADER_EQUIPMENT_ICON_PIXEL_Y
-        for index, kind in enumerate(self._equippable_proficiency_kinds()):
-            icon = TEXT_ICONS[f"%{kind.name}%"]
-            pyxel.blt(
-                origin_x + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH,
-                y,
-                ICON_BANK,
-                icon.u,
-                icon.v,
-                ICON_SIZE,
-                ICON_SIZE,
-                ICON_COLKEY,
-            )
+        draw_proficiency_icons(self._equippable_proficiency_kinds(), origin_x, y)
 
     def _draw_equipment_levels(self) -> None:
         icon_origin_x = self.main_window.pixel_x + HEADER_TEXT_X * TEXT_GRID_X
         y = self.main_window.pixel_y + HEADER_EQUIPMENT_LEVEL_PIXEL_Y
-        equipped_subtypes = {
-            item.subtype
-            for slot in (EquipmentSlot.RIGHT, EquipmentSlot.LEFT)
-            if (item := self.member.equipment.item_at(slot)) is not None
-        }
-        for index, kind in enumerate(self._equippable_proficiency_kinds()):
-            level_text = (
-                "-"
-                if kind is ProficiencyKind.SHIELD
-                else str(self.member.proficiency(kind).level)
-            )
-            color = (
-                DEFAULT_TEXT_COLOR if kind.name in equipped_subtypes else DISABLED_COLOR
-            )
-            pyxel.text(
-                icon_origin_x
-                + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH
-                + HEADER_EQUIPMENT_LEVEL_RIGHT_OFFSET,
-                y,
-                level_text,
-                color,
-            )
+        draw_proficiency_levels(self.member, self._equippable_proficiency_kinds(), icon_origin_x, y)
 
 
 __all__ = [

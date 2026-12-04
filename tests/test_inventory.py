@@ -371,6 +371,23 @@ class InventorySystemTest(unittest.TestCase):
                 self.assertIs(actor.equipment.item_at(EquipmentSlot.ARM), gloves)
                 self.assertEqual(inventory.total_quantity(sword, (actor,)), copies)
 
+    def test_selected_removals_include_the_left_weapon_when_dual_wield_is_lost(self) -> None:
+        sword = equipment("SWORD", "RIGHT", "SWORD")
+        gloves = equipment("GLOVES", "ARM", "HEAVY", special="DUAL_WIELD")
+        inventory = InventorySystem({gear.key: gear for gear in (sword, gloves)}, {sword.key: 1, gloves.key: 1})
+        actor = member()
+        self.assertTrue(inventory.equip(actor, EquipmentSlot.ARM, gloves))
+        self.assertTrue(inventory.equip(actor, EquipmentSlot.LEFT, sword))
+        slots = frozenset({EquipmentSlot.ARM})
+
+        preview = inventory.preview_equipment_removals(actor, slots)
+        self.assertIsNone(preview.item_at(EquipmentSlot.LEFT))
+        self.assertIs(actor.equipment.item_at(EquipmentSlot.LEFT), sword)
+        self.assertTrue(inventory.return_removable_equipment_for((), selected_removals=((actor, slots),)))
+        self.assertEqual(actor.equipment, preview)
+        self.assertEqual(inventory.quantity(sword), 1)
+        self.assertEqual(inventory.quantity(gloves), 1)
+
     def test_auto_equip_compares_two_handed_skill_bonus_against_shield(self) -> None:
         sword = equipment("SWORD", "RIGHT", "SWORD", attack=20, hit=100)
         shield = equipment("SHIELD", "LEFT", "SHIELD", defense=5)

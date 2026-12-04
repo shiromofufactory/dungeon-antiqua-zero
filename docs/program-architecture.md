@@ -1426,14 +1426,17 @@ EventRunnerは加入時に現在値を `PartySystem` へ渡し、`PartySystem` �
 任意離脱不可の初期値は `CharacterDefinition`、プレイ中の状態は `SaveData.departure_locked_character_keys` が所有する。
 EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満員のときの交代候補とイベントの任意離脱は
 同じ離脱可否を参照し、決定時にも照合する。
-試練の編成では、EventRunnerが固定メンバーと加入済み候補を効果で渡し、選択中の編成はOverlayが保持する。
+試練の編成では、EventRunnerが固定メンバーと加入済み候補を効果で渡し、選択中の編成と装備解除予定はOverlayが保持する。
 `SaveData.hideout_eligible_character_keys` が編成可否を保持する。アジト解放時に同行中のキーを登録し、
 解放後の加入処理と個別変更コマンドが更新する。一覧に表示する加入済みメンバーはこの集合で判定する。
 `PartySystem` はフィオラ、編成不可の同行者、任意離脱不可の同行者を固定枠に入れる。
 編成可能で任意離脱不可の離脱者は、選択必須の候補として効果に含める。
-編成上限は `SaveData.party_member_limit` を使う。Overlayは呪文画面と同じ `PartyStatusPanel` で編成案の戦闘参加枠を描画する。
+編成上限は `SaveData.party_member_limit` を使う。Overlayはカーソル先の顔、HP・MP、装備、返却予定を表示し、
+レベルのアイコンと数字の描画は装備メニューと共有する。
+装備解除に伴って外れる品の判定は、装備メニューと共通の規則を `InventorySystem` で適用する。
 編成開始時に `PartySystem` は編成可能な離脱中の仲間へ `Member.refresh_departed_growth()` を適用し、離脱中の成長の基準を更新する。
-確定時は `PartySystem` が編成を検証し、`InventorySystem` が離脱するNPCの装備をまとめて返却できることを確認してから、離脱・再加入を適用する。
+確定時は `PartySystem` が編成と装備解除の対象を検証する。
+`InventorySystem` が指定部位と離脱するNPCの装備をまとめて返却できることを確認し、返却後に離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。
 固定装備の上書きは `Member` が保持し、`SaveSystem` が現在装備とともに復元する。
 イベントによる装備解除は、EventRunnerが加入済みのMemberを特定し、NPCの離脱と同じ
