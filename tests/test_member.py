@@ -745,14 +745,15 @@ class MemberTest(unittest.TestCase):
 
         self.assertEqual((self.member.hp, self.member.max_hp), (47, 47))
         self.assertEqual((self.member.mp, self.member.max_mp), (20, 20))
+        self.assertEqual((self.member.hp_applied_level, self.member.mp_applied_level), (1, 1))
 
     def test_max_hp_growth_is_limited_to_one_internal_level_step(self) -> None:
         self.member.internal_level = 5
 
         amount = self.member.apply_max_hp_growth()
 
-        self.assertEqual(amount, 6)
-        self.assertEqual(self.member.max_hp, 53)
+        self.assertEqual(amount, 5)
+        self.assertEqual((self.member.max_hp, self.member.hp_applied_level), (52, 2))
         self.assertEqual(self.member.hp, 47)
         self.assertEqual(self.member.calculated_max_hp(), 68)
 
@@ -766,7 +767,7 @@ class MemberTest(unittest.TestCase):
         )
 
         self.assertEqual(amount, 1)
-        self.assertEqual(self.member.max_mp, 21)
+        self.assertEqual((self.member.max_mp, self.member.mp_applied_level), (21, 2))
         self.assertEqual(self.member.mp, 20)
         self.assertEqual(self.member.calculated_max_mp(), 25)
 
@@ -781,7 +782,7 @@ class MemberTest(unittest.TestCase):
         )
 
         self.assertEqual(amount, 3)
-        self.assertEqual(self.member.max_mp, 23)
+        self.assertEqual((self.member.max_mp, self.member.mp_applied_level), (23, 1))
         self.assertEqual(self.member.mp, 20)
         self.assertEqual(self.member.calculated_max_mp(), 28)
 

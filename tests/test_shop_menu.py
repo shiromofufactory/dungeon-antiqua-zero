@@ -12,11 +12,16 @@ from tests.ui_test_support import (
     load_test_skills,
     load_test_spells,
 )
+from ui import DEFAULT_TEXT_COLOR
 from ui.shop_party import (
+    SHOP_PARTY_FACE_FIRST_X,
+    SHOP_PARTY_ICON_Y,
     SHOP_PARTY_WINDOW_GRID,
     ShopEquipmentMarker,
     ShopPartyPanel,
+    WeaponLevelMarker,
 )
+from ui.tagged_text import ICON_BANK, ICON_COLKEY, ICON_SIZE, TEXT_ICONS
 from ui.text_format import pad
 from ui.shop import (
     QUANTITY_ARROW_HEIGHT,
@@ -61,7 +66,8 @@ from ui.shop import (
     ShopPhase,
 )
 from input import Direction, InputButton, InputState
-from member import EquipmentSlot
+from item import ItemEquipType
+from member import EquipmentSlot, Proficiency, ProficiencyAptitude, ProficiencyKind
 from resources import FontResources
 from state import SaveData, Settings
 from systems import MAX_GOLD, InventorySystem, ShopSystem
@@ -522,6 +528,61 @@ class ShopMenuTest(unittest.TestCase):
         self.assertIs(
             equipped_calls[0].args[4],
             self.screen.party_panel.japanese_font,
+        )
+
+    def test_weapon_level_marker_requires_reachable_level_nine(self) -> None:
+        member = self.party[0]
+        sword = replace(
+            self.items["DAGGER"], key="TEST SWORD", subtype="SWORD", requirement="LV9",
+            attack=member.equipment.item_at(EquipmentSlot.RIGHT).attack + 1,
+        )
+        for aptitude, level, expected in (
+            (ProficiencyAptitude.FAVORED, 0, WeaponLevelMarker("SWORD", 0)),
+            (ProficiencyAptitude.FAVORED, 7, WeaponLevelMarker("SWORD", 7)),
+            (ProficiencyAptitude.FAVORED, 8, WeaponLevelMarker("SWORD", 8)),
+            (ProficiencyAptitude.FAVORED, 9, ShopEquipmentMarker.UP),
+            (ProficiencyAptitude.NORMAL, 8, None),
+            (ProficiencyAptitude.DISABLED, 0, None),
+        ):
+            with self.subTest(aptitude=aptitude, level=level):
+                member.proficiencies[ProficiencyKind.SWORD] = Proficiency(aptitude, level=level)
+                self.assertEqual(ShopPartyPanel.marker_for(member, sword), expected)
+
+        member.proficiencies[ProficiencyKind.SWORD] = Proficiency(ProficiencyAptitude.FAVORED, level=7)
+        self.assertIsNone(ShopPartyPanel.marker_for(member, replace(sword, requirement="ONLY_RAGNA")))
+        self.assertIs(ShopPartyPanel.marker_for(member, replace(sword, requirement="")), ShopEquipmentMarker.UP)
+
+        with (
+            patch("ui.shop_party.pyxel.blt") as draw_image,
+            patch("ui.shop_party.pyxel.text") as draw_text,
+        ):
+            self.screen.party_panel.draw(sword)
+
+        icon = TEXT_ICONS["%SWORD%"]
+        draw_image.assert_any_call(
+            SHOP_PARTY_FACE_FIRST_X + 16, SHOP_PARTY_ICON_Y,
+            ICON_BANK, icon.u, icon.v, ICON_SIZE, ICON_SIZE, ICON_COLKEY,
+        )
+        draw_text.assert_any_call(
+            SHOP_PARTY_FACE_FIRST_X + 24, SHOP_PARTY_ICON_Y - 3, "７", DEFAULT_TEXT_COLOR,
+            self.screen.party_panel.japanese_font,
+        )
+
+    def test_fixed_hands_suppress_weapon_level_marker(self) -> None:
+        npc = next(member for member in self.party if member.definition.key == "Elika")
+        weapon = replace(
+            self.items["DAGGER"], key="TEST KATANA", subtype="KATANA",
+            equip_type=ItemEquipType.TWO_HANDS, requirement="LV9",
+        )
+        npc.proficiencies[ProficiencyKind.KATANA] = Proficiency(ProficiencyAptitude.FAVORED, level=7)
+        self.assertIs(ShopPartyPanel.marker_for(npc, weapon), ShopEquipmentMarker.FIXED)
+
+        npc.equipment = npc.equipment.replaced({EquipmentSlot.RIGHT: None})
+        self.assertTrue(npc.is_equipment_fixed(EquipmentSlot.LEFT))
+        self.assertIsNone(ShopPartyPanel.marker_for(npc, weapon))
+        self.assertEqual(
+            ShopPartyPanel.marker_for(npc, replace(weapon, equip_type=ItemEquipType.RIGHT)),
+            WeaponLevelMarker("KATANA", 7),
         )
 
     def test_npc_fixed_slots_suppress_all_equipment_comparisons(self) -> None:

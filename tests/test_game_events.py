@@ -14,6 +14,7 @@ from game import (
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
+from item_detail import item_detail_lines
 from member import EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
@@ -481,15 +482,21 @@ class GameEventTriggerTest(unittest.TestCase):
         game.alert = Mock()
         game.settings = Settings()
         game.fonts = FontResources()
+        game.faces = object()
+        game.palette_shifter = Mock()
         game.texts = TextCatalog.from_records([
+            *load_fixture_records("texts.json"),
             {"text_key": "blacksmith.choose_ore", "text_ja": "鉱石を選ぶ"},
             {"text_key": "blacksmith.choose_product", "text_ja": "製造品を選ぶ"},
             {"text_key": "blacksmith.forged", "text_ja": "できあがった"},
         ])
+        game.spells = load_mock_spells()
         items, skills = load_mock_items(), load_mock_skills()
         game.party = load_mock_party(items, skills, character_keys=("Fiora",))
         ore = replace(items["POTION"], key="RED ORE", names={"name_ja": "赤い鉱石"})
-        spear = replace(items["DAGGER"], key="FIRE SPEAR", names={"name_ja": "炎の槍"})
+        spear = replace(
+            items["DAGGER"], key="FIRE SPEAR", names={"name_ja": "炎の槍"}, use_spell_key="HEALING1",
+        )
         ring = replace(items["ROBE"], key="FLAME RING", names={"name_ja": "炎の指輪"})
         items.update({item.key: item for item in (ore, spear, ring)})
         game.inventory_system = InventorySystem(items)
@@ -520,11 +527,57 @@ class GameEventTriggerTest(unittest.TestCase):
         confirm = InputState(confirm=InputButton(triggered=True))
         cancel = InputState(cancel=InputButton(triggered=True))
         game._update_event(confirm)
+        overlay = game.event_message
+        self.assertEqual(
+            [
+                (window.x, window.y, window.width, window.height)
+                for window in (
+                    overlay.product_prompt, overlay.window, overlay.item_info_window,
+                    overlay.party_panel.window,
+                )
+            ],
+            [(0, 0, 64, 7), (0, 7, 32, 40), (31, 7, 33, 40), (0, 47, 64, 13)],
+        )
+        self.assertIs(
+            overlay.product_prompt.font,
+            game.fonts.font_for(Language.JAPANESE, role=FontRole.LARGE),
+        )
+        self.assertEqual(
+            [(row.y, row.text) for row in overlay.product_prompt.texts],
+            [(2, "製造品を選ぶ")],
+        )
+        self.assertEqual([row.y for row in overlay.window.texts], [2, 5])
+        self.assertEqual([target.y for target in overlay.cursor.targets], [2, 5])
+        self.assertEqual(overlay.party_panel.party, game.party)
+        self.assertIs(overlay.party_panel.faces, game.faces)
+        self.assertIs(overlay.party_panel.palette_shifter, game.palette_shifter)
+        with (
+            patch("ui.window.Window.draw", autospec=True) as draw_window,
+            patch.object(overlay.party_panel, "draw") as draw_party,
+        ):
+            overlay.draw()
+            draw_party.assert_called_once_with(spear)
+            self.assertIn(call(overlay.party_panel.window), draw_window.call_args_list)
+        spear_lines = item_detail_lines(spear, game.spells, overlay.localizer, game.texts)
+        self.assertEqual(
+            tuple(row.text for row in overlay.item_info_window.texts),
+            tuple(filter(None, spear_lines)),
+        )
         game._update_event(cancel)
+        self.assertIsNone(overlay.item_info_window)
         self.assertEqual(game.inventory_system.quantity(ore), 3)
         self.assertFalse(game.save_data.forged_item_keys)
         game._update_event(confirm)
         game._update_event(InputState(navigation=Direction.DOWN))
+        self.assertIs(overlay.cursor.selected_key, ring)
+        with patch("ui.window.Window.draw"), patch.object(overlay.party_panel, "draw") as draw_party:
+            overlay.draw()
+            draw_party.assert_called_once_with(ring)
+        ring_lines = item_detail_lines(ring, game.spells, overlay.localizer, game.texts)
+        self.assertEqual(
+            tuple(row.text for row in overlay.item_info_window.texts),
+            tuple(filter(None, ring_lines)),
+        )
         game._update_event(confirm)
         self.assertEqual(game.inventory_system.quantity(ore), 2)
         self.assertEqual(game.inventory_system.quantity(ring), 1)

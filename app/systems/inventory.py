@@ -355,16 +355,21 @@ class InventorySystem:
         elif self.quantity(item) <= 0 or not member.can_equip_at(item, slot):
             return False
 
-        replacements = self._equipment_replacements(member, slot, item)
-        for replaced_slot, replacement in replacements.items():
-            if replaced_slot is slot:
-                continue
-            previous = member.equipment.item_at(replaced_slot)
-            if previous is not replacement and member.is_equipment_fixed(
-                replaced_slot
-            ):
-                return False
-        return True
+        return not self.displaces_fixed_equipment(member, slot, item)
+
+    @staticmethod
+    def displaces_fixed_equipment(
+        member: Member, slot: EquipmentSlot, item: Item | None,
+    ) -> bool:
+        """Check whether an equipment change affects a different fixed slot."""
+
+        replacements = InventorySystem._equipment_replacements(member, slot, item)
+        return any(
+            replaced_slot is not slot
+            and member.equipment.item_at(replaced_slot) is not replacement
+            and member.is_equipment_fixed(replaced_slot)
+            for replaced_slot, replacement in replacements.items()
+        )
 
     def equip(
         self,
@@ -570,8 +575,8 @@ class InventorySystem:
         if item is not None and item.key not in self._items:
             raise ValueError(f"unknown inventory item key: {item.key!r}")
 
+    @staticmethod
     def _equipment_replacements(
-        self,
         member: Member,
         slot: EquipmentSlot,
         item: Item | None,
@@ -591,7 +596,7 @@ class InventorySystem:
             ):
                 replacements[EquipmentSlot.RIGHT] = None
 
-        self._include_invalid_left_weapon(member, replacements)
+        InventorySystem._include_invalid_left_weapon(member, replacements)
         return replacements
 
     @staticmethod

@@ -90,8 +90,8 @@ else:
     from .inventory import InventorySystem
 
 
-SAVE_FORMAT_VERSION = 5
-SUPPORTED_SAVE_FORMAT_VERSIONS = frozenset((1, 2, 3, 4, SAVE_FORMAT_VERSION))
+SAVE_FORMAT_VERSION = 6
+SUPPORTED_SAVE_FORMAT_VERSIONS = frozenset((1, 2, 3, 4, 5, SAVE_FORMAT_VERSION))
 AUTO_SAVE_SLOT = 0
 SAVE_SLOT_COUNT = 8
 SAVE_DIRECTORY = Path.home() / ".config" / ".pyxel" / "dungeon-antiqua-zero"
@@ -369,7 +369,7 @@ def restore_save_document(
     playthrough = location.get("type") == "playthrough"
     map_id = position = facing = None
     if playthrough:
-        if format_version != SAVE_FORMAT_VERSION or set(location) != {"type"}:
+        if format_version < 5 or set(location) != {"type"}:
             raise SaveSystemError("invalid playthrough location")
     else:
         map_id = _required_string(location, "map_id", "location")
@@ -609,6 +609,14 @@ def _restore_member(
             departure_level = _integer(state, "departure_level", f"member {key}")
             if not MIN_INTERNAL_LEVEL <= departure_level <= MAX_INTERNAL_LEVEL:
                 raise SaveSystemError(f"member {key}.departure_level is out of range")
+    if "hp_applied_level" not in state or "mp_applied_level" not in state:
+        raise SaveSystemError(f"member {key} is missing applied HP/MP levels")
+    hp_applied_level = _integer(state, "hp_applied_level", f"member {key}")
+    mp_applied_level = _integer(state, "mp_applied_level", f"member {key}")
+    if not all(
+        MIN_INTERNAL_LEVEL <= level <= MAX_INTERNAL_LEVEL for level in (hp_applied_level, mp_applied_level)
+    ):
+        raise SaveSystemError(f"member {key} applied HP/MP level is out of range")
     max_hp_boost = _optional_non_negative_int(state, "max_hp_boost", f"member {key}", default=0)
     max_mp_boost = _optional_non_negative_int(state, "max_mp_boost", f"member {key}", default=0)
     if max_hp_boost > MAX_HP or max_mp_boost > MAX_MP:
@@ -619,6 +627,8 @@ def _restore_member(
         experience_offset=experience_offset,
         has_joined=has_joined,
         departure_level=departure_level,
+        hp_applied_level=hp_applied_level,
+        mp_applied_level=mp_applied_level,
         hp=_non_negative_int(state, "hp", f"member {key}"),
         max_hp=_non_negative_int(state, "max_hp", f"member {key}"),
         mp=_non_negative_int(state, "mp", f"member {key}"),
@@ -1082,6 +1092,8 @@ def _serialize_member(member: Member) -> dict[str, object]:
         "experience_offset": member.experience_offset,
         "has_joined": member.has_joined,
         "departure_level": member.departure_level,
+        "hp_applied_level": member.hp_applied_level,
+        "mp_applied_level": member.mp_applied_level,
         "hp": member.hp,
         "max_hp": member.max_hp,
         "mp": member.mp,

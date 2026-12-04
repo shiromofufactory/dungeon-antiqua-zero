@@ -869,6 +869,8 @@ class Member:
     event_equipment_overrides: dict[EquipmentSlot, str | None] = field(default_factory=dict)
     max_hp_boost: int = 0
     max_mp_boost: int = 0
+    hp_applied_level: int | None = None
+    mp_applied_level: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.definition, CharacterDefinition):
@@ -943,12 +945,24 @@ class Member:
                 raise TypeError(f"{name} must be an integer")
             if not 0 <= value <= limit:
                 raise ValueError(f"{name} is out of range")
+        for name in ("hp_applied_level", "mp_applied_level"):
+            level = getattr(self, name)
+            if level is None:
+                setattr(self, name, self.internal_level)
+            elif isinstance(level, bool) or not isinstance(level, int):
+                raise TypeError(f"{name} must be an integer")
+            elif not MIN_INTERNAL_LEVEL <= level <= MAX_INTERNAL_LEVEL:
+                raise ValueError(f"{name} is out of range")
         if self.max_hp is None:
-            self.max_hp = self.calculated_max_hp()
+            self.max_hp = min(self._uncapped_max_hp(self.hp_applied_level) + self.max_hp_boost, MAX_HP)
         if self.hp is None:
             self.hp = self.max_hp
         if self.max_mp is None:
-            self.max_mp = self.calculated_max_mp()
+            self.max_mp = min(
+                self._uncapped_max_mp(self.mp_applied_level, self.maximum_spell_level())
+                + self.max_mp_boost,
+                MAX_MP,
+            )
         if self.mp is None:
             self.mp = self.max_mp
         for name in ("hp", "max_hp", "mp", "max_mp"):
@@ -1154,14 +1168,32 @@ class Member:
         levels_gained = self.internal_level - self.departure_level
         if levels_gained <= 0:
             return
+        previous_spell_level = self.maximum_spell_level()
+        next_hp_level = max(
+            self.hp_applied_level, min(self.hp_applied_level + levels_gained, self.internal_level),
+        )
+        next_mp_level = max(
+            self.mp_applied_level, min(self.mp_applied_level + levels_gained, self.internal_level),
+        )
         for proficiency in self.proficiencies.values():
             proficiency.add_progress(
                 levels_gained * proficiency.aptitude.progress_per_internal_level,
                 level_limit=level_limit,
             )
-        self.hp = self.max_hp = self.calculated_max_hp()
-        self.mp = self.max_mp = self.calculated_max_mp()
+        # Keep points already gained between level thresholds, including item boosts.
+        hp_growth = self._uncapped_max_hp(next_hp_level) - self._uncapped_max_hp(self.hp_applied_level)
+        mp_growth = self._uncapped_max_mp(next_mp_level, self.maximum_spell_level()) - (
+            self._uncapped_max_mp(self.mp_applied_level, previous_spell_level)
+        )
+        self.hp = self.max_hp = max(
+            self.max_hp, min(self.max_hp + hp_growth, self.calculated_max_hp()),
+        )
+        self.mp = self.max_mp = max(
+            self.max_mp, min(self.max_mp + mp_growth, self.calculated_max_mp()),
+        )
         self.departure_level = self.internal_level
+        self.hp_applied_level = next_hp_level
+        self.mp_applied_level = next_mp_level
 
     def calculated_max_hp(self) -> int:
         """Return the current internal-level HP ceiling without mutating state."""
@@ -1177,13 +1209,14 @@ class Member:
         target = self.calculated_max_hp()
         if target <= self.max_hp:
             return 0
+        next_level = min(self.hp_applied_level + 1, self.internal_level)
         step = max(
             1,
-            self._uncapped_max_hp(self.internal_level)
-            - self._uncapped_max_hp(self.internal_level - 1),
+            self._uncapped_max_hp(next_level) - self._uncapped_max_hp(next_level - 1),
         )
         amount = min(target - self.max_hp, step)
         self.max_hp += amount
+        self.hp_applied_level = max(self.hp_applied_level, next_level)
         return amount
 
     def maximum_spell_level(self) -> int:
@@ -1217,22 +1250,16 @@ class Member:
         if target <= self.max_mp:
             return 0
         maximum_spell_level = self.maximum_spell_level()
-        current_raw = self._uncapped_max_mp(
-            self.internal_level,
-            maximum_spell_level,
-        )
         if maximum_spell_level_increased:
-            previous_raw = self._uncapped_max_mp(
-                self.internal_level,
-                maximum_spell_level - 1,
-            )
+            next_level = min(self.mp_applied_level, self.internal_level)
+            previous_raw = self._uncapped_max_mp(next_level, maximum_spell_level - 1)
         else:
-            previous_raw = self._uncapped_max_mp(
-                self.internal_level - 1,
-                maximum_spell_level,
-            )
+            next_level = min(self.mp_applied_level + 1, self.internal_level)
+            previous_raw = self._uncapped_max_mp(next_level - 1, maximum_spell_level)
+        current_raw = self._uncapped_max_mp(next_level, maximum_spell_level)
         amount = min(target - self.max_mp, max(1, current_raw - previous_raw))
         self.max_mp += amount
+        self.mp_applied_level = max(self.mp_applied_level, next_level)
         return amount
 
     def _uncapped_max_hp(self, internal_level: int) -> int:
@@ -1785,11 +1812,16 @@ class Member:
     def weapon_level(self, weapon: Item) -> int:
         """Return the current proficiency level for one weapon."""
 
+        return self.weapon_proficiency(weapon).level
+
+    def weapon_proficiency(self, weapon: Item) -> Proficiency:
+        """Return the proficiency for the weapon's own type."""
+
         if not isinstance(weapon, Item):
             raise TypeError("weapon must be an Item")
         if not weapon.is_weapon:
             raise ValueError("weapon must be a weapon item")
-        return self.proficiency(self._weapon_proficiency_kind(weapon)).level
+        return self.proficiency(self._weapon_proficiency_kind(weapon))
 
     @property
     def resistances(self) -> frozenset[ResistanceType]:

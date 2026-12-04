@@ -577,7 +577,7 @@ BattleSceneは全画面フラッシュを `PaletteShifter.set_screen_flash()` �
 Pyxel非依存の `systems/spell_progression.py` で [熟練度加算](./features/field.md#メインメニュー) を行う。
 控えを含む現在のパーティを成長Systemに渡し、各 `Member` の武器・ミスティック・ネザーのLVから最高値を求める。
 熟練度の繰り上げと上限は `Member` の熟練度モデルを使い、レベル上昇時は共通成長規則で最大MPを
-1段分だけ理論値へ近づける。初加入・再加入時の初期化と戦闘・メニュー呪文での成長は、
+1段分だけ理論値へ近づける。初加入時の初期化と、再加入・戦闘・メニュー呪文での成長は、
 `Member` の [同じ最大MPの理論値](./features/battle.md#最大hp最大mpの成長) を参照する。
 `ui/spell_proficiency.py` は
 呪文メニューとオート回復で使う小Windowの文言・補間規則を共有し、各Overlayが配置と表示期間を所有する。
@@ -1442,6 +1442,7 @@ EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満�
 本人専用のステータス・呪文の閲覧とページ切り替えは、任意加入とアジト編成で同じ `MemberPreviewOverlay` を使う。
 アジトで装備解除を選んだメンバーと離脱するNPCは、`InventorySystem` の一括返却で着脱可能な装備を返す。
 編成開始時に `PartySystem` は編成可能な離脱中の仲間へ `Member.refresh_departed_growth()` を適用し、離脱中の成長の基準を更新する。
+`Member` は成長を適用するたびにHP・MPそれぞれの適用LVを更新する。同行中・離脱中を問わず `SaveSystem` が適用LVを保存・復元する。
 確定時は `PartySystem` が編成と装備解除の対象を検証する。
 `InventorySystem` が対象者全員の装備を返却できることを確認し、返却後に離脱・再加入を適用する。
 イベントによるNPCの装備交換は、EventRunnerから `InventorySystem.replace_npc_equipment()` に委ねる。

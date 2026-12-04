@@ -148,6 +148,8 @@ def create_party(
                 member = replace(
                     member,
                     internal_level=fiora_internal_level,
+                    hp_applied_level=fiora_internal_level,
+                    mp_applied_level=fiora_internal_level,
                     hp=None,
                     max_hp=None,
                     mp=None,

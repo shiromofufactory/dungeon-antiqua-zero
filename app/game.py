@@ -3819,9 +3819,13 @@ class Game:
                     continue
                 self.event_message = BlacksmithOverlay(
                     blacksmith,
+                    party=self.party,
+                    spells=self.spells,
                     settings=self.settings,
                     texts=self.texts,
                     fonts=self.fonts,
+                    faces=self.faces,
+                    palette_shifter=self.palette_shifter,
                     on_invalid_action=self.alert.start,
                 )
                 return

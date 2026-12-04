@@ -93,7 +93,7 @@ class SaveSystemTest(unittest.TestCase):
         self.assertIs(fiora.proficiency(ProficiencyKind.SACRED).aptitude, ProficiencyAptitude.DISABLED)
 
     def test_debug_trial_checkpoints_are_optional_and_preserve_old_saves(self):
-        for version in (1, 2, 3, 4, SAVE_FORMAT_VERSION):
+        for version in (1, 2, 3, 4, 5, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
                 document["format_version"] = version
@@ -786,6 +786,47 @@ class SaveSystemTest(unittest.TestCase):
         legacy_party.join("Alvan", shared_experience=legacy.save_data.experience)
         legacy_sword = legacy_alvan.proficiency(ProficiencyKind.SWORD)
         self.assertEqual((legacy_sword.level, legacy_sword.progress), (2, 95))
+
+    def test_save_restores_stored_point_levels_even_when_max_points_are_ambiguous(self) -> None:
+        records = load_mock_character_records()
+        fiora_record = next(record for record in records if record["name_en"] == "Fiora")
+        fiora_record.update(base_hp=40, base_mp=10)
+        kwargs = dict(character_records=records, items=self.items, skills=self.skills)
+        document = self.save_document()
+        document["progress"]["experience"] = required_experience_for_level(10)
+        state = document["party"]["character_states"]["Fiora"]
+        # Spell level 1 gives the same maximum MP at internal levels 7 and 8.
+        state.update(
+            internal_level=10, hp_applied_level=8, mp_applied_level=7,
+            hp=1, max_hp=81, max_hp_boost=3, mp=2, max_mp=13, max_mp_boost=3,
+        )
+
+        loaded = restore_save_document(document, **kwargs)
+        fiora = loaded.active_party[0]
+        self.assertEqual((fiora.hp_applied_level, fiora.mp_applied_level), (8, 7))
+        self.assertEqual((fiora.hp, fiora.max_hp, fiora.mp, fiora.max_mp), (1, 81, 2, 13))
+
+        resaved = create_save_document(
+            save_data=loaded.save_data, active_party=loaded.active_party,
+            character_states=loaded.character_states, inventory=loaded.inventory,
+            map_id=loaded.map_id, position=loaded.position, facing=loaded.facing,
+        )
+        self.assertEqual(resaved["format_version"], 6)
+        reloaded = restore_save_document(resaved, **kwargs).active_party[0]
+        self.assertEqual((reloaded.hp_applied_level, reloaded.mp_applied_level), (8, 7))
+        self.assertEqual((reloaded.hp, reloaded.max_hp, reloaded.mp, reloaded.max_mp), (1, 81, 2, 13))
+
+    def test_save_without_applied_point_levels_requires_offline_conversion(self) -> None:
+        for version in (5, SAVE_FORMAT_VERSION):
+            with self.subTest(version=version):
+                document = self.save_document()
+                document["format_version"] = version
+                del document["party"]["character_states"]["Fiora"]["hp_applied_level"]
+                with self.assertRaisesRegex(SaveSystemError, "missing applied HP/MP levels"):
+                    restore_save_document(
+                        document, character_records=load_mock_character_records(),
+                        items=self.items, skills=self.skills,
+                    )
 
     def test_monster_level_round_trips_through_manual_and_auto_slots(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

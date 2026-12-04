@@ -702,6 +702,44 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
         self.assertIsNone(alvan.departure_level)
 
+    def test_trial_party_keeps_mp_level_lag_through_rounding_and_reload(self) -> None:
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        alvan.refresh_internal_level(required_experience_for_level(10))
+        alvan.hp_applied_level = alvan.mp_applied_level = 8
+        alvan.hp, alvan.max_hp = 1, 78  # Level 8 HP.
+        alvan.mp, alvan.max_mp = 0, 10  # Level 8 MP at spell level 1.
+        self.party.leave("Alvan")
+        self.save_data.hideout_eligible_character_keys.add("Alvan")
+        self.save_data.experience = required_experience_for_level(11)
+
+        commands = [{"command": "open_trial_party"}]
+        runner = self.runner(commands)
+        effect = runner.advance()
+        self.assertEqual((alvan.hp, alvan.max_hp, alvan.mp, alvan.max_mp), (84, 84, 11, 11))
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
+
+        document = create_save_document(
+            save_data=self.save_data, active_party=self.party.active_party,
+            character_states=self.party.character_states, inventory=self.inventory, playthrough=True,
+        )
+        restored = restore_save_document(document, character_records=self.records, items=self.items, skills={})
+        self.save_data, self.inventory = restored.save_data, restored.inventory
+        self.party = PartySystem(
+            character_records=self.records, items=self.items, skills={}, active_party=restored.active_party,
+            character_states=restored.character_states,
+        )
+        self.save_data.experience = required_experience_for_level(12)
+        runner = self.runner(commands)
+        effect = runner.advance()
+        alvan = effect.candidates[0]
+        self.assertEqual(alvan.internal_level, 12)
+        self.assertEqual((alvan.hp, alvan.max_hp, alvan.mp, alvan.max_mp), (90, 90, 11, 11))
+        self.assertEqual(alvan.calculated_max_mp(), 12)
+        self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan",)))
+        self.assertIn(alvan, self.party.active_party)
+        self.assertEqual((alvan.hp_applied_level, alvan.mp_applied_level), (10, 10))
+
     def test_trial_party_requires_a_departed_locked_companion_when_visible(self) -> None:
         self.party = PartySystem(
             character_records=(*self.records, character_record("Elika", "NPC")),
@@ -1194,6 +1232,28 @@ class EventRunnerTest(unittest.TestCase):
             self.assertEqual((current.level, current.progress), expected)
         self.assertEqual((alvan.hp, alvan.max_hp), (90, 90))
         self.assertEqual((alvan.mp, alvan.max_mp), (13, 13))
+
+    def test_rejoining_advances_max_points_from_their_lagging_levels(self) -> None:
+        self.records[1]["base_mp"] = 26
+        self.party.join("Alvan")
+        alvan = self.party.active_party[-1]
+        alvan.refresh_internal_level(required_experience_for_level(10))
+        alvan.hp_applied_level = alvan.mp_applied_level = 8
+        alvan.hp, alvan.max_hp = 1, 78  # Level 8 HP.
+        alvan.mp, alvan.max_mp = 0, 27  # Level 8 MP at spell level 1.
+        alvan.boost_max_mp(3)
+        sacred = alvan.proficiency(ProficiencyKind.SACRED)
+        sacred.progress = 95
+        self.party.leave("Alvan")
+        self.save_data.experience = required_experience_for_level(12)
+
+        self.runner([{"command": "join_party", "character_key": "Alvan"}]).advance()
+
+        self.assertEqual(alvan.internal_level, 12)
+        self.assertEqual((alvan.hp, alvan.max_hp), (90, 90))
+        self.assertEqual((sacred.level, sacred.progress), (2, 5))
+        self.assertEqual((alvan.mp, alvan.max_mp), (36, 36))  # Level 10, spell level 2, plus 3.
+        self.assertEqual((alvan.hp_applied_level, alvan.mp_applied_level), (10, 10))
 
     def test_rejoining_preserves_proficiency_at_or_above_the_mode_cap(self) -> None:
         self.party.join("Alvan")

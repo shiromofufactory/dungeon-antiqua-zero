@@ -1,17 +1,22 @@
-"""Compact six-member equipment preview used by the shop buy overlay."""
+"""Compact six-member equipment preview for shops and the blacksmith."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 import pyxel
 
 from item import Item, ItemEquipType
+from localization import format_number
 from member import EquipmentSlot, Member
 from rendering import DIMMED_PALETTE, PaletteShifter
 from resources import FontResources, TRANSPARENT_INDEX
 from state import Language
+from systems.inventory import InventorySystem
 from ui import DEFAULT_TEXT_COLOR, Window, WindowFactory
+
+from .tagged_text import ICON_Y_OFFSET, draw_tagged_text, tagged_text_width
 
 SHOP_PARTY_WINDOW_GRID = (0, 47, 64, 13)
 SHOP_PARTY_MEMBER_COUNT = 6
@@ -36,8 +41,14 @@ class ShopEquipmentMarker(StrEnum):
     DOWN = "down"
 
 
+@dataclass(frozen=True)
+class WeaponLevelMarker:
+    subtype: str
+    level: int
+
+
 class ShopPartyPanel:
-    """Draw party faces and equipment comparison markers for buy mode."""
+    """Draw party faces and equipment comparison markers for the selected item."""
 
     def __init__(
         self,
@@ -60,7 +71,7 @@ class ShopPartyPanel:
     def marker_for(
         member: Member,
         item: Item | None,
-    ) -> ShopEquipmentMarker | None:
+    ) -> ShopEquipmentMarker | WeaponLevelMarker | None:
         if item is None or not item.is_equipment:
             return None
         if any(
@@ -78,6 +89,13 @@ class ShopPartyPanel:
         if member.is_equipment_fixed(slot):
             return ShopEquipmentMarker.FIXED
         if not member.can_equip(item):
+            if item.is_weapon and item.requirement == "LV9":
+                proficiency = member.weapon_proficiency(item)
+                if (
+                    proficiency.max_level >= 9
+                    and not InventorySystem.displaces_fixed_equipment(member, slot, item)
+                ):
+                    return WeaponLevelMarker(item.subtype, proficiency.level)
             return None
         equipped = member.equipment.item_at(slot)
         if item.equip_type in (ItemEquipType.RIGHT, ItemEquipType.TWO_HANDS):
@@ -126,9 +144,20 @@ class ShopPartyPanel:
 
     def _draw_marker(
         self,
-        marker: ShopEquipmentMarker | None,
+        marker: ShopEquipmentMarker | WeaponLevelMarker | None,
         face_x: int,
     ) -> None:
+        if isinstance(marker, WeaponLevelMarker):
+            label = f"%{marker.subtype}%{format_number(marker.level)}"
+            draw_tagged_text(
+                face_x + SHOP_PARTY_FACE_SIZE - tagged_text_width(label, self.japanese_font),
+                SHOP_PARTY_ICON_Y - ICON_Y_OFFSET,
+                label,
+                DEFAULT_TEXT_COLOR,
+                self.japanese_font,
+                shadow_color=None,
+            )
+            return
         if marker in (ShopEquipmentMarker.EQUIPPED, ShopEquipmentMarker.FIXED):
             pyxel.text(
                 face_x + SHOP_PARTY_E_RIGHT_OFFSET,
@@ -168,4 +197,5 @@ __all__ = [
     "SHOP_PARTY_WINDOW_GRID",
     "ShopEquipmentMarker",
     "ShopPartyPanel",
+    "WeaponLevelMarker",
 ]

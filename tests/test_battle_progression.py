@@ -717,7 +717,7 @@ class BattleProgressionTest(unittest.TestCase):
         progression.settle(SaveData(), (member,))
 
         self.assertEqual(member.internal_level, 5)
-        self.assertEqual(member.max_hp, 49)
+        self.assertEqual((member.max_hp, member.hp_applied_level), (47, 2))
         self.assertEqual(member.calculated_max_hp(), 62)
 
     def test_victory_uses_spell_step_when_maximum_spell_level_increases(
@@ -735,7 +735,7 @@ class BattleProgressionTest(unittest.TestCase):
 
         self.assertEqual(member.internal_level, 5)
         self.assertEqual(member.proficiency(ProficiencyKind.MYSTIC).level, 2)
-        self.assertEqual(member.max_mp, 18)
+        self.assertEqual((member.max_mp, member.mp_applied_level), (17, 1))
         self.assertEqual(member.calculated_max_mp(), 21)
 
     def test_mp_recipient_alone_is_excluded_from_hp_growth(self) -> None:
