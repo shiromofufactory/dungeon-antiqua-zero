@@ -65,7 +65,7 @@ def menu_spell_proficiency_gain(
     level_factor = (
         int(proficiency.aptitude) + highest_party_level - proficiency.level
     )
-    return max(0, isqrt(mp_spent) * level_factor)
+    return max(0, isqrt(mp_spent) * level_factor) * member.proficiency_gain_multiplier
 
 
 def apply_menu_spell_proficiency_growth(

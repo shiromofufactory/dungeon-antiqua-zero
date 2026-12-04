@@ -194,6 +194,31 @@ def prefer_monster_targets(
     return tuple(index for index in indexes if is_incapacitated(index)) or indexes
 
 
+def prefer_monster_attack_targets(
+    indexes: tuple[int, ...], *, avoid_defending: bool,
+    is_sleeping_or_confused: Callable[[int], bool],
+    is_armor_broken: Callable[[int], bool],
+    is_defending: Callable[[int], bool],
+) -> tuple[int, ...]:
+    """Keep the highest-priority targets for an intelligence 1 or 2 normal attack."""
+
+    if len(indexes) < 2:
+        return indexes
+
+    def priority(index: int) -> int:
+        if avoid_defending and is_defending(index):
+            return 0
+        if is_sleeping_or_confused(index):
+            return 3
+        if is_armor_broken(index):
+            return 2
+        return 1
+
+    priorities = {index: priority(index) for index in indexes}
+    highest = max(priorities.values())
+    return tuple(index for index in indexes if priorities[index] == highest)
+
+
 def prefer_monster_support_targets(
     spell: Spell, indexes: tuple[int, ...], *, intelligence: int,
     level_at: Callable[[int], int],
@@ -480,6 +505,7 @@ __all__ = [
     "monster_spell_evaluation_order",
     "monster_attack_targets",
     "monster_intimidation_is_eligible",
+    "prefer_monster_attack_targets",
     "prefer_monster_targets",
     "reinforcement_arrives",
     "reinforcement_target",

@@ -545,8 +545,8 @@ class EncounterSystemTest(unittest.TestCase):
     def test_formation_sorts_by_tribe_and_preserves_draw_order_within_a_priority(self) -> None:
         cases = (
             (
-                ("ANIMAL", "MAGE", "DRAGON", "ANIMATED", "HUMAN"),
-                ("ANIMATED", "MAGE", "HUMAN", "DRAGON", "ANIMAL"),
+                ("ANIMAL", "MAGE", "ANIMATED", "HUMAN", "DEMON"),
+                ("ANIMATED", "DEMON", "MAGE", "HUMAN", "ANIMAL"),
             ),
             (
                 ("GIANT", "GOBLIN", "DEMON", "UNDEAD", "ANIMATED"),
@@ -638,7 +638,7 @@ class EncounterSystemTest(unittest.TestCase):
 
                 self.assertEqual(formation.monster_keys, ("Selected", "Other"))
 
-    def test_human_or_mage_group_excludes_undead_and_goblin_groups(self) -> None:
+    def test_human_or_mage_group_excludes_undead_goblin_and_dragon(self) -> None:
         for selected_tribe in ("HUMAN", "MAGE"):
             with self.subTest(selected_tribe=selected_tribe):
                 random_source = ScriptedRandom(
@@ -654,6 +654,7 @@ class EncounterSystemTest(unittest.TestCase):
                         monster("Selected", tribe=selected_tribe),
                         monster("Undead", tribe="UNDEAD"),
                         monster("Goblin", tribe="GOBLIN"),
+                        monster("Dragon", tribe="DRAGON"),
                         monster("Other"),
                     ),
                     encounter_settings(),
@@ -662,6 +663,28 @@ class EncounterSystemTest(unittest.TestCase):
                 )
 
                 self.assertEqual(formation.monster_keys, ("Selected", "Other"))
+
+    def test_dragon_group_excludes_human_and_mage_after_level_reduction(self) -> None:
+        random_source = ScriptedRandom(
+            randrange_values=(0, 0, 0),
+            randint_values=(1, 1, 1, 5),
+        )
+        system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+
+        formation = system.generate_formation(
+            (
+                monster("Dragon", tribe="DRAGON"),
+                monster("Human", lv=2, tribe="HUMAN"),
+                monster("Mage", lv=2, tribe="MAGE"),
+                monster("Goblin", lv=2, tribe="GOBLIN"),
+            ),
+            encounter_settings(),
+            monster_level=3,
+            living_member_count=3,
+        )
+
+        self.assertEqual(formation.monster_keys, ("Dragon", "Goblin"))
+        self.assertEqual(random_source.randrange_calls, [2, 2, 2])
 
     def test_species_switches_and_large_animal_off_follow_map_filters(self) -> None:
         system = EncounterSystem()

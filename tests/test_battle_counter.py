@@ -11,11 +11,17 @@ from item import AdditionalEffect, ItemSpecial
 from localization import Localizer
 from monster import MonsterSpecialAction, monster_special_actions_from_record
 from monster_ai import MonsterAction, monster_action_candidates
+from rendering.palette import PaletteShifter, mix_color
+from rendering.spell_effect import SPELL_EFFECT_FLASH_PALETTE, SpellEffectRenderer
+from resources import ImageResources
 from resistance import ResistanceType
 from scenes.battle import (
-    BATTLE_POPUP_FRAME_COUNT, BattleAttackPresentation, BattleAttackStrike, BattleCharacter,
-    BattleMonsterCounter, BattlePhase, BattleScene, BattleTimedPopup, MONSTER_BLINK_FRAME_COUNT,
+    ACTION_MOVE_DISTANCE, ADDITIONAL_EFFECT_MARKER_FRAME_COUNT, BATTLE_POPUP_FRAME_COUNT,
+    COUNTER_STUN_FLASH_FRAME_COUNT, MONSTER_BLINK_FRAME_COUNT, MONSTER_DAMAGE_SPRITE_SOURCE_X,
+    BattleAttackPresentation, BattleAttackStrike, BattleCharacter, BattleCounterStunPresentation,
+    BattleMonsterCounter, BattlePhase, BattleScene, BattleTimedPopup,
 )
+from spell_effect import target_flash_base_rate
 from state import Language
 from text_catalog import TextCatalog
 from tests import test_battle_poison_breath as poison_tests
@@ -64,6 +70,9 @@ class CounterRuleTest(unittest.TestCase):
 class CounterSceneTest(unittest.TestCase):
     def scene(self):
         scene, actor = poison_tests.PoisonBreathSceneTest().scene()
+        scene.spell_effect_renderer = SpellEffectRenderer(
+            ImageResources.__new__(ImageResources), scene.palette_shifter,
+        )
         actor.special_actions = (MonsterSpecialAction.COUNTER,)
         actor.is_front_row = True
         scene.party[0].formation_row = FormationRow.FRONT
@@ -369,18 +378,22 @@ class CounterSceneTest(unittest.TestCase):
         scene._start_timeline_animation.assert_called_once_with()
         scene._show_battle_popup.assert_not_called()
 
-    def test_shield_stuns_on_a_left_hand_miss_without_spending_a_turn(self):
+    def test_shield_reacts_after_the_player_returns_from_a_left_hand_miss(self):
         for condition in ("ready", "sleeping", "confused", "stunned", "dead"):
-            with self.subTest(condition=condition):
+            with self.subTest(condition=condition), patch("scenes.battle.play_se") as sound:
                 scene, defender = self.scene()
                 defender.special_actions = (MonsterSpecialAction.COUNTER_STUN,)
                 if condition == "dead":
                     defender.state.defeat()
                 elif condition != "ready":
                     setattr(defender.state, condition, 1)
+                scene.phase = BattlePhase.ATTACK_PRESENTATION
+                scene._clear_action_motion_state()
                 scene.action_party_index = 0
+                scene.action_offset_x = ACTION_MOVE_DISTANCE
                 scene._action_forward_jump_in_progress = Mock(return_value=False)
                 scene._record_equipped_weapon_action = Mock()
+                scene._begin_monster_death = Mock()
                 scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
                 scene.localizer = Localizer(Language.JAPANESE)
                 font = Mock()
@@ -399,17 +412,56 @@ class CounterSceneTest(unittest.TestCase):
                 self.assertEqual(scene.party[0].hp, hp)
                 self.assertIs(scene._timeline_order, order)
                 self.assertEqual(scene.pending_monster_counters, [])
+                self.assertFalse(scene.battle_popup.visible)
+                if condition == "ready":
+                    with patch("scenes.battle.pyxel.blt") as blt:
+                        scene._draw_stun_icons()
+                    blt.assert_not_called()
+
+                presentation = scene.attack_presentation
+                for _ in range(100):
+                    scene._update_attack_presentation()
+                    if presentation.return_started and presentation.result_complete:
+                        break
+                self.assertTrue(presentation.result_complete)
+                self.assertTrue(presentation.return_started)
+                self.assertIs(scene.phase, BattlePhase.ATTACK_PRESENTATION)
+                self.assertFalse(scene.battle_popup.visible)
+                sound.assert_not_called()
+                for _ in range(100):
+                    scene._update_action_motion()
+                    scene._update_attack_presentation()
+                    if scene.action_party_index is None:
+                        break
+                self.assertIsNone(scene.action_party_index)
                 self.assertEqual(scene.battle_popup.visible, condition == "ready")
                 if condition == "ready":
+                    self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
                     self.assertEqual(scene.action_popup_window.texts[0].text, "アイギスのたて")
                     self.assertEqual(scene.action_popup_window.x, 0)
                     self.assertEqual(scene.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT)
+                    self.assertEqual(scene._party_sprite_source_x(0), MONSTER_DAMAGE_SPRITE_SOURCE_X)
+                    self.assertNotEqual(scene._party_sprite_source_x(1), MONSTER_DAMAGE_SPRITE_SOURCE_X)
+                    with patch.object(scene, "_draw_additional_effect_marker") as marker:
+                        scene._draw_additional_effect_markers()
+                    self.assertIs(marker.call_args.args[0], AdditionalEffect.STUN)
+                    for _ in range(ADDITIONAL_EFFECT_MARKER_FRAME_COUNT - 1):
+                        scene._update_counter_stun_presentation()
+                    scene._complete_current_turn.assert_not_called()
+                    scene._update_counter_stun_presentation()
+                    sound.assert_called_once_with("battle_counter_stun")
+                else:
+                    sound.assert_not_called()
+                if condition == "dead":
+                    scene._begin_monster_death.assert_called_once_with(0)
+                else:
+                    scene._complete_current_turn.assert_called_once_with()
 
     def test_aegis_uses_actual_coverer_and_requires_evasion(self):
         for condition in (
             "miss", "zero_damage_hit", "unequipped", "stunned", "paralyzed", "resistant", "already_stunned",
         ):
-            with self.subTest(condition=condition):
+            with self.subTest(condition=condition), patch("scenes.battle.play_se") as sound:
                 scene, attacker = self.party_counter_scene(learned_retaliate=False)
                 scene.action_popup_window = Mock()
                 defender = scene.party[0]
@@ -434,12 +486,134 @@ class CounterSceneTest(unittest.TestCase):
 
                 self.assertEqual(scene.monster_attack_target_index, 0)
                 self.assertEqual(attacker.state.stunned, condition in ("miss", "already_stunned"))
+                scene._show_battle_popup.assert_not_called()
+                sound.assert_not_called()
+                scene._finish_monster_attack()
                 if condition == "miss":
+                    self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
                     scene._show_battle_popup.assert_called_once_with(
                         "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
                     )
+                    with patch.object(scene, "_draw_additional_effect_marker") as marker:
+                        scene._draw_additional_effect_markers()
+                    self.assertIs(marker.call_args.args[0], AdditionalEffect.STUN)
+                    scene._start_timeline_animation.assert_not_called()
+                    for _ in range(ADDITIONAL_EFFECT_MARKER_FRAME_COUNT):
+                        scene._update_counter_stun_presentation()
+                    sound.assert_called_once_with("battle_counter_stun")
                 else:
                     scene._show_battle_popup.assert_not_called()
+                    sound.assert_not_called()
+                scene._start_timeline_animation.assert_called_once_with()
+
+    def test_aegis_popup_waits_for_both_monster_strikes(self):
+        scene, attacker = self.party_counter_scene(learned_retaliate=False)
+        scene.action_popup_window = Mock()
+        attacker.special_actions = (MonsterSpecialAction.DOUBLE_ATTACK,)
+        member = scene.party[0]
+        member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: load_mock_items()["AEGIS"]})
+        miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=0, hit_value=-1)
+        hit = PhysicalAttackResult(hit=True, damage=1, adjusted_hit=1, hit_value=1)
+
+        with (
+            patch.object(scene, "_resolve_monster_attack", side_effect=((0, miss), (0, hit))),
+            patch("scenes.battle.play_se"),
+        ):
+            scene._begin_standard_monster_attack(attacker, target_indexes=(0,))
+            scene._finish_monster_attack()
+            scene._show_battle_popup.assert_not_called()
+            self.assertEqual(scene.monster_attack_damage, 1)
+            scene._finish_monster_attack()
+
+        self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
+        scene._show_battle_popup.assert_called_once_with(
+            "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
+        )
+
+    def test_aegis_popup_waits_for_charge_to_return(self):
+        sound = self.enterContext(patch("scenes.battle.play_se"))
+        scene, attacker = self.party_counter_scene(learned_retaliate=False)
+        scene.phase = BattlePhase.MONSTER_ACTION
+        scene.monster_action = MonsterAction.CHARGE
+        scene.action_popup_window = Mock()
+        member = scene.party[0]
+        member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: load_mock_items()["AEGIS"]})
+        miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=0, hit_value=-1)
+
+        with patch.object(scene, "_resolve_monster_attack", return_value=(0, miss)):
+            scene._begin_monster_charge(attacker)
+        charge = scene.monster_charge_presentation
+        for _ in range(charge.approach_frame_count):
+            scene._update_monster_charge()
+        self.assertTrue(attacker.state.stunned)
+        scene._show_battle_popup.assert_not_called()
+        sound.assert_not_called()
+        while charge.elapsed_frame < charge.approach_frame_count + charge.return_frame_count - 1:
+            scene._update_monster_charge()
+        scene._show_battle_popup.assert_not_called()
+
+        for _ in range(100):
+            scene._update_monster_charge()
+            if scene.phase is BattlePhase.COUNTER_STUN_PRESENTATION:
+                break
+        self.assertTrue(charge.motion_complete)
+        self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
+        scene._show_battle_popup.assert_called_once_with(
+            "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
+        )
+        sound.assert_called_once_with("battle_counter_stun")
+
+    def test_counter_stun_flashes_only_the_recipient_and_releases_the_palette(self):
+        for target_is_monster in (False, True):
+            with self.subTest(target_is_monster=target_is_monster), patch("scenes.battle.play_se"):
+                scene, _ = self.scene()
+                base_colors = [0x000000, 0xFF0080, 0x4C4C4C, 0x858585, 0xBDBDBD]
+                colors = base_colors.copy()
+                shifted = False
+
+                def remap(*mapping):
+                    nonlocal shifted
+                    shifted = bool(mapping)
+
+                scene.palette_shifter = PaletteShifter(colors, remap)
+                scene.spell_effect_renderer = SpellEffectRenderer(
+                    ImageResources.__new__(ImageResources), scene.palette_shifter,
+                )
+                scene.counter_stun_presentation = BattleCounterStunPresentation(
+                    0, target_is_monster, not target_is_monster,
+                )
+                scene.blinking_monster_index = None
+                scene.character_sprites = object()
+                drawn = []
+                scene._draw_monster_shadow = lambda *_args: drawn.append(("shadow", shifted))
+                scene._draw_monster_image = lambda *_args: drawn.append(("monster", shifted))
+                scene._begin_counter_stun_presentation(Mock())
+                self.assertEqual(colors[len(base_colors):], base_colors)
+
+                midpoint = COUNTER_STUN_FLASH_FRAME_COUNT // 2
+                for _ in range(midpoint):
+                    scene._update_counter_stun_presentation()
+                base_rate = target_flash_base_rate(midpoint, COUNTER_STUN_FLASH_FRAME_COUNT)
+                self.assertEqual(colors[:len(base_colors)], base_colors)
+                self.assertEqual(colors[len(base_colors):], [
+                    mix_color(color, base_rate, 0x858585) for color in base_colors
+                ])
+
+                with patch("scenes.battle.pyxel.blt", side_effect=lambda *_: drawn.append(("ally", shifted))):
+                    scene._draw_party_body(0, 0, 0, 0, 16)
+                    scene._draw_party_body(1, 0, 0, 0, 16)
+                    scene._draw_monsters()
+                self.assertEqual(drawn, [
+                    ("ally", not target_is_monster), ("ally", False),
+                    ("shadow", False), ("monster", target_is_monster),
+                ])
+                self.assertFalse(shifted)
+
+                for _ in range(COUNTER_STUN_FLASH_FRAME_COUNT - midpoint):
+                    scene._update_counter_stun_presentation()
+                self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
+                self.assertFalse(scene.palette_shifter.has_variant(SPELL_EFFECT_FLASH_PALETTE))
+                self.assertEqual(colors, base_colors)
 
 
 class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):

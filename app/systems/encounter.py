@@ -212,10 +212,14 @@ class EncounterSystem:
 
             selected_monsters.extend((selected,) * occurrence)
             selected_keys.add(selected.key)
-            if selected.tribe in UNDEAD_GOBLIN_TRIBES:
+            if (
+                selected.tribe in UNDEAD_GOBLIN_TRIBES
+                or selected.tribe is MonsterTribe.DRAGON
+            ):
                 excluded_tribes.update(HUMAN_MAGE_TRIBES)
             elif selected.tribe in HUMAN_MAGE_TRIBES:
                 excluded_tribes.update(UNDEAD_GOBLIN_TRIBES)
+                excluded_tribes.add(MonsterTribe.DRAGON)
 
             remaining = maximum_monsters - len(selected_monsters)
             if remaining < self._random.randint(1, maximum_monsters):

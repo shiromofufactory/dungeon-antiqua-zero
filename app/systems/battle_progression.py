@@ -449,6 +449,7 @@ class BattleProgression:
             key = member.definition.key
             if key not in eligible:
                 continue
+            multiplier = member.proficiency_gain_multiplier
             for kind, usage in self._weapon_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
                 usage_points = 1 + len(usage.defeated_enemy_keys) + int(usage.critical)
@@ -458,7 +459,7 @@ class BattleProgression:
                     + int(proficiency.aptitude)
                     - proficiency.level
                 )
-                amount = usage_points * level_factor
+                amount = usage_points * level_factor * multiplier
                 proficiency.add_progress(
                     min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
                     level_limit=proficiency_level_limit,
@@ -471,7 +472,7 @@ class BattleProgression:
                     + int(proficiency.aptitude)
                     - proficiency.level
                 )
-                amount = isqrt(usage.total_mp) * level_factor
+                amount = isqrt(usage.total_mp) * level_factor * multiplier
                 proficiency.add_progress(
                     min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
                     level_limit=proficiency_level_limit,

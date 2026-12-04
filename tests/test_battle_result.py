@@ -302,6 +302,35 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertTrue(overlay.update(InputState(confirm=InputButton(triggered=True))))
         self.play_se.assert_not_called()
 
+    def test_shows_x2_under_only_the_wearers_sprite_in_both_proficiency_views(self) -> None:
+        items = load_mock_items()
+        party = create_fixture_party(
+            items, load_mock_skills(), character_keys=("Fiora", "Cerion"),
+        )
+        wearer = party[1]
+        wearer.equipment = wearer.equipment.replaced({EquipmentSlot.ARM: items["ORDEAL RING"]})
+        growth = BattleProgression((EnemyProgressionData(1, 0, 1, 0),)).settle_escape(
+            SaveData(), party,
+        )
+        overlay = BattleResultOverlay(
+            party=party, growth=growth, settings=Settings(), fonts=FontResources(),
+            character_sprites=object(), palette_shifter=self.palette_shifter,
+        )
+        ally_window, wearer_window = overlay.windows
+        initial_label = next(text for text in wearer_window.texts if text.text == "ｘ２")
+        label_x, label_y = wearer_window.text_position(initial_label)
+        self.assertEqual((label_x, label_y + initial_label.baseline_offset), (136, 37))
+        self.assertEqual(tagged_text_width(initial_label.text, wearer_window.font), 16)
+        self.assertNotIn(initial_label.text, [text.text for text in ally_window.texts])
+
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+        overlay.update(InputState(cancel=InputButton(triggered=True)))
+
+        self.assertTrue(overlay.show_proficiency_gains)
+        self.assertIn(initial_label, wearer_window.texts)
+        self.assertNotIn(initial_label.text, [text.text for text in ally_window.texts])
+
     def test_earned_view_shows_the_actual_increase_after_the_mode_cap(self) -> None:
         member = self.party[0]
         mystical = member.proficiency(ProficiencyKind.MYSTIC)

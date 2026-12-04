@@ -90,6 +90,7 @@ from monster_ai import (
     known_party_resistances,
     monster_attack_targets,
     monster_spell_evaluation_order,
+    prefer_monster_attack_targets,
     prefer_monster_support_targets,
     prefer_monster_targets,
     reinforcement_arrives,
@@ -222,6 +223,7 @@ from spell_effect import (
     SpellEffectPlayer,
     SpellScreenFlash,
     load_spell_effects,
+    target_flash_base_rate,
 )
 from systems import (
     BattleGrowthResult,
@@ -277,6 +279,7 @@ BATTLE_WIN_BGM_ID = "da3-win"
 BATTLE_LEVEL_UP_BGM_ID = "da3-lvup"
 BATTLE_HIT_SE_ID = "battle_hit"
 BATTLE_DRAIN_SE_ID = "battle_drain"
+BATTLE_COUNTER_STUN_SE_ID = "battle_counter_stun"
 MONSTER_DRAIN_HEAL_DELAY = 10  # DA2's five frames at 60 fps.
 BATTLE_POISON_BREATH_SE_ID = "battle_poison_breath"
 BATTLE_FIRE_BREATH_SE_ID = "battle_fire_breath"
@@ -309,7 +312,6 @@ ATTACK_BLUNT_SE_ID = "battle_weapon_blunt"
 ATTACK_LIGHT_SE_ID = "battle_weapon_light"
 FADE_ESCAPE_BGM_FADE_FRAME_COUNT = DEFAULT_FADE_FRAME_COUNT
 PARTY_SPRITE_Y = (64, 92, 120, 148, 176)
-PARTY_STATUS_X = 52
 # Reuse the battle's otherwise unused dimmed block, as the former actor pulse did.
 ACTIVE_PARTY_CURSOR_PALETTE = DIMMED_PALETTE
 ACTIVE_PARTY_CURSOR_TARGET_COLOR = 0xFFFFFF
@@ -525,6 +527,8 @@ DEFENSE_DOWN_MARKER_SOURCE_Y = 8
 ADDITIONAL_EFFECT_MARKER_WIDTH = 16
 ADDITIONAL_EFFECT_MARKER_HEIGHT = 8
 ADDITIONAL_EFFECT_MARKER_FRAME_COUNT = CRITICAL_MARKER_FRAME_COUNT
+COUNTER_STUN_FLASH_COLOR = 3
+COUNTER_STUN_FLASH_FRAME_COUNT = 16
 SLEEP_ICON_SOURCE_X = 32
 SLEEP_ICON_SOURCE_Y = 136
 SLEEP_ICON_SIZE = 8
@@ -836,6 +840,7 @@ class BattlePhase(StrEnum):
     COVER_TARGET = "cover_target"
     ACTION_TARGET = "action_target"
     ATTACK_PRESENTATION = "attack_presentation"
+    COUNTER_STUN_PRESENTATION = "counter_stun_presentation"
     FOCUS_PRESENTATION = "focus_presentation"
     HIDE_PRESENTATION = "hide_presentation"
     IDENTIFY_PRESENTATION = "identify_presentation"
@@ -1722,6 +1727,17 @@ class BattleTimedPopup:
         self.frames_remaining = 0
 
 
+@dataclass
+class BattleCounterStunPresentation:
+    """Hold the stun reaction until the triggering attack finishes."""
+
+    target_index: int
+    target_is_monster: bool
+    defender_is_monster: bool
+    resume: Callable[[], None] | None = None
+    elapsed_frame: int = 0
+
+
 def _required_text(record: Mapping[str, object], field: str, label: str) -> str:
     value = record.get(field)
     if not isinstance(value, str) or not value:
@@ -2576,6 +2592,7 @@ class BattleScene:
         self.pending_monster_counters: list[BattleMonsterCounter] = []
         self.pending_party_counter_index: int | None = None
         self.monster_counter: BattleMonsterCounter | None = None
+        self.counter_stun_presentation: BattleCounterStunPresentation | None = None
         self.counter_defeated_turn_actor = False
         self.monster_action: MonsterActionChoice | None = None
         self.monster_charge_presentation: BattleMonsterChargePresentation | None = None
@@ -2723,7 +2740,7 @@ class BattleScene:
         self.party_status_texts: list[tuple[WindowText, WindowText]] = []
 
         for i, visual in enumerate(self.party_visuals):
-            window = windows.create(PARTY_STATUS_X, 16 + i * 7, 7, 5, transparent=True)
+            window = windows.create(52, 16 + i * 7, 7, 5, transparent=True)
             # 現在アクティブなキャラクターは白文字、それ以外は灰色
             c = 5 if i == 0 else 4
             member = visual.member
@@ -2974,6 +2991,9 @@ class BattleScene:
         if self.phase is BattlePhase.ATTACK_PRESENTATION:
             self._update_attack_presentation()
             return
+        if self.phase is BattlePhase.COUNTER_STUN_PRESENTATION:
+            self._update_counter_stun_presentation()
+            return
         if self.phase is BattlePhase.FOCUS_PRESENTATION:
             self._update_focus_presentation()
             return
@@ -3210,6 +3230,7 @@ class BattleScene:
         self.pending_monster_counters = []
         self.pending_party_counter_index = None
         self.monster_counter = None
+        self.counter_stun_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_action = None
         self.monster_charge_presentation = None
@@ -4019,6 +4040,8 @@ class BattleScene:
     def _begin_defeat_message(self) -> None:
         """Stop battle input and show DA2's persistent party-defeat message."""
 
+        if self._begin_counter_stun_presentation(self._begin_defeat_message):
+            return
         self._first_monster_action = None
         self.action_gauge_adjustment = 0.0
         if getattr(self, "knockout_queue", ()):
@@ -4080,6 +4103,7 @@ class BattleScene:
         self.affinity_popups.clear()
         self.pending_party_counter_index = None
         self.pending_monster_counters.clear()
+        self.counter_stun_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_previous_attack_popup = None
         self.monster_drain_presentation = None
@@ -4758,6 +4782,10 @@ class BattleScene:
         if completion is FormationAnimationCompletion.COMPLETE_CURRENT_TURN:
             self._complete_current_turn()
         elif completion is FormationAnimationCompletion.START_TIMELINE:
+            if self._begin_counter_stun_presentation(
+                lambda: self._continue_after_formation(completion),
+            ):
+                return
             if not self._begin_pending_party_counter() and not self._begin_monster_followup():
                 self._start_timeline_animation()
         elif completion is FormationAnimationCompletion.START_TIMELINE_REMOVAL:
@@ -8490,11 +8518,20 @@ class BattleScene:
             not presentation.return_started
             or not presentation.result_complete
             or (
-                (all_strikes_missed or presentation.is_counter)
+                (
+                    all_strikes_missed or presentation.is_counter
+                    or getattr(self, "counter_stun_presentation", None) is not None
+                )
                 and getattr(self, "action_party_index", None) is not None
             )
         ):
             return
+        if not self._begin_counter_stun_presentation(self._finish_attack_presentation):
+            self._finish_attack_presentation()
+
+    def _finish_attack_presentation(self) -> None:
+        presentation = self.attack_presentation
+        assert presentation is not None
         if presentation.is_iai:
             defeated = tuple(
                 index
@@ -8510,6 +8547,7 @@ class BattleScene:
                 self._complete_current_turn()
             return
         target_index = presentation.target_index
+        targets_enemy = presentation.target_side == "enemy"
         target_is_alive = (
             self.monsters[target_index].is_alive
             if targets_enemy
@@ -9042,6 +9080,8 @@ class BattleScene:
         return True
 
     def _complete_current_turn(self) -> None:
+        if self._begin_counter_stun_presentation(self._complete_current_turn):
+            return
         if self._begin_pending_monster_counter() or self._begin_monster_followup():
             return
         self._clear_turn_state()
@@ -10903,8 +10943,18 @@ class BattleScene:
         )
 
     def _preferred_monster_party_targets(
-        self, actor: BattleMonster, indexes: tuple[int, ...],
+        self, actor: BattleMonster, indexes: tuple[int, ...], *, normal_attack: bool = False,
     ) -> tuple[int, ...]:
+        if normal_attack and actor.intelligence in (1, 2):
+            return prefer_monster_attack_targets(
+                indexes, avoid_defending=actor.intelligence == 2,
+                is_sleeping_or_confused=lambda index: bool(
+                    self.party[index].sleeping or self.party[index].confused
+                ),
+                is_armor_broken=lambda index: self.party[index].protection_level < 0,
+                is_defending=lambda index: index in self.defending_party_indexes,
+            )
+
         def is_incapacitated(index: int) -> bool:
             member = self.party[index]
             return not member.confused and bool(member.sleeping or member.paralyzed)
@@ -11597,11 +11647,14 @@ class BattleScene:
         *,
         attack: int,
         constricting: bool = False,
+        normal_attack: bool = False,
     ) -> tuple[int, PhysicalAttackResult]:
         """Resolve one monster physical attack without starting presentation."""
 
         protected_index = random.choice(
-            self._preferred_monster_party_targets(actor, target_indexes)
+            self._preferred_monster_party_targets(
+                actor, target_indexes, normal_attack=normal_attack,
+            )
         )
         target_index = self._covering_member_index(protected_index)
         self.protected_party_index = (
@@ -11717,17 +11770,63 @@ class BattleScene:
             return
         effects = (AdditionalEffect.STUN,)
         if isinstance(attacker, int):
-            applied_effects = self._apply_additional_effects_to_member(attacker, effects)
+            target_index = attacker
+            applied_effects = self._apply_additional_effects_to_member(target_index, effects)
         else:
-            applied_effects = self._apply_additional_effects_to_monster(
-                self._monster_index(attacker), effects,
+            target_index = self._monster_index(attacker)
+            applied_effects = self._apply_additional_effects_to_monster(target_index, effects)
+        if applied_effects:
+            self.counter_stun_presentation = BattleCounterStunPresentation(
+                target_index, isinstance(attacker, BattleMonster), isinstance(defender, BattleMonster),
             )
-        if applied_effects and getattr(self, "action_popup_window", None) is not None:
+
+    def _begin_counter_stun_presentation(self, resume: Callable[[], None]) -> bool:
+        presentation = getattr(self, "counter_stun_presentation", None)
+        if presentation is None:
+            return False
+        presentation.resume = resume
+        self.phase = BattlePhase.COUNTER_STUN_PRESENTATION
+        self._stop_inner_steel_palette()
+        self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
+        self._prepare_counter_stun_flash(presentation.elapsed_frame)
+        play_se(BATTLE_COUNTER_STUN_SE_ID)
+        if getattr(self, "action_popup_window", None) is not None:
             self._show_battle_popup(
                 self.texts.text("battle.attack.counter_stun", self.localizer),
                 BATTLE_POPUP_FRAME_COUNT,
-                align_left=isinstance(defender, BattleMonster),
+                align_left=presentation.defender_is_monster,
             )
+        return True
+
+    def _update_counter_stun_presentation(self) -> None:
+        presentation = self.counter_stun_presentation
+        if presentation is None or presentation.resume is None:
+            raise RuntimeError("counter stun phase requires a started presentation")
+        presentation.elapsed_frame += 1
+        if presentation.elapsed_frame < COUNTER_STUN_FLASH_FRAME_COUNT:
+            self._prepare_counter_stun_flash(presentation.elapsed_frame)
+        elif presentation.elapsed_frame == COUNTER_STUN_FLASH_FRAME_COUNT:
+            self._release_palette_variant(SPELL_EFFECT_FLASH_PALETTE)
+        if presentation.elapsed_frame >= ADDITIONAL_EFFECT_MARKER_FRAME_COUNT:
+            self.counter_stun_presentation = None
+            presentation.resume()
+
+    def _prepare_counter_stun_flash(self, elapsed_frame: int) -> None:
+        self.spell_effect_renderer.prepare_flash_palette(
+            COUNTER_STUN_FLASH_COLOR,
+            target_flash_base_rate(elapsed_frame, COUNTER_STUN_FLASH_FRAME_COUNT),
+        )
+
+    def _counter_stun_party_damage_frame(self, index: int) -> int | None:
+        presentation = getattr(self, "counter_stun_presentation", None)
+        if (
+            self.phase is BattlePhase.COUNTER_STUN_PRESENTATION
+            and presentation is not None
+            and not presentation.target_is_monster
+            and presentation.target_index == index
+        ):
+            return presentation.elapsed_frame
+        return None
 
     def _queue_party_counter(self, party_index: int) -> None:
         """Test the actual recipient of the enemy's first normal strike."""
@@ -11836,6 +11935,9 @@ class BattleScene:
             self._monster_attack_target_indexes(actor) if target_indexes is None else target_indexes,
             attack=actor.combat_stats.attack,
             constricting=constricting,
+            normal_attack=(
+                second_strike or getattr(self, "monster_action", None) is MonsterAction.ATTACK
+            ),
         )
         self.monster_attack_target_index = target_index
         self.monster_attack_damage = result.damage
@@ -12790,6 +12892,19 @@ class BattleScene:
     def _draw_additional_effect_markers(self) -> None:
         """Draw STUN or defense-down text over affected combatants."""
 
+        if getattr(self, "phase", None) is BattlePhase.COUNTER_STUN_PRESENTATION:
+            presentation = self.counter_stun_presentation
+            assert presentation is not None
+            index = presentation.target_index
+            if presentation.target_is_monster:
+                x, y = self._monster_draw_position(index)
+                x += (self.monsters[index].width - ADDITIONAL_EFFECT_MARKER_WIDTH) // 2
+                y += 20
+            else:
+                x, y = self._party_effect_position(index)
+                y -= ADDITIONAL_EFFECT_MARKER_HEIGHT
+            self._draw_additional_effect_marker(AdditionalEffect.STUN, x, y)
+            return
         action = getattr(self, "action_presentation", None)
         if getattr(self, "phase", None) is BattlePhase.ACTION_PRESENTATION and action is not None:
             for index, frame in action.party_stun_marker_frames.items():
@@ -12970,6 +13085,10 @@ class BattleScene:
             if position is None:
                 continue
             x, y = position
+            stun_frame = self._counter_stun_party_damage_frame(index)
+            if stun_frame is not None:
+                shake_index = (stun_frame * DA2_REFERENCE_FPS // FPS) % len(MONSTER_DAMAGE_SHAKE_X)
+                x += MONSTER_DAMAGE_SHAKE_X[shake_index]
             action_presentation = getattr(self, "action_presentation", None)
             if (
                 self.phase is BattlePhase.ACTION_PRESENTATION
@@ -13067,6 +13186,8 @@ class BattleScene:
         phase = getattr(self, "phase", None)
         if phase in (BattlePhase.ACTION_PRESENTATION, BattlePhase.INNER_STEEL_RECOVERY):
             self._draw_spell_effect_target("ally", index, draw_body)
+        elif phase is BattlePhase.COUNTER_STUN_PRESENTATION:
+            self._draw_counter_stun_target(index, draw_body, is_monster=False)
         elif phase in (BattlePhase.COMMAND, BattlePhase.GLOBAL_COMMAND) and index in getattr(
             self, "inner_steel_flashing_indexes", ()
         ):
@@ -13427,6 +13548,8 @@ class BattleScene:
     def _party_sprite_source_x(self, index: int) -> int:
         if self._party_member_is_dead(index):
             return DEAD_SPRITE_SOURCE_X
+        if self._counter_stun_party_damage_frame(index) is not None:
+            return MONSTER_DAMAGE_SPRITE_SOURCE_X
         if self.phase is BattlePhase.VICTORY_SUMMARY and index in getattr(
             self, "victory_returning_party_indexes", ()
         ):
@@ -13917,6 +14040,10 @@ class BattleScene:
                         self._draw_spell_effect_target(
                             "enemy", index, lambda: self._draw_monster_image(monster, x, y),
                         )
+                elif self.phase is BattlePhase.COUNTER_STUN_PRESENTATION:
+                    self._draw_counter_stun_target(
+                        index, lambda: self._draw_monster_image(monster, x, y), is_monster=True,
+                    )
                 elif (
                     self.phase is BattlePhase.TARGET
                     and not monster.is_front_row
@@ -14034,6 +14161,21 @@ class BattleScene:
         for effect in presentation.spell_effects:
             if effect.start_frame <= presentation.elapsed_frame:
                 self.spell_effect_renderer.draw_effect(effect.player)
+
+    def _draw_counter_stun_target(
+        self, index: int, draw_target: Callable[[], None], *, is_monster: bool,
+    ) -> None:
+        presentation = self.counter_stun_presentation
+        if (
+            presentation is not None
+            and presentation.target_is_monster == is_monster
+            and presentation.target_index == index
+            and presentation.elapsed_frame < COUNTER_STUN_FLASH_FRAME_COUNT
+        ):
+            with self.palette_shifter.shifted(SPELL_EFFECT_FLASH_PALETTE):
+                draw_target()
+        else:
+            draw_target()
 
     def _draw_sleeping_icons(self) -> None:
         """Draw DA2's four-pattern sleep marker for every sleeping combatant."""
@@ -14330,8 +14472,13 @@ class BattleScene:
     def _draw_stun_icons(self) -> None:
         """Draw the authored persistent stun icon beside stunned combatants."""
 
+        pending = getattr(self, "counter_stun_presentation", None)
+        if pending is not None and pending.resume is not None:
+            pending = None
         for index, visual in enumerate(getattr(self, "party_visuals", ())):
             if not getattr(visual.member, "stunned", False):
+                continue
+            if pending is not None and not pending.target_is_monster and pending.target_index == index:
                 continue
             position = self._party_condition_icon_position(index, "stunned")
             if position is None:
@@ -14350,6 +14497,8 @@ class BattleScene:
 
         for index, monster in enumerate(getattr(self, "monsters", ())):
             if not monster.is_alive or not monster.state.stunned:
+                continue
+            if pending is not None and pending.target_is_monster and pending.target_index == index:
                 continue
             x, y = self._monster_condition_icon_position(index, "stunned")
             pyxel.blt(
@@ -14416,7 +14565,7 @@ class BattleScene:
         index: int,
         condition: str,
     ) -> tuple[int, int] | None:
-        """Fill the party's four-column condition grid beside the sprite."""
+        """Fill the four-column condition grid to the right of the sprite."""
 
         member = self.party_visuals[index].member
         if not getattr(member, "is_alive", True):
@@ -14433,10 +14582,7 @@ class BattleScene:
             return None
         row, column = divmod(active_fields.index(condition), PARTY_CONDITION_ICON_COLUMNS)
         x, y = position
-        width = min(len(active_fields), PARTY_CONDITION_ICON_COLUMNS) * SLEEP_ICON_SIZE
         start_x = x + PARTY_SPRITE_WIDTH + PARTY_CONDITION_ICON_GAP_X
-        if start_x + width > PARTY_STATUS_X * TEXT_GRID_X:
-            start_x = x - PARTY_CONDITION_ICON_GAP_X - width
         return (
             start_x + column * SLEEP_ICON_SIZE,
             y + PARTY_CONDITION_ICON_OFFSET_Y + row * SLEEP_ICON_SIZE,

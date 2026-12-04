@@ -36,6 +36,15 @@ MIN_EFFECT_OFFSET = -128
 MAX_EFFECT_OFFSET = 128
 
 
+def target_flash_base_rate(elapsed_frame: int, frame_count: int) -> float:
+    """Return the original-color ratio for one cycle of target flashing."""
+
+    if frame_count <= 1:
+        return 1.0
+    progress = elapsed_frame / (frame_count - 1)
+    return 0.6 + math.cos(math.tau * progress) * 0.4
+
+
 class SpellEffectDataError(ValueError):
     """Raised when compiled spell-effect data cannot be interpreted safely."""
 
@@ -321,10 +330,7 @@ class SpellEffectPlayer:
     def flash_base_rate(self) -> float:
         if self.definition.flash_color is None or self.completed:
             return 1.0
-        if self.definition.total_frames <= 1:
-            return 1.0
-        progress = self.elapsed_frame / (self.definition.total_frames - 1)
-        return 0.6 + math.cos(math.tau * progress) * 0.4
+        return target_flash_base_rate(self.elapsed_frame, self.definition.total_frames)
 
     def take_start_sound(self) -> str | None:
         if not self._start_sound_pending:
@@ -398,4 +404,5 @@ __all__ = [
     "SpellEffectPlayer",
     "SpellScreenFlash",
     "load_spell_effects",
+    "target_flash_base_rate",
 ]

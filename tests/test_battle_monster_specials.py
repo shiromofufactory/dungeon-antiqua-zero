@@ -527,12 +527,59 @@ class MonsterRangedAttackTest(unittest.TestCase):
             with self.subTest(front=front), patch("scenes.battle.play_se"):
                 actor = BattleMonster.from_record(record, is_front_row=front)
                 scene.monsters = (actor,)
-                self.assertIs(scene._select_monster_action(actor), MonsterAction.ATTACK)
+                scene.monster_action = scene._select_monster_action(actor)
+                self.assertIs(scene.monster_action, MonsterAction.ATTACK)
                 scene._begin_standard_monster_attack(actor)
                 scene._resolve_monster_attack.assert_called_with(
                     actor, (0, 1), attack=actor.combat_stats.attack, constricting=False,
+                    normal_attack=True,
                 )
                 self.assertEqual(scene.monster_attack_target_index, 1)
+
+
+class MonsterNormalAttackTargetTest(unittest.TestCase):
+    def test_normal_attacks_choose_among_the_highest_priority_targets(self):
+        actor = charge_monster()
+        actor.special_actions = ()
+        scene = BattleScene.__new__(BattleScene)
+        scene.party = tuple(
+            SimpleNamespace(
+                hp=30, is_front_row=True, sleeping=sleeping, confused=confused,
+                protection_level=protection, paralyzed=index == 4,
+                battle_stats=SimpleNamespace(defense=5, evasion=0),
+            )
+            for index, (sleeping, confused, protection) in enumerate(
+                ((0, 0, 0), (0, 0, -1), (2, 0, 0), (0, 2, 0), (0, 0, 0))
+            )
+        )
+        scene._covering_member_index = lambda index: index
+
+        for intelligence, defending, expected in (
+            (0, (), (0, 1, 2, 3, 4)),
+            (1, (2, 3), (2, 3)),
+            (2, (2,), (3,)),
+            (2, (2, 3), (1,)),
+            (2, (1, 2, 3), (0, 4)),
+            (2, (0, 1, 2, 3, 4), (0, 1, 2, 3, 4)),
+            (3, (), (2, 4)),
+        ):
+            for second_strike in (False, True):
+                with self.subTest(
+                    intelligence=intelligence, defending=defending, second_strike=second_strike,
+                ):
+                    actor.intelligence = intelligence
+                    scene.defending_party_indexes = set(defending)
+                    scene.monster_action = None if second_strike else MonsterAction.ATTACK
+                    with (
+                        patch("scenes.battle.random.choice", return_value=expected[0]) as choose,
+                        patch("scenes.battle.random.randint", return_value=0),
+                        patch(
+                            "scenes.battle.resolve_physical_attack",
+                            return_value=SimpleNamespace(hit=True, damage=0),
+                        ),
+                    ):
+                        scene._begin_standard_monster_attack(actor, second_strike=second_strike)
+                    choose.assert_called_once_with(expected)
 
 
 class MonsterDoubleAttackTest(unittest.TestCase):

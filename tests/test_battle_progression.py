@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from tests.game_data_fixtures import load_mock_items
 
+from item import EquipmentSlot
 from member import (
     Member,
     ProficiencyKind,
@@ -618,6 +619,38 @@ class BattleProgressionTest(unittest.TestCase):
                     with self.subTest(kind=kind):
                         proficiency = member.proficiency(kind)
                         self.assertEqual((proficiency.level, proficiency.progress), (2, 95))
+
+    def test_ordeal_ring_doubles_only_the_wearers_gains_before_the_battle_cap(self) -> None:
+        kinds = (ProficiencyKind.SWORD, ProficiencyKind.MYSTIC)
+        for escape, enemy_level, expected in (
+            (False, 4, ((10, 20), (5, 10))),
+            (True, 60, ((100, 100), (61, 100))),
+        ):
+            with self.subTest(escape=escape):
+                wearer = Member.from_record(member_record("Wearer"))
+                ally = Member.from_record(member_record("Ally"))
+                wearer.equipment = wearer.equipment.replaced(
+                    {EquipmentSlot.ARM: self.items["ORDEAL RING"]}
+                )
+                party = (wearer, ally)
+                progression = BattleProgression((EnemyProgressionData(enemy_level, 0, 1, 0),))
+                for member in party:
+                    progression.record_weapon_action(member, (self.sword,), (enemy_level,))
+                    progression.record_spell_use(
+                        member, ProficiencyKind.MYSTIC, (enemy_level,), mp_spent=4,
+                    )
+
+                settle = progression.settle_escape if escape else progression.settle
+                growth = settle(SaveData(), party)
+
+                gains = tuple(
+                    tuple(
+                        after.proficiencies[kind].total - before.proficiencies[kind].total
+                        for kind in kinds
+                    )
+                    for before, after in zip(growth.before, growth.after)
+                )
+                self.assertEqual(gains, expected)
 
     def test_escape_settles_proficiencies_and_mp_without_rewards_or_hp(self) -> None:
         save_data = SaveData(experience=30, gold=40)

@@ -78,6 +78,11 @@ class SpellEffectRenderer:
         self._preview_flash_prepared = screen_flash is not None and base_rate < 1.0
         if not (self._flash_prepared or self._preview_flash_prepared):
             return
+        self.prepare_flash_palette(color_index, base_rate)
+
+    def prepare_flash_palette(self, color_index: int, base_rate: float) -> None:
+        """Mix the reusable palette block toward a base palette color."""
+
         self._palette_shifter.define_mix(
             SPELL_EFFECT_FLASH_PALETTE, base_rate=base_rate,
             target_color=self._flash_rgb(color_index),

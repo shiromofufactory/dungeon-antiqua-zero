@@ -7702,7 +7702,7 @@ class BattleScreenMockTest(unittest.TestCase):
             mock._draw_speed_modifier_icons()
 
         blt.assert_called_once_with(
-            178,
+            206,
             PARTY_SPRITE_Y[0] + 8,
             0,
             SPEED_ICON_SOURCE_X + SPEED_ICON_SIZE,
@@ -7741,7 +7741,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         self.assertEqual(dither.call_args_list, [call(0.5), call(1.0)])
 
-    def test_eight_party_condition_icons_fit_four_columns_and_two_rows(self) -> None:
+    def test_eight_party_condition_icons_fill_four_columns_on_the_right(self) -> None:
         member = SimpleNamespace(
             is_alive=True,
             poisoned=True,
@@ -7771,7 +7771,7 @@ class BattleScreenMockTest(unittest.TestCase):
             (SPEED_ICON_SOURCE_X + 8, SPEED_ICON_NEGATIVE_SOURCE_Y),
             (MAGIC_SHIELD_ICON_SOURCE_X + shield_pattern * 8, MAGIC_SHIELD_ICON_SOURCE_Y),
         )
-        for sprite, grid in (((156, 64), (174, 72)), ((188, 176), (154, 184))):
+        for sprite, grid in (((156, 64), (174, 72)), ((188, 176), (206, 184))):
             with self.subTest(sprite=sprite):
                 mock._party_draw_position.return_value = sprite
                 x, y = grid
@@ -7779,7 +7779,6 @@ class BattleScreenMockTest(unittest.TestCase):
                     (x + column * 8, y + row * 8)
                     for row in range(2) for column in range(4)
                 ]
-                self.assertTrue(all(icon_x + 8 <= 208 for icon_x, _ in positions))
                 for frame in (visible_frame, 0):
                     with (
                         patch("tools.screen_mocks.battle.pyxel.frame_count", frame),

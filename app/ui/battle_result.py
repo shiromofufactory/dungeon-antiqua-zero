@@ -9,7 +9,7 @@ from types import MappingProxyType
 import pyxel
 
 from input import InputAction, InputDevice, InputState
-from localization import LocalizedText, Localizer
+from localization import LocalizedText, Localizer, ascii_to_fullwidth
 from member import EquipmentSlot, Member, ProficiencyKind
 from resources import FontResources, TRANSPARENT_INDEX, play_se
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
@@ -41,6 +41,7 @@ RESULT_CHARACTER_GRID_X = 2
 RESULT_CHARACTER_GRID_Y = 2
 RESULT_CHARACTER_SPRITE_WIDTH = 16
 RESULT_CHARACTER_SPRITE_HEIGHT = 32
+RESULT_MULTIPLIER_GRID_Y = 9
 RESULT_AILMENT_SPRITE_SOURCE_X = 16 * 6
 RESULT_TEXT_GRID_X = 8
 RESULT_NAME_GRID_Y = 2
@@ -317,6 +318,14 @@ class BattleResultOverlay:
             current = self._snapshot(index)
             window.clear_texts()
             self._add_member_heading(window, member)
+            multiplier = member.proficiency_gain_multiplier
+            if multiplier > 1:
+                window.add_text(
+                    ascii_to_fullwidth(f"x{multiplier}"),
+                    RESULT_CHARACTER_GRID_X,
+                    RESULT_MULTIPLIER_GRID_Y,
+                    baseline_offset=1,  # Keep the glyphs clear of the sprite's bottom row.
+                )
             hp_max = pad(current.max_hp, 3)
             if current.max_hp > before.max_hp:
                 hp_max = f"%COL_POSITIVE%{hp_max}%COL_END%"

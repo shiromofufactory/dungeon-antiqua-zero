@@ -2324,8 +2324,8 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                     forecast.enemy_turn(forecast.actors[5])
                 self.assertEqual(6 in forecast.actors, calls)
 
-    def test_int_two_enemy_attack_prefers_sleeping_front_row_member(self):
-        for intelligence, expected in ((1, 0), (2, 1)):
+    def test_int_one_and_two_normal_attacks_prefer_sleeping_front_row_member(self):
+        for intelligence, expected in ((0, 0), (1, 1), (2, 1)):
             with self.subTest(intelligence=intelligence):
                 forecast = BattleForecast(self.snapshot(
                     replace(self.specs[0], front=True),
@@ -2338,6 +2338,26 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                 ):
                     forecast.enemy_turn(forecast.actors[5])
                 self.assertEqual(strike.call_args.args[1].spec.number, expected)
+
+    def test_forecast_normal_attack_prioritizes_status_and_defers_guard_for_int_two(self):
+        confused = replace(self.specs[0], confused=2, defending=True)
+        armor_broken = replace(self.specs[1], protection=-1)
+        ordinary = self.specs[2]
+        for intelligence, expected in ((1, confused), (2, armor_broken)):
+            with self.subTest(intelligence=intelligence):
+                enemy = self.enemy(intelligence=intelligence)
+                forecast = BattleForecast(
+                    self.snapshot(enemy, confused, armor_broken, ordinary, active=5), 0,
+                )
+                actor = forecast.actors[5]
+                with (
+                    patch.object(forecast, "roll", return_value=0.99),
+                    patch.object(forecast, "enemy_physical", return_value=False) as physical,
+                ):
+                    forecast.enemy_turn(actor)
+
+                physical.assert_called_once()
+                self.assertEqual(physical.call_args.args[1].spec.number, expected.number)
 
     def test_enemy_silence_and_ally_spell_blocking_are_forecast(self):
         spell = self.spells["SILENCE"]

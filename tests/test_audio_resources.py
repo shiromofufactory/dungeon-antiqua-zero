@@ -343,10 +343,11 @@ class BgmPlayerTest(unittest.TestCase):
                 self.assertEqual(sound.pcm_paths, [str(se_dir / f"{se_id}.wav")])
                 pyxel.play.assert_called_once_with(SE_CHANNEL, sound)
 
-        pyxel.play.reset_mock()
-        play_se("save_complete", pyxel_api=pyxel)
-
-        pyxel.play.assert_called_once_with(SE_CHANNEL, 6)
+        for se_id, sound in (("save_complete", 6), ("battle_counter_stun", 21)):
+            with self.subTest(se_id=se_id):
+                pyxel.play.reset_mock()
+                play_se(se_id, pyxel_api=pyxel)
+                pyxel.play.assert_called_once_with(SE_CHANNEL, sound)
         self.assertTrue(
             {
                 "alert",

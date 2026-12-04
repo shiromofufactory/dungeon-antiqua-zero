@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from tools._bootstrap import APP_ROOT as _APP_ROOT
+from tests.game_data_fixtures import load_mock_items
 
+from item import EquipmentSlot
 from member import Member, ProficiencyKind
 from systems.spell_progression import (
     apply_menu_spell_proficiency_growth,
@@ -102,6 +103,24 @@ class MenuSpellProgressionTest(unittest.TestCase):
         self.assertEqual((growth.before_total, growth.after_total), (198, 203))
         self.assertEqual((sacred.level, sacred.progress), (2, 3))
         self.assertGreater(self.member.max_mp, 1)
+
+    def test_ordeal_ring_doubles_menu_spell_gain_before_the_proficiency_ceiling(self) -> None:
+        ring = load_mock_items()["ORDEAL RING"]
+        self.member.equipment = self.member.equipment.replaced({EquipmentSlot.ARM: ring})
+        sacred = self.member.proficiency(ProficiencyKind.SACRED)
+        self.member.proficiency(ProficiencyKind.MYSTIC).level = 4
+
+        for level_limit, expected in ((None, 16), (2, 11)):
+            with self.subTest(level_limit=level_limit):
+                sacred.level, sacred.progress = 2, 88
+                growth = apply_menu_spell_proficiency_growth(
+                    self.member,
+                    ProficiencyKind.SACRED,
+                    party=self.party,
+                    mp_spent=4,
+                    proficiency_level_limit=level_limit,
+                )
+                self.assertEqual(growth.applied_amount, expected)
 
     def test_application_limits_mp_growth_to_one_spell_level_step(self) -> None:
         self.member.internal_level = 5

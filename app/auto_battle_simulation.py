@@ -92,7 +92,8 @@ if __package__:
         monster_action_candidates, monster_attack_targets,
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
-        prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
+        prefer_monster_attack_targets, prefer_monster_support_targets,
+        prefer_monster_targets, rotate_monster_action,
     )
     from .resistance import ResistanceType
     from .spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -184,7 +185,8 @@ else:
         monster_action_candidates, monster_attack_targets,
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
-        prefer_monster_support_targets, prefer_monster_targets, rotate_monster_action,
+        prefer_monster_attack_targets, prefer_monster_support_targets,
+        prefer_monster_targets, rotate_monster_action,
     )
     from resistance import ResistanceType
     from spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -2074,8 +2076,18 @@ class BattleForecast:
             enemy.front = slot >= 2 or not front_slot_occupied
 
     def preferred_monster_party_targets(
-        self, actor: ForecastActor, indexes: tuple[int, ...],
+        self, actor: ForecastActor, indexes: tuple[int, ...], *, normal_attack: bool = False,
     ) -> tuple[int, ...]:
+        if normal_attack and actor.spec.intelligence in (1, 2):
+            return prefer_monster_attack_targets(
+                indexes, avoid_defending=actor.spec.intelligence == 2,
+                is_sleeping_or_confused=lambda index: bool(
+                    self.actors[index].sleeping or self.actors[index].confused
+                ),
+                is_armor_broken=lambda index: self.actors[index].protection < 0,
+                is_defending=lambda index: self.actors[index].defending,
+            )
+
         def is_incapacitated(index: int) -> bool:
             target = self.actors[index]
             return not target.confused and bool(target.sleeping or target.paralyzed)
@@ -2100,6 +2112,7 @@ class BattleForecast:
     ):
         indexes = self.preferred_monster_party_targets(
             actor, tuple(target.spec.number for target in targets),
+            normal_attack=not (charged or constricting),
         )
         protected = indexes[int(self.roll(actor, 0, 1 + roll_offset) * len(indexes))]
         target = self.covering(protected)

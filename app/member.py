@@ -1766,6 +1766,12 @@ class Member:
             raise TypeError("kind must be a ProficiencyKind")
         return self.proficiencies[kind]
 
+    @property
+    def proficiency_gain_multiplier(self) -> int:
+        """Return the multiplier granted by current equipment."""
+
+        return 2 if self.equipment.has_special(ItemSpecial.GAIN_TWICE) else 1
+
     def awaken(self) -> None:
         """Apply awakening while retaining current levels and progress."""
 

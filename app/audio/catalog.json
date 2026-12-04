@@ -13,6 +13,9 @@
     "battle_drain": {
       "sound": 51
     },
+    "battle_counter_stun": {
+      "sound": 21
+    },
     "battle_poison_breath": {
       "sound": 13
     },
