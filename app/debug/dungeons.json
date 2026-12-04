@@ -452,6 +452,11 @@
           }
         },
         {
+          "id": "simple_event_343f95ffb0ae4935af05f99e47bea47b",
+          "type": "simple_event",
+          "event_id": "dry_run.event_30"
+        },
+        {
           "id": "random_encounter_e4cbc459592446208b0249baf737ad81",
           "type": "random_encounter",
           "count": 5,
@@ -562,6 +567,11 @@
             "type": "item",
             "item_key": "MANA DROP"
           }
+        },
+        {
+          "id": "simple_event_824d68d0569049c08809c8bf858c0b59",
+          "type": "simple_event",
+          "event_id": "dry_run.event_29"
         },
         {
           "id": "random_encounter_c128bbdf40534126ab5576b1336ecd29",
@@ -1114,6 +1124,11 @@
             "type": "item",
             "item_key": "SNAKE CAP"
           }
+        },
+        {
+          "id": "simple_event_11c5bc72dd914168bf1554e224e7ca64",
+          "type": "simple_event",
+          "event_id": "dry_run.event_28"
         },
         {
           "id": "random_encounter_56fb973ce1d44a61810780355bd9b67d",

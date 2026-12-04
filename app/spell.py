@@ -9,6 +9,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 if __package__ == "":
+    from event_flags import SEALED_SPELL_KEYS
     from localization import (
         LocalizedText,
         Localizer,
@@ -19,6 +20,7 @@ if __package__ == "":
     from monster import MonsterTribe
     from resistance import ResistanceType, TOLERANCE_CHARACTER_MAP
 else:
+    from .event_flags import SEALED_SPELL_KEYS
     from .localization import (
         LocalizedText,
         Localizer,
@@ -74,6 +76,7 @@ class SpellAction(StrEnum):
     TELEPORT = "TELEPORT"
 
 
+ULTIMATE_SPELL_LEVEL = 9
 SPELL_PROFICIENCY_BY_TYPE = MappingProxyType(
     {
         SpellType.MYSTIC: ProficiencyKind.MYSTIC,
@@ -306,6 +309,8 @@ class Spell:
             return False
         proficiency = member.proficiency(SPELL_PROFICIENCY_BY_TYPE[self.type])
         if self.level == 0:
+            if self.key in SEALED_SPELL_KEYS and proficiency.level != ULTIMATE_SPELL_LEVEL:
+                return False
             return bool(proficiency.aptitude) and self.key in event_spell_keys
         return self.level <= proficiency.level
 

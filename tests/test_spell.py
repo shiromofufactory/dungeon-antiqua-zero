@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import unittest
 
 from tests.game_data_fixtures import (
@@ -17,7 +18,7 @@ from event_flags import (
 )
 from localization import Localizer
 from resistance import ResistanceType
-from spell import Spell, SpellAction, SpellDataError, SpellType
+from spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellDataError, SpellType
 from state import Language
 
 
@@ -67,13 +68,14 @@ class SpellTest(unittest.TestCase):
 
     def test_level_zero_requires_explicit_event_acquisition(self) -> None:
         fiora = self.party[0]
-        teleport = self.spells["TELEPORT"]
+        event_spell = replace(self.spells["FIRE1"], level=0)
 
-        self.assertFalse(teleport.is_learned_by(fiora))
-        self.assertTrue(teleport.is_learned_by(fiora, {"TELEPORT"}))
+        self.assertFalse(event_spell.is_learned_by(fiora))
+        self.assertTrue(event_spell.is_learned_by(fiora, {event_spell.key}))
 
-    def test_each_seal_only_unlocks_its_own_spell_for_eligible_members(self) -> None:
+    def test_ultimate_spells_require_their_own_seal_and_spell_level_nine(self) -> None:
         fiora, cerion, _alvan, _elika, ragna, _dain = self.party
+        fiora.awaken()
         cases = (
             (TELEPORT_UNSEALED, "TELEPORT", fiora, ragna),
             (REVIVE2_UNSEALED, "REVIVE2", cerion, fiora),
@@ -82,10 +84,17 @@ class SpellTest(unittest.TestCase):
         for flag_id, spell_key, eligible, ineligible in cases:
             with self.subTest(flag_id=flag_id):
                 keys = unlocked_event_spell_keys({flag_id})
+                spell = self.spells[spell_key]
+                proficiency = eligible.proficiency(SPELL_PROFICIENCY_BY_TYPE[spell.type])
 
                 self.assertEqual(keys, {spell_key})
-                self.assertTrue(self.spells[spell_key].is_learned_by(eligible, keys))
-                self.assertFalse(self.spells[spell_key].is_learned_by(ineligible, keys))
+                proficiency.level, proficiency.progress = 8, 99
+                self.assertFalse(spell.is_learned_by(eligible, keys))
+                proficiency.add_progress(1)
+                self.assertEqual(proficiency.level, 9)
+                self.assertFalse(spell.is_learned_by(eligible, self.spells.keys() - keys))
+                self.assertTrue(spell.is_learned_by(eligible, keys))
+                self.assertFalse(spell.is_learned_by(ineligible, keys))
 
     def test_item_effect_records_are_not_member_spells(self) -> None:
         self.assertFalse(self.spells["POTION"].is_learned_by(self.party[0]))

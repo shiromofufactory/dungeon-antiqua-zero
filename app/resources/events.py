@@ -90,6 +90,17 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
         )
     if condition_type == "any_member_dead":
         return set(value) == {"type"}
+    if condition_type == "any_member_spell_level_9":
+        # Spell imports Member, whose text catalog loads the resources package.
+        if __package__ == "resources":
+            from spell import SPELL_PROFICIENCY_BY_TYPE
+        else:
+            from ..spell import SPELL_PROFICIENCY_BY_TYPE
+        return (
+            set(value) == {"type", "spell_type"}
+            and isinstance(value.get("spell_type"), str)
+            and value["spell_type"] in SPELL_PROFICIENCY_BY_TYPE
+        )
     if condition_type in ("flag_set", "flag_not_set"):
         return set(value) == {"type", "flag_id"} and isinstance(
             value.get("flag_id"), str

@@ -53,6 +53,7 @@ const COMMAND_OPTIONS = isPlaythrough
   ]
   : FIELD_COMMAND_OPTIONS;
 const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
+const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"};
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
@@ -805,6 +806,8 @@ function renderCondition(condition, commandPath, path) {
     fields = field("メンバー", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], condition.character_key)}</select>`);
   } else if (type === "party_size_below") {
     fields = field("人数（n）", `<input type="number" min="1" step="1" value="${esc(condition.count)}" ${attr("count")}>`);
+  } else if (type === "any_member_spell_level_9") {
+    fields = field("系統", `<select ${attr("spell_type")}>${options(Object.keys(SPELL_TYPE_LABELS), condition.spell_type, undefined, (value) => SPELL_TYPE_LABELS[value] || value)}</select>`);
   } else if (type === "item_at_least") {
     fields = field("アイテム", `<select ${attr("item_key")}>${options(state.catalogs.item_keys || [], condition.item_key)}</select>`)
       + field("個数", `<input type="number" min="1" value="${Number(condition.quantity) || 1}" ${attr("quantity")}>`);
@@ -818,6 +821,7 @@ function renderCondition(condition, commandPath, path) {
   const types = [
     ["flag_set"], ["flag_not_set"], ["member_in_party"],
     ["party_size_below", "パーティの人数がn人未満"], ["any_member_dead", "誰かが死亡状態のとき"],
+    ["any_member_spell_level_9", "呪文レベルが9のメンバーがいる"],
     ["item_at_least"], ["launch_mode", "起動モード"], ["all"], ["any"], ["not"],
   ];
   const typeOptions = types.map(([value, label = value]) => `<option value="${value}" ${value === type ? "selected" : ""}>${label}</option>`).join("");
@@ -1151,6 +1155,7 @@ function addEvent(linkToPendingActor = false) {
 function defaultCondition(type = "flag_set") {
   if (type === "launch_mode") return {type, mode: isPlaythrough ? "playthrough" : "normal"};
   if (type === "any_member_dead") return {type};
+  if (type === "any_member_spell_level_9") return {type, spell_type: "mystic"};
   if (type === "flag_set" || type === "flag_not_set") return {type, flag_id: fullFlags()[0] || ""};
   if (type === "member_in_party") return {type, character_key: state.catalogs.character_keys?.[0] || ""};
   if (type === "party_size_below") return {type, count: 2};

@@ -1811,6 +1811,7 @@ BattleSceneは出場中の味方と味方の交代演出を所有し、同じ敵
 `SaveData.event_flags` に保存する。覚醒は `systems/event_progression.py` のフラグ設定時に
 Memberへ反映し、ロード時は同フラグに対応する適性を使ってMemberを復元する。
 封印呪文はフラグから解放済みの呪文キーを取得し、各利用箇所の `Spell.is_learned_by()` へ渡す。
+解放済みかどうかと術者本人の対応系統がレベル9かどうかは、`Spell.is_learned_by()` で判定する。
 
 Sceneはトリガー検出、EventRunnerは条件評価とコマンド進行、既存のDomain Model／Systemは
 状態変更、Overlayはメッセージなどの入力待ちを担当する。RunnerはUIや具体的Sceneを直接参照せず、

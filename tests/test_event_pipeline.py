@@ -350,6 +350,31 @@ class EventPipelineTest(unittest.TestCase):
                 with self.assertRaises(EventResourceError):
                     EventCatalog.from_document(compiled)
 
+    def test_level_nine_spell_condition_requires_one_spell_school(self) -> None:
+        source = sample_source()
+        branch = source["events"][0]["commands"][0]
+        condition = {"type": "any_member_spell_level_9"}
+        for spell_type in ("mystic", "sacred", "nether"):
+            with self.subTest(spell_type=spell_type):
+                branch["condition"] = {**condition, "spell_type": spell_type}
+                compiled = compile_event_sources({"sample": source}, **CATALOGS)
+                catalog = EventCatalog.from_document(compiled)
+                self.assertEqual(catalog.event("sample.greeting").commands[0]["condition"], branch["condition"])
+
+        for invalid, code in (
+            (condition, "invalid_spell_type"),
+            *(({**condition, "spell_type": value}, "invalid_spell_type")
+              for value in (None, True, 9, [], {}, "item", "MYSTIC")),
+            ({**condition, "spell_type": "mystic", "level": 8}, "unknown_field"),
+        ):
+            with self.subTest(condition=invalid):
+                branch["condition"] = invalid
+                diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual([item.code for item in diagnostics], [code])
+                compiled["events"]["sample.greeting"]["commands"][0]["condition"] = invalid
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
+
     def test_bgm_stop_compiles_in_both_contexts_and_rejects_extra_fields(self) -> None:
         source = sample_source()
         source["events"][0]["commands"] = [{"command": "stop_bgm"}]

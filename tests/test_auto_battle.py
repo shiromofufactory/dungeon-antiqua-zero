@@ -46,7 +46,7 @@ from event_flags import (
     TELEPORT_UNSEALED,
 )
 from item import AdditionalEffect
-from member import EquipmentSlot
+from member import EquipmentSlot, ProficiencyKind
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, MonsterSpellAction
 from resistance import ResistanceType
@@ -2588,10 +2588,11 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
             setattr(scene, name, {})
         scene._party_member_is_front_row = Mock(return_value=True)
 
-        for flag_id, spell_key, member_index in (
-            (TELEPORT_UNSEALED, "TELEPORT", 0),
-            (ABYSS_NOVA_UNSEALED, "ABYSS NOVA", 0),
-            (REVIVE2_UNSEALED, "REVIVE2", 1),
+        scene.party[0].awaken()
+        for flag_id, spell_key, member_index, kind in (
+            (TELEPORT_UNSEALED, "TELEPORT", 0, ProficiencyKind.MYSTIC),
+            (ABYSS_NOVA_UNSEALED, "ABYSS NOVA", 0, ProficiencyKind.NETHER),
+            (REVIVE2_UNSEALED, "REVIVE2", 1, ProficiencyKind.SACRED),
         ):
             with self.subTest(flag_id=flag_id):
                 spell = self.spells[spell_key]
@@ -2600,11 +2601,18 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                     TimelineEntry(scene.party_visuals[member_index], 15, 64),
                     TimelineEntry(scene.monsters[0], 10, 20),
                 ))
+                proficiency = scene.party[member_index].proficiency(kind)
+                proficiency.level, proficiency.progress = 9, 0
                 scene.save_data.event_flags.clear()
                 self.assertNotIn(spell, scene._active_member_spell_candidates())
                 self.assertNotIn(spell, scene._auto_battle_snapshot().combatants[member_index].spells)
 
                 scene.save_data.event_flags.add(flag_id)
+                proficiency.level, proficiency.progress = 8, 99
+                self.assertNotIn(spell, scene._active_member_spell_candidates())
+                self.assertNotIn(spell, scene._auto_battle_snapshot().combatants[member_index].spells)
+
+                proficiency.add_progress(1)
                 self.assertIn(spell, scene._active_member_spell_candidates())
                 self.assertIn(spell, scene._auto_battle_snapshot().combatants[member_index].spells)
 

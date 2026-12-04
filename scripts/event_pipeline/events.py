@@ -16,6 +16,7 @@ from app.resources.events import (
     SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands, simple_message_is_valid, valid_monster_level,
 )
 from app.skill import EVENT_SKILL_CHARACTER_KEYS
+from app.spell import SPELL_PROFICIENCY_BY_TYPE
 from app.state import LaunchMode, valid_party_member_limit, valid_sub_pc_limit_delta
 
 
@@ -145,6 +146,11 @@ def _validate_condition(
             _diagnostic(diagnostics, "error", "invalid_launch_mode", f"{path}.mode", "登録済みの起動モードを選択してください。")
     elif condition_type == "any_member_dead":
         _known_fields(value, {"type"}, diagnostics, path)
+    elif condition_type == "any_member_spell_level_9":
+        _known_fields(value, {"type", "spell_type"}, diagnostics, path)
+        spell_type = value.get("spell_type")
+        if not isinstance(spell_type, str) or spell_type not in SPELL_PROFICIENCY_BY_TYPE:
+            _diagnostic(diagnostics, "error", "invalid_spell_type", f"{path}.spell_type", "呪文の系統は理術・聖術・冥術から選択してください。")
     elif condition_type in ("flag_set", "flag_not_set"):
         _known_fields(value, {"type", "flag_id"}, diagnostics, path)
         flag_id = value.get("flag_id")

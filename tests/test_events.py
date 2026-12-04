@@ -1109,6 +1109,40 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(runner.advance(), MessageEffect("sample.room"))
         self.assertIs(self.party.character_states["Alvan"], alvan)
 
+    def test_level_nine_spell_branch_checks_only_the_selected_school_in_the_current_party(self) -> None:
+        schools = (ProficiencyKind.MYSTIC, ProficiencyKind.SACRED, ProficiencyKind.NETHER)
+        records = (*self.records, *(character_record(key, "NPC") for key in ("A", "B", "C", "D")), {
+            **character_record("Caster", "NPC"), **{kind.value: 2 for kind in schools},
+        })
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={},
+            active_party=self.party.active_party,
+        )
+        for key in ("A", "B", "C", "D", "Caster"):
+            self.party.join(key)
+        caster = self.party.active_party[5]
+        caster.hp = 0
+
+        for spell_type, kind in zip(("mystic", "sacred", "nether"), schools):
+            with self.subTest(spell_type=spell_type):
+                proficiency = caster.proficiency(kind)
+                proficiency.level, proficiency.progress = 8, 99
+                branch = {
+                    "command": "branch",
+                    "condition": {"type": "any_member_spell_level_9", "spell_type": spell_type},
+                    "then": [{"command": "message", "message_id": "sample.ready"}],
+                    "else": [{"command": "message", "message_id": "sample.locked"}],
+                }
+                self.assertEqual(self.runner([branch]).advance(), MessageEffect("sample.locked"))
+                proficiency.add_progress(1)
+                for context in EventContext:
+                    runner = self.runner([branch])
+                    runner.context = context
+                    self.assertEqual(runner.advance(), MessageEffect("sample.ready"))
+
+        self.party.leave("Caster")
+        self.assertEqual(self.runner([branch]).advance(), MessageEffect("sample.locked"))
+
     def test_death_condition_rechecks_health_after_event_recovery(self) -> None:
         self.party.join("Alvan")
         self.party.active_party[1].hp = 0

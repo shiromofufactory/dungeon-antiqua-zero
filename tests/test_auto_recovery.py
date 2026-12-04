@@ -55,18 +55,25 @@ class AutoRecoveryTest(unittest.TestCase):
     def setUp(self) -> None:
         self.party = load_mock_party(self.items, self.skills)
 
-    def test_auto_recovery_can_cast_revive2_after_its_seal_is_unlocked(self) -> None:
+    def test_auto_recovery_requires_an_unlocked_revive2_and_sacred_level_nine(self) -> None:
         fiora, cerion = self.party[:2]
         fiora.hp = 0
         revive = self.spells["REVIVE2"]
         cerion.mp = revive.mp
         sacred = cerion.proficiency(ProficiencyKind.SACRED)
-        sacred.level, sacred.progress = 1, 0
         cerion.proficiency(ProficiencyKind.SPEAR).level = 9
         inventory = InventorySystem(self.items)
+        spells = {revive.key: revive}
+        config = AutoRecoveryConfig(60, AutoRecoveryMethod.ITEMS_SPELLS)
+        sacred.level, sacred.progress = 8, 99
+        self.assertIsNone(next_recovery_step(
+            (fiora, cerion), spells, inventory, config, event_spell_keys={revive.key},
+        ))
+        sacred.add_progress(1)
+        self.assertIsNone(next_recovery_step((fiora, cerion), spells, inventory, config))
         with patch("ui.auto_recovery.play_se"), patch("ui.window.pyxel"):
             overlay = AutoRecoveryOverlay(
-                party=(fiora, cerion), spells={"REVIVE2": revive}, items=self.items,
+                party=(fiora, cerion), spells=spells, items=self.items,
                 inventory=inventory, save_data=SaveData(event_flags={REVIVE2_UNSEALED}),
                 settings=Settings(), texts=self.texts, fonts=FontResources(),
                 faces=Mock(), palette_shifter=Mock(),
@@ -77,7 +84,7 @@ class AutoRecoveryTest(unittest.TestCase):
         self.assertGreater(fiora.hp, 0)
         self.assertEqual(fiora.hp, fiora.max_hp)
         self.assertEqual(cerion.mp, 0)
-        self.assertEqual((sacred.level, sacred.progress), (1, 40))
+        self.assertEqual((sacred.level, sacred.progress), (9, 8))
 
     def test_threshold_is_strict_and_includes_reserve(self) -> None:
         reserve = self.party[5]

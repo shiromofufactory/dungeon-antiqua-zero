@@ -586,7 +586,10 @@ class SpellMenuTest(unittest.TestCase):
             on_field_teleport=teleport,
         )
         spell = mock.spells["TELEPORT"]
+        mock.member.awaken()
         proficiency = mock.member.proficiency(ProficiencyKind.MYSTIC)
+        proficiency.level = 9
+        mock._build_windows()
         initial_mp = mock.member.mp
         initial_progress = proficiency.progress
 
@@ -610,6 +613,9 @@ class SpellMenuTest(unittest.TestCase):
             teleport_targets=(TeleportTarget("sample_town", "サンプルの町"),),
             on_field_teleport=Mock(return_value=True),
         )
+        mock.member.awaken()
+        mock.member.proficiency(ProficiencyKind.MYSTIC).level = 9
+        mock._build_windows()
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.spell_cursor.select_key("TELEPORT")
         mock.update(InputState(confirm=InputButton(True, True)))
@@ -647,12 +653,12 @@ class SpellMenuTest(unittest.TestCase):
         play_se: Mock,
     ) -> None:
         cases = (
-            ("REVIVE1", 25, (), 12, False),
-            ("REVIVE1", 25, (), 12, True),
-            ("REVIVE2", 100, {"REVIVE2"}, 16, False),
-            ("REVIVE2", 100, {"REVIVE2"}, 16, True),
+            ("REVIVE1", 25, (), 5, 12, False),
+            ("REVIVE1", 25, (), 5, 12, True),
+            ("REVIVE2", 100, {"REVIVE2"}, 9, 0, False),
+            ("REVIVE2", 100, {"REVIVE2"}, 9, 0, True),
         )
-        for spell_key, percentage, event_spell_keys, expected_growth, boosted in cases:
+        for spell_key, percentage, event_spell_keys, level, expected_growth, boosted in cases:
             with self.subTest(spell_key=spell_key, boosted=boosted):
                 mock = SpellMenuHarness(
                     member_index=1,
@@ -660,7 +666,7 @@ class SpellMenuTest(unittest.TestCase):
                     party_magic_boosted=boosted,
                 )
                 sacred = mock.member.proficiency(ProficiencyKind.SACRED)
-                sacred.level, sacred.progress = 5, 0
+                sacred.level, sacred.progress = level, 0
                 mock.member.proficiency(ProficiencyKind.SPEAR).level = 7
                 mock.member.mp = max(mock.member.mp, mock.spells[spell_key].mp)
                 mock._build_windows()
@@ -686,7 +692,7 @@ class SpellMenuTest(unittest.TestCase):
                 self.assertEqual(target.hp, expected_hp)
                 self.assertFalse(target.stunned)
                 self.assertEqual(mock.member.mp, initial_mp - mock.spells[spell_key].mp)
-                self.assertEqual((sacred.level, sacred.progress), (5, expected_growth))
+                self.assertEqual((sacred.level, sacred.progress), (level, expected_growth))
 
         random_value.assert_not_called()
         self.assertEqual(play_se.call_count, len(cases))
@@ -772,21 +778,19 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(mock.spell_cursor.draw.call_count, 2)
         mock.member_cursor.draw.assert_called_once_with()
 
-    def test_level_zero_spell_appears_only_when_event_key_is_supplied(self) -> None:
-        without_event = SpellMenuHarness()
-        with_event = SpellMenuHarness(event_spell_keys={"TELEPORT"})
-        level_zero_y = SPELL_FIRST_Y + 9 * SPELL_ROW_HEIGHT
-
-        self.assertNotIn(
-            "TELEPORT",
-            [target.key for target in without_event.spell_cursor.targets],
-        )
-        teleport = next(
-            target
-            for target in with_event.spell_cursor.targets
-            if target.key == "TELEPORT"
-        )
-        self.assertEqual((teleport.x, teleport.y), (SPELL_CURSOR_X[0], level_zero_y))
+    def test_teleport_appears_in_event_row_with_matching_flag_and_level(self) -> None:
+        for keys, level in (((), 9), ({"TELEPORT"}, 8), ({"TELEPORT"}, 9)):
+            with self.subTest(keys=keys, level=level):
+                mock = SpellMenuHarness(event_spell_keys=keys)
+                mock.member.awaken()
+                mock.member.proficiency(ProficiencyKind.MYSTIC).level = level
+                mock._build_windows()
+                positions = [
+                    (target.x, target.y) for target in mock.spell_cursor.targets
+                    if target.key == "TELEPORT"
+                ]
+                expected = [(SPELL_CURSOR_X[0], SPELL_FIRST_Y + 9 * SPELL_ROW_HEIGHT)]
+                self.assertEqual(positions, expected if keys and level == 9 else [])
 
     def test_member_without_spell_aptitude_has_no_cursor_selection(self) -> None:
         mock = SpellMenuHarness(member_index=4)

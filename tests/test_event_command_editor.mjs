@@ -648,6 +648,32 @@ test('party size condition edits and saves a numeric threshold with undo and red
   assert.equal(condition().count, 6);
 });
 
+test('level nine spell condition selects and saves each school with undo and redo', () => {
+  const { context, handlers } = editor();
+  context.addDefaultCommand('');
+  context.changeCommandType('0', 'branch');
+  const editCondition = (field, value) => handlers.get('change')({ target: {
+    dataset: { condCommand: '0', condPath: 'condition', condField: field }, value,
+  } });
+  const condition = () => JSON.parse(context.requestBody()).data.events[0].commands[0].condition;
+
+  editCondition('type', 'any_member_spell_level_9');
+  assert.deepEqual(condition(), { type: 'any_member_spell_level_9', spell_type: 'mystic' });
+  const html = context.renderCondition(condition(), '0', 'condition');
+  assert.match(html, /value="any_member_spell_level_9" selected>呪文レベルが9のメンバーがいる<\/option>/);
+  assert.match(html, /data-cond-field="spell_type"/);
+  assert.match(html, /value="mystic" selected>理術<\/option>/);
+  for (const [spellType, label] of [['sacred', '聖術'], ['nether', '冥術']]) {
+    assert.match(html, new RegExp(`value="${spellType}"[^>]*>${label}</option>`));
+    editCondition('spell_type', spellType);
+    assert.deepEqual(condition(), { type: 'any_member_spell_level_9', spell_type: spellType });
+  }
+  context.undo();
+  assert.equal(condition().spell_type, 'sacred');
+  context.redo();
+  assert.equal(condition().spell_type, 'nether');
+});
+
 test('launch mode condition edits all four modes and supports undo and redo', () => {
   const { context, handlers } = editor();
   context.addDefaultCommand('');

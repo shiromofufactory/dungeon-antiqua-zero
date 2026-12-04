@@ -26,6 +26,7 @@ _SPELL_KEY_BY_FLAG = {
     REVIVE2_UNSEALED: "REVIVE2",
     ABYSS_NOVA_UNSEALED: "ABYSS NOVA",
 }
+SEALED_SPELL_KEYS = frozenset(_SPELL_KEY_BY_FLAG.values())
 
 
 def unlocked_event_spell_keys(event_flags: Collection[str]) -> frozenset[str]:

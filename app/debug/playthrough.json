@@ -2436,6 +2436,198 @@
           "else": []
         }
       ]
+    },
+    {
+      "id": "dry_run.event_28",
+      "name": "峠の道 理術の究極魔法",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "progress.teleport_unsealed"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "any_member_spell_level_9",
+                "spell_type": "mystic"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法の封印を",
+                    "守る精霊と戦います"
+                  ]
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_22"
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.teleport_unsealed"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法を解放した！"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法が封印されている",
+                    "しかし、資格を満たしていません"
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_29",
+      "name": "大雪原 聖術の究極魔法",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "progress.revive2_unsealed"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "any_member_spell_level_9",
+                "spell_type": "sacred"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "聖術の究極魔法の封印を",
+                    "守る精霊と戦います"
+                  ]
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_24"
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.revive2_unsealed"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "聖術の究極魔法を解放した！"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "聖術の究極魔法が封印されている",
+                    "しかし、資格を満たしていません"
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_30",
+      "name": "漆黒の森 冥術の究極魔法",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "progress.abyss_nova_unsealed"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "any_member_spell_level_9",
+                "spell_type": "nether"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "冥術の究極魔法の封印を",
+                    "守る精霊と戦います"
+                  ]
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_23"
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.abyss_nova_unsealed"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "冥術の究極魔法を解放した！"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "冥術の究極魔法が封印されている",
+                    "しかし、資格を満たしていません"
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
     }
   ]
 }

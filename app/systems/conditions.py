@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Mapping
 
 if __package__ == "systems":
+    from spell import SPELL_PROFICIENCY_BY_TYPE, ULTIMATE_SPELL_LEVEL
     from state import LaunchMode, SaveData
 else:
+    from ..spell import SPELL_PROFICIENCY_BY_TYPE, ULTIMATE_SPELL_LEVEL
     from ..state import LaunchMode, SaveData
 
 from .inventory import InventorySystem
@@ -33,6 +35,12 @@ def evaluate_condition(
         return len(party.active_party) < int(condition["count"])
     if condition_type == "any_member_dead":
         return any(member.is_dead for member in party.active_party)
+    if condition_type == "any_member_spell_level_9":
+        kind = SPELL_PROFICIENCY_BY_TYPE[condition["spell_type"]]
+        return any(
+            member.proficiency(kind).level == ULTIMATE_SPELL_LEVEL
+            for member in party.active_party
+        )
     if condition_type == "item_at_least":
         return inventory.quantity(str(condition["item_key"])) >= int(condition["quantity"])
     if condition_type in ("all", "any"):

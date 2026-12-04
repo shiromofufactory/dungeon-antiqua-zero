@@ -147,6 +147,9 @@
     },
     "spell_heavengate": {
       "sound": 27
+    },
+    "spell_punish": {
+      "sound": 17
     }
   }
 }
