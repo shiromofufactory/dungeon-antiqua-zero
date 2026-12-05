@@ -31,6 +31,7 @@ from app.resources.maps import (
 )
 from app.systems import (
     ENCOUNTER_THRESHOLD,
+    EncounterAdvance,
     EncounterFormation,
     EncounterGenerationError,
     EncounterSystem,
@@ -325,6 +326,23 @@ class EncounterSystemTest(unittest.TestCase):
         self.assertEqual(triggered.count, 0)
         self.assertTrue(triggered.triggered)
         self.assertEqual(random_source.calls, [(1, 4), (1, 4)])
+
+    def test_lure_adds_half_the_roll_per_item_and_preserves_half_points(self) -> None:
+        random_source = FixedRandom(3)
+        system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+
+        self.assertEqual(system.advance(0), EncounterAdvance(3, False))
+        before = system.advance(0, lure_count=1)
+        self.assertEqual(before, EncounterAdvance(4, False, True))
+        self.assertEqual(
+            system.advance(before.count, lure_count=1, half_point=before.half_point),
+            EncounterAdvance(9, False),
+        )
+        self.assertEqual(system.advance(0, lure_count=2), EncounterAdvance(6, False))
+        self.assertEqual(
+            system.advance(ENCOUNTER_THRESHOLD - 5, lure_count=1, half_point=True),
+            EncounterAdvance(0, True),
+        )
 
     def test_dynamic_level_is_provisionally_fixed_at_two(self) -> None:
         self.assertEqual(EncounterSystem().dynamic_monster_level(SaveData()), 2)

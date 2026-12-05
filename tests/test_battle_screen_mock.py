@@ -243,7 +243,7 @@ from member import (
     Race,
 )
 from battle_magic import SpellAffinity, member_spell_ability, member_spell_modifier
-from item import AdditionalEffect, AttackAttribute
+from item import AdditionalEffect, AttackAttribute, ItemSpecial
 from resistance import ResistanceType
 from state import Language, SaveData, Settings
 from systems import (
@@ -3607,6 +3607,33 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertTrue(resolve.call_args.kwargs["attacker_has_power_hit"])
         self.assertTrue(resolve.call_args.kwargs["weapon_has_power_hit"])
         self.assertEqual(resolve.call_args.kwargs["critical_roll"], 9)
+        self.assertTrue(mock.attack_presentation.strikes[0].is_critical)
+        self.assertEqual(randint.call_args_list, [call(0, 99), call(0, 99)])
+
+    def test_armor_power_hit_can_trigger_a_critical_on_its_own(self) -> None:
+        items = load_mock_items()
+        member = load_mock_party(items, load_mock_skills(), character_keys=("Fiora",))[0]
+        member.skills = []
+        head = replace(items["IRON HELM"], special=ItemSpecial.POWER_HIT)
+        weapon = replace(items["KATANA"], hit=100)
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.RIGHT: weapon, EquipmentSlot.LEFT: None, EquipmentSlot.HEAD: head,
+        })
+        mock = BattleScreenMock.__new__(BattleScreenMock)
+        mock.party = (member,)
+        mock.active_party_index = 0
+        mock.monsters = (_damage_test_monster(),)
+        mock.attack_poses = {}
+        mock.selected_command = BattleCommand.ATTACK
+        mock.selectable_target_indexes = (0,)
+        mock.selected_target_index = 0
+        mock.target_cursor = Mock(active=True)
+        mock.command_window = Mock()
+        mock._refresh_monster_name_colors = Mock()
+
+        with patch("scenes.battle.random.randint", side_effect=(0, 9)) as randint:
+            self.assertTrue(mock._begin_attack_presentation())
+
         self.assertTrue(mock.attack_presentation.strikes[0].is_critical)
         self.assertEqual(randint.call_args_list, [call(0, 99), call(0, 99)])
 

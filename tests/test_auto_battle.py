@@ -45,7 +45,7 @@ from event_flags import (
     REVIVE2_UNSEALED,
     TELEPORT_UNSEALED,
 )
-from item import AdditionalEffect
+from item import AdditionalEffect, ItemSpecial
 from member import EquipmentSlot, ProficiencyKind
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, MonsterSpellAction
@@ -1759,6 +1759,27 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             weapon_has_power_hit=weapon.power_hit,
         )
         self.assertEqual(result, expected)
+
+    def test_armor_power_hit_stacks_with_skill_and_attacking_weapon(self):
+        ally = self.specs[0]
+        helmet = replace(self.items["IRON HELM"], special=ItemSpecial.POWER_HIT)
+        ring = replace(self.items["ORDEAL RING"], special=ItemSpecial.POWER_HIT)
+        ally = replace(
+            ally,
+            skills=frozenset(("Power Hit",)),
+            weapons=(AutoWeapon(50, 100, power_hit=True), AutoWeapon(40, 100)),
+            equipment=ally.equipment.replaced({EquipmentSlot.HEAD: helmet, EquipmentSlot.ARM: ring}),
+        )
+        forecast = BattleForecast(self.snapshot(ally, self.enemy()), 0)
+        forecast.roll = lambda *_args: 0.0
+
+        results = forecast.physical_results(
+            forecast.actors[0], forecast.actors[5], AutoAction(BattleCommand.ATTACK, (5,)),
+        )
+
+        right, left = results
+        self.assertAlmostEqual(right.critical_rate, 40)
+        self.assertAlmostEqual(left.critical_rate, 30)
 
     def test_single_target_physical_attack_pairs_rolls_but_iai_keeps_individual_rolls(self):
         ally = replace(

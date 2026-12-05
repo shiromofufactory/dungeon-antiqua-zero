@@ -129,7 +129,7 @@ class SaveSystemTest(unittest.TestCase):
 
     def save_document(
         self, memory=None, *, monster_level=7, sub_pc_limit=3, party_member_limit=6,
-        auto_battle=AutoBattleConfig(),
+        auto_battle=AutoBattleConfig(), encounter_half_point=False,
     ) -> dict[str, object]:
         inventory = InventorySystem(self.items)
         party = self.all_members[:2]
@@ -142,6 +142,7 @@ class SaveSystemTest(unittest.TestCase):
                 experience=456,
                 battle_count=7,
                 encounter_count=83,
+                encounter_half_point=encounter_half_point,
                 monster_level=monster_level,
                 sub_pc_limit=sub_pc_limit,
                 party_member_limit=party_member_limit,
@@ -451,6 +452,7 @@ class SaveSystemTest(unittest.TestCase):
                 "experience": 456,
                 "battle_count": 7,
                 "encounter_count": 83,
+                "encounter_half_point": False,
                 "monster_level": 7,
                 "sub_pc_limit": 3,
                 "party_member_limit": 6,
@@ -994,7 +996,9 @@ class SaveSystemTest(unittest.TestCase):
 
     def test_legacy_version_one_save_defaults_missing_encounter_count(self) -> None:
         document = self.save_document()
+        document["format_version"] = 1
         del document["progress"]["encounter_count"]
+        del document["progress"]["encounter_half_point"]
 
         restored = restore_save_document(
             document,
@@ -1004,6 +1008,22 @@ class SaveSystemTest(unittest.TestCase):
         )
 
         self.assertEqual(restored.save_data.encounter_count, 0)
+        self.assertFalse(restored.save_data.encounter_half_point)
+
+    def test_restores_encounter_half_point_and_defaults_older_documents(self) -> None:
+        document = self.save_document(encounter_half_point=True)
+        self.assertIs(document["progress"]["encounter_half_point"], True)
+        catalog = {
+            "character_records": load_mock_character_records(),
+            "items": self.items,
+            "skills": self.skills,
+        }
+        restored = restore_save_document(document, **catalog).save_data
+        self.assertEqual(restored.encounter_count, 83)
+        self.assertTrue(restored.encounter_half_point)
+
+        del document["progress"]["encounter_half_point"]
+        self.assertFalse(restore_save_document(document, **catalog).save_data.encounter_half_point)
 
     def test_repository_loads_and_deletes_slot_document(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

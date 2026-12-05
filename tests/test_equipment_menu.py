@@ -466,6 +466,32 @@ class EquipmentMenuTest(unittest.TestCase):
         )
         self.assertEqual(mock.inventory_system.quantity("IRON KUNAI"), 1)
 
+    def test_mastered_weapon_hit_bonus_returns_after_cancelling_preview(self) -> None:
+        mock = self.build_mock()
+        mock.member.awaken()
+        knife = mock.member.proficiency(ProficiencyKind.KNIFE)
+        knife.level = 9
+        knife.progress = 99
+        mock._rebuild()
+
+        def hit_text() -> str:
+            return next(
+                text.text
+                for text in mock.main_window.texts
+                if text.x == STAT_VALUE_X["hit"] and text.y == STAT_Y["hit"]
+            )
+
+        self.assertEqual(hit_text(), "１２３%COL_POSITIVE%（＋１８）")
+
+        mock.update(InputState(confirm=InputButton(triggered=True)))
+        mock.selected_item_index = mock.candidates.index(mock.items["WAND of POISON"])
+        mock._rebuild()
+        self.assertTrue(hit_text().startswith("１２３→"))
+        self.assertNotIn("%COL_POSITIVE%", hit_text())
+
+        mock.update(InputState(cancel=InputButton(triggered=True)))
+        self.assertEqual(hit_text(), "１２３%COL_POSITIVE%（＋１８）")
+
     def test_weapon_candidates_prepend_weapon_type_icons(self) -> None:
         mock = self.build_mock()
         visible = mock.candidates[:ITEM_VISIBLE_COUNT]

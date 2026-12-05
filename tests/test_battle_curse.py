@@ -9,9 +9,12 @@ from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_magic import SpellAffinity, SpellDamageResult, resolve_attack_spell
+from event_flags import PARTY_MAGIC_BOOSTED
+from monster import MonsterBattleState
 from resistance import ResistanceType
 from scenes.battle import BattlePhase
 from spell_effect import load_spell_effects
+from state import SaveData
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene, spellcaster
 
@@ -21,8 +24,8 @@ class CurseRuleTest(unittest.TestCase):
         spell = load_mock_spells()["CURSE"]
         forbidden_roll = Mock(side_effect=AssertionError("CURSE is deterministic"))
         for hp, resistant, boosted, expected in (
-            (150, False, False, SpellDamageResult(149)),
-            (150, False, True, SpellDamageResult(223)),
+            (301, False, False, SpellDamageResult(300)),
+            (301, False, True, SpellDamageResult(300)),
             (2, False, True, SpellDamageResult(1)),
             (1, False, True, SpellDamageResult(1)),
             (1, True, True, SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)),
@@ -69,10 +72,12 @@ class CurseSceneTest(unittest.TestCase):
                         self.assertEqual(effect.player.definition.spell_key, "CURSE")
                         sound.assert_called_once_with("spell_curse")
 
-    def test_member_curse_damages_monster_and_ignores_dark_weakness(self):
+    def test_member_curse_leaves_one_hp_with_magic_boost_and_dark_weakness(self):
         target = spellcaster(magic=1, spell_key="CURSE")
         target.weaknesses = frozenset({ResistanceType.DARK})
+        target.state = MonsterBattleState(max_hp=301, max_mp=12)
         scene = spell_scene(target)
+        scene.save_data = SaveData(event_flags={PARTY_MAGIC_BOOSTED})
         scene.phase = BattlePhase.ACTION_TARGET
         scene.active_party_index = 0
         scene.action_targets_enemy = True
@@ -89,6 +94,8 @@ class CurseSceneTest(unittest.TestCase):
         presentation = scene.action_presentation
         presentation.elapsed_frame = presentation.result_start_frame
         scene._apply_action_results(presentation)
+        popup, = scene.spell_damage_popups
+        self.assertEqual(popup.damage, 300)
         self.assertEqual(target.state.hp, 1)
 
     def test_reflection_at_one_hp_can_defeat_the_monster_caster(self):
@@ -107,13 +114,14 @@ class CurseSceneTest(unittest.TestCase):
 
 
 class CurseForecastTest(AutoBattleFixtures, unittest.TestCase):
-    def test_forecast_supports_member_curse_and_excludes_known_resistance(self):
+    def test_forecast_member_curse_ignores_magic_boost_and_excludes_known_resistance(self):
         spell = self.spells["CURSE"]
         member = self.specs[0]
         healthy = self.enemy()
         one_hp = self.enemy(6, hp=1)
         resistant = self.enemy(7, resistances=frozenset({ResistanceType.DARK}))
-        forecast = BattleForecast(self.snapshot(member, healthy, one_hp, resistant), 0)
+        snapshot = self.snapshot(member, healthy, one_hp, resistant)
+        forecast = BattleForecast(replace(snapshot, party_magic_boosted=True), 0)
         caster = forecast.actors[0]
         actions = forecast.effect_candidates(caster, BattleCommand.SPELL, spell)
         self.assertEqual([action.targets for action in actions], [(5,), (6,)])

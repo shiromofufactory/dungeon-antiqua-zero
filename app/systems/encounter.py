@@ -58,6 +58,7 @@ class EncounterAdvance:
 
     count: int
     triggered: bool
+    half_point: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,8 @@ class EncounterSystem:
         count: int,
         *,
         threshold: int = ENCOUNTER_THRESHOLD,
+        lure_count: int = 0,
+        half_point: bool = False,
     ) -> EncounterAdvance:
         """Advance one completed dungeon step and reset when battle starts."""
 
@@ -98,13 +101,20 @@ class EncounterSystem:
             raise TypeError("encounter threshold must be an integer")
         if threshold <= 0:
             raise ValueError("encounter threshold must be positive")
-        advanced = count + self._random.randint(
-            ENCOUNTER_STEP_MIN,
-            ENCOUNTER_STEP_MAX,
-        )
+        if isinstance(lure_count, bool) or not isinstance(lure_count, int):
+            raise TypeError("lure count must be an integer")
+        if lure_count < 0:
+            raise ValueError("lure count must not be negative")
+        if not isinstance(half_point, bool):
+            raise TypeError("half point must be a boolean")
+
+        base_increment = self._random.randint(ENCOUNTER_STEP_MIN, ENCOUNTER_STEP_MAX)
+        # Keep the exact 50% bonus for odd rolls by carrying half a point.
+        increment, remainder = divmod(base_increment * (2 + lure_count) + half_point, 2)
+        advanced = count + increment
         if advanced >= threshold:
             return EncounterAdvance(count=0, triggered=True)
-        return EncounterAdvance(count=advanced, triggered=False)
+        return EncounterAdvance(count=advanced, triggered=False, half_point=bool(remainder))
 
     @staticmethod
     def dynamic_monster_level(save_data: SaveData) -> int:

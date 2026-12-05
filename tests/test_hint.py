@@ -97,6 +97,33 @@ class HintOverlayTest(unittest.TestCase):
                 overlay.window.pixel_height - 4,
             )
 
+    def test_equipment_hints_have_requested_japanese_lines_and_fit_the_top_window(self) -> None:
+        fonts = FontResources()
+        texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+        for suffix, skill in (("power_hit", "かいしん"), ("retaliate", "はんげき")):
+            for language in Language:
+                with self.subTest(skill=skill, language=language):
+                    overlay = HintOverlay(
+                        text_key=f"hint.equip_{suffix}",
+                        settings=Settings(language=language), texts=texts, fonts=fonts,
+                    )
+                    window = overlay.window
+                    self.assertEqual((window.x, window.y, window.width, window.height), HINT_TOP_WINDOW_GRID)
+                    if language is Language.JAPANESE:
+                        self.assertEqual([line.text for line in window.texts], [
+                            "【ヒント】", f"「{skill}」のスキルと装備の",
+                            "効果は重複します", "（発動率がアップします）",
+                        ])
+                    for line in window.texts:
+                        self.assertLessEqual(
+                            line.x * 4 + line.font.text_width(line.text), window.pixel_width - 4,
+                        )
+                        self.assertLessEqual(
+                            line.y * 4 + line.baseline_offset
+                            + fonts.line_height_for(language, role=FontRole.LARGE),
+                            window.pixel_height - 4,
+                        )
+
     def test_dismissal_waits_for_release_opening_and_closing(self) -> None:
         for button in ("confirm", "cancel"):
             with self.subTest(button=button):

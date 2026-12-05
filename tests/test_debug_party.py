@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
 from tests.game_data_fixtures import (
     load_mock_items,
@@ -8,7 +9,8 @@ from tests.game_data_fixtures import (
     load_fixture_records,
     load_mock_skills,
 )
-from member import FormationRow, ProficiencyKind, required_experience_for_level
+from item import ItemSpecial
+from member import EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
 from state import SaveData
 from systems import (
     DebugPartyEditor,
@@ -263,6 +265,17 @@ class DebugPartyEditorTest(unittest.TestCase):
     def test_rejects_an_unknown_debug_skill(self) -> None:
         with self.assertRaisesRegex(DebugPartyError, "unknown skill key"):
             self.editor.toggle_member_skill("Fiora", "Missing")
+
+    def test_can_toggle_learned_retaliate_while_wearing_retaliate_equipment(self) -> None:
+        member = self.editor.member("Fiora")
+        helm = replace(self.items["IRON HELM"], special=ItemSpecial.RETALIATE)
+        member.equipment = member.equipment.replaced({EquipmentSlot.HEAD: helm})
+        self.assertEqual(member.retaliate_rate_multiplier, 1)
+
+        self.editor.toggle_member_skill("Fiora", "Retaliate")
+        self.assertEqual(member.retaliate_rate_multiplier, 2)
+        self.editor.toggle_member_skill("Fiora", "Retaliate")
+        self.assertEqual(member.retaliate_rate_multiplier, 1)
 
 
 if __name__ == "__main__":

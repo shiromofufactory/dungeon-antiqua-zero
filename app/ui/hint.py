@@ -22,6 +22,8 @@ HINT_WINDOW_GRID = (0, 20, 64, 20)
 HINT_TOP_WINDOW_GRID = (0, 0, 64, 20)
 HINT_BOTTOM_WINDOW_GRID = (0, 40, 64, 20)
 TOP_HINT_TEXT_KEYS = frozenset((
+    "hint.equip_power_hit",
+    "hint.equip_retaliate",
     "hint.load.mission",
     "hint.first_battle",
     "hint.first_world_map",

@@ -149,6 +149,7 @@ class AutoCombatant:
     is_boss: bool = False
     breath_attack: float = 0.0
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
+    retaliate_rate_multiplier: int = 1
 
     @classmethod
     def from_member(
@@ -252,6 +253,7 @@ class AutoCombatant:
                 for k, p in member.proficiencies.items()
             ),
             skills=frozenset(k for k in keys if member.has_skill(k)),
+            retaliate_rate_multiplier=member.retaliate_rate_multiplier,
             spells=spells,
             resistances=member.resistances,
             poisoned=member.poisoned,

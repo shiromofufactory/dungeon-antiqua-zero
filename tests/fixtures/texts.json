@@ -303,6 +303,16 @@
     "text_key": "gender.MALE", "text_ja": "おとこ", "text_en": "Male", "text_zhcn": "男性"
   },
   {
+    "text_key": "hint.equip_power_hit", "text_ja": ["「かいしん」のスキルと装備の", "効果は重複します", "（発動率がアップします）"],
+    "text_en": ["The Power Hit skill and equipment", "effects stack.", "(This increases the activation rate.)"],
+    "text_zhcn": ["「重击」技能与装备效果", "可以叠加", "（提高触发概率）"]
+  },
+  {
+    "text_key": "hint.equip_retaliate", "text_ja": ["「はんげき」のスキルと装備の", "効果は重複します", "（発動率がアップします）"],
+    "text_en": ["The Retaliate skill and equipment", "effects stack.", "(This increases the activation rate.)"],
+    "text_zhcn": ["「反击」技能与装备效果", "可以叠加", "（提高触发概率）"]
+  },
+  {
     "text_key": "hint.first_battle", "text_ja": ["戦闘はタイムライン制です", "画面の下に表示されているアイコンが", "左に来たキャラから 順番に行動します"],
     "text_en": [], "text_zhcn": ["战斗采用时间轴制", "画面下方的图标到达左端时", "对应的角色就会行动"]
   },

@@ -209,7 +209,7 @@ class DebugPartyEditor:
             raise DebugPartyError(f"unknown skill key: {skill_key}") from error
         if not isinstance(skill, Skill):
             raise TypeError(f"skills[{skill_key!r}] must be a Skill")
-        if member.has_skill(skill_key):
+        if member.has_learned_skill(skill_key):
             member.skills = [
                 current for current in member.skills if current.key != skill_key
             ]

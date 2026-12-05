@@ -25,6 +25,7 @@ if __package__ == "":
         MIN_SPEED_MODIFIER,
         modified_agility,
     )
+    from battle_surprise import VIGILANCE_SKILL_KEY
     from item import EquipmentSlot, Item, ItemEquipType, ItemSpecial
     from localization import Localizer
     from monster import MonsterTribe
@@ -49,6 +50,7 @@ else:
         MIN_SPEED_MODIFIER,
         modified_agility,
     )
+    from .battle_surprise import VIGILANCE_SKILL_KEY
     from .item import EquipmentSlot, Item, ItemEquipType, ItemSpecial
     from .localization import Localizer
     from .monster import MonsterTribe
@@ -189,11 +191,13 @@ _EQUIPMENT_PROFICIENCY_BY_SUBTYPE = MappingProxyType(
 _TWO_HANDED_SKILL_KEY = "Two-Handed"
 _DUAL_WIELD_SKILL_KEY = "Dual-Wield"
 _REGENERATE_SKILL_KEY = "Regenerate"
+_RETALIATE_SKILL_KEY = "Retaliate"
 _EQUIPMENT_GRANTED_SKILLS = MappingProxyType(
     {
         _DUAL_WIELD_SKILL_KEY: ItemSpecial.DUAL_WIELD,
-        "Retaliate": ItemSpecial.RETALIATE,
+        _RETALIATE_SKILL_KEY: ItemSpecial.RETALIATE,
         _TWO_HANDED_SKILL_KEY: ItemSpecial.TWO_HANDED,
+        VIGILANCE_SKILL_KEY: ItemSpecial.VIGILANCE,
     }
 )
 _TWO_HANDED_SKILL_KINDS = frozenset(
@@ -526,6 +530,12 @@ class EquipmentSet:
         return tuple(item for item in self.equipped_items() if item.is_armor)
 
     @property
+    def armor_power_hit_count(self) -> int:
+        """Count equipment effects that apply to attacks with either hand."""
+
+        return sum(item.special is ItemSpecial.POWER_HIT for item in self.armor_items())
+
+    @property
     def uses_both_hands(self) -> bool:
         """Return whether the right-hand item reserves both hand slots."""
 
@@ -586,12 +596,17 @@ class HandHit:
     total: int
     weapon_level_bonus: int
     cross_weapon_bonus: int
+    weapon_mastery_bonus: int = 0
 
     @property
     def bonus(self) -> int:
         """Return all bonuses included in this hand's final hit value."""
 
-        return self.weapon_level_bonus + self.cross_weapon_bonus
+        return (
+            self.weapon_level_bonus
+            + self.cross_weapon_bonus
+            + self.weapon_mastery_bonus
+        )
 
 
 @dataclass(frozen=True)
@@ -1837,6 +1852,20 @@ class Member:
     def spell_resistances(self) -> frozenset[ResistanceType]:
         return spell_resistances(self.resistances, self.magic_shield_charges > 0)
 
+    def has_learned_skill(self, key: str) -> bool:
+        """Return whether the skill is recorded on the member."""
+
+        return any(skill.key == key for skill in self.skills)
+
+    @property
+    def retaliate_rate_multiplier(self) -> int:
+        """Count the learned skill and equipped source of Retaliate independently."""
+
+        return (
+            int(self.has_learned_skill(_RETALIATE_SKILL_KEY))
+            + int(self.equipment.has_special(ItemSpecial.RETALIATE))
+        )
+
     def has_skill(
         self,
         key: str,
@@ -1849,7 +1878,7 @@ class Member:
             raise ValueError("key must be a non-empty string")
         if equipment is not None and not isinstance(equipment, EquipmentSet):
             raise TypeError("equipment must be an EquipmentSet or None")
-        if any(skill.key == key for skill in self.skills):
+        if self.has_learned_skill(key):
             return True
         item_special = _EQUIPMENT_GRANTED_SKILLS.get(key)
         active_equipment = self.equipment if equipment is None else equipment
@@ -1983,12 +2012,19 @@ class Member:
         return bonus
 
     def _hand_hit(self, weapon: Item, cross_weapon_bonus: int) -> HandHit:
-        level = self.weapon_level(weapon)
-        weapon_level_bonus = (level - 1) * 2
+        proficiency = self.weapon_proficiency(weapon)
+        weapon_level_bonus = (proficiency.level - 1) * 2
+        weapon_mastery_bonus = (
+            2 if (proficiency.level, proficiency.progress) == (9, 99) else 0
+        )
         return HandHit(
-            total=weapon.hit + weapon_level_bonus + cross_weapon_bonus,
+            total=(
+                weapon.hit + weapon_level_bonus + cross_weapon_bonus
+                + weapon_mastery_bonus
+            ),
             weapon_level_bonus=weapon_level_bonus,
             cross_weapon_bonus=cross_weapon_bonus,
+            weapon_mastery_bonus=weapon_mastery_bonus,
         )
 
     @property

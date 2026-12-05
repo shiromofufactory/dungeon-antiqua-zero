@@ -675,7 +675,7 @@ class DebugMenuOverlay:
         for index, skill in enumerate(skills):
             column, row = divmod(index, MEMBER_SKILL_ROW_COUNT)
             y = MEMBER_SKILL_FIRST_Y + row * DEBUG_ROW_HEIGHT
-            selected = member.has_skill(skill.key)
+            selected = member.has_learned_skill(skill.key)
             marker = "●" if selected else "○"
             placements.extend(
                 (

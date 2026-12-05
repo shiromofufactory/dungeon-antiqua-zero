@@ -85,11 +85,12 @@ from input import (
     InputState,
     PyxelInputReader,
 )
-from item import ItemDataError
+from item import ItemDataError, ItemSpecial
 from localization import Localizer, format_number
 from member import (
     BATTLE_PARTY_MEMBER_COUNT,
     CharacterDefinition,
+    EquipmentSet,
     FacePosition,
     FormationRow,
     Member,
@@ -295,6 +296,10 @@ FIRST_RESULT_HINT_ID = "first_result"
 FIRST_WORLD_MAP_HINT_ID = "first_world_map"
 FIRST_DUNGEON_EXIT_HINT_ID = "first_dungeon_exit"
 FIRST_DEFEAT_RESTART_HINT_ID = "first_defeat_restart"
+EQUIPMENT_SKILL_HINTS = (
+    ("Power Hit", ItemSpecial.POWER_HIT, "equip_power_hit"),
+    ("Retaliate", ItemSpecial.RETALIATE, "equip_retaliate"),
+)
 MENU_MEMBER_TEXT_KEYS = (
     "menu.member.hp",
     "menu.member.mp",
@@ -708,6 +713,7 @@ class Game:
         self.hint_overlay: HintOverlay | None = None
         self._load_mission_hint_shown_this_launch = False
         self.pending_hints_after_fade: list[str] = []
+        self.pending_equipment_hints: list[str] = []
         self.spell_screen: SpellMenuOverlay | None = None
         self.save_screen: SaveMenuOverlay | None = None
         self.shop_screen: ShopOverlay | None = None
@@ -894,8 +900,15 @@ class Game:
         advanced = self.encounter_system.advance(
             self.save_data.encounter_count,
             threshold=threshold,
+            lure_count=sum(
+                item.special is ItemSpecial.LURE
+                for member in self.party
+                for item in member.equipment.equipped_items()
+            ),
+            half_point=self.save_data.encounter_half_point,
         )
         self.save_data.encounter_count = advanced.count
+        self.save_data.encounter_half_point = advanced.half_point
         if not advanced.triggered:
             return False
         self._begin_random_encounter()
@@ -1283,9 +1296,11 @@ class Game:
     def _show_pending_hint_after_fade(self) -> bool:
         """Open the next eligible field hint, preserving the remaining order."""
 
+        return self._show_next_hint(getattr(self, "pending_hints_after_fade", []))
+
+    def _show_next_hint(self, pending: list[str]) -> bool:
         if getattr(self, "hint_overlay", None) is not None:
             return False
-        pending = getattr(self, "pending_hints_after_fade", [])
         while pending:
             if self._show_hint_once(pending.pop(0)):
                 return True
@@ -2837,8 +2852,23 @@ class Game:
             inventory_system=self.inventory_system,
             member_index=self.selected_member_index,
             on_invalid_action=self.alert.start,
+            on_equipment_changed=self._on_equipment_changed,
         )
         self.menu_member_selected = True
+
+    def _on_equipment_changed(self, member: Member, previous_equipment: EquipmentSet) -> None:
+        """Queue hints for newly equipped effects matching this member's learned skills."""
+
+        self.pending_equipment_hints.extend(
+            hint_id
+            for skill_key, special, hint_id in EQUIPMENT_SKILL_HINTS
+            if (
+                member.has_learned_skill(skill_key)
+                and member.equipment.has_special(special)
+                and not previous_equipment.has_special(special)
+            )
+        )
+        self._show_next_hint(self.pending_equipment_hints)
 
     def _finish_equipment(self) -> None:
         if self.equipment_screen is None:
@@ -4539,6 +4569,8 @@ class Game:
         ):
             if hint_overlay.update(input_state):
                 self.hint_overlay = None
+                if self._show_next_hint(getattr(self, "pending_equipment_hints", [])):
+                    return
                 if self._show_pending_hint_after_fade():
                     self._auto_save()
             return
@@ -4890,6 +4922,9 @@ class Game:
             equipment_screen = getattr(self, "equipment_screen", None)
             if equipment_screen is not None:
                 equipment_screen.draw()
+                hint_overlay = getattr(self, "hint_overlay", None)
+                if hint_overlay is not None:
+                    hint_overlay.draw()
                 return
             status_screen = getattr(self, "status_screen", None)
             if status_screen is not None:

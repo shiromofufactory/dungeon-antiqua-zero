@@ -10,7 +10,13 @@ from tools._bootstrap import APP_ROOT as _APP_ROOT
 from app.member import BattleStats, HandHit
 from app.rendering import MONOCHROME_PALETTE
 from app.resistance import ResistanceType
-from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, tagged_text_width
+from ui import (
+    DEFAULT_TEXT_COLOR,
+    DISABLED_COLOR,
+    NEGATIVE_COLOR,
+    POSITIVE_COLOR,
+    tagged_text_width,
+)
 from tests.ui_test_support import (
     TEST_PARTY_CHARACTER_KEYS,
     StatusMenuHarness,
@@ -28,6 +34,7 @@ from ui.status_menu import (
     EquipmentSlot,
     Language,
     Localizer,
+    ProficiencyKind,
     TRANSPARENT_INDEX,
     Settings,
     StatusSelectionPhase,
@@ -330,6 +337,33 @@ class StatusMenuTest(unittest.TestCase):
         )
         self.assertEqual(attack_display(narrow_stats), "　８")
         self.assertEqual(hit_display(narrow_stats), "　　８（＋　１）")
+
+    @patch("ui.tagged_text.pyxel")
+    def test_only_equipped_mastery_colors_the_hit_bonus(self, pyxel: Mock) -> None:
+        fonts = Mock()
+        fonts.font_for.return_value = FixedWidthFont()
+        fonts.baseline_offset_for.return_value = 0
+        mock = StatusMenuHarness(fonts=fonts, faces=object())
+        mock.member.awaken()
+        knife = mock.member.proficiency(ProficiencyKind.KNIFE)
+        wand = mock.member.proficiency(ProficiencyKind.WAND)
+        knife.level = wand.level = 9
+        wand.progress = 99
+        mock._rebuild_window()
+
+        hit = next(
+            text for text in mock.status_window.texts if (text.x, text.y) == (44, 29)
+        )
+        self.assertEqual(hit.text, "１２３（＋１８）")
+
+        knife.progress = 99
+        wand.progress = 0
+        mock._rebuild_window()
+        mock.status_window._draw_texts()
+
+        drawn = [call.args[2:4] for call in pyxel.text.call_args_list]
+        self.assertIn(("１２３", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("（＋１８）", POSITIVE_COLOR), drawn)
 
     def test_dual_wield_attack_is_eight_pixels_left_of_single_attack(self) -> None:
         with (

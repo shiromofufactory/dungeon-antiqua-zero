@@ -16,27 +16,33 @@
 
 | 条件 | 文言キー | 表示済みフラグ | 表示位置 |
 |---|---|---|---|
+| 「かいしん」習得者が装備画面で `special=POWER_HIT` の装備を着けたとき | `hint.equip_power_hit` | `hint.shown.equip_power_hit` | 装備画面上部 |
+| 「はんげき」習得者が装備画面で `special=RETALIATE` の装備を着けたとき | `hint.equip_retaliate` | `hint.shown.equip_retaliate` | 装備画面上部 |
 | 最初の味方手番で全体／個別コマンドWindowが開き終わったとき | `hint.first_battle` | `hint.shown.first_battle` | 戦闘画面上 |
 | 成長リザルトが初めて表示されたとき | `hint.first_result` | `hint.shown.first_result` | リザルト画面上 |
 | 町・ダンジョンから初めてワールドマップへ出たときのフェードイン完了後 | `hint.first_world_map` | `hint.shown.first_world_map` | フィールド上 |
 | ダンジョンからワールドマップへのフェードイン完了後 | `hint.first_dungeon_exit` | `hint.shown.first_dungeon_exit` | フィールド上 |
 | 全滅復帰のフェードイン完了後 | `hint.first_defeat_restart` | `hint.shown.first_defeat_restart` | フィールド上 |
 
-上記5文言は `content/data/texts.json` を正本とする。成長変化がなくリザルト画面を省略した戦闘では
+文言は `content/data/texts.json` を正本とする。成長変化がなくリザルト画面を省略した戦闘では
 `hint.first_result` の条件を満たさない。戦闘からの逃走はダンジョン脱出に含めない。
 `hint.first_world_map` は施設出口とテレポートによる到着を対象とし、ワールドマップ内の移動や
 ロード直後では表示しない。初回ワールドマップ到着と初回ダンジョン脱出が同時に成立した場合は、
 `hint.first_world_map` を閉じてから `hint.first_dungeon_exit` を表示する。後続ヒントも表示時に
 フラグを記録してオートセーブし、ヒント間にフィールド操作を挟まない。
 
+装備のヒントは手動・オート装備の確定後に判定し、変更前になかった装備効果が持ち主の習得済み
+スキルと重なったときに表示する。オート装備で両方が成立した場合は「かいしん」「はんげき」の順に
+表示する。表示済みフラグは通常のセーブで記録する。
+
 ## Windowと操作
 
 座標・寸法は4×4pxグリッド。
 
 - `hint.load.mission`、`hint.first_battle`、`hint.first_world_map`、`hint.first_dungeon_exit`、
-  `hint.first_defeat_restart` は画面最上部のWindow `(0, 0, 64, 20)` を使う。
+  `hint.first_defeat_restart`、装備のヒントは画面最上部のWindow `(0, 0, 64, 20)` を使う。
 - `hint.first_result` は画面最下部のWindow `(0, 40, 64, 20)` を使う。
-  いずれも標準Windowの8フレームの開閉アニメーションを付ける。
+- いずれも標準Windowの8フレームの開閉アニメーションを付ける。
 - 見出しは必ず `hint.heading` をX=4、Y=2に置く。
 - 本文はX=4に置き、見出しの次の行からメッセージ欄・会話ログと同じ行間で表示する。
   日本語・簡体字中国語はY=6から4グリッド（16px）間隔、英語はY=5から3グリッド（12px）間隔。
@@ -47,6 +53,7 @@
   開ききった次のフレーム以降、決定またはキャンセルで閉じ始める。
 - 表示中・開閉中はフィールド更新と操作を停止し、閉じきったフレームの入力も消費する。
   BGMは続ける。フィールド待機時の操作ナビは表示しない。
+- 装備のヒントを閉じると、装備確定後の装備画面へ戻る。
 - Esc／Startの強制割り込みゲームメニューはヒントの上で開き、再開時は同じヒントの状態へ戻る。
 
 ## 受け入れ条件
@@ -66,4 +73,4 @@
   表示と操作は [`information-menu.md`](./information-menu.md) を参照する。
 
 回帰検証は `python3 -B -m unittest tests.test_hint tests.test_settings_system tests.test_state tests.test_game`
-で実行する。
+で実行する。装備確定からの表示は `tests.test_equipment_menu` も実行する。

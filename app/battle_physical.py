@@ -151,6 +151,7 @@ def resolve_physical_attack(
     attacker_is_monster: bool = False,
     attacker_has_power_hit: bool = False,
     weapon_has_power_hit: bool = False,
+    armor_power_hit_count: int = 0,
     weapon_effective: bool = False,
     target_resists_tribe: bool = False,
     critical_rate_scale: float = 1.0,
@@ -165,6 +166,7 @@ def resolve_physical_attack(
     target_evasion = _nonnegative_integer(target_evasion, "target_evasion")
     hit_roll = _nonnegative_integer(hit_roll, "hit_roll")
     hit_value_bonus = _nonnegative_integer(hit_value_bonus, "hit_value_bonus")
+    armor_power_hit_count = _nonnegative_integer(armor_power_hit_count, "armor_power_hit_count")
     roll_count = CONSTRICTION_HIT_ROLL_COUNT if constricting else PHYSICAL_HIT_ROLL_COUNT
     if hit_roll >= roll_count:
         raise ValueError(f"hit_roll must be from 0 to {roll_count - 1}")
@@ -237,6 +239,7 @@ def resolve_physical_attack(
         int(has_ambush_advantage)
         + int(attacker_has_power_hit)
         + int(weapon_has_power_hit)
+        + armor_power_hit_count
     )
     critical_rate = (
         (1.0 if weapon_effective else critical_rate_units * DA2_CRITICAL_RATE_UNIT)
@@ -476,25 +479,29 @@ def resolve_earthquake_attack(
     return replace(result, damage=result.damage // 2 if target_defending else result.damage)
 
 
-def counter_roll_succeeds(*, attacker_stat: int, defender_stat: int, roll: int) -> bool:
+def counter_roll_succeeds(
+    *, attacker_stat: int, defender_stat: int, roll: int, rate_multiplier: int = 1,
+) -> bool:
     """Compare both combatants' relevant stats on DA2's twenty-step roll."""
 
     if not 0 <= roll <= 19:
         raise ValueError("counter roll must be from 0 to 19")
     attacker_stat = max(1, attacker_stat)
     defender_stat = max(1, defender_stat)
-    return 10 * defender_stat // (attacker_stat + defender_stat) > roll
+    threshold = 10 * defender_stat // (attacker_stat + defender_stat)
+    return threshold * rate_multiplier > roll
 
 
 def counter_attack_succeeds(
     *, attacker_agility: int, defender_agility: int,
     attacker_front: bool, defender_front: bool, defender_actionable: bool,
-    roll: int, defender_reach: int = 1,
+    roll: int, defender_reach: int = 1, rate_multiplier: int = 1,
 ) -> bool:
     """DA2's twenty-step speed-ratio check; misses can also provoke a counter."""
 
     return counter_roll_succeeds(
         attacker_stat=attacker_agility, defender_stat=defender_agility, roll=roll,
+        rate_multiplier=rate_multiplier,
     ) and defender_actionable and (defender_reach >= 2 or (attacker_front and defender_front))
 
 

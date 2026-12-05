@@ -160,11 +160,17 @@ def attack_display(stats: BattleStats) -> str:
 
 
 def hit_display(stats: BattleStats) -> str:
-    """Format hit and its equipped-weapon level bonus."""
+    """Format hit and highlight a bonus from equipped weapon mastery."""
 
     bonus = stats.hit_bonus
     sign = "＋" if bonus >= 0 else "－"
-    return f"{pad(stats.hit, 3)}" f"（{sign}{pad(abs(bonus), 2)}）"
+    bonus_text = f"（{sign}{pad(abs(bonus), 2)}）"
+    if any(
+        hand is not None and hand.weapon_mastery_bonus
+        for hand in (stats.hit_right, stats.hit_left)
+    ):
+        bonus_text = "%COL_POSITIVE%" + bonus_text
+    return pad(stats.hit, 3) + bonus_text
 
 
 def resistance_icon_tag(

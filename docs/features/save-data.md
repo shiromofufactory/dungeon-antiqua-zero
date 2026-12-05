@@ -82,6 +82,7 @@ SaveSystemは再開情報の形を検証し、Gameは通しテストのロード
     "experience": 0,
     "battle_count": 0,
     "encounter_count": 0,
+    "encounter_half_point": false,
     "difficulty": "normal",
     "play_time_frames": 0
   },
@@ -221,7 +222,8 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 | `gold` | integer、0〜999999 | 所持金 |
 | `experience` | 0以上のinteger | フィオラの累計経験値。各キャラの経験値計算の基準 |
 | `battle_count` | 0以上のinteger | 世界進行の判定に使う完了済み戦闘回数 |
-| `encounter_count` | 0以上のinteger | 次のランダムエンカウントまで引き継ぐ加算値 |
+| `encounter_count` | 0以上のinteger | 次のランダムエンカウントまで引き継ぐ加算値の整数部分 |
+| `encounter_half_point` | boolean | 加算値に0.5の端数がある場合は `true` |
 | `monster_level` | integer、2〜9 | 「変動」指定のエンカウントに使うモンスターレベル。デバッグ編集結果を保持する |
 | `sub_pc_limit` | integer、2〜5 | 活動パーティに加入できる `type=SUB` の人数上限 |
 | `party_member_limit` | integer、1〜6 | NPCや控えも含めた活動パーティ全体の人数上限 |
@@ -230,8 +232,8 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 
 敵強化段階、魔力減衰率、種族ごとの補正、設備の稼働状態は保存しない。
 `WorldProgression` はロード後も `event_flags` と `battle_count` から毎回これらを導出する。
-`encounter_count` は探索中の途中経過であり、導出せずそのまま復元する。項目追加前に書き出された
-既存のv1セーブでは、この項目だけを0として補う。
+`encounter_count` と `encounter_half_point` は探索中の途中経過としてそのまま復元する。
+項目がない既存セーブの値はそれぞれ0と `false` とする。
 
 `monster_level` は手動セーブ・オートセーブの両方で保存する。ニューゲームの初期値は2とし、
 項目がない既存v1・v2・v3も2として復元する。明示的な `null`、boolean、文字列、小数、

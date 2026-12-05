@@ -1178,7 +1178,7 @@ class MemberTest(unittest.TestCase):
             "equip_body": "ROBE",
             **FACE_FIELDS,
             **PROFICIENCY_FIELDS,
-            "eq_knife": 1,
+            "eq_knife": 2,
             "eq_throwing": 1,
             "eq_wand": 1,
             "eq_shield": 2,
@@ -1212,6 +1212,18 @@ class MemberTest(unittest.TestCase):
         self.assertEqual(stats.defense, 3)
         self.assertEqual(stats.evasion, 0)
         self.assertEqual(stats.spell_resistance, 12)
+
+        knife = member.proficiency(ProficiencyKind.KNIFE)
+        knife.level = 9
+        for progress, mastery_bonus in ((0, 0), (98, 0), (99, 2)):
+            with self.subTest(progress=progress):
+                knife.progress = progress
+                hit = member.battle_stats.hit_right
+                self.assertEqual(hit.weapon_level_bonus, 16)
+                self.assertEqual(hit.cross_weapon_bonus, 2)
+                self.assertEqual(hit.weapon_mastery_bonus, mastery_bonus)
+                self.assertEqual(hit.bonus, 18 + mastery_bonus)
+                self.assertEqual(hit.total, 123 + mastery_bonus)
 
     def test_dual_wield_uses_left_attack_factor_and_average_hit(self) -> None:
         sword = self.item(
@@ -1260,10 +1272,10 @@ class MemberTest(unittest.TestCase):
         stats = member.battle_stats
 
         self.assertEqual((stats.attack_right, stats.attack_left), (41, 32))
-        self.assertEqual(stats.hit_right.total, 118)
+        self.assertEqual(stats.hit_right.total, 120)
         self.assertEqual(stats.hit_left.total, 106)
-        self.assertEqual(stats.hit, 112)
-        self.assertEqual(stats.hit_bonus, 17)
+        self.assertEqual(stats.hit, 113)
+        self.assertEqual(stats.hit_bonus, 18)
         self.assertEqual(stats.evasion, 0)
 
     def test_two_handed_skill_increases_compatible_weapon_attack(self) -> None:

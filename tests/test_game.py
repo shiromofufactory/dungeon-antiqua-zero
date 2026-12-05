@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from dataclasses import replace
 import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, use_fixture_game_data
+from tests.game_data_fixtures import (
+    FIXTURE_DIR,
+    load_fixture_records,
+    load_mock_items,
+    load_mock_party,
+    load_mock_skills,
+    load_mock_spells,
+    use_fixture_game_data,
+)
 from battle_command_memory import BattleCommandMemory
 from event_flags import PARTY_MAGIC_BOOSTED, TELEPORT_UNSEALED
 from ui.debug_menu import DebugShopTarget, DebugTeleportTarget
@@ -73,10 +82,12 @@ from game import (
 )
 from field import FieldActors, FieldPosition
 from input import Direction, InputButton, InputState
+from item import ItemSpecial
 from localization import Localizer
 from member import BATTLE_PARTY_MEMBER_COUNT, FormationRow, Race
 from resources import (
     CompiledMap,
+    FontResources,
     FontRole,
     MapCell,
     MapResourceError,
@@ -107,6 +118,7 @@ from ui import (
     Window,
     WindowText,
 )
+from ui.equipment_menu import AUTO_KEY, EquipmentSelectionPhase
 from world_sites import WorldSiteCatalog
 
 
@@ -198,6 +210,7 @@ class GameTest(unittest.TestCase):
         random_source.randint.return_value = 1
         game.encounter_system = EncounterSystem(random_source=random_source)
         game._begin_random_encounter = Mock()
+        game.party = ()
         options = {
             "monster_level": "dynamic", "danger": "low", "polarity": "neutral",
             "allow_demons": False, "allow_humans": False,
@@ -2336,8 +2349,106 @@ class GameTest(unittest.TestCase):
             inventory_system=mock.inventory_system,
             member_index=2,
             on_invalid_action=mock.alert.start,
+            on_equipment_changed=mock._on_equipment_changed,
         )
         self.assertIs(mock.equipment_screen, equipment_screen_class.return_value)
+
+    def _equipment_hint_game(self, *skill_keys: str) -> Game:
+        game = Game.__new__(Game)
+        game.items = load_mock_items()
+        for key, special in (
+            ("SILVER KNIFE", ItemSpecial.POWER_HIT), ("LEATHER CAP", ItemSpecial.RETALIATE),
+        ):
+            game.items[key] = replace(game.items[key], special=special)
+        skills = load_mock_skills()
+        game.party = load_mock_party(game.items, skills, character_keys=("Fiora",))
+        game.party[0].skills = [skills[key] for key in skill_keys]
+        game.inventory_system = InventorySystem(game.items, {"SILVER KNIFE": 1, "LEATHER CAP": 1})
+        game.spells = load_mock_spells()
+        game.settings = Settings()
+        game.save_data = SaveData()
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+        game.fonts = FontResources()
+        game.faces = object()
+        game.alert = Mock()
+        game.command_cursor = Mock()
+        game.selected_member_index = 0
+        game.pending_equipment_hints = []
+        game.hint_overlay = None
+        game.input_reader = Mock()
+        game._update_game_menu = Mock(return_value=False)
+        game._auto_save = Mock()
+        game._start_equipment()
+        return game
+
+    @patch("ui.equipment_menu.play_se")
+    def test_manual_equip_hint_requires_learned_skill_and_is_shown_once(self, _play_se: Mock) -> None:
+        game = self._equipment_hint_game()
+        equipment = game.equipment_screen
+        confirm = InputState(confirm=InputButton(triggered=True, held=True))
+        game.input_reader.poll.return_value = confirm
+
+        def select_weapon(key: str | None) -> None:
+            game.update()
+            self.assertIs(equipment.phase, EquipmentSelectionPhase.ITEM)
+            equipment.selected_item_index = next(
+                index for index, item in enumerate(equipment.candidates)
+                if (None if item is None else item.key) == key
+            )
+
+        select_weapon("SILVER KNIFE")
+        game.update()
+        self.assertIsNone(game.hint_overlay)
+        self.assertEqual(game.save_data.event_flags, set())
+        select_weapon(None)
+        game.update()
+
+        game.party[0].skills.append(load_mock_skills()["Power Hit"])
+        select_weapon("SILVER KNIFE")
+        self.assertIsNone(game.hint_overlay)
+        game.input_reader.poll.return_value = InputState(cancel=InputButton(triggered=True))
+        game.update()
+        self.assertIsNone(game.hint_overlay)
+        self.assertEqual(game.save_data.event_flags, set())
+
+        game.input_reader.poll.return_value = confirm
+        select_weapon("SILVER KNIFE")
+        game.update()
+        self.assertIsNotNone(game.hint_overlay)
+        self.assertEqual(game.save_data.event_flags, {"hint.shown.equip_power_hit"})
+        self.assertIs(equipment.phase, EquipmentSelectionPhase.MAIN)
+
+        game.hint_overlay.update = Mock(return_value=True)
+        game.update()
+        self.assertIsNone(game.hint_overlay)
+        self.assertIs(equipment.phase, EquipmentSelectionPhase.MAIN)
+        select_weapon(None)
+        game.update()
+        select_weapon("SILVER KNIFE")
+        game.update()
+        self.assertIsNone(game.hint_overlay)
+        game._auto_save.assert_not_called()
+
+    @patch("ui.equipment_menu.play_se")
+    def test_auto_equip_shows_both_skill_hints_in_order(self, _play_se: Mock) -> None:
+        game = self._equipment_hint_game("Power Hit", "Retaliate")
+        game.equipment_screen.selected_main_key = AUTO_KEY
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True, held=True))
+
+        game.update()
+
+        self.assertIsNotNone(game.hint_overlay)
+        self.assertEqual(game.save_data.event_flags, {"hint.shown.equip_power_hit"})
+        game.hint_overlay.update = Mock(return_value=True)
+        game.update()
+        self.assertEqual(game.save_data.event_flags, {
+            "hint.shown.equip_power_hit", "hint.shown.equip_retaliate",
+        })
+        self.assertEqual(game.hint_overlay.window.texts[1].text, "「はんげき」のスキルと装備の")
+        game.hint_overlay.update = Mock(return_value=True)
+        game.update()
+        self.assertIsNone(game.hint_overlay)
+        game._auto_save.assert_not_called()
 
     def test_cancel_from_equipment_returns_to_menu_and_keeps_member(self) -> None:
         mock = Game.__new__(Game)
@@ -2376,12 +2487,16 @@ class GameTest(unittest.TestCase):
     ) -> None:
         mock = Game.__new__(Game)
         mock.equipment_screen = Mock()
+        mock.hint_overlay = Mock()
         mock.alert = Mock(camera_x=0)
+        draws = Mock()
+        draws.attach_mock(mock.equipment_screen.draw, "equipment")
+        draws.attach_mock(mock.hint_overlay.draw, "hint")
 
         mock.draw()
 
         clear_screen.assert_called_once_with(0)
-        mock.equipment_screen.draw.assert_called_once_with()
+        self.assertEqual(draws.mock_calls, [call.equipment(), call.hint()])
         self.assertEqual(camera.call_args_list, [call(0, 0), call()])
 
     @patch("game.StatusMenuOverlay")

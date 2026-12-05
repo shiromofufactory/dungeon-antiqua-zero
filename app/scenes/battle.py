@@ -8048,6 +8048,7 @@ class BattleScene:
         monster_stats = monster.combat_stats
         target_incapacitated = bool(monster.state.sleeping or monster.state.confused)
         attacker_has_power_hit = member.has_skill("Power Hit")
+        armor_power_hit_count = member.equipment.armor_power_hit_count
         strikes: list[BattleAttackStrike] = []
         records = getattr(self, "monster_record_system", None)
         motion_start_frame = AIM_RETICLE_END_FRAME if is_aimed else 0
@@ -8115,6 +8116,7 @@ class BattleScene:
                 hit_value_bonus=AIM_HIT_VALUE_BONUS if is_aimed else 0,
                 attacker_has_power_hit=attacker_has_power_hit,
                 weapon_has_power_hit=weapon_has_power_hit,
+                armor_power_hit_count=armor_power_hit_count,
                 weapon_effective=weapon_effective,
                 critical_rate_scale=(
                     1.5 if member.uses_two_handed_weapon(weapon) else 1.0
@@ -8126,6 +8128,7 @@ class BattleScene:
                         or attacker_hidden
                         or attacker_has_power_hit
                         or weapon_has_power_hit
+                        or armor_power_hit_count
                         or weapon_effective
                     )
                     else None
@@ -8225,6 +8228,7 @@ class BattleScene:
         hidden = party_index in getattr(self, "hidden_party_indexes", set())
         power_hit = member.has_skill("Power Hit")
         weapon_power_hit = weapon.special is ItemSpecial.POWER_HIT
+        armor_power_hit_count = member.equipment.armor_power_hit_count
         attribute = WEAPON_ATTRIBUTE_RESISTANCE.get(weapon.attack_attribute)
         strikes: list[BattleAttackStrike] = []
         records = getattr(self, "monster_record_system", None)
@@ -8253,6 +8257,7 @@ class BattleScene:
                 attacker_hidden=hidden,
                 attacker_has_power_hit=power_hit,
                 weapon_has_power_hit=weapon_power_hit,
+                armor_power_hit_count=armor_power_hit_count,
                 weapon_effective=effective,
                 critical_rate_scale=(
                     1.5 if member.uses_two_handed_weapon(weapon) else 1.0
@@ -8264,6 +8269,7 @@ class BattleScene:
                         or hidden
                         or power_hit
                         or weapon_power_hit
+                        or armor_power_hit_count
                         or effective
                     )
                     else None
@@ -9862,8 +9868,11 @@ class BattleScene:
         target_incapacitated = bool(
             getattr(target, "sleeping", 0) or getattr(target, "confused", 0)
         )
+        attacker_has_power_hit = actor.has_skill("Power Hit")
+        armor_power_hit_count = actor.equipment.armor_power_hit_count
         for weapon, weapon_attack, weapon_hit, pose_branches in equipped_attacks:
             attack = self._member_weapon_attack(actor, weapon, weapon_attack)
+            weapon_has_power_hit = weapon.special is ItemSpecial.POWER_HIT
             result = resolve_physical_attack(
                 attack=attack,
                 hit=weapon_hit,
@@ -9872,7 +9881,22 @@ class BattleScene:
                 hit_roll=random.randint(0, 99),
                 target_defending=target_defending,
                 target_incapacitated=target_incapacitated,
-                critical_roll=(random.randint(0, 99) if target_incapacitated else None),
+                attacker_has_power_hit=attacker_has_power_hit,
+                weapon_has_power_hit=weapon_has_power_hit,
+                armor_power_hit_count=armor_power_hit_count,
+                critical_rate_scale=(
+                    1.5 if actor.uses_two_handed_weapon(weapon) else 1.0
+                ),
+                critical_roll=(
+                    random.randint(0, 99)
+                    if (
+                        target_incapacitated
+                        or attacker_has_power_hit
+                        or weapon_has_power_hit
+                        or armor_power_hit_count
+                    )
+                    else None
+                ),
             )
             pose_change_frame = motion_start_frame + ATTACK_POSE_RAISE_FRAME_COUNT
             projectile_sprites = (
@@ -11940,9 +11964,10 @@ class BattleScene:
         if getattr(self, "surprise_active", False):
             return
         member = self.party[party_index]
-        if not isinstance(member, Member) or not member.has_skill("Retaliate"):
+        if not isinstance(member, Member):
             return
-        if not self._member_can_counter(member):
+        rate_multiplier = member.retaliate_rate_multiplier
+        if not rate_multiplier or not self._member_can_counter(member):
             return
         attacker = self.timeline[0]
         if counter_attack_succeeds(
@@ -11953,6 +11978,7 @@ class BattleScene:
             defender_actionable=True,
             defender_reach=member_attack_reach(member),
             roll=random.randint(0, 19),
+            rate_multiplier=rate_multiplier,
         ):
             self.pending_party_counter_index = party_index
 

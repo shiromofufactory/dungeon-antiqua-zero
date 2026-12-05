@@ -226,6 +226,10 @@ def restore_save_document(
             "progress",
             default=0,
         ),
+        encounter_half_point=(
+            _required_bool(progress, "encounter_half_point", "progress")
+            if "encounter_half_point" in progress else False
+        ),
         difficulty=difficulty,
         play_time_frames=_non_negative_int(
             progress,
@@ -957,6 +961,7 @@ def create_save_document(
             "experience": save_data.experience,
             "battle_count": save_data.battle_count,
             "encounter_count": save_data.encounter_count,
+            "encounter_half_point": save_data.encounter_half_point,
             "monster_level": _restore_monster_level(save_data.monster_level),
             "sub_pc_limit": _validated_sub_pc_limit(save_data.sub_pc_limit),
             "party_member_limit": _validated_party_member_limit(save_data.party_member_limit),

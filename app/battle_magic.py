@@ -381,7 +381,7 @@ def resolve_attack_spell(
     if spell.reduces_hp_to_one:
         if spell.attribute in target_resistances:
             return SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)
-        return SpellDamageResult(_spell_amount(max(1, target_hp - 1), boosted))
+        return SpellDamageResult(max(1, target_hp - 1))
 
     if spell.can_inflict_instant_death and ResistanceType.DEATH not in target_resistances:
         result = resolve_status_spell(

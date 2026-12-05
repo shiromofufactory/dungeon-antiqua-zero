@@ -1088,6 +1088,7 @@ class BattleForecast:
     ):
         if roll_target is None:
             roll_target = self._physical_roll_target(action, target)
+        armor_power_hit_count = actor.equipment.armor_power_hit_count
         for hand, weapon in self._attack_weapons(
             actor, action.command, unrestricted_range=is_counter or not target.spec.enemy,
         ):
@@ -1118,6 +1119,7 @@ class BattleForecast:
                 hit_value_bonus=100 if action.command is BattleCommand.AIM else 0,
                 attacker_has_power_hit=actor.has_skill("Power Hit"),
                 weapon_has_power_hit=weapon.power_hit,
+                armor_power_hit_count=armor_power_hit_count,
                 weapon_effective=effective,
                 critical_rate_scale=weapon.critical_scale,
                 critical_roll=int(self.roll(actor, roll_target, 3 + hand * 3, case) * 100),
@@ -2210,6 +2212,7 @@ class BattleForecast:
                 attacker_front=actor.front, defender_front=target.front,
                 defender_actionable=True, defender_reach=member_attack_reach(target),
                 roll=int(self.roll(actor, target.spec.number, 16) * 20),
+                rate_multiplier=target.spec.retaliate_rate_multiplier,
             )
         )
         if target.is_alive:

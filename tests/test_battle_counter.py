@@ -265,6 +265,37 @@ class CounterSceneTest(unittest.TestCase):
                 self.assertEqual("Retaliate" in defender.skills, equipped)
                 self.assertEqual(tuple(member.skills), original_skills)
 
+    def test_learned_and_equipped_retaliate_double_the_same_roll(self):
+        scene, attacker = self.party_counter_scene()
+        member = scene.party[0]
+        items = load_mock_items()
+        helm = replace(items["IRON HELM"], special=ItemSpecial.RETALIATE)
+        weapon = replace(
+            member.equipment.weapon_at(EquipmentSlot.RIGHT), special=ItemSpecial.RETALIATE,
+        )
+        base_threshold = 10 * member.effective_agility // (
+            attacker.effective_agility + member.effective_agility
+        )
+        self.assertGreater(base_threshold, 0)
+        scene.pending_party_counter_index = None
+
+        with patch("scenes.battle.random.randint", return_value=base_threshold) as randint:
+            scene._queue_party_counter(0)
+        randint.assert_called_once_with(0, 19)
+        self.assertIsNone(scene.pending_party_counter_index)
+
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.HEAD: helm, EquipmentSlot.RIGHT: weapon,
+        })
+        self.assertEqual(member.retaliate_rate_multiplier, 2)
+        for roll, expected in ((2 * base_threshold - 1, 0), (2 * base_threshold, None)):
+            with self.subTest(roll=roll):
+                scene.pending_party_counter_index = None
+                with patch("scenes.battle.random.randint", return_value=roll) as randint:
+                    scene._queue_party_counter(0)
+                randint.assert_called_once_with(0, 19)
+                self.assertEqual(scene.pending_party_counter_index, expected)
+
     def test_party_counter_uses_actual_hit_recipient_and_keeps_enemy_turn(self):
         scene, actor = self.party_counter_scene()
         scene.protected_party_index = 1
@@ -735,6 +766,29 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[0].silenced, 2)
         self.assertEqual(forecast.turns[0], 0)
         self.assertEqual(forecast.order.actors, (0,))
+
+    def test_party_counter_forecast_uses_the_stacked_rate(self):
+        member = self.party[0]
+        helm = replace(self.items["IRON HELM"], special=ItemSpecial.RETALIATE)
+        equipment = member.equipment.replaced({EquipmentSlot.HEAD: helm})
+        retaliate = load_mock_skills()["Retaliate"]
+        for skills, equipped, expected_hp in (
+            ([retaliate], member.equipment, 1),
+            ([], equipment, 1),
+            ([retaliate], equipment, 0),
+        ):
+            with self.subTest(learned=bool(skills), equipped=equipped is equipment):
+                with patch.object(member, "skills", skills), patch.object(
+                    member, "equipment", equipped,
+                ):
+                    defender = AutoCombatant.from_member(member, 0, front=True, spells=())
+                attacker = self.enemy(hp=1, max_hp=1, hit=0, agility=defender.agility)
+                forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+                forecast.roll = lambda _actor, _target, slot, *_args: 0.3 if slot == 16 else 0.0
+
+                forecast.enemy_turn(forecast.actors[5])
+
+                self.assertEqual(forecast.actors[5].hp, expected_hp)
 
 
 if __name__ == "__main__":

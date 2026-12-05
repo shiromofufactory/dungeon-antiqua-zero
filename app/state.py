@@ -332,6 +332,7 @@ class SaveData:
     departure_locked_character_keys: set[str] = field(default_factory=set)
     party_member_limit: int = MAX_PARTY_MEMBER_COUNT
     hideout_eligible_character_keys: set[str] = field(default_factory=set)
+    encounter_half_point: bool = False
 
     def __post_init__(self) -> None:
         for name in (
@@ -346,6 +347,8 @@ class SaveData:
                 raise TypeError(f"{name} must be an integer")
             if value < 0:
                 raise ValueError(f"{name} must not be negative")
+        if not isinstance(self.encounter_half_point, bool):
+            raise TypeError("encounter_half_point must be a boolean")
         if not isinstance(self.difficulty, Difficulty):
             raise TypeError("difficulty must be a Difficulty")
         if isinstance(self.monster_level, bool) or not isinstance(self.monster_level, int):

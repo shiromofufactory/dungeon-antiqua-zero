@@ -16,6 +16,7 @@ from member import (
     BATTLE_PARTY_MEMBER_COUNT,
     SPELL_PROFICIENCY_KINDS,
     BattleStats,
+    EquipmentSet,
     EquipmentSlot,
     FormationRow,
     Member,
@@ -222,6 +223,7 @@ class EquipmentMenuOverlay:
         inventory_system: InventorySystem,
         member_index: int = 0,
         on_invalid_action: Callable[[], None] | None = None,
+        on_equipment_changed: Callable[[Member, EquipmentSet], None] | None = None,
     ) -> None:
         """Build the equipment view, reusing menu-owned runtime state."""
 
@@ -249,6 +251,8 @@ class EquipmentMenuOverlay:
             raise TypeError("inventory_system must be an InventorySystem")
         if on_invalid_action is not None and not callable(on_invalid_action):
             raise TypeError("on_invalid_action must be callable")
+        if on_equipment_changed is not None and not callable(on_equipment_changed):
+            raise TypeError("on_equipment_changed must be callable")
 
         self.party = party
         self.items = dict(item_catalog)
@@ -260,6 +264,7 @@ class EquipmentMenuOverlay:
         self.faces = faces
         self.member_index = member_index
         self.on_invalid_action = on_invalid_action
+        self.on_equipment_changed = on_equipment_changed
         self.phase = EquipmentSelectionPhase.MAIN
         self.selected_main_key: EquipmentSlot | str = EquipmentSlot.RIGHT
         self.selected_item_index = 0
@@ -708,6 +713,10 @@ class EquipmentMenuOverlay:
         self.scroll_offset = 0
         self._rebuild()
 
+    def _notify_equipment_changed(self, previous_equipment: EquipmentSet) -> None:
+        if self.on_equipment_changed is not None:
+            self.on_equipment_changed(self.member, previous_equipment)
+
     def _move_item(self, distance: int) -> None:
         candidates = self.candidates
         if not candidates:
@@ -772,9 +781,12 @@ class EquipmentMenuOverlay:
                 return False
             if input_state.confirm.triggered:
                 if self.selected_main_key == AUTO_KEY:
-                    self.inventory_system.auto_equip(self.member)
+                    previous_equipment = self.member.equipment
+                    changed = self.inventory_system.auto_equip(self.member)
                     self._rebuild()
                     play_se(EQUIP_SE_ID)
+                    if changed:
+                        self._notify_equipment_changed(previous_equipment)
                 else:
                     self._enter_item_selection()
             return False
@@ -802,17 +814,15 @@ class EquipmentMenuOverlay:
                     self.on_invalid_action()
                 return False
             slot = self.selected_slot
-            if slot is not None:
-                if self.inventory_system.equip(
-                    self.member,
-                    slot,
-                    self.selected_candidate,
-                ):
-                    play_se(EQUIP_SE_ID)
-            self.phase = EquipmentSelectionPhase.MAIN
-            self.selected_item_index = 0
-            self.scroll_offset = 0
-            self._rebuild()
+            previous_equipment = self.member.equipment
+            changed = slot is not None and self.inventory_system.equip(
+                self.member, slot, self.selected_candidate,
+            )
+            if changed:
+                play_se(EQUIP_SE_ID)
+            self._return_to_main()
+            if changed:
+                self._notify_equipment_changed(previous_equipment)
         return False
 
     def draw(self) -> None:

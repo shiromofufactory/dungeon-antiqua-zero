@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from inspect import signature
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -26,7 +27,8 @@ from game import (
 )
 from input import Direction, InputButton, InputDevice, InputState
 from localization import Localizer
-from member import FormationRow
+from item import ItemSpecial
+from member import EquipmentSlot, FormationRow
 from battle_layout import MONSTER_AREA_BOTTOM, monster_layout
 from resources import FontResources
 from rendering import (
@@ -550,6 +552,24 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
             scene._prepare_surprise()
         self.assertIsNone(scene.surprise_prevented_by_index)
         self.assertTrue(scene.surprise_active)
+
+    def test_equipped_vigilance_prevents_surprise_until_removed(self) -> None:
+        items = load_mock_items()
+        member = load_mock_party(items, load_mock_skills(), character_keys=("Fiora",))[0]
+        original_equipment = member.equipment
+        radar = replace(items["IRON HELM"], special=ItemSpecial.VIGILANCE)
+        member.equipment = original_equipment.replaced({EquipmentSlot.HEAD: radar})
+        scene = self._scene(member)
+
+        with patch("scenes.battle.pyxel.rndi", return_value=0):
+            scene._prepare_surprise()
+            self.assertFalse(scene.surprise_active)
+            self.assertEqual(scene.surprise_prevented_by_index, 0)
+
+            member.equipment = original_equipment
+            scene._prepare_surprise()
+            self.assertTrue(scene.surprise_active)
+            self.assertIsNone(scene.surprise_prevented_by_index)
 
     def test_losing_roll_does_not_start_surprise(self) -> None:
         scene = self._scene(self._member(32, FormationRow.FRONT))
@@ -1535,27 +1555,45 @@ class BattleSceneIntegrationTest(unittest.TestCase):
 
     def test_game_advances_encounters_only_on_dungeon_steps(self) -> None:
         game = Game.__new__(Game)
+        items = load_mock_items()
+        first, second = load_mock_party(
+            items, load_mock_skills(), character_keys=("Fiora", "Cerion"),
+        )
+        first.equipment = first.equipment.replaced({
+            EquipmentSlot.BODY: replace(items["LEATHER ARMOR"], special=ItemSpecial.LURE),
+            EquipmentSlot.HEAD: replace(items["IRON HELM"], special=ItemSpecial.LURE),
+        })
+        second.equipment = second.equipment.replaced({
+            EquipmentSlot.HEAD: replace(items["IRON HELM"], special=ItemSpecial.LURE),
+        })
+        game.party = (first, second)
         game.current_map = Mock(profile="dungeon")
-        game.save_data = SaveData(encounter_count=158)
+        game.save_data = SaveData(encounter_count=158, encounter_half_point=True)
         game.encounter_system = Mock()
         game.encounter_system.advance.return_value = EncounterAdvance(0, True)
         game._begin_random_encounter = Mock()
 
         self.assertTrue(game._advance_random_encounter())
 
-        game.encounter_system.advance.assert_called_once_with(158, threshold=120)
+        game.encounter_system.advance.assert_called_once_with(
+            158, threshold=120, lure_count=3, half_point=True,
+        )
         self.assertEqual(game.save_data.encounter_count, 0)
+        self.assertFalse(game.save_data.encounter_half_point)
         game._begin_random_encounter.assert_called_once_with()
 
         game.field_fade_active = True
         game.save_data.encounter_count = 158
         game.encounter_system.reset_mock()
-        game.encounter_system.advance.return_value = EncounterAdvance(161, False)
+        game.encounter_system.advance.return_value = EncounterAdvance(161, False, True)
         game._begin_random_encounter.reset_mock()
 
         self.assertFalse(game._advance_random_encounter())
-        game.encounter_system.advance.assert_called_once_with(158, threshold=240)
+        game.encounter_system.advance.assert_called_once_with(
+            158, threshold=240, lure_count=3, half_point=False,
+        )
         self.assertEqual(game.save_data.encounter_count, 161)
+        self.assertTrue(game.save_data.encounter_half_point)
         game._begin_random_encounter.assert_not_called()
 
         game.current_map.profile = "town"
