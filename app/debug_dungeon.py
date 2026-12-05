@@ -10,9 +10,11 @@ import re
 from typing import Collection
 
 if __package__:
+    from .chaos_cave import ADVENTURERS, MANTLE_KEY, encounter_settings, treasure_item_keys
     from .resources.events import EVENT_ID_PATTERN, FLAG_ID_PATTERN
     from .resources.maps import MapActor, MapCell, MapRandomEncounter, MapTreasureContents
 else:
+    from chaos_cave import ADVENTURERS, MANTLE_KEY, encounter_settings, treasure_item_keys
     from resources.events import EVENT_ID_PATTERN, FLAG_ID_PATTERN
     from resources.maps import MapActor, MapCell, MapRandomEncounter, MapTreasureContents
 
@@ -121,6 +123,7 @@ def parse_dungeons(
     battle_ids: Collection[str] = (), bgm_ids: Collection[str] | None = None,
     flag_ids: Collection[str] = (),
     simple_event_ids: Collection[str] | None = None,
+    monster_keys: Collection[str] | None = None,
 ) -> tuple[DebugDungeon, ...]:
     root = _fields(document, {"format_version", "dungeons"}, "root")
     _require(type(root["format_version"]) is int and root["format_version"] == 1,
@@ -147,17 +150,18 @@ def parse_dungeons(
             current = f"{path}.steps[{step_index}]"
             _require(isinstance(step, dict), current, "objectが必要です")
             kind = step.get("type")
-            _require(kind in ("random_encounter", "treasure", "event_battle", "healing_spring", "simple_event", "warp"),
-                     current, "種類が不正です")
             extra = {"random_encounter": {"count", "encounter"},
+                     "chaos_cave": {"count", "monster_level"},
                      "treasure": {"contents"}, "event_battle": {"battle_id"},
                      "healing_spring": set(), "simple_event": {"event_id"},
-                     "warp": {"flag_id", "target_step_id"}}[kind]
+                     "warp": {"flag_id", "target_step_id"}}
+            _require(isinstance(kind, str) and kind in extra, current, "種類が不正です")
+            fields = extra[kind]
             if kind == "event_battle" and "flag_id" in step:
-                extra = extra | {"flag_id"}
+                fields = fields | {"flag_id"}
             if kind == "warp" and "target_battle" in step:
-                extra = extra | {"target_battle"}
-            _fields(step, {"id", "type"} | extra, current)
+                fields = fields | {"target_battle"}
+            _fields(step, {"id", "type"} | fields, current)
             step_id = _id(step["id"], current)
             _require(step_id not in step_ids, current, "ステップIDが重複しています")
             step_ids.add(step_id)
@@ -172,6 +176,15 @@ def parse_dungeons(
                 for key in ("allow_demons", "allow_humans", "allow_giants", "allow_large_animals"):
                     _require(type(settings[key]) is bool, current, f"{key}にはbooleanが必要です")
                 steps.append(DungeonStep(step_id, kind, count=count, encounter=MapRandomEncounter(**settings)))
+            elif kind == "chaos_cave":
+                count = _integer(step["count"], 1, 9999, f"{current}.count")
+                level = _integer(step["monster_level"], 7, 9, f"{current}.monster_level")
+                for required, available in ((treasure_item_keys(level) | {MANTLE_KEY}, item_keys),
+                                            (set(ADVENTURERS), monster_keys)):
+                    if available is not None:
+                        missing = required.difference(available)
+                        _require(not missing, current, f"混沌の洞窟の未登録データ: {', '.join(sorted(missing))}")
+                steps.append(DungeonStep(step_id, kind, count=count, encounter=encounter_settings(level)))
             elif kind == "treasure":
                 contents = step["contents"]
                 _require(isinstance(contents, dict), current, "contentsにはobjectが必要です")
@@ -272,8 +285,11 @@ class DungeonProgress:
 
     @property
     def remaining_battles(self) -> int:
-        return sum(step.count if step.type == "random_encounter" else int(step.type == "event_battle")
-                   for step in self.dungeon.steps[self.index:]) - self.completed_in_step
+        battles = sum(step.count if step.type == "random_encounter" else int(step.type == "event_battle")
+                      for step in self.dungeon.steps[self.index:])
+        if self.current and self.current.type == "random_encounter":
+            battles -= self.completed_in_step
+        return battles
 
     def complete(self) -> None:
         step = self.current
@@ -299,5 +315,5 @@ class DungeonProgress:
         return True
 
     def skip_random_battle(self) -> bool:
-        return bool(self.current and self.current.type == "random_encounter"
+        return bool(self.current and self.current.type in ("random_encounter", "chaos_cave")
                     and self.fade_active and self.random.randrange(2) == 0)

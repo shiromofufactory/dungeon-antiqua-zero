@@ -40,6 +40,7 @@ class DebugDungeonEditorApplication:
         try:
             dungeons = parse_dungeons(
                 data, item_keys={item["key"] for item in catalogs["items"]},
+                monster_keys={monster["key"] for monster in catalogs["monsters"]},
                 battle_ids=catalogs["battle_ids"],
                 flag_ids={flag["flag_id"] for flag in catalogs["flags"]},
                 bgm_ids=catalogs["bgm_ids"],

@@ -7,11 +7,11 @@ from typing import Iterable
 
 if __package__ == "systems":
     from member import Member
-    from resources.maps import MapActor
+    from resources.maps import MapActor, MapTreasureContents
     from state import SaveData
 else:
     from ..member import Member
-    from ..resources.maps import MapActor
+    from ..resources.maps import MapActor, MapTreasureContents
     from ..state import SaveData
 
 from .inventory import InventorySystem
@@ -58,6 +58,13 @@ class TreasureSystem:
         if treasure_key in self.save_data.opened_treasures:
             return TreasureOpenStatus.ALREADY_OPENED
 
+        status = self.grant(contents, members=members)
+        if status is TreasureOpenStatus.OPENED:
+            self.save_data.opened_treasures.add(treasure_key)
+        return status
+
+    def grant(self, contents: MapTreasureContents, *, members: Iterable[Member] = ()) -> TreasureOpenStatus:
+        """Apply a generated reward that has no persistent chest ID."""
         if contents.type == "gold":
             if contents.amount is None:
                 raise ValueError("gold treasure amount is missing")
@@ -75,7 +82,6 @@ class TreasureSystem:
         else:
             raise ValueError(f"unsupported treasure contents: {contents.type}")
 
-        self.save_data.opened_treasures.add(treasure_key)
         return TreasureOpenStatus.OPENED
 
 

@@ -619,6 +619,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_30",
+      "type": "dungeon",
+      "target_id": "dungeon_d2f4bc631d42484681d7f734ca7de44d",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "linden.event_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
     }
   ],
   "events": [

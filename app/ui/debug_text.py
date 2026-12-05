@@ -58,6 +58,7 @@ class DebugText:
     dungeon_progress: str = "ステップ {current}／{total}"
     dungeon_healing_spring: str = "次は回復の泉です"
     dungeon_simple_event: str = "次は簡易イベントです"
+    dungeon_chaos_npc: str = "NPCと遭遇しました"
     dungeon_warp_available: str = "ワープを利用できます"
     dungeon_warp_confirm: str = "ワープしますか？"
     dungeon_warp_completed: str = "ワープしました"

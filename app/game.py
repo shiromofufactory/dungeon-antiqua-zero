@@ -2535,6 +2535,7 @@ class Game:
     def _load_debug_dungeons(self) -> tuple[DebugDungeon, ...]:
         return load_dungeons(
             item_keys=self.items, battle_ids=self.event_catalog.battle_ids,
+            monster_keys={monster.key for monster in self.monsters},
             flag_ids=self.event_catalog.flag_ids,
             bgm_ids={path.stem for path in (APP_ROOT / "audio").glob("*.ogg")},
             simple_event_ids=self.playthrough_catalog.events.keys(),
@@ -2573,6 +2574,7 @@ class Game:
             save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
             on_battle=self._start_debug_dungeon_battle,
+            on_npc_battle=self._start_debug_dungeon_npc_battle,
             on_event=self._start_field_event,
             on_simple_event=self._start_simple_event,
             on_spell_unsealed=self._create_unsealed_spell_popup,
@@ -2592,12 +2594,18 @@ class Game:
             return True
         try:
             encounter = (self._create_random_battle_encounter(step.encounter)
-                         if step.type == "random_encounter"
+                         if step.type in ("random_encounter", "chaos_cave")
                          else BattleEncounter(self.event_catalog.battle_monster_keys(step.battle_id), escape_command_enabled=False))
         except EncounterGenerationError:
             return False
+        return self._launch_debug_dungeon_battle(encounter, battle_id=step.battle_id)
+
+    def _start_debug_dungeon_npc_battle(self, monster_keys: tuple[str, ...]) -> bool:
+        return self._launch_debug_dungeon_battle(BattleEncounter(monster_keys, escape_command_enabled=False))
+
+    def _launch_debug_dungeon_battle(self, encounter: BattleEncounter, *, battle_id: str | None = None) -> bool:
         self.pending_debug_battle_encounter = encounter
-        self.event_battle_id = step.battle_id
+        self.event_battle_id = battle_id
         self._begin_random_encounter()
         return True
 

@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from chaos_cave import MANTLE_KEY, ChaosCaveOutcome, roll_outcome, roll_treasure
 from debug_dungeon import HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoint, DungeonProgress, DungeonStep
 from input import InputState
 from localization import Localizer, format_number
 from member import Member
 from resources import play_se
+from resources.maps import MapTreasureContents
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
 from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
+from ui.chaos_cave_npc import ChaosCaveNpcOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.spell_learned import SpellLearnedPopup
 
@@ -20,6 +23,7 @@ from ui.spell_learned import SpellLearnedPopup
 class DebugDungeonScene:
     def __init__(self, *, dungeon: DebugDungeon, party, save_data: SaveData, settings, fonts, texts, items,
                  treasure_system, on_battle: Callable[[DungeonStep], bool],
+                 on_npc_battle: Callable[[tuple[str, ...]], bool],
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
                  on_simple_event: Callable[[str], bool] | None = None,
@@ -33,6 +37,7 @@ class DebugDungeonScene:
         self.items = items
         self.treasure_system = treasure_system
         self.on_battle = on_battle
+        self.on_npc_battle = on_npc_battle
         self.on_event = on_event
         self.on_simple_event = on_simple_event
         self.on_spell_unsealed = on_spell_unsealed
@@ -40,6 +45,7 @@ class DebugDungeonScene:
         self.on_exit = on_exit
         self.alert = alert
         self.message: MessageOverlay | SpellLearnedPopup | None = None
+        self.chaos_npc: ChaosCaveNpcOverlay | None = None
         self.warp_confirmation: Window | None = None
         self.notice = ""
         self.waiting_for_battle = False
@@ -114,7 +120,8 @@ class DebugDungeonScene:
 
     def advance(self) -> None:
         step = self.progress.current
-        if step is None or self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None:
+        if (step is None or self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None
+                or self.message is not None or self.chaos_npc is not None):
             return
         if self._event_battle_cleared():
             self.progress.complete()
@@ -132,6 +139,8 @@ class DebugDungeonScene:
             self._open_treasure(step)
             self.progress.complete()
             self.refresh()
+        elif step.type == "chaos_cave":
+            self._advance_chaos_cave(step)
         elif step.type == "warp":
             if self._warp_available(step):
                 self._show_warp_confirmation()
@@ -139,11 +148,37 @@ class DebugDungeonScene:
                 self.progress.complete()
                 self.notice = ""
                 self.refresh()
-        elif self.progress.skip_random_battle():
+        else:
+            self._start_step_battle(step)
+
+    def _advance_chaos_cave(self, step: DungeonStep) -> None:
+        outcome = roll_outcome(self.progress.random)
+        if outcome is ChaosCaveOutcome.BATTLE:
+            self._start_step_battle(step)
+        elif outcome is ChaosCaveOutcome.TREASURE:
+            contents = roll_treasure(step.encounter.monster_level, self.progress.random)
+            status = self.treasure_system.grant(contents, members=self.party)
+            self._show_treasure(contents, status)
+            self.progress.complete()
+            self.refresh()
+        else:
+            self.chaos_npc = ChaosCaveNpcOverlay(
+                mantle=self.items[MANTLE_KEY], inventory=self.treasure_system.inventory, party=self.party,
+                save_data=self.save_data, settings=self.settings, fonts=self.fonts, texts=self.texts,
+                random_source=self.progress.random,
+            )
+            self.window.clear_cursor()
+
+    def _start_step_battle(self, step: DungeonStep) -> None:
+        if self.progress.skip_random_battle():
             self.progress.complete()
             self.notice = DEBUG_TEXT.dungeon_skipped
             self.refresh()
-        elif self.on_battle(step):
+        else:
+            self._set_battle_started(self.on_battle(step))
+
+    def _set_battle_started(self, started: bool) -> None:
+        if started:
             self.waiting_for_battle = True
         else:
             self.notice = DEBUG_TEXT.dungeon_error
@@ -214,7 +249,9 @@ class DebugDungeonScene:
         if status is TreasureOpenStatus.ALREADY_OPENED:
             self.notice = DEBUG_TEXT.dungeon_opened
             return
-        contents = step.contents
+        self._show_treasure(step.contents, status)
+
+    def _show_treasure(self, contents: MapTreasureContents, status: TreasureOpenStatus) -> None:
         opened = status is TreasureOpenStatus.OPENED
         localizer = Localizer(self.settings.language)
         if contents.type == "gold":
@@ -232,6 +269,17 @@ class DebugDungeonScene:
         self.message = MessageOverlay(lines=tuple(lines), settings=self.settings, fonts=self.fonts)
 
     def update(self, input_state: InputState) -> None:
+        if self.chaos_npc is not None:
+            if self.chaos_npc.update(input_state):
+                monster_keys = self.chaos_npc.monster_keys
+                self.chaos_npc = None
+                if monster_keys:
+                    self._set_battle_started(self.on_npc_battle(monster_keys))
+                else:
+                    self.progress.complete()
+                    self.notice = ""
+                    self.refresh()
+            return
         if self.message is not None:
             if self.message.update(input_state):
                 self.message = None
@@ -260,3 +308,5 @@ class DebugDungeonScene:
             self.message.draw()
         if self.warp_confirmation is not None:
             self.warp_confirmation.draw()
+        if self.chaos_npc is not None:
+            self.chaos_npc.draw()

@@ -9,7 +9,7 @@ export function stepRanges(dungeon) {
   let completed = 0;
   return dungeon.steps.map((step) => {
     const first = completed + 1;
-    completed += step.type === "random_encounter" ? step.count : 1;
+    completed += step.count ?? 1;
     return { first, last: completed };
   });
 }
@@ -24,6 +24,9 @@ export function addStep(dungeon, type, catalogs, at = dungeon.steps.length) {
     const previous = dungeon.steps.slice(0, at).findLast((entry) => entry.type === type);
     step.count = 5;
     step.encounter = clone(previous?.encounter ?? defaultEncounter);
+  } else if (type === "chaos_cave") {
+    step.count = 5;
+    step.monster_level = 7;
   } else if (type === "treasure") {
     step.contents = { type: "gold", amount: 100 };
   } else if (type === "simple_event") {

@@ -52,6 +52,25 @@ test("step numbering counts every random battle and follows count changes and re
   assert.deepEqual(stepRanges(d).map(stepLabel), ["1", "2〜3"]);
 });
 
+test("Cave of Chaos levels and repeat counts are retained through editor history", () => {
+  const h = new History({format_version: 1, dungeons: [dungeon()]});
+  const current = () => h.value.data.dungeons[0];
+  h.change(() => addStep(current(), "chaos_cave", catalogs));
+  assert.deepEqual(Object.keys(current().steps[0]).sort(), ["count", "id", "monster_level", "type"]);
+  assert.equal(current().steps[0].monster_level, 7);
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜5"]);
+  h.change(() => Object.assign(current().steps[0], {count: 2, monster_level: 9}));
+  h.change(() => addStep(current(), "treasure", catalogs));
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜2", "3"]);
+  h.undo();
+  h.undo();
+  assert.equal(current().steps[0].monster_level, 7);
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜5"]);
+  h.redo();
+  assert.equal(current().steps[0].monster_level, 9);
+  assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜2"]);
+});
+
 test("healing springs insert, reorder and undo as single steps without editable event data", () => {
   const d = dungeon();
   addStep(d, "random_encounter", catalogs);

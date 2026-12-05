@@ -21,6 +21,25 @@ else:
 MAX_GOLD = 999_999
 
 
+def purchase_item(
+    item: Item, quantity: int, *, cost: int, inventory: InventorySystem,
+    save_data: SaveData, party: Iterable[Member],
+) -> bool:
+    if cost > save_data.gold or not inventory.add(item, quantity, members=party):
+        return False
+    save_data.gold -= cost
+    return True
+
+
+def sell_item(
+    item: Item, quantity: int, *, proceeds: int, inventory: InventorySystem, save_data: SaveData,
+) -> bool:
+    if not inventory.remove(item, quantity):
+        return False
+    save_data.gold = min(MAX_GOLD, save_data.gold + proceeds)
+    return True
+
+
 class ShopSystem:
     """Apply atomic shop transactions without knowing UI state."""
 
@@ -80,11 +99,8 @@ class ShopSystem:
         self._validate_quantity(quantity)
         if quantity > self.max_buy_quantity(shop, item):
             return False
-        cost = item.price * quantity
-        if not self.inventory.add(item, quantity, members=self.party):
-            return False
-        self.save_data.gold -= cost
-        return True
+        return purchase_item(item, quantity, cost=item.price * quantity,
+                             inventory=self.inventory, save_data=self.save_data, party=self.party)
 
     def can_sell(self, item: Item) -> bool:
         self._validate_item(item)
@@ -99,13 +115,8 @@ class ShopSystem:
         self._validate_quantity(quantity)
         if quantity > self.max_sell_quantity(item):
             return False
-        if not self.inventory.remove(item, quantity):
-            return False
-        self.save_data.gold = min(
-            MAX_GOLD,
-            self.save_data.gold + self.sale_unit_price(item) * quantity,
-        )
-        return True
+        return sell_item(item, quantity, proceeds=self.sale_unit_price(item) * quantity,
+                         inventory=self.inventory, save_data=self.save_data)
 
     def _validate_shop_item(self, shop: Shop, item: Item) -> None:
         if not isinstance(shop, Shop):
@@ -132,4 +143,4 @@ class ShopSystem:
             raise ValueError("quantity must be positive")
 
 
-__all__ = ["MAX_GOLD", "ShopSystem"]
+__all__ = ["MAX_GOLD", "ShopSystem", "purchase_item", "sell_item"]

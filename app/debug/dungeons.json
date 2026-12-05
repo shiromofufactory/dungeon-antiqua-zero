@@ -1524,6 +1524,36 @@
           "battle_id": "battle_30"
         }
       ]
+    },
+    {
+      "id": "dungeon_d2f4bc631d42484681d7f734ca7de44d",
+      "name": "混沌の洞窟",
+      "bgm_id": "da3-dungeon1",
+      "steps": [
+        {
+          "id": "chaos_cave_10f65be0595141178dcc3a7d0b54f8ad",
+          "type": "chaos_cave",
+          "count": 10,
+          "monster_level": 7
+        },
+        {
+          "id": "chaos_cave_ceac8b9ff22d4075951f390f2d710d27",
+          "type": "chaos_cave",
+          "count": 10,
+          "monster_level": 8
+        },
+        {
+          "id": "event_battle_3ab09483c27f48b8a2e3cbfbd5ef1cab",
+          "type": "event_battle",
+          "battle_id": "battle_32"
+        },
+        {
+          "id": "chaos_cave_8add13eae9c64af89023df5c31227ff0",
+          "type": "chaos_cave",
+          "count": 10,
+          "monster_level": 9
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,7 @@ from tests.game_data_fixtures import (
     load_mock_party,
     load_mock_skills,
 )
+from chaos_cave import ADVENTURERS, MANTLE_KEY, ChaosCaveNpc, ChaosCaveOutcome, roll_outcome, roll_treasure
 from debug_dungeon import (
     DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
@@ -55,7 +57,55 @@ def warp_source():
     return data
 
 
+def chaos_source(level=7, count=3):
+    data = source()
+    data["dungeons"][0]["steps"] = [
+        {"id": "cave", "type": "chaos_cave", "count": count, "monster_level": level},
+    ]
+    return data
+
+
 class DebugDungeonDataTest(unittest.TestCase):
+    def test_chaos_cave_checks_ranges_and_resumes_with_fixed_encounter_settings(self):
+        for level in (7, 8, 9):
+            dungeon = parse_dungeons(chaos_source(level))[0]
+            progress = DungeonProgress.from_checkpoint(dungeon, DungeonCheckpoint("trial", "cave", 2, True))
+            self.assertEqual(progress.step_number, 3)
+            self.assertEqual(progress.remaining_battles, 0)
+            self.assertEqual(progress.current.encounter.monster_level, level)
+            self.assertEqual((progress.current.encounter.danger, progress.current.encounter.polarity), ("high", "neutral"))
+            self.assertTrue(all(getattr(progress.current.encounter, key) for key in (
+                "allow_demons", "allow_humans", "allow_giants", "allow_large_animals",
+            )))
+            progress.complete()
+            self.assertIsNone(progress.current)
+        for level, count in ((6, 1), (10, 1), ("7", 1), (7, 0), (8, 10000), (9, True)):
+            with self.subTest(level=level, count=count), self.assertRaises(DebugDungeonDataError):
+                parse_dungeons(chaos_source(level, count))
+        with self.assertRaisesRegex(DebugDungeonDataError, MANTLE_KEY):
+            parse_dungeons(chaos_source(), item_keys=set())
+        with self.assertRaisesRegex(DebugDungeonDataError, "Necromancer"):
+            parse_dungeons(chaos_source(), monster_keys=set())
+
+    def test_chaos_cave_rolls_each_outcome_and_ten_treasure_slots(self):
+        rng = Mock()
+        for rolls, outcome in (((0, 71), ChaosCaveOutcome.BATTLE), ((72, 91), ChaosCaveOutcome.TREASURE),
+                               ((92, 99), ChaosCaveOutcome.NPC)):
+            for roll in rolls:
+                rng.randrange.return_value = roll
+                self.assertIs(roll_outcome(rng), outcome)
+        for level, ranges in ((7, (500, 5000)), (8, (1000, 10000))):
+            rng.choice.side_effect = lambda entries: entries[-1]
+            rng.randint.return_value = ranges[1]
+            self.assertEqual(roll_treasure(level, rng).amount, ranges[1])
+            rng.randint.assert_called_with(*ranges)
+            self.assertEqual(len(set(rng.choice.call_args.args[0])), 10)
+        rng.choice.side_effect = lambda entries: entries[1]
+        self.assertEqual(roll_treasure(9, rng).item_key, "GOLD ORE")
+        entries = rng.choice.call_args.args[0]
+        self.assertEqual(len(entries), 10)
+        self.assertEqual(entries.count("GOLD ORE"), 2)
+
     def test_warp_validates_flag_and_destination_even_after_reordering(self):
         data = warp_source()
         steps = data["dungeons"][0]["steps"]
@@ -218,6 +268,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.fonts = FontResources()
         self.settings = Settings()
         self.battle = Mock(return_value=True)
+        self.npc_battle = Mock(return_value=True)
         self.event = Mock(return_value=True)
         self.menu = Mock()
         self.exit = Mock()
@@ -228,8 +279,123 @@ class DebugDungeonSceneTest(unittest.TestCase):
             save_data=self.save_data,
             settings=self.settings, fonts=self.fonts, texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             items=self.items, treasure_system=self.treasures,
-            on_battle=self.battle, on_event=self.event, on_menu=self.menu, on_exit=self.exit, alert=Mock(),
+            on_battle=self.battle, on_npc_battle=self.npc_battle,
+            on_event=self.event, on_menu=self.menu, on_exit=self.exit, alert=Mock(),
         )
+
+    def chaos_scene(self, npc=None, quantities=None):
+        mantle = replace(self.items["DAGGER"], key=MANTLE_KEY, price=100)
+        self.items[MANTLE_KEY] = mantle
+        self.inventory = InventorySystem(self.items, quantities)
+        self.treasures = TreasureSystem(save_data=self.save_data, inventory=self.inventory)
+        scene = self.scene(chaos_source())
+        scene.texts = TextCatalog.from_records(json.loads((FIXTURE_DIR / "texts.json").read_text(encoding="utf-8")) + [
+            {"text_key": f"chaos_cave.{key}", "text_ja": key}
+            for key in ("mantle_offer", "equipment_offer", "trade_complete", "insufficient_gold", "no_equipment", "adventurers", "ghost")
+        ])
+        scene.progress.random = Mock()
+        if npc is not None:
+            scene.progress.random.randrange.return_value = 92
+            scene.progress.random.choice.return_value = npc
+        return scene
+
+    def acknowledge_chaos_message(self, scene):
+        for _ in range(90):
+            scene.update(InputState())
+        scene.update(InputState(confirm=InputButton(triggered=True)))
+
+    def test_chaos_cave_applies_fade_only_to_random_battles_and_rewards_each_generated_chest(self):
+        scene = self.chaos_scene()
+        rng = scene.progress.random
+        rng.randrange.side_effect = (71, 0, 72, 91)
+        rng.choice.return_value = (500, 5000)
+        rng.randint.return_value = 700
+        scene.progress.activate_fade()
+        scene.advance()
+        self.assertEqual(scene.progress.step_number, 2)
+        self.battle.assert_not_called()
+        with patch("scenes.debug_dungeon.play_se") as play_se:
+            scene.advance()
+            scene.advance()
+            self.assertEqual(self.save_data.gold, 700)
+            self.acknowledge_chaos_message(scene)
+            scene.advance()
+        self.assertEqual(self.save_data.gold, 1400)
+        self.assertEqual(self.save_data.opened_treasures, set())
+        self.assertEqual(play_se.call_count, 2)
+        self.assertIsNone(scene.progress.current)
+
+    def test_chaos_cave_ambush_waits_for_dialogue_and_stages_sorted_repeated_enemies(self):
+        scene = self.chaos_scene(ChaosCaveNpc.ADVENTURERS)
+        scene.progress.random.randrange.side_effect = (99, 5, 1, 0, 1, 4)
+        scene.progress.random.randint.return_value = 5
+        scene.progress.activate_fade()
+        scene.advance()
+        scene.update(InputState(menu=InputButton(triggered=True)))
+        self.menu.assert_not_called()
+        self.assertEqual(scene.progress.random.choice.call_count, 0)
+        self.acknowledge_chaos_message(scene)
+        self.npc_battle.assert_not_called()
+        self.acknowledge_chaos_message(scene)
+        self.npc_battle.assert_called_once_with(tuple(ADVENTURERS[i] for i in (0, 1, 1, 4, 5)))
+        self.assertTrue(scene.waiting_for_battle)
+        self.assertEqual(scene.progress.step_number, 1)
+        scene.complete_battle(victory=True)
+        self.assertEqual(scene.progress.step_number, 2)
+
+    def test_chaos_cave_mantle_purchase_checks_choice_gold_and_capacity(self):
+        capacity = InventorySystem.stack_limit(self.items["DAGGER"])
+        for gold, quantity, buy, expected in ((250, 0, True, 1), (249, 0, True, 0),
+                                               (250, capacity, True, capacity), (250, 0, False, 0)):
+            with self.subTest(gold=gold, quantity=quantity, buy=buy):
+                self.save_data.gold = gold
+                scene = self.chaos_scene(ChaosCaveNpc.MANTLE_MERCHANT, {MANTLE_KEY: quantity})
+                scene.progress.random.randint.return_value = 250
+                scene.advance()
+                self.acknowledge_chaos_message(scene)
+                scene.progress.random.randint.assert_called_once_with(200, 300)
+                for _ in range(90):
+                    scene.update(InputState())
+                self.assertEqual(scene.chaos_npc.choices.cursor.selected_key, 1)
+                if buy:
+                    scene.update(InputState(navigation=Direction.UP))
+                self.acknowledge_chaos_message(scene)
+                self.assertEqual(self.inventory.quantity(MANTLE_KEY), expected)
+                self.assertEqual(self.save_data.gold, 0 if buy and quantity == 0 and expected else gold)
+                if buy:
+                    self.acknowledge_chaos_message(scene)
+                self.assertEqual(scene.progress.step_number, 2)
+
+    def test_chaos_cave_equipment_buyer_uses_only_priced_inventory_equipment(self):
+        eligible = replace(self.items["DAGGER"], price=100)
+        self.items[eligible.key] = eligible
+        scene = self.chaos_scene(ChaosCaveNpc.EQUIPMENT_BUYER, {eligible.key: 1, "POTION": 1})
+        scene.progress.random.sample.return_value = [eligible]
+        scene.progress.random.randint.return_value = 130
+        scene.advance()
+        self.acknowledge_chaos_message(scene)
+        scene.progress.random.sample.assert_called_once_with([eligible], 1)
+        scene.progress.random.randint.assert_called_once_with(80, 160)
+        self.acknowledge_chaos_message(scene)
+        self.assertEqual(self.inventory.quantity(eligible), 0)
+        self.assertEqual(self.inventory.quantity("POTION"), 1)
+        self.assertEqual(self.save_data.gold, 130)
+        self.acknowledge_chaos_message(scene)
+        self.assertEqual(scene.progress.step_number, 2)
+
+    def test_chaos_cave_ghost_and_buyer_without_stock_advance_without_choices(self):
+        for npc in (ChaosCaveNpc.GHOST, ChaosCaveNpc.EQUIPMENT_BUYER):
+            with self.subTest(npc=npc):
+                scene = self.chaos_scene(npc)
+                scene.progress.random.sample.return_value = []
+                scene.advance()
+                self.acknowledge_chaos_message(scene)
+                self.assertIsNone(scene.chaos_npc.choices)
+                self.acknowledge_chaos_message(scene)
+                self.assertIsNone(scene.chaos_npc)
+                self.assertEqual(scene.progress.step_number, 2)
+                self.assertEqual(self.save_data.gold, 0)
+        self.npc_battle.assert_not_called()
 
     def test_progress_display_counts_individual_battles_without_separate_battle_counter(self):
         scene = self.scene()
@@ -819,6 +985,24 @@ class DebugDungeonGameTest(unittest.TestCase):
         self.assertEqual(game.event_battle_id, "shrine_guard")
         self.assertFalse(game.pending_debug_battle_encounter.escape_command_enabled)
         game._begin_random_encounter.assert_called_once()
+
+    def test_chaos_cave_passes_the_configured_level_and_stages_npc_battles_without_an_event_id(self):
+        game = self.game()
+        game._begin_random_encounter = Mock()
+        game._create_random_battle_encounter = Mock(return_value=BattleEncounter(("Giant Spider",), surprise_enabled=True))
+        game.save_data.monster_level = 3
+        step = parse_dungeons(chaos_source(level=8))[0].steps[0]
+        self.assertTrue(game._start_debug_dungeon_battle(step))
+        game._create_random_battle_encounter.assert_called_once_with(step.encounter)
+        game.event_catalog.battle_monster_keys.assert_not_called()
+        self.assertEqual(game.save_data.monster_level, 3)
+        self.assertIsNone(game.event_battle_id)
+        self.assertTrue(game.pending_debug_battle_encounter.surprise_enabled)
+
+        monsters = ADVENTURERS[:4]
+        self.assertTrue(game._start_debug_dungeon_npc_battle(monsters))
+        self.assertEqual(game.pending_debug_battle_encounter, BattleEncounter(monsters, escape_command_enabled=False))
+        self.assertIsNone(game.event_battle_id)
 
     def test_staged_battle_runs_its_registered_start_event_at_the_first_turn(self):
         game = self.game()
