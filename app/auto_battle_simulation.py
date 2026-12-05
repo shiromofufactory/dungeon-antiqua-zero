@@ -26,6 +26,7 @@ if __package__:
     from .battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
     from .battle_magic import (
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
+        MAGIC_SHIELD_MAX_CHARGES,
         MAX_PROTECTION_LEVEL,
         PRAY_SUCCESS_ROLL_COUNT,
         SPELL_REFLECTION_ROLL_COUNT,
@@ -34,6 +35,7 @@ if __package__:
         TEMPTATION_RATE,
         debuff_turn_range,
         has_dispellable_buffs,
+        magic_shield_activates,
         member_spell_ability,
         member_spell_modifier,
         modified_defense,
@@ -119,6 +121,7 @@ else:
     from battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
     from battle_magic import (
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
+        MAGIC_SHIELD_MAX_CHARGES,
         MAX_PROTECTION_LEVEL,
         PRAY_SUCCESS_ROLL_COUNT,
         SPELL_REFLECTION_ROLL_COUNT,
@@ -127,6 +130,7 @@ else:
         TEMPTATION_RATE,
         debuff_turn_range,
         has_dispellable_buffs,
+        magic_shield_activates,
         member_spell_ability,
         member_spell_modifier,
         modified_defense,
@@ -252,7 +256,7 @@ class ForecastActor:
     cover: int | None
     focus: int | None
     removed: bool = False
-    magic_shield: bool = False
+    magic_shield_charges: int = 0
     slow_turns: int = 0
     defense_down_turns: int = 0
     action_rotation_index: int | None = None
@@ -278,7 +282,7 @@ class ForecastActor:
             spec.defending,
             spec.cover,
             spec.focus,
-            magic_shield=spec.magic_shield,
+            magic_shield_charges=spec.magic_shield_charges,
             slow_turns=spec.slow_turns,
             defense_down_turns=spec.defense_down_turns,
             action_rotation_index=spec.action_rotation_index,
@@ -322,12 +326,18 @@ class ForecastActor:
 
     @property
     def spell_resistances(self) -> frozenset[ResistanceType]:
-        return spell_resistances(self.spec.resistances, self.magic_shield)
+        return spell_resistances(self.spec.resistances, self.magic_shield_charges > 0)
+
+    def resistances_for_impact(self, attribute: ResistanceType | None) -> frozenset[ResistanceType]:
+        resistances = self.spell_resistances
+        if self.magic_shield_charges and magic_shield_activates(attribute, self.spec.resistances):
+            self.magic_shield_charges -= 1
+        return resistances
 
     def known_target_resistances(self, target: ForecastActor) -> frozenset[ResistanceType]:
         return known_party_resistances(
             self.spec.intelligence, target.spec.key, target.spec.resistances,
-            self.tested_party_affinities, magic_shield=target.magic_shield,
+            self.tested_party_affinities, magic_shield=target.magic_shield_charges > 0,
         )
 
     @property
@@ -362,7 +372,7 @@ class ForecastActor:
             self.spec.tribe, self.spec.shadow, self.agility, self.mp, self.defending,
             self.poisoned, self.sleeping, self.confused, self.paralyzed, self.stunned,
             self.silenced, self.speed, self.protection, self.slow_turns, self.defense_down_turns,
-            self.magic_shield,
+            self.magic_shield_charges,
             self.action_rotation_index,
         )
 
@@ -377,7 +387,8 @@ class ForecastActor:
 
     def clear_defeated_conditions(self) -> None:
         self.poisoned = self.paralyzed = self.stunned = self.hidden = False
-        self.magic_shield = self.defending = False
+        self.defending = False
+        self.magic_shield_charges = 0
         self.sleeping = self.confused = self.silenced = 0
         self.protection = self.speed = self.slow_turns = self.defense_down_turns = 0
         self.focus = self.cover = None
@@ -396,7 +407,7 @@ class ForecastActor:
     def purge_buffs(self) -> None:
         self.protection = min(self.protection, 0)
         self.speed = min(self.speed, 0)
-        self.magic_shield = False
+        self.magic_shield_charges = 0
 
     @property
     def can_recover_with_black_wind(self) -> bool:
@@ -583,7 +594,7 @@ class BattleForecast:
                     )
                 )
         if spell.action is SpellAction.MAGIC_SHIELD:
-            targets = tuple(a for a in targets if not a.magic_shield)
+            targets = tuple(a for a in targets if not a.magic_shield_charges)
         return tuple(a.spec.number for a in targets)
 
     def command_options(self, actor):
@@ -739,7 +750,7 @@ class BattleForecast:
             reject(spell.key, "no_targets")
             return ()
         if spell.action is SpellAction.PURGE and not any(
-            has_dispellable_buffs(target.protection, target.speed, target.magic_shield)
+            has_dispellable_buffs(target.protection, target.speed, target.magic_shield_charges > 0)
             for target in (self.actors[number] for number in targets)
         ):
             reject(spell.key, "no_change")
@@ -1351,7 +1362,7 @@ class BattleForecast:
             elif spell.action is SpellAction.PROTECTION:
                 target.apply_protection()
             elif spell.action is SpellAction.MAGIC_SHIELD:
-                target.magic_shield = True
+                target.magic_shield_charges = MAGIC_SHIELD_MAX_CHARGES
             elif spell.action is SpellAction.PURGE:
                 target.purge_buffs()
             elif spell.action is SpellAction.HASTE:
@@ -1381,7 +1392,7 @@ class BattleForecast:
                         target_hp=target.hp,
                         target_spell_defense=target.spec.spell_defense,
                         target_weaknesses=target.spec.weaknesses,
-                        target_resistances=target.spell_resistances,
+                        target_resistances=target.resistances_for_impact(spell.attribute),
                         target_is_shadow=target.spec.shadow,
                         dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                         roll_damage=lambda: u,
@@ -1504,13 +1515,21 @@ class BattleForecast:
     def status_success(self, actor, target, spell, modifier, *, roll_target=None):
         if roll_target is None:
             roll_target = target.spec.number
+        if (
+            (spell.action is SpellAction.SLOW and target.speed < 0)
+            or (spell.action is SpellAction.BREAK and (target.protection < 0 or target.defense <= 0))
+            or (spell.action is SpellAction.SILENCE and not target.spec.spells)
+        ):
+            resistances = target.spell_resistances
+        else:
+            resistances = target.resistances_for_impact(spell.attribute)
         return resolve_status_spell(
             spell_modifier=modifier,
             rate=spell.rate,
             target_spell_defense=target.spec.spell_defense,
             attribute=spell.attribute,
             target_weaknesses=target.spec.weaknesses,
-            target_resistances=target.spell_resistances,
+            target_resistances=resistances,
             success_roll=int(self.roll(actor, roll_target, 10) * 20),
         ).success
 
@@ -1594,7 +1613,9 @@ class BattleForecast:
             result = resolve_fire_breath(
                 attack=actor.spec.breath_attack, hp=hp, max_hp=actor.max_hp,
                 target_spell_defense=target.spec.spell_defense,
-                fire_resistant=ResistanceType.FIRE in target.spell_resistances,
+                fire_resistant=ResistanceType.FIRE in target.resistances_for_impact(
+                    ResistanceType.FIRE,
+                ),
                 fire_weak=ResistanceType.FIRE in target.spec.weaknesses,
                 random_factor=self.roll(actor, number, 5),
             )
@@ -1682,16 +1703,23 @@ class BattleForecast:
                         n, self.actors[n].front,
                         not (self.actors[n].sleeping or self.actors[n].paralyzed
                              or self.actors[n].confused),
-                        bool(self.actors[n].spec.spells), self.actors[n].silenced,
+                        bool(self.actors[n].spec.spells),
+                        self.actors[n].sleeping, self.actors[n].silenced,
                         self.actors[n].speed, self.actors[n].protection,
                         actor.known_target_resistances(self.actors[n]),
-                        magic_shield=self.actors[n].magic_shield,
+                        magic_shield=self.actors[n].magic_shield_charges > 0,
                     )
                     for n in indexes
                 )
+                target_roll_purpose = {
+                    SpellAction.SLEEP: 21,
+                    SpellAction.SILENCE: 22,
+                }.get(spell.action, 15)
                 indexes = evaluate_monster_spell(
                     spell, states, intelligence=intelligence,
-                    choose=lambda values: values[int(self.roll(actor, 0, 15) * len(values))],
+                    choose=lambda values: values[
+                        int(self.roll(actor, 0, target_roll_purpose) * len(values))
+                    ],
                 ).targets
             elif not spell.to_enemy and evaluate_monster_support_spell(
                 spell, indexes, intelligence=intelligence,
@@ -1862,7 +1890,9 @@ class BattleForecast:
                 else:
                     result = resolve_fire_breath(
                         **arguments,
-                        fire_resistant=ResistanceType.FIRE in target.spell_resistances,
+                        fire_resistant=ResistanceType.FIRE in target.resistances_for_impact(
+                            ResistanceType.FIRE,
+                        ),
                     )
                 target.damage(result.damage)
                 if result.poisoned and target.is_alive:
@@ -1893,7 +1923,7 @@ class BattleForecast:
                         elif spell.action is SpellAction.PROTECTION:
                             target.apply_protection()
                         elif spell.action is SpellAction.MAGIC_SHIELD:
-                            target.magic_shield = True
+                            target.magic_shield_charges = MAGIC_SHIELD_MAX_CHARGES
                         elif spell.action is SpellAction.HEAL:
                             self.apply_spell_healing(actor, target, spell, self.roll(actor, n, 8))
                         elif spell.action is SpellAction.REVIVE and n in self.monster_revival_targets():
@@ -1920,7 +1950,7 @@ class BattleForecast:
                             target_hp=target.hp,
                             target_spell_defense=target.spec.spell_defense,
                             target_weaknesses=target.spec.weaknesses,
-                            target_resistances=target.spell_resistances,
+                            target_resistances=target.resistances_for_impact(spell.attribute),
                             dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                             target_is_shadow=target.spec.shadow,
                             roll_damage=lambda: self.roll(actor, n, 5),
@@ -2048,7 +2078,7 @@ class BattleForecast:
             caller.spec, number=number, key=f"enemy:{species_key}:{number - 5}",
             species_key=species_key, hp=caller.max_hp, mp=caller.spec.max_mp,
             front=placement.slot >= 2, hp_displayed=False,
-            magic_shield=False,
+            magic_shield_charges=0,
             poisoned=False, sleeping=0, silenced=0, paralyzed=False, defending=False,
             confused=0, stunned=False, protection=0, speed=0,
             slow_turns=0, defense_down_turns=0, action_rotation_index=None,

@@ -7751,7 +7751,7 @@ class BattleScreenMockTest(unittest.TestCase):
             stunned=True,
             protection_level=1,
             speed_modifier=-1,
-            magic_shield=True,
+            magic_shield_charges=3,
         )
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party_visuals = (SimpleNamespace(member=member),)

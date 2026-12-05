@@ -193,6 +193,7 @@ class MonsterDefinition:
     treasure_item_key: str
     treasure_rate: int
     shadow: int = 0
+    special_actions: tuple[MonsterSpecialAction, ...] = ()
 
     @property
     def is_boss(self) -> bool:
@@ -291,6 +292,7 @@ class MonsterDefinition:
             treasure_item_key=treasure_item_key,
             treasure_rate=treasure_rate,
             shadow=monster_shadow_from_record(record),
+            special_actions=monster_special_actions_from_record(record),
         )
 
     @property
@@ -363,7 +365,7 @@ class MonsterBattleState:
     confused: int = 0
     silenced: int = 0
     stunned: bool = False
-    magic_shield: bool = field(default=False, init=False)
+    magic_shield_charges: int = field(default=0, init=False)
     defense_modifier: int = 0
     speed_modifier: int = 0
     slow_turns: int = 0
@@ -500,7 +502,7 @@ class MonsterBattleState:
             self.confused = 0
             self.silenced = 0
             self.stunned = False
-            self.magic_shield = False
+            self.magic_shield_charges = 0
             self.defense_modifier = 0
             self.speed_modifier = 0
             self.slow_turns = 0
@@ -581,7 +583,7 @@ class MonsterBattleState:
             self.confused = 0
             self.silenced = 0
             self.stunned = False
-            self.magic_shield = False
+            self.magic_shield_charges = 0
             self.defense_modifier = 0
             self.speed_modifier = 0
             self.slow_turns = 0
@@ -710,7 +712,7 @@ class MonsterBattleState:
 
         self.defense_modifier = min(self.defense_modifier, 0)
         self.speed_modifier = min(self.speed_modifier, 0)
-        self.magic_shield = False
+        self.magic_shield_charges = 0
 
     def spend_mp(self, amount: int) -> bool:
         """Spend MP when possible and report whether the spell can proceed."""
@@ -733,7 +735,7 @@ class MonsterBattleState:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.defense_modifier = 0
         self.speed_modifier = 0
         self.slow_turns = 0
@@ -764,7 +766,7 @@ class MonsterBattleState:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.defense_modifier = 0
         self.speed_modifier = 0
         self.slow_turns = 0

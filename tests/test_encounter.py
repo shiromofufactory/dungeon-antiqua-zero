@@ -792,11 +792,12 @@ class EncounterSystemTest(unittest.TestCase):
             ("Level 3", "Early Large Animal"),
         )
 
-    def test_polarity_excludes_or_halves_elemental_weakness_candidates(self) -> None:
+    def test_polarity_filters_weaknesses_and_fire_breath(self) -> None:
         monsters = (
             monster("Plain"),
             monster("Fire Weak", weakness="炎"),
             monster("Freeze Weak", weakness="冷"),
+            monster("Fire Breath", special="逃炎"),
         )
         system = EncounterSystem()
 
@@ -818,7 +819,7 @@ class EncounterSystemTest(unittest.TestCase):
 
         self.assertEqual(
             tuple((item.key, weight) for item, weight in yang),
-            (("Plain", 2), ("Freeze Weak", 2)),
+            (("Plain", 2), ("Freeze Weak", 2), ("Fire Breath", 2)),
         )
         self.assertEqual(
             tuple((item.key, weight) for item, weight in yin),
@@ -826,7 +827,7 @@ class EncounterSystemTest(unittest.TestCase):
         )
         self.assertEqual(
             tuple((item.key, weight) for item, weight in neutral),
-            (("Plain", 2), ("Fire Weak", 1), ("Freeze Weak", 1)),
+            (("Plain", 2), ("Fire Weak", 1), ("Freeze Weak", 1), ("Fire Breath", 2)),
         )
 
     def test_rejects_settings_with_no_eligible_first_group(self) -> None:

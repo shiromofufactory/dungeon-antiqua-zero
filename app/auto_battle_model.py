@@ -129,7 +129,7 @@ class AutoCombatant:
     stunned: bool = False
     protection: int = 0
     speed: int = 0
-    magic_shield: bool = False
+    magic_shield_charges: int = 0
     healing: int = 0
     hidden: bool = False
     defending: bool = False
@@ -262,7 +262,7 @@ class AutoCombatant:
             stunned=member.stunned,
             protection=member.protection_level,
             speed=member.speed_modifier,
-            magic_shield=member.magic_shield,
+            magic_shield_charges=member.magic_shield_charges,
             slow_turns=member.slow_turns,
             defense_down_turns=member.defense_down_turns,
             healing=member.battle_healing,

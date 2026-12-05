@@ -48,7 +48,7 @@ class CurseSceneTest(unittest.TestCase):
                 scene.spell_effect_renderer = Mock()
                 target = scene.party[0]
                 target.hp = hp
-                target.magic_shield = shielded
+                target.magic_shield_charges = 3 if shielded else 0
                 with (
                     patch("scenes.battle.random.choice", return_value=0),
                     patch("scenes.battle.play_se") as sound,

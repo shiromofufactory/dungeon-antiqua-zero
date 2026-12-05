@@ -57,6 +57,7 @@ from battle_commands import (
 )
 from battle_magic import (
     DA2_DEFAULT_ITEM_SPELL_ABILITY,
+    MAGIC_SHIELD_MAX_CHARGES,
     PRAY_SUCCESS_ROLL_COUNT,
     SPELL_REFLECTION_ROLL_COUNT,
     TEMPTATION_RATE,
@@ -64,6 +65,7 @@ from battle_magic import (
     SpellAffinity,
     battle_healing_amount,
     debuff_turn_range,
+    magic_shield_activates,
     member_spell_ability,
     member_spell_modifier,
     poison_tick_damage,
@@ -570,7 +572,7 @@ MONSTER_CONDITION_ICON_FIELDS = (
     "stunned",
     "defense_modifier",
     "speed_modifier",
-    "magic_shield",
+    "magic_shield_charges",
 )
 PARTY_CONDITION_ICON_COLUMNS = 4
 PARTY_CONDITION_ICON_GAP_X = 2
@@ -584,7 +586,7 @@ PARTY_CONDITION_ICON_FIELDS = (
     "stunned",
     "protection_level",
     "speed_modifier",
-    "magic_shield",
+    "magic_shield_charges",
 )
 SPEED_ICON_SOURCE_X = 96
 SPEED_ICON_POSITIVE_SOURCE_Y = 128
@@ -1245,6 +1247,7 @@ class BattleActionPresentation:
     protection_results: tuple[BattleProtectionResult, ...] = ()
     haste_results: tuple[BattleHasteResult, ...] = ()
     magic_shield_targets: tuple[tuple[str, int], ...] = ()
+    magic_shield_uses: dict[tuple[str, int], int] = field(default_factory=dict)
     purge_targets: tuple[tuple[str, int], ...] = ()
     cure_results: tuple[BattleCureResult, ...] = ()
     revive_results: tuple[BattleReviveResult, ...] = ()
@@ -1846,7 +1849,7 @@ class BattleMonster:
 
     @property
     def spell_resistances(self) -> frozenset[ResistanceType]:
-        return spell_resistances(self.resistances, self.state.magic_shield)
+        return spell_resistances(self.resistances, self.state.magic_shield_charges > 0)
 
     def __post_init__(self) -> None:
         if not isinstance(self.is_front_row, bool):
@@ -3713,7 +3716,7 @@ class BattleScene:
                     stunned=monster.state.stunned,
                     protection=monster.state.defense_modifier,
                     speed=monster.state.speed_modifier,
-                    magic_shield=monster.state.magic_shield,
+                    magic_shield_charges=monster.state.magic_shield_charges,
                     slow_turns=monster.state.slow_turns,
                     defense_down_turns=monster.state.defense_down_turns,
                     defending=monster.state.is_defending,
@@ -4607,6 +4610,10 @@ class BattleScene:
         if hp_cost:
             x, y = self._party_effect_position(party_index)
             self.spell_damage_popups.append(BattleSpellDamagePopup(x + 6, y + 16, hp_cost))
+        presentation = BattleActionPresentation(
+            (), background_tint_color=FIRE_BREATH_TINT_COLOR, wave_enemy_sprites=True,
+            result_start_frame=DAMAGE_POPUP_FRAME_COUNT, post_effect_wait_frame_count=0,
+        )
         damages = []
         for index in self.selectable_target_indexes:
             monster = self.monsters[index]
@@ -4615,7 +4622,9 @@ class BattleScene:
             result = resolve_fire_breath(
                 attack=attack, hp=hp, max_hp=member.max_hp,
                 target_spell_defense=monster.combat_stats.spell_resistance,
-                fire_resistant=ResistanceType.FIRE in monster.spell_resistances,
+                fire_resistant=ResistanceType.FIRE in self._spell_impact_resistances(
+                    "enemy", index, ResistanceType.FIRE, presentation,
+                ),
                 fire_weak=ResistanceType.FIRE in monster.weaknesses,
                 random_factor=random.random(),
             )
@@ -4634,11 +4643,7 @@ class BattleScene:
             self.monster_record_system.reveal_profile(monster.key)
             self.monster_record_system.reveal_affinity(monster.key, ResistanceType.FIRE)
 
-        presentation = BattleActionPresentation(
-            (), damage_results=tuple(damages), background_tint_color=FIRE_BREATH_TINT_COLOR,
-            wave_enemy_sprites=True,
-            result_start_frame=DAMAGE_POPUP_FRAME_COUNT, post_effect_wait_frame_count=0,
-        )
+        presentation.damage_results = tuple(damages)
         self.action_presentation = presentation
         self._queue_spell_affinity_popups(damages, {})
         self._sync_action_background(presentation)
@@ -5531,7 +5536,7 @@ class BattleScene:
                 if self.party[index].speed_modifier < MAX_SPEED_MODIFIER
             )
         if spell.action is SpellAction.MAGIC_SHIELD:
-            return tuple(index for index in indexes if not self.party[index].magic_shield)
+            return tuple(index for index in indexes if not self.party[index].magic_shield_charges)
         return indexes
 
     def _selected_party_target_can_receive_spell(self, spell: Spell) -> bool:
@@ -5974,6 +5979,34 @@ class BattleScene:
             chance > 0 and random.randrange(SPELL_REFLECTION_ROLL_COUNT) < chance
         )
 
+    def _spell_impact_resistances(
+        self,
+        side: str,
+        index: int,
+        attribute: ResistanceType | None,
+        presentation: BattleActionPresentation | None,
+    ) -> frozenset[ResistanceType]:
+        """Reserve charges for resolved impacts and spend them when results apply."""
+
+        if side == "enemy":
+            monster = self.monsters[index]
+            resistances = monster.resistances
+            charges = monster.state.magic_shield_charges
+        else:
+            member = self.party[index]
+            resistances = member.resistances
+            charges = member.magic_shield_charges
+        if charges == 0:
+            return resistances
+        if presentation is None or not magic_shield_activates(attribute, resistances):
+            return spell_resistances(resistances, True)
+        key = side, index
+        used = presentation.magic_shield_uses.get(key, 0)
+        if charges <= used:
+            return resistances
+        presentation.magic_shield_uses[key] = used + 1
+        return spell_resistances(resistances, True)
+
     def _resolve_spell_hit_group(
         self,
         presentation: BattleActionPresentation,
@@ -5989,15 +6022,25 @@ class BattleScene:
     ]:
         if target_side == "enemy":
             damage = self._resolve_spell_damage_results(
-                spell, indexes, modifier=modifier, boosted=boosted,
+                spell, indexes, modifier=modifier, boosted=boosted, presentation=presentation,
             )
             presentation.damage_results = damage
             presentation.poison_results = self._resolve_poison_results(spell, indexes, modifier=modifier)
-            presentation.sleep_results = self._resolve_sleep_results(spell, indexes, modifier=modifier)
-            presentation.confuse_results = self._resolve_confuse_results(spell, indexes, modifier=modifier)
-            presentation.slow_results = self._resolve_slow_results(spell, indexes, modifier=modifier)
-            presentation.break_results = self._resolve_break_results(spell, indexes, modifier=modifier)
-            presentation.silence_results = self._resolve_silence_results(spell, indexes, modifier=modifier)
+            presentation.sleep_results = self._resolve_sleep_results(
+                spell, indexes, modifier=modifier, presentation=presentation,
+            )
+            presentation.confuse_results = self._resolve_confuse_results(
+                spell, indexes, modifier=modifier, presentation=presentation,
+            )
+            presentation.slow_results = self._resolve_slow_results(
+                spell, indexes, modifier=modifier, presentation=presentation,
+            )
+            presentation.break_results = self._resolve_break_results(
+                spell, indexes, modifier=modifier, presentation=presentation,
+            )
+            presentation.silence_results = self._resolve_silence_results(
+                spell, indexes, modifier=modifier, presentation=presentation,
+            )
             statuses = (
                 presentation.sleep_results or presentation.confuse_results
                 or presentation.slow_results or presentation.break_results or presentation.silence_results
@@ -6008,18 +6051,27 @@ class BattleScene:
             )
         else:
             damage = self._resolve_monster_spell_damage_results(
-                modifier, spell, indexes, boosted=boosted,
+                modifier, spell, indexes, boosted=boosted, presentation=presentation,
             )
             presentation.party_damage_results = damage
             presentation.party_poison_results = self._resolve_monster_poison_results(modifier, spell, indexes)
-            presentation.party_sleep_results = self._resolve_monster_sleep_results(modifier, spell, indexes)
+            presentation.party_sleep_results = self._resolve_monster_sleep_results(
+                modifier, spell, indexes, presentation=presentation,
+            )
             if spell.action is SpellAction.CONFUSE:
                 presentation.party_confuse_results = self._resolve_monster_confuse_results(
                     modifier, indexes, rate=spell.rate, attribute=spell.attribute,
+                    presentation=presentation,
                 )
-            presentation.party_slow_results = self._resolve_monster_slow_results(modifier, spell, indexes)
-            presentation.party_break_results = self._resolve_monster_break_results(modifier, spell, indexes)
-            presentation.party_silence_results = self._resolve_monster_silence_results(modifier, spell, indexes)
+            presentation.party_slow_results = self._resolve_monster_slow_results(
+                modifier, spell, indexes, presentation=presentation,
+            )
+            presentation.party_break_results = self._resolve_monster_break_results(
+                modifier, spell, indexes, presentation=presentation,
+            )
+            presentation.party_silence_results = self._resolve_monster_silence_results(
+                modifier, spell, indexes, presentation=presentation,
+            )
             statuses = (
                 presentation.party_sleep_results or presentation.party_confuse_results
                 or presentation.party_slow_results or presentation.party_break_results
@@ -6285,6 +6337,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleSlowResult, ...]:
         """Resolve SLOW with the shared DA2-style status success rule."""
 
@@ -6305,7 +6358,9 @@ class BattleScene:
                     target_spell_defense=monster.combat_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=monster.weaknesses,
-                    target_resistances=monster.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "enemy", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 ).success
             _base_x, base_y = self._monster_base_position(index)
@@ -6327,6 +6382,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleBreakResult, ...]:
         """Resolve BREAK with DA2's status check and zero-defense immunity."""
 
@@ -6347,7 +6403,9 @@ class BattleScene:
                     target_spell_defense=monster.combat_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=monster.weaknesses,
-                    target_resistances=monster.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "enemy", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 ).success
             _base_x, base_y = self._monster_base_position(index)
@@ -6466,6 +6524,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleSilenceResult, ...]:
         """Resolve SILENCE with the shared DA2-style status success rule."""
 
@@ -6485,7 +6544,9 @@ class BattleScene:
                     target_spell_defense=monster.combat_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=monster.weaknesses,
-                    target_resistances=monster.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "enemy", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 )
                 success = resolution.success
@@ -6520,6 +6581,7 @@ class BattleScene:
         *,
         modifier: int | None = None,
         boosted: bool = False,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleSpellDamageResult, ...]:
         """Resolve damage for each target without mutating monster state yet."""
 
@@ -6538,7 +6600,9 @@ class BattleScene:
                 target_hp=monster.state.hp,
                 target_spell_defense=monster.combat_stats.spell_resistance,
                 target_weaknesses=monster.weaknesses,
-                target_resistances=monster.spell_resistances,
+                target_resistances=self._spell_impact_resistances(
+                    "enemy", index, spell.attribute, presentation,
+                ),
                 target_is_shadow=monster.is_shadow,
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                 roll_damage=random.random,
@@ -6568,6 +6632,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleSleepResult, ...]:
         """Resolve SLEEP success and duration without mutating monsters yet."""
 
@@ -6580,17 +6645,20 @@ class BattleScene:
         results: list[BattleSleepResult] = []
         for index in indexes:
             monster = self.monsters[index]
+            resistances = self._spell_impact_resistances(
+                "enemy", index, spell.attribute, presentation,
+            )
             resolution = resolve_status_spell(
                 spell_modifier=modifier,
                 rate=spell.rate,
                 target_spell_defense=monster.combat_stats.spell_resistance,
                 attribute=spell.attribute,
                 target_weaknesses=monster.weaknesses,
-                target_resistances=monster.spell_resistances,
+                target_resistances=resistances,
                 success_roll=(
                     0
                     if spell.attribute is not None
-                    and spell.attribute in monster.spell_resistances
+                    and spell.attribute in resistances
                     else random.randint(0, 19)
                 ),
             )
@@ -6620,6 +6688,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         modifier: int | None = None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleConfuseResult, ...]:
         """Resolve CONFUSE success and duration without mutating monsters yet."""
 
@@ -6632,17 +6701,20 @@ class BattleScene:
         results: list[BattleConfuseResult] = []
         for index in indexes:
             monster = self.monsters[index]
+            resistances = self._spell_impact_resistances(
+                "enemy", index, spell.attribute, presentation,
+            )
             resolution = resolve_status_spell(
                 spell_modifier=modifier,
                 rate=spell.rate,
                 target_spell_defense=monster.combat_stats.spell_resistance,
                 attribute=spell.attribute,
                 target_weaknesses=monster.weaknesses,
-                target_resistances=monster.spell_resistances,
+                target_resistances=resistances,
                 success_roll=(
                     0
                     if spell.attribute is not None
-                    and spell.attribute in monster.spell_resistances
+                    and spell.attribute in resistances
                     else random.randint(0, 19)
                 ),
             )
@@ -6689,7 +6761,11 @@ class BattleScene:
         for side, index in presentation.magic_shield_targets:
             if ready_targets is None or (side, index) in ready_targets:
                 target = self.monsters[index].state if side == "enemy" else self.party[index]
-                target.magic_shield = True
+                target.magic_shield_charges = MAGIC_SHIELD_MAX_CHARGES
+        for (side, index), used in presentation.magic_shield_uses.items():
+            if ready_targets is None or (side, index) in ready_targets:
+                target = self.monsters[index].state if side == "enemy" else self.party[index]
+                target.magic_shield_charges = max(0, target.magic_shield_charges - used)
         for side, index in presentation.purge_targets:
             if ready_targets is None or (side, index) in ready_targets:
                 target = self.monsters[index].state if side == "enemy" else self.party[index]
@@ -10884,7 +10960,7 @@ class BattleScene:
         member = self.party[index]
         return known_party_resistances(
             actor.intelligence, member.definition.key, member.resistances,
-            actor.state.tested_party_affinities, magic_shield=member.magic_shield,
+            actor.state.tested_party_affinities, magic_shield=member.magic_shield_charges > 0,
         )
 
     def _record_monster_affinity_tests(
@@ -10927,11 +11003,12 @@ class BattleScene:
                     spell.action is SpellAction.SILENCE
                     and self._member_can_cast_spells(self.party[index])
                 ),
+                sleeping=self.party[index].sleeping,
                 silenced=self.party[index].silenced,
                 speed=self.party[index].speed_modifier,
                 protection=self.party[index].protection_level,
                 resistances=self._known_party_resistances(actor, index),
-                magic_shield=self.party[index].magic_shield,
+                magic_shield=self.party[index].magic_shield_charges > 0,
             )
             for index in indexes
         )
@@ -10975,7 +11052,7 @@ class BattleScene:
             return self._monster_revival_target_indexes()
         living = tuple(index for index, monster in enumerate(self.monsters) if monster.is_alive)
         if spell.action is SpellAction.MAGIC_SHIELD:
-            return tuple(i for i in living if not self.monsters[i].state.magic_shield)
+            return tuple(i for i in living if not self.monsters[i].state.magic_shield_charges)
         if spell.action is SpellAction.HASTE:
             return tuple(i for i in living if self.monsters[i].state.speed_modifier < MAX_SPEED_MODIFIER)
         if spell.action is SpellAction.PROTECTION:
@@ -11172,6 +11249,14 @@ class BattleScene:
         indexes = self._monster_charge_target_indexes()
         if not indexes:
             return False
+        presentation = BattleActionPresentation(
+            (),
+            background_tint_color=(
+                POISON_BREATH_TINT_COLOR if poisonous else FIRE_BREATH_TINT_COLOR
+            ),
+            result_start_frame=DAMAGE_POPUP_FRAME_COUNT,
+            post_effect_wait_frame_count=0,
+        )
         damages = []
         poisons = []
         for index in indexes:
@@ -11192,7 +11277,9 @@ class BattleScene:
             else:
                 result = resolve_fire_breath(
                     **arguments,
-                    fire_resistant=ResistanceType.FIRE in member.spell_resistances,
+                    fire_resistant=ResistanceType.FIRE in self._spell_impact_resistances(
+                        "ally", index, ResistanceType.FIRE, presentation,
+                    ),
                 )
             position = self._party_draw_position(index)
             if position is None:
@@ -11209,16 +11296,8 @@ class BattleScene:
             actor, tuple(result.target_index for result in damages),
             ResistanceType.POISON if poisonous else ResistanceType.FIRE,
         )
-        presentation = BattleActionPresentation(
-            (),
-            party_damage_results=tuple(damages),
-            party_poison_results=tuple(poisons),
-            background_tint_color=(
-                POISON_BREATH_TINT_COLOR if poisonous else FIRE_BREATH_TINT_COLOR
-            ),
-            result_start_frame=DAMAGE_POPUP_FRAME_COUNT,
-            post_effect_wait_frame_count=0,
-        )
+        presentation.party_damage_results = tuple(damages)
+        presentation.party_poison_results = tuple(poisons)
         self.action_presentation = presentation
         self.phase = BattlePhase.ACTION_PRESENTATION
         self.spell_damage_popups.extend(
@@ -11314,6 +11393,7 @@ class BattleScene:
         indexes: tuple[int, ...],
         *,
         boosted: bool = False,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattleSpellDamageResult, ...]:
         """Resolve spell damage targeting party members, including reflections."""
 
@@ -11328,7 +11408,9 @@ class BattleScene:
                 target_hp=member.hp,
                 target_spell_defense=member.battle_stats.spell_resistance,
                 target_weaknesses=frozenset(),
-                target_resistances=member.spell_resistances,
+                target_resistances=self._spell_impact_resistances(
+                    "ally", index, spell.attribute, presentation,
+                ),
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                 roll_damage=random.random,
                 roll_status=lambda: random.randint(0, 19),
@@ -11378,7 +11460,14 @@ class BattleScene:
             results.append(BattlePoisonResult(index, resolution.success))
         return tuple(results)
 
-    def _resolve_monster_silence_results(self, modifier, spell, indexes):
+    def _resolve_monster_silence_results(
+        self,
+        modifier: int,
+        spell: Spell,
+        indexes: tuple[int, ...],
+        *,
+        presentation: BattleActionPresentation | None = None,
+    ) -> tuple[BattlePartySilenceResult, ...]:
         if spell.action is not SpellAction.SILENCE or not spell.to_enemy:
             return ()
         results = []
@@ -11392,7 +11481,9 @@ class BattleScene:
                     target_spell_defense=member.battle_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=frozenset(),
-                    target_resistances=member.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "ally", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 ).success
             position = self._party_draw_position(index)
@@ -11418,6 +11509,8 @@ class BattleScene:
         modifier: int,
         spell: Spell,
         indexes: tuple[int, ...],
+        *,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattlePartySleepResult, ...]:
         """Resolve a monster's SLEEP spell against party battle stats."""
 
@@ -11432,7 +11525,9 @@ class BattleScene:
                 target_spell_defense=member.battle_stats.spell_resistance,
                 attribute=spell.attribute,
                 target_weaknesses=frozenset(),
-                target_resistances=member.spell_resistances,
+                target_resistances=self._spell_impact_resistances(
+                    "ally", index, spell.attribute, presentation,
+                ),
                 success_roll=random.randint(0, 19),
             )
             position = self._party_draw_position(index)
@@ -11461,6 +11556,7 @@ class BattleScene:
         *,
         rate: int,
         attribute: ResistanceType | None,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattlePartyConfuseResult, ...]:
         """Roll enemy-inflicted confusion against party battle stats."""
 
@@ -11473,7 +11569,9 @@ class BattleScene:
                 target_spell_defense=member.battle_stats.spell_resistance,
                 attribute=attribute,
                 target_weaknesses=frozenset(),
-                target_resistances=member.spell_resistances,
+                target_resistances=self._spell_impact_resistances(
+                    "ally", index, attribute, presentation,
+                ),
                 success_roll=random.randint(0, 19),
             )
             x, y = self._party_effect_position(index)
@@ -11497,6 +11595,8 @@ class BattleScene:
         modifier: int,
         spell: Spell,
         indexes: tuple[int, ...],
+        *,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattlePartySlowResult, ...]:
         """Resolve a monster's SLOW spell against party battle stats."""
 
@@ -11513,7 +11613,9 @@ class BattleScene:
                     target_spell_defense=member.battle_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=frozenset(),
-                    target_resistances=member.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "ally", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 ).success
             position = self._party_draw_position(index)
@@ -11536,6 +11638,8 @@ class BattleScene:
         modifier: int,
         spell: Spell,
         indexes: tuple[int, ...],
+        *,
+        presentation: BattleActionPresentation | None = None,
     ) -> tuple[BattlePartyBreakResult, ...]:
         """Resolve a monster's BREAK spell against party battle stats."""
 
@@ -11552,7 +11656,9 @@ class BattleScene:
                     target_spell_defense=member.battle_stats.spell_resistance,
                     attribute=spell.attribute,
                     target_weaknesses=frozenset(),
-                    target_resistances=member.spell_resistances,
+                    target_resistances=self._spell_impact_resistances(
+                        "ally", index, spell.attribute, presentation,
+                    ),
                     success_roll=random.randint(0, 19),
                 ).success
             position = self._party_draw_position(index)
@@ -14520,13 +14626,13 @@ class BattleScene:
         ) % MAGIC_SHIELD_ICON_PATTERN_COUNT
         positions = []
         for index, visual in enumerate(getattr(self, "party_visuals", ())):
-            if getattr(visual.member, "magic_shield", False):
-                position = self._party_condition_icon_position(index, "magic_shield")
+            if getattr(visual.member, "magic_shield_charges", 0):
+                position = self._party_condition_icon_position(index, "magic_shield_charges")
                 if position is not None:
                     positions.append(position)
         for index, monster in enumerate(getattr(self, "monsters", ())):
-            if monster.is_alive and getattr(monster.state, "magic_shield", False):
-                positions.append(self._monster_condition_icon_position(index, "magic_shield"))
+            if monster.is_alive and getattr(monster.state, "magic_shield_charges", 0):
+                positions.append(self._monster_condition_icon_position(index, "magic_shield_charges"))
         for x, y in positions:
             pyxel.blt(
                 x, y, 0,

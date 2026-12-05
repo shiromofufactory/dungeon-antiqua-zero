@@ -105,18 +105,18 @@ class AbaddonSpellLearningTest(unittest.TestCase):
     def test_magic_shield_resistance_is_known_immediately_and_only_while_active(self) -> None:
         scene, actor = self.scene, self.actor
         curse, freeze, purge = (scene.spells[key] for key in ("CURSE", "FREEZE2", "PURGE"))
-        scene.party[0].magic_shield = True
+        scene.party[0].magic_shield_charges = 3
         self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (1,))
         self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
 
-        scene.party[1].magic_shield = True
+        scene.party[1].magic_shield_charges = 3
         self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, ())
         self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, ())
         self.assertEqual(scene._evaluate_monster_spell(actor, purge).targets, (0, 1))
         self.assertFalse(actor.state.tested_party_affinities)
 
         for member in scene.party:
-            member.magic_shield = False
+            member.magic_shield_charges = 0
         self.assertEqual(scene._evaluate_monster_spell(actor, curse).targets, (0, 1))
         self.assertEqual(scene._evaluate_monster_spell(actor, freeze).targets, (0, 1))
 
@@ -1070,31 +1070,53 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
         self.assertEqual(actor.state.mp, actor.max_mp)
         self.assertEqual(scene._select_monster_action(actor), MonsterSpellAction("FREEZE2"))
 
-    def test_int_two_draws_area_debuff_when_any_target_can_be_affected(self):
-        fire = MonsterSpellAction("FIRE1")
+    def test_int_two_excludes_area_debuff_in_proportion_to_affected_targets(self):
         for key, status in (("SLEEP", "sleeping"), ("SILENCE", "silenced")):
-            for resistant_count, affected_count in ((0, 0), (1, 0), (2, 0), (0, 1), (0, 2)):
-                with self.subTest(key=key, resistant=resistant_count, affected=affected_count):
+            for resistant_count, affected_count, sample, included in (
+                (0, 0, None, True),
+                (2, 0, None, False),
+                (0, 2, None, False),
+                (0, 1, 0, False),
+                (0, 1, 1, True),
+                (1, 1, None, True),
+            ):
+                with self.subTest(
+                    key=key, resistant=resistant_count, affected=affected_count, sample=sample,
+                ):
                     actor, scene = self.scene(key, intelligence=2)
-                    actor.spell_keys = (key, "FIRE1")
                     scene._member_can_cast_spells = Mock(return_value=True)
                     for member in scene.party[:affected_count]:
                         setattr(member, status, 2)
+                    if key == "SLEEP" and affected_count == 1:
+                        scene.party[1].confused = 2
                     resistant = {id(member) for member in scene.party[:resistant_count]}
                     attribute = scene.spells[key].attribute
                     with (
                         patch.object(Member, "resistances", property(
                             lambda member: frozenset({attribute}) if id(member) in resistant else frozenset()
                         )),
-                        patch("monster_ai.random.choice", return_value=fire) as choose,
+                        patch("scenes.battle.random.choice", return_value=sample) as choose,
                     ):
-                        self.assertEqual(scene._select_monster_action(actor), fire)
-                    if max(resistant_count, affected_count) == len(scene.party):
+                        self.assertEqual(
+                            scene._targetable_monster_spell_keys(actor), (key,) if included else (),
+                        )
+                    if sample is None:
                         choose.assert_not_called()
-                        self.assertNotIn(key, scene._monster_spell_candidates)
                     else:
-                        choose.assert_called_once_with([MonsterSpellAction(key), fire])
+                        choose.assert_called_once_with((0, 1))
+                    if included:
                         self.assertEqual(scene._monster_spell_candidates[key].targets, (0, 1))
+
+    def test_int_two_silence_counts_only_visible_members_with_learned_spells(self):
+        actor, scene = self.scene("SILENCE", intelligence=2)
+        caster = scene.party[0]
+        scene._member_can_cast_spells = Mock(side_effect=lambda member: member is caster)
+        caster.silenced = 2
+        self.assertEqual(scene._targetable_monster_spell_keys(actor), ())
+        caster.silenced = 0
+        self.assertEqual(scene._targetable_monster_spell_keys(actor), ("SILENCE",))
+        scene.hidden_party_indexes = {0}
+        self.assertEqual(scene._targetable_monster_spell_keys(actor), ())
 
     def test_int_two_prefers_visible_sleeping_or_paralyzed_targets(self):
         actor, scene = self.scene("FIRE1", intelligence=2)

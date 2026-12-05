@@ -2206,7 +2206,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
 
     def test_int_four_forecast_uses_fire_breath_once_against_resistant_targets(self):
         target = replace(
-            self.specs[0], resistances=frozenset({ResistanceType.FIRE}), magic_shield=True,
+            self.specs[0], resistances=frozenset({ResistanceType.FIRE}), magic_shield_charges=3,
         )
         enemy = self.enemy(
             front=False, intelligence=4, attack=100,
@@ -2233,12 +2233,12 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             front=False, intelligence=4, spells=(purge, curse), mp=20, max_mp=20,
             special_actions=(MonsterSpecialAction.DOUBLE_ACTION,),
         )
-        target = replace(self.specs[0], magic_shield=True, resistances=frozenset())
+        target = replace(self.specs[0], magic_shield_charges=3, resistances=frozenset())
         forecast = BattleForecast(self.snapshot(enemy, target, self.enemy(6), active=5), 0)
         forecast.roll = Mock(return_value=0.0)
         forecast.enemy_turn(forecast.actors[5])
 
-        self.assertFalse(forecast.actors[0].magic_shield)
+        self.assertFalse(forecast.actors[0].magic_shield_charges)
         self.assertEqual(forecast.actors[0].hp, 1)
         self.assertEqual(forecast.actors[5].mp, enemy.mp - purge.mp - curse.mp)
 
@@ -2308,6 +2308,30 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             with self.subTest(roll=roll, expected=expected):
                 forecast = BattleForecast(self.snapshot(enemy, member, active=5), 0)
                 with patch.object(forecast, "roll", return_value=roll):
+                    forecast.enemy_turn(forecast.actors[5])
+                self.assertEqual(forecast.actors[5].mp, enemy.mp - self.spells[expected].mp)
+
+    def test_int_two_forecast_rolls_sleep_and_silence_exclusion_separately(self):
+        spells = tuple(self.spells[key] for key in ("SLEEP", "SILENCE", "POISON2"))
+        enemy = self.enemy(front=False, intelligence=2, spells=spells, mp=20, max_mp=20)
+        members = tuple(
+            replace(member, spells=(self.spells["FIRE1"],), resistances=frozenset())
+            for member in self.specs[:2]
+        )
+        affected = replace(members[0], sleeping=2, silenced=2)
+        awake = replace(members[1], paralyzed=True)
+
+        for sleep_roll, silence_roll, expected in (
+            (0.49, 0.5, "SILENCE"),
+            (0.5, 0.49, "SLEEP"),
+            (0.49, 0.49, "POISON2"),
+        ):
+            with self.subTest(sleep_roll=sleep_roll, silence_roll=silence_roll):
+                forecast = BattleForecast(self.snapshot(enemy, affected, awake, active=5), 0)
+                rolls = {21: sleep_roll, 22: silence_roll}
+                with patch.object(
+                    forecast, "roll", side_effect=lambda _, __, purpose: rolls.get(purpose, 0.99),
+                ):
                     forecast.enemy_turn(forecast.actors[5])
                 self.assertEqual(forecast.actors[5].mp, enemy.mp - self.spells[expected].mp)
 

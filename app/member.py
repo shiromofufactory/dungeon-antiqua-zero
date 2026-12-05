@@ -853,7 +853,7 @@ class Member:
     sleeping: int = 0
     confused: int = 0
     stunned: bool = False
-    magic_shield: bool = field(default=False, init=False)
+    magic_shield_charges: int = field(default=0, init=False)
     protection_level: int = 0
     speed_modifier: int = 0
     skills: list[Skill] = field(default_factory=list)
@@ -1482,7 +1482,7 @@ class Member:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.protection_level = 0
         self.speed_modifier = 0
         self.slow_turns = 0
@@ -1721,7 +1721,7 @@ class Member:
 
         self.protection_level = min(self.protection_level, 0)
         self.speed_modifier = min(self.speed_modifier, 0)
-        self.magic_shield = False
+        self.magic_shield_charges = 0
 
     def defeat(self) -> None:
         """Set HP to zero and clear battle modifiers after instant death."""
@@ -1745,7 +1745,7 @@ class Member:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.protection_level = 0
         self.speed_modifier = 0
         self.slow_turns = 0
@@ -1763,7 +1763,7 @@ class Member:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.protection_level = 0
         self.speed_modifier = 0
         self.slow_turns = 0
@@ -1780,7 +1780,7 @@ class Member:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
-        self.magic_shield = False
+        self.magic_shield_charges = 0
         self.protection_level = 0
         self.speed_modifier = 0
         self.slow_turns = 0
@@ -1835,7 +1835,7 @@ class Member:
 
     @property
     def spell_resistances(self) -> frozenset[ResistanceType]:
-        return spell_resistances(self.resistances, self.magic_shield)
+        return spell_resistances(self.resistances, self.magic_shield_charges > 0)
 
     def has_skill(
         self,

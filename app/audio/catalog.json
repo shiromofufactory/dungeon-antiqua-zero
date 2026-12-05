@@ -150,6 +150,9 @@
     },
     "spell_punish": {
       "sound": 17
+    },
+    "spell_abyss_nova": {
+      "sound": 13
     }
   }
 }

@@ -104,9 +104,9 @@ class FireBreathSceneTest(unittest.TestCase):
         actor.intelligence = 4
         actor.special_actions = (MonsterSpecialAction.FIRE_BREATH,)
         for member in scene.party:
-            member.magic_shield = True
+            member.magic_shield_charges = 3
         self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
-        scene.party[0].magic_shield = False
+        scene.party[0].magic_shield_charges = 0
         self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
         self.assertFalse(actor.state.tested_party_affinities)
 
@@ -121,6 +121,7 @@ class FireBreathSceneTest(unittest.TestCase):
 
     def test_simultaneous_damage_timing_red_background_and_restoration(self):
         scene, actor = self.scene()
+        scene.party[0].magic_shield_charges = 1
         hp = tuple(m.hp for m in scene.party)
         self.begin(scene, actor)
         presentation = scene.action_presentation
@@ -135,6 +136,7 @@ class FireBreathSceneTest(unittest.TestCase):
             scene._update_action_presentation()
             if frame < DAMAGE_POPUP_FRAME_COUNT:
                 self.assertEqual(tuple(m.hp for m in scene.party), hp)
+                self.assertEqual(scene.party[0].magic_shield_charges, 1)
             if frame == 16:
                 self.assertAlmostEqual(scene.palette_shifter.define_mix.call_args.kwargs["base_rate"], 0.4)
                 self.assertEqual(scene.palette_shifter.define_mix.call_args.kwargs["target_color"], FIRE_BREATH_TINT_COLOR)
@@ -142,6 +144,7 @@ class FireBreathSceneTest(unittest.TestCase):
             self.assertEqual(scene.party[i].hp, max(0, hp[i] - result.damage))
             self.assertFalse(scene.party[i].poisoned)
         self.assertEqual(len(scene.spell_damage_popups), 2)
+        self.assertEqual(scene.party[0].magic_shield_charges, 0)
         self.assertIsNone(scene.action_presentation)
         scene._complete_current_turn.assert_called_once_with()
         self.assertNotIn(SPELL_EFFECT_FLASH_PALETTE, scene.palette_shifter._variants)
@@ -254,7 +257,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                 front.state = MonsterBattleState(max_hp=100)
                 front.weaknesses = frozenset((ResistanceType.FIRE,))
                 rear = replace(front, is_front_row=False, state=MonsterBattleState(max_hp=200))
-                rear.state.magic_shield = True
+                rear.state.magic_shield_charges = 3
                 defeated = replace(front, state=MonsterBattleState(max_hp=20, hp=0))
                 member = self.vald()
                 member.apply_silence(2)
@@ -329,6 +332,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                     self.assertEqual((front.state.hp, rear.state.hp), (100, 200))
                     scene._update_action_presentation()
                     self.assertEqual((front.state.hp, rear.state.hp), (0, 125))
+                    self.assertEqual(rear.state.magic_shield_charges, 2)
                     self.assertEqual(scene._party_sprite_source_x(0), MONSTER_DAMAGE_SPRITE_SOURCE_X)
                     for _ in range(BATTLE_BACKGROUND_TINT_FRAME_COUNT):
                         scene._update_action_presentation()
@@ -384,7 +388,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
         fire_weakness = frozenset((ResistanceType.FIRE,))
         front = self.enemy(hp=1200, max_hp=1200, spell_defense=0, weaknesses=fire_weakness)
         rear = self.enemy(number=6, front=False, hp=500, max_hp=500, spell_defense=0,
-                          weaknesses=fire_weakness, magic_shield=True)
+                          weaknesses=fire_weakness, magic_shield_charges=3)
         forecast = BattleForecast(self.snapshot(spec, front, rear), 0)
         forecast.roll = lambda *_: 0.5
         action = AutoAction(BattleCommand.BREATH, (5, 6))
@@ -397,6 +401,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
         self.assertFalse(forecast.actors[0].hidden)
         self.assertEqual(forecast.actors[5].hp, 298)
         self.assertEqual(forecast.actors[6].hp, 425)
+        self.assertEqual(forecast.actors[6].magic_shield_charges, 2)
 
 
 if __name__ == "__main__":

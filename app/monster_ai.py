@@ -83,6 +83,7 @@ class MonsterSpellTarget:
     front: bool
     actionable: bool
     can_cast: bool
+    sleeping: int
     silenced: int
     speed: int
     protection: int
@@ -167,7 +168,17 @@ def evaluate_monster_spell(
             target for target in targets
             if intelligence <= 1 or spell.attribute not in target.resistances
         )
-        if spell.action is SpellAction.SLEEP:
+        if intelligence == 2 and spell.action in (SpellAction.SLEEP, SpellAction.SILENCE):
+            if spell.action is SpellAction.SLEEP:
+                affected = {target.index for target in applicable if target.sleeping}
+            else:
+                applicable = tuple(target for target in applicable if target.can_cast)
+                affected = {target.index for target in applicable if target.silenced}
+            # Sampling an affected target excludes the spell with probability m/n.
+            has_effective_target = len(affected) < len(applicable) and (
+                not affected or choose(tuple(target.index for target in applicable)) not in affected
+            )
+        elif spell.action is SpellAction.SLEEP:
             has_effective_target = any(target.actionable for target in applicable)
         elif spell.action is SpellAction.SILENCE:
             has_effective_target = any(target.can_cast and not target.silenced for target in applicable)

@@ -18,6 +18,7 @@ else:
 
 
 SPELL_REFLECTION_ROLL_COUNT = 4
+MAGIC_SHIELD_MAX_CHARGES = 3
 MAGIC_SHIELD_ATTRIBUTES = frozenset((
     ResistanceType.FIRE, ResistanceType.FREEZE, ResistanceType.DARK,
 ))
@@ -29,6 +30,14 @@ def spell_resistances(
     """Apply the temporary shield to spells and breaths only."""
 
     return equipment_or_innate | MAGIC_SHIELD_ATTRIBUTES if magic_shield else equipment_or_innate
+
+
+def magic_shield_activates(
+    attribute: ResistanceType | None, equipment_or_innate: frozenset[ResistanceType],
+) -> bool:
+    """Return whether an active shield supplies the resistance for this impact."""
+
+    return attribute in MAGIC_SHIELD_ATTRIBUTES and attribute not in equipment_or_innate
 
 
 def has_dispellable_buffs(protection: int, speed: int, magic_shield: bool) -> bool:

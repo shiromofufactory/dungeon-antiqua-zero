@@ -4,12 +4,15 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
-from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, load_mock_skills
+from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, load_mock_items, load_mock_skills
 
+from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_magic import MAGIC_SHIELD_ATTRIBUTES, SpellAffinity
+from member import EquipmentSlot
 from monster_ai import MonsterSpellAction
+from resistance import ResistanceType
 from scenes.battle import BattleMonster
 from spell_effect import load_spell_effects
 from tests.test_auto_battle import AutoBattleFixtures
@@ -40,7 +43,7 @@ class PurgeSceneTest(unittest.TestCase):
         self.assertIn(spell.key, actor.spell_keys)
         scene.party[0].apply_slow(4)
         self.assertEqual(scene._targetable_monster_spell_keys(actor), ())
-        scene.party[1].magic_shield = True
+        scene.party[1].magic_shield_charges = 3
         self.assertEqual(scene._targetable_monster_spell_keys(actor), ("PURGE",))
         self.assertEqual(scene._monster_spell_candidates["PURGE"].targets, (0, 1))
         scene.hidden_party_indexes.add(1)
@@ -59,7 +62,7 @@ class PurgeSceneTest(unittest.TestCase):
         first, second = scene.party
         first.apply_protection()
         first.apply_haste()
-        second.magic_shield = True
+        second.magic_shield_charges = 3
         second.apply_slow(4)
         second.apply_defense_down(3)
         second.apply_poison()
@@ -83,12 +86,12 @@ class PurgeSceneTest(unittest.TestCase):
             self.assertEqual((first.protection_level, first.speed_modifier), (1, 1))
             scene._update_action_presentation()
             self.assertEqual((first.protection_level, first.speed_modifier), (0, 0))
-            self.assertTrue(second.magic_shield)
+            self.assertTrue(second.magic_shield_charges)
             for _ in range(second_impact - first_impact):
                 scene._update_action_presentation()
             self.assertEqual(play_se.call_args_list, [call("spell_purge"), call("spell_purge")])
 
-        self.assertFalse(second.magic_shield)
+        self.assertFalse(second.magic_shield_charges)
         self.assertEqual((second.protection_level, second.speed_modifier), (-1, -1))
         self.assertEqual((second.defense_down_turns, second.slow_turns), (3, 4))
         self.assertTrue(second.poisoned)
@@ -100,7 +103,7 @@ class PurgeSceneTest(unittest.TestCase):
         scene, actor = self.scene, self.actor
         actor.state.apply_protection()
         actor.state.apply_haste()
-        actor.state.magic_shield = True
+        actor.state.magic_shield_charges = 3
         reflector, direct = scene.party
         reflector.skills = [load_mock_skills()["Reflect"]]
         reflector.apply_haste()
@@ -115,7 +118,7 @@ class PurgeSceneTest(unittest.TestCase):
         self.assertEqual(reflector.speed_modifier, 1)
         self.assertEqual(direct.protection_level, 0)
         self.assertEqual((actor.state.defense_modifier, actor.state.speed_modifier), (0, 0))
-        self.assertFalse(actor.state.magic_shield)
+        self.assertFalse(actor.state.magic_shield_charges)
 
     def test_magic_shield_is_castable_and_purge_removes_its_spell_resistance(self):
         scene, actor = self.scene, self.actor
@@ -130,6 +133,7 @@ class PurgeSceneTest(unittest.TestCase):
             presentation = scene.action_presentation
             for _ in range(presentation.target_result_frames["ally", 1]):
                 scene._update_action_presentation()
+            self.assertEqual(tuple(target.magic_shield_charges for target in scene.party), (3, 3))
             self.assertTrue(MAGIC_SHIELD_ATTRIBUTES <= member.spell_resistances)
             self.assertNotEqual(member.spell_resistances, member.resistances)
             shielded, = scene._resolve_monster_spell_damage_results(actor.magic, fire, (0,))
@@ -144,11 +148,41 @@ class PurgeSceneTest(unittest.TestCase):
         self.assertIs(unshielded.affinity, SpellAffinity.NORMAL)
         self.assertGreater(unshielded.damage, shielded.damage)
 
+    def test_magic_shield_expires_at_third_impact_only_without_equipment_resistance(self):
+        scene, actor = self.scene, self.actor
+        first, second = scene.party
+        ring = load_mock_items()["FLAME RING"]
+        first.equipment = first.equipment.replaced({EquipmentSlot.ARM: ring})
+        for member in scene.party:
+            member.hp = member.max_hp = 999
+            member.magic_shield_charges = 3
+        fire = scene.spells["FIRE2"]
+
+        with patch("scenes.battle.play_se"), patch("scenes.battle.random.random", return_value=0.5):
+            for before, after in ((3, 2), (2, 1), (1, 0), (0, 0)):
+                with self.subTest(remaining=before):
+                    actor.state.mp = fire.mp
+                    self.assertTrue(scene._begin_monster_spell(actor, fire))
+                    presentation = scene.action_presentation
+                    impact = presentation.target_result_frames["ally", 1]
+                    self.assertEqual(
+                        tuple(result.affinity for result in presentation.party_damage_results),
+                        (SpellAffinity.RESIST, SpellAffinity.RESIST if before else SpellAffinity.NORMAL),
+                    )
+                    for _ in range(impact - 1):
+                        scene._update_action_presentation()
+                    self.assertEqual(second.magic_shield_charges, before)
+                    scene._update_action_presentation()
+                    self.assertEqual(second.magic_shield_charges, after)
+                    self.assertEqual(first.magic_shield_charges, 3)
+        self.assertNotIn(ResistanceType.FIRE, second.spell_resistances)
+        self.assertIn(ResistanceType.FIRE, first.spell_resistances)
+
 
 class PurgeForecastTest(AutoBattleFixtures, unittest.TestCase):
     def test_enemy_purge_considers_magic_shield_and_preserves_debuffs(self):
         spell = self.spells["PURGE"]
-        first = replace(self.specs[0], magic_shield=True, speed=-1, slow_turns=4)
+        first = replace(self.specs[0], magic_shield_charges=3, speed=-1, slow_turns=4)
         second = replace(self.specs[1], sleeping=2, protection=-1, defense_down_turns=3)
         enemy = self.enemy(spells=(spell,), intelligence=1, mp=15, max_mp=15)
         forecast = BattleForecast(self.snapshot(enemy, first, second, active=5), 0)
@@ -156,7 +190,7 @@ class PurgeForecastTest(AutoBattleFixtures, unittest.TestCase):
         with patch.object(forecast, "roll", return_value=0.0):
             forecast.enemy_turn(forecast.actors[5])
         self.assertEqual(forecast.actors[5].mp, 15 - spell.mp)
-        self.assertFalse(forecast.actors[0].magic_shield)
+        self.assertFalse(forecast.actors[0].magic_shield_charges)
         self.assertEqual((forecast.actors[0].speed, forecast.actors[0].slow_turns), (-1, 4))
         self.assertEqual(
             (forecast.actors[1].sleeping, forecast.actors[1].protection,
@@ -174,12 +208,32 @@ class PurgeForecastTest(AutoBattleFixtures, unittest.TestCase):
 
         shield_action, = forecast.effect_candidates(active, BattleCommand.SPELL, shield)
         forecast.cast(active, shield_action)
-        self.assertTrue(active.magic_shield)
+        self.assertEqual(active.magic_shield_charges, 3)
         self.assertEqual(forecast.effect_candidates(active, BattleCommand.SPELL, shield), ())
         purge_action, = forecast.effect_candidates(active, BattleCommand.SPELL, purge)
         forecast.cast(active, purge_action)
         self.assertEqual(forecast.actors[5].protection, 0)
         self.assertEqual(forecast.effect_candidates(active, BattleCommand.SPELL, purge), ())
+
+    def test_forecast_copies_remaining_charges_and_consumes_a_resisted_miss(self):
+        resistant = self.enemy(
+            resistances=frozenset((ResistanceType.FIRE,)), magic_shield_charges=1,
+        )
+        snapshot = self.snapshot(self.specs[0], resistant)
+        forecast = BattleForecast(snapshot, 0)
+        caster, target = forecast.actors[0], forecast.actors[5]
+
+        with patch.object(forecast, "roll", return_value=0.5):
+            forecast.cast(caster, AutoAction(BattleCommand.SPELL, (5,), spell_key="FIRE1"))
+            self.assertEqual(target.magic_shield_charges, 1)
+            hp = target.hp
+            curse = AutoAction(BattleCommand.SPELL, (5,), spell_key="CURSE")
+            forecast.cast(caster, curse)
+            self.assertEqual((target.hp, target.magic_shield_charges), (hp, 0))
+            forecast.cast(caster, curse)
+
+        self.assertEqual(target.hp, 1)
+        self.assertEqual(resistant.magic_shield_charges, 1)
 
 
 if __name__ == "__main__":

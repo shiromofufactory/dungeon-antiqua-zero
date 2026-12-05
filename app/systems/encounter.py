@@ -11,7 +11,7 @@ if __package__ == "systems":
     from field import FieldPosition
     from input import Direction
     from member import BATTLE_PARTY_MEMBER_COUNT
-    from monster import MonsterDefinition, MonsterTribe
+    from monster import MonsterDefinition, MonsterSpecialAction, MonsterTribe
     from resistance import ResistanceType
     from state import SaveData
     from resources.maps import CompiledMap, MapRandomEncounter, MapResourceError, MapResources
@@ -20,7 +20,7 @@ else:
     from ..field import FieldPosition
     from ..input import Direction
     from ..member import BATTLE_PARTY_MEMBER_COUNT
-    from ..monster import MonsterDefinition, MonsterTribe
+    from ..monster import MonsterDefinition, MonsterSpecialAction, MonsterTribe
     from ..resistance import ResistanceType
     from ..state import SaveData
     from ..resources.maps import CompiledMap, MapRandomEncounter, MapResourceError, MapResources
@@ -276,7 +276,10 @@ class EncounterSystem:
             has_freeze_weakness = ResistanceType.FREEZE in monster.weaknesses
             if settings.polarity == "yang" and has_fire_weakness:
                 continue
-            if settings.polarity == "yin" and has_freeze_weakness:
+            if settings.polarity == "yin" and (
+                has_freeze_weakness
+                or MonsterSpecialAction.FIRE_BREATH in monster.special_actions
+            ):
                 continue
             weight = (
                 1

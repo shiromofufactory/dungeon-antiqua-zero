@@ -14,7 +14,7 @@ from tests.game_data_fixtures import (
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
-from battle_magic import spell_reflection_chance
+from battle_magic import SpellAffinity, spell_reflection_chance
 from event_flags import PARTY_MAGIC_BOOSTED
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
@@ -142,6 +142,32 @@ class SpellReflectionSceneTest(unittest.TestCase):
                 scene._update_action_presentation()
             self.assertLess(actor.state.hp, actor.state.max_hp)
             self.assertEqual(scene.party[1].hp, hp_before[1])
+
+    def test_reflected_spell_portions_spend_charges_on_the_caster(self):
+        actor = spellcaster(magic=15, spell_key="FREEZE2")
+        actor.state.hp = actor.state.max_hp = 999
+        scene = self.make_scene(actor)
+        self.grant_reflect(scene, 0, 1)
+        for member in scene.party:
+            member.magic_shield_charges = 3
+        spell = scene.spells["FREEZE2"]
+
+        with patch("scenes.battle.play_se"), patch("scenes.battle.random.random", return_value=0.5):
+            unshielded, = scene._resolve_spell_damage_results(spell, (0,), modifier=actor.magic)
+            actor.state.magic_shield_charges = 1
+            shielded, = scene._resolve_spell_damage_results(spell, (0,), modifier=actor.magic)
+            self.assertTrue(scene._begin_monster_spell(actor, spell))
+            presentation = scene.action_presentation
+            reflected, = presentation.damage_results
+            self.assertIs(shielded.affinity, SpellAffinity.RESIST)
+            self.assertEqual(reflected.damage, shielded.damage + unshielded.damage)
+            self.assertEqual(actor.state.magic_shield_charges, 1)
+            for _ in range(presentation.target_result_frames["enemy", 0]):
+                scene._update_action_presentation()
+
+        self.assertEqual(actor.state.hp, 999 - reflected.damage)
+        self.assertEqual(actor.state.magic_shield_charges, 0)
+        self.assertEqual(tuple(member.magic_shield_charges for member in scene.party), (3, 3))
 
     def test_mirror_monster_uses_defend_and_returns_party_status_spell(self):
         record = next(row for row in load_fixture_records("monsters.json") if row["name_en"] == "ティエンルン")
