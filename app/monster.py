@@ -92,6 +92,7 @@ class MonsterSpecialAction(StrEnum):
     ESCAPE = "逃"
     CHARGE = "突"
     CONSTRICTION = "巻"
+    IAI = "居"
     REINFORCE = "援"
     CALL = "呼"
     POWER_HIT = "会"

@@ -422,7 +422,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._draw_party = Mock()
         mock._draw_monsters = Mock()
         mock._draw_party_attack_effect = Mock()
-        mock._draw_confused_monster_attack_effect = Mock()
+        mock._draw_monster_physical_effects = Mock()
         mock._draw_spell_effects = Mock()
         mock._draw_sleeping_icons = Mock()
         mock._draw_poison_icons = Mock()
@@ -441,7 +441,7 @@ class BattleScreenMockTest(unittest.TestCase):
         manager.attach_mock(mock._draw_monsters, "monsters")
         manager.attach_mock(mock._draw_party_attack_effect, "party_attack_effect")
         manager.attach_mock(
-            mock._draw_confused_monster_attack_effect,
+            mock._draw_monster_physical_effects,
             "confused_monster_attack_effect",
         )
         manager.attach_mock(mock._draw_spell_effects, "spell_effects")
@@ -553,7 +553,7 @@ class BattleScreenMockTest(unittest.TestCase):
             1,
         )
         self.assertEqual(CRITICAL_MARKER_WIDTH, 28)
-        self.assertEqual(CRITICAL_MARKER_FRAME_COUNT, MONSTER_MISS_FRAME_COUNT)
+        self.assertEqual(CRITICAL_MARKER_FRAME_COUNT, 26)
 
     def test_reduced_flashing_draws_da2_smash_marker_over_party_target(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
@@ -2038,11 +2038,15 @@ class BattleScreenMockTest(unittest.TestCase):
                 for _frame in range(return_duration):
                     mock._complete_current_turn.assert_not_called()
                     mock.update()
-                self.assertTrue(presentation.result_complete)
                 self.assertIsNone(mock.action_party_index)
+                for _frame in range(2):
+                    self.assertFalse(presentation.result_complete)
+                    mock._complete_current_turn.assert_not_called()
+                    mock.update()
+                self.assertTrue(presentation.result_complete)
                 mock._complete_current_turn.assert_called_once_with()
 
-    def test_single_normal_attacks_start_the_next_turn_53_frames_after_display(self) -> None:
+    def test_single_normal_attack_miss_holds_final_position_two_more_frames(self) -> None:
         for attacker in ("enemy", "manual", "auto"):
             for hit in (True, False):
                 with self.subTest(attacker=attacker, hit=hit):
@@ -2090,12 +2094,14 @@ class BattleScreenMockTest(unittest.TestCase):
                     scene.timeline = scene._timeline_order.actors
 
                     displayed_frames = []
+                    sprite_positions = []
                     with patch("scenes.battle.pyxel.blt") as blt:
                         for frame in range(80):
                             blt.reset_mock()
                             draw_result()
                             if blt.called:
                                 displayed_frames.append(frame)
+                                sprite_positions.append(blt.call_args.args[:2])
                             if scene._activate_timeline_head.called:
                                 break
                             scene.update()
@@ -2103,8 +2109,13 @@ class BattleScreenMockTest(unittest.TestCase):
                             self.fail("the next turn did not start")
 
                     first_display = displayed_frames[0]
-                    self.assertEqual(displayed_frames, list(range(first_display, first_display + 35)))
-                    self.assertEqual(frame - first_display, 53)
+                    display_length = 35 if hit else 37
+                    self.assertEqual(
+                        displayed_frames, list(range(first_display, first_display + display_length)),
+                    )
+                    if not hit:
+                        self.assertEqual(sprite_positions[-2:], [sprite_positions[-3]] * 2)
+                    self.assertEqual(frame - first_display, 53 if hit else 55)
                     self.assertIs(scene.timeline[0], next_actor)
 
     def test_attack_damage_popup_starts_ten_frames_after_hit_effect(self) -> None:
@@ -3094,7 +3105,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.target_cursor = Mock(active=True)
         mock.command_window = Mock()
         mock._refresh_monster_name_colors = Mock()
-        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
         results = (
             SimpleNamespace(hit=True, damage=11, critical=False),
@@ -3228,7 +3239,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock.target_cursor = Mock(active=True)
                 mock.command_window = Mock()
                 mock._refresh_monster_name_colors = Mock()
-                mock._resolve_member_attack_additional_effects = Mock(return_value=())
+                mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
                 with patch(
                     "scenes.battle.resolve_physical_attack",
@@ -3378,7 +3389,7 @@ class BattleScreenMockTest(unittest.TestCase):
                         mock.hidden_party_indexes = set()
                         mock._refresh_monster_name_colors = Mock()
                         mock._refresh_party_hp_text = Mock()
-                        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+                        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
                         mock._resolve_member_attack_effects_against_member = Mock(return_value=())
                         with patch(
                             "scenes.battle.resolve_physical_attack",
@@ -3464,7 +3475,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.target_cursor = Mock(active=True)
         mock.command_window = Mock()
         mock._refresh_monster_name_colors = Mock()
-        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
         with patch(
             "scenes.battle.resolve_physical_attack",
@@ -3551,7 +3562,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.target_cursor = Mock(active=True)
         mock.command_window = Mock()
         mock._refresh_monster_name_colors = Mock()
-        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
         result = SimpleNamespace(hit=True, damage=20, critical=False)
 
         with (
@@ -3659,7 +3670,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.target_cursor = Mock(active=True)
         mock.command_window = Mock()
         mock._refresh_monster_name_colors = Mock()
-        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
         with patch("scenes.battle.random.randint", return_value=99):
             self.assertTrue(mock._begin_attack_presentation())
@@ -3699,7 +3710,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.target_cursor = Mock(active=True)
         mock.command_window = Mock()
         mock._refresh_monster_name_colors = Mock()
-        mock._resolve_member_attack_additional_effects = Mock(return_value=())
+        mock._resolve_member_attack_additional_effects = Mock(return_value=((), None))
         mock.monster_record_system = Mock()
         result = SimpleNamespace(hit=True, damage=20, critical=True)
 
@@ -7409,7 +7420,7 @@ class BattleScreenMockTest(unittest.TestCase):
             (1,),
         )
 
-    def test_failed_sleep_popup_uses_da2_miss_sprite_and_timing(self) -> None:
+    def test_failed_sleep_popup_holds_da2_miss_sprite_two_more_frames(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         popup = BattleSpellDamagePopup(100, 80, 0, is_miss=True)
         mock.spell_damage_popups = [popup]
@@ -7432,10 +7443,17 @@ class BattleScreenMockTest(unittest.TestCase):
             DAMAGE_NUMBER_SPRITE_SIZE,
             1,
         )
-        popup.elapsed_frame = MONSTER_MISS_FRAME_COUNT - 1
-        self.assertFalse(popup.completed)
-        popup.update()
+        final_position_draw = blt.call_args
+        popup.elapsed_frame = 25
+        with patch("tools.screen_mocks.battle.pyxel.blt") as blt:
+            for _frame in range(3):
+                mock._draw_spell_damage_popups()
+                mock._update_spell_damage_popups()
+            mock._draw_spell_damage_popups()
+
+        self.assertEqual(blt.call_args_list, [final_position_draw] * 3)
         self.assertTrue(popup.completed)
+        self.assertEqual(mock.spell_damage_popups, [])
 
     def test_spell_damage_popup_uses_standard_damage_sprite_row(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
@@ -9929,7 +9947,7 @@ class BattleScreenMockTest(unittest.TestCase):
             self.assertTrue(mock._begin_confused_monster_action(actor))
 
         assert mock.action_presentation is not None
-        result = mock.action_presentation.confused_attack_results[0]
+        result = mock.action_presentation.monster_physical_results[0]
         self.assertEqual(result.target_side, "enemy")
         self.assertEqual(result.target_index, 1)
         self.assertEqual(result.effect_row, CONFUSED_MONSTER_ATTACK_EFFECT_ROW)
@@ -9961,7 +9979,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._spell_effect_anchor = Mock(return_value=(40, 50))
 
         with patch("tools.screen_mocks.battle.pyxel.blt") as blt:
-            mock._draw_confused_monster_attack_effect()
+            mock._draw_monster_physical_effects()
 
         blt.assert_called_once_with(
             8,
@@ -12142,7 +12160,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
         monster.resistances = frozenset((ResistanceType.DEATH,))
         with patch("scenes.battle.random.randint", side_effect=(0, 3)) as randint:
-            effects = mock._resolve_member_attack_additional_effects(
+            effects, resisted = mock._resolve_member_attack_additional_effects(
                 member,
                 weapon,
                 monster,
@@ -12151,6 +12169,7 @@ class BattleScreenMockTest(unittest.TestCase):
             applied = mock._apply_additional_effects_to_monster(0, effects)
 
         self.assertEqual(effects, (AdditionalEffect.SILENCE,))
+        self.assertIsNone(resisted)
         self.assertEqual(applied, (AdditionalEffect.SILENCE,))
         self.assertEqual(monster.state.silenced, 3)
         self.assertEqual(randint.call_args_list, [call(0, 99), call(3, 4)])
@@ -12170,10 +12189,11 @@ class BattleScreenMockTest(unittest.TestCase):
                 monster.boss_type = int(is_boss)
                 monster.resistances = frozenset(resistances)
                 with patch("scenes.battle.random.randint", return_value=15):
-                    effects = mock._resolve_member_attack_additional_effects(
+                    effects, resisted = mock._resolve_member_attack_additional_effects(
                         member, weapon, monster, result,
                     )
                 self.assertEqual(effects, expected)
+                self.assertIsNone(resisted)
 
     def test_silence_additional_effect_ignores_a_monster_without_spells(self) -> None:
         monster = _damage_test_monster()
@@ -12218,7 +12238,7 @@ class BattleScreenMockTest(unittest.TestCase):
             "scenes.battle.random.randint",
             return_value=0,
         ) as randint:
-            effects = mock._resolve_member_attack_additional_effects(
+            effects, resisted = mock._resolve_member_attack_additional_effects(
                 member,
                 weapon,
                 monster,
@@ -12229,6 +12249,7 @@ class BattleScreenMockTest(unittest.TestCase):
             effects,
             (AdditionalEffect.POISON, AdditionalEffect.DEATH),
         )
+        self.assertIsNone(resisted)
         randint.assert_called_once_with(0, 99)
 
     def test_enemy_attack_effects_apply_to_a_living_member(self) -> None:

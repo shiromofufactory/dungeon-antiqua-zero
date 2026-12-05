@@ -500,7 +500,7 @@ class MonsterPowerHitTest(unittest.TestCase):
                             expected_damage = {11: 22, 33: 49, 15: 29, 44: 65}[expected_damage]
                         else:
                             self.assertTrue(scene._begin_confused_monster_action(actor))
-                            result = scene.action_presentation.confused_attack_results[0]
+                            result = scene.action_presentation.monster_physical_results[0]
                             damage = result.damage
                     self.assertEqual(damage, expected_damage)
 

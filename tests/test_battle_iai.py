@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
+    load_fixture_records,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
@@ -13,17 +15,26 @@ from tests.game_data_fixtures import (
 
 from attack_pose import load_attack_poses
 from auto_battle_model import AutoAction
+from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
-from battle_physical import PhysicalAttackResult, member_physical_attack
+from battle_physical import PhysicalAttackResult, member_physical_attack, resolve_physical_attack
 from input import InputButton, InputState
 from member import EquipmentSlot, FormationRow
+from monster import MonsterSpecialAction
+from monster_ai import MonsterAction, MonsterAreaAttackCooldown, monster_action_candidates
 from scenes.battle import (
     ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT,
+    ATTACK_HIT_FRAME_COUNT,
     ATTACK_POSE_RAISE_FRAME_COUNT,
+    ATTACK_SLASH_SE_ID,
+    BattleMonster,
     BattlePhase,
     BattleScene,
     IAI_GAUGE_ADJUSTMENT,
+    MISSED_ACTION_RETURN_WAIT_FRAME_COUNT,
 )
+from tests.test_auto_battle import AutoBattleFixtures
+from tests.test_battle_monster_spells import spell_scene
 
 
 class IaiBattleTest(unittest.TestCase):
@@ -155,7 +166,7 @@ class IaiBattleTest(unittest.TestCase):
         scene.target_cursor = Mock()
         scene.command_window = Mock()
         scene._refresh_monster_name_colors = Mock()
-        scene._resolve_member_attack_additional_effects = Mock(return_value=())
+        scene._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
         result = PhysicalAttackResult(True, 12, 100.0, 100.0)
         with (
@@ -228,6 +239,132 @@ class IaiBattleTest(unittest.TestCase):
         self.assertEqual(scene._party_attack_pose(0).branch, "6")
         scene.action_offset_x = 0
         self.assertIsNone(scene._party_attack_pose(0))
+
+
+class MonsterIaiBattleTest(unittest.TestCase):
+    def test_candidate_uses_attacker_row_and_area_attack_cooldown(self) -> None:
+        for front, ranged, has_targets, permits, expected in (
+            (True, False, True, True, True),
+            (False, False, True, True, False),
+            (False, True, True, True, True),
+            (True, False, False, True, False),
+            (True, False, True, False, False),
+        ):
+            with self.subTest(front=front, ranged=ranged, has_targets=has_targets, permits=permits):
+                specials = (MonsterSpecialAction.IAI,)
+                if ranged:
+                    specials += (MonsterSpecialAction.RANGED_ATTACK,)
+                candidates = monster_action_candidates(
+                    special_actions=specials, is_front_row=front, can_attack=False,
+                    can_charge=False, spell_keys=(), escape_eligible=False,
+                    can_iai=has_targets, allow_area_attacks=permits,
+                )
+                self.assertEqual(MonsterAction.IAI in candidates, expected)
+
+    def test_monster_iai_staggers_both_rows_and_plays_one_slash(self) -> None:
+        record = load_fixture_records("monsters.json")[0]
+        actor = BattleMonster.from_record(
+            record | {"special": "連居", "spells": "", "attack": 63, "hit": 75, "int": 3},
+            is_front_row=True,
+        )
+        self.assertEqual(
+            actor.special_actions, (MonsterSpecialAction.DOUBLE_ATTACK, MonsterSpecialAction.IAI),
+        )
+        actor.state.action_rotation_index = 0
+        scene = spell_scene(actor)
+        scene.timeline = (actor,)
+        scene.command_window = Mock()
+        scene.monster_attack_target_index = None
+        scene.monster_blink_frames_remaining = 0
+        scene.defending_party_indexes = set()
+        scene.action_gauge_adjustment = 0
+        scene._complete_current_turn = Mock()
+        scene._show_monster_action_message = Mock()
+        front, back = scene.party
+        front.formation_row = FormationRow.FRONT
+        back.formation_row = FormationRow.BACK
+        initial_hp = front.hp, back.hp
+        scene.cover_target_by_party_index = {0: 1}
+
+        with (
+            patch("scenes.battle.random.randint", side_effect=[0, 99]) as roll,
+            patch("scenes.battle.play_se") as sound,
+        ):
+            scene._update_monster_action()
+            self.assertIs(scene.monster_action, MonsterAction.IAI)
+            self.assertIs(scene.phase, BattlePhase.ACTION_PRESENTATION)
+            presentation = scene.action_presentation
+            self.assertEqual(presentation.target_result_frames, {("ally", 0): 3, ("ally", 1): 5})
+            self.assertTrue(presentation.monster_physical_results[0].is_hit)
+            self.assertFalse(presentation.monster_physical_results[1].is_hit)
+            for _ in range(3):
+                scene._update_action_presentation()
+            expected = resolve_physical_attack(
+                attack=37, hit=75, target_defense=front.battle_stats.defense,
+                target_evasion=front.battle_stats.evasion, hit_roll=0, attacker_is_monster=True,
+            )
+            self.assertEqual((front.hp, back.hp), (initial_hp[0] - expected.damage, initial_hp[1]))
+            self.assertEqual(len(scene.spell_damage_popups), 1)
+            sound.assert_not_called()
+            for _ in range(2):
+                scene._update_action_presentation()
+            self.assertTrue(scene.spell_damage_popups[1].is_miss)
+            self.assertEqual(back.hp, initial_hp[1])
+            sound.assert_called_once_with(ATTACK_SLASH_SE_ID)
+            for _ in range(presentation.post_effect_wait_frame_count - 5):
+                scene._update_action_presentation()
+
+        self.assertIsNone(scene.action_presentation)
+        self.assertEqual(roll.call_count, 2)
+        scene._complete_current_turn.assert_called_once()
+        scene._show_monster_action_message.assert_called_once_with("battle.command.iai")
+        self.assertEqual(scene.action_gauge_adjustment, -32)
+
+    def test_all_missed_iai_keeps_area_cooldown_and_waits(self) -> None:
+        record = load_fixture_records("monsters.json")[0]
+        actor = BattleMonster.from_record(
+            record | {"special": "居", "spells": "", "int": 2, "hit": 0},
+            is_front_row=True,
+        )
+        scene = spell_scene(actor)
+        scene.monster_action = MonsterAction.IAI
+        scene.hidden_party_indexes = {0}
+        scene.defending_party_indexes = set()
+        scene.action_gauge_adjustment = 0
+        with patch("scenes.battle.random.randint", return_value=99) as roll:
+            scene._begin_monster_iai(actor)
+        roll.assert_called_once()
+        presentation = scene.action_presentation
+        self.assertEqual(set(presentation.target_result_frames), {("ally", 1)})
+        self.assertFalse(presentation.monster_physical_results[0].is_hit)
+        self.assertEqual(
+            presentation.post_effect_wait_frame_count,
+            ATTACK_POSE_RAISE_FRAME_COUNT + ATTACK_HIT_FRAME_COUNT
+            + MISSED_ACTION_RETURN_WAIT_FRAME_COUNT,
+        )
+        self.assertEqual(scene._monster_area_attack_cooldown, MonsterAreaAttackCooldown(0))
+
+
+class MonsterIaiForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_hits_both_visible_rows_once_and_delays_enemy(self) -> None:
+        front = replace(self.specs[0], agility=20, defense=0, evasion=0)
+        back = replace(self.specs[1], front=False, agility=20, defense=0, evasion=0)
+        hidden = replace(self.specs[2], hidden=True)
+        enemy = self.enemy(
+            attack=81, hit=100, intelligence=2,
+            special_actions=(MonsterSpecialAction.IAI, MonsterSpecialAction.DOUBLE_ATTACK),
+        )
+        forecast = BattleForecast(self.snapshot(enemy, front, back, hidden, active=5), 0)
+        forecast.roll = Mock(side_effect=lambda actor, target, purpose: 0.9 if purpose == 0 else 0.0)
+        with patch.object(forecast, "advance", wraps=forecast.advance) as advance:
+            forecast.enemy_turn(forecast.actors[5])
+
+        self.assertEqual(
+            tuple(spec.hp - forecast.actors[spec.number].hp for spec in (front, back, hidden)),
+            (58, 58, 0),
+        )
+        self.assertEqual(forecast.monster_area_attack_cooldown, MonsterAreaAttackCooldown(5))
+        advance.assert_called_once_with(forecast.actors[5], -32)
 
 
 if __name__ == "__main__":

@@ -2781,6 +2781,107 @@
           ]
         }
       ]
+    },
+    {
+      "id": "dry_run.event_32",
+      "name": "パンデモニウム 大悪魔討伐",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "pandemonium.event_2"
+          },
+          "then": [
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "start_battle",
+          "battle_id": "battle_30"
+        },
+        {
+          "command": "set_flag",
+          "flag_id": "pandemonium.event_2"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "大悪魔を討伐し、",
+            "ローンウィックの街へ帰還しました。",
+            "民衆は、ラグナを勇者として讃え、",
+            "歓声を浴びせます。",
+            "ラグナは全ての功労を自分のものとして",
+            "英雄を気取ります。",
+            "怒るフィオラ、呼応するエリカたち。",
+            "エリカらは暴走し、ラグナを葬ります。",
+            "「因縁の地リンデンで待つ」と言い残し",
+            "５武具は飛び去りました。"
+          ]
+        },
+        {
+          "command": "leave_party",
+          "character_key": "Ragna"
+        },
+        {
+          "command": "set_hideout_eligibility",
+          "character_key": "Ragna",
+          "eligible": false
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_33",
+      "name": "リンデン決戦",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "pandemonium.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "linden.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "エリカら武具の暴走を止めるため、",
+                "やむを得ずフィオラは戦います。"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_33"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "linden.event_2"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "エリカら武具は鎮まりました。",
+                "物語はひとまずおしまい。"
+              ]
+            },
+            {
+              "command": "force_field_move"
+            }
+          ],
+          "else": []
+        }
+      ]
     }
   ]
 }

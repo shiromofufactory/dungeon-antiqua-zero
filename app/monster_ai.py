@@ -27,6 +27,7 @@ class MonsterAction(StrEnum):
     ESCAPE = "escape"
     CHARGE = "charge"
     CONSTRICTION = "constriction"
+    IAI = "iai"
     CALL = "call"
     POISON_BREATH = "poison_breath"
     FIRE_BREATH = "fire_breath"
@@ -311,6 +312,7 @@ def monster_action_candidates(
     intelligence: int = 0, fire_breath_effective: bool = True,
     poison_breath_effective: bool = True,
     can_earthquake: bool = False,
+    can_iai: bool = False,
     can_intimidate: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
@@ -336,6 +338,8 @@ def monster_action_candidates(
     if can_call:
         candidates.append(MonsterAction.CALL)
     if allow_area_attacks:
+        if can_iai and can_attack_from_row and MonsterSpecialAction.IAI in special_actions:
+            candidates.append(MonsterAction.IAI)
         if can_breathe:
             if MonsterSpecialAction.POISON_BREATH in special_actions and (
                 intelligence != 4 or poison_breath_effective
@@ -376,7 +380,8 @@ def rotate_monster_action(
         special_actions=special_actions, spell_keys=spell_keys,
         is_front_row=True, can_attack=True, can_charge=True,
         escape_eligible=True, call_eligible=True, can_breathe=True,
-        can_earthquake=True, can_intimidate=True, can_tempt=True, black_wind_has_targets=True,
+        can_earthquake=True, can_iai=True, can_intimidate=True, can_tempt=True,
+        black_wind_has_targets=True,
     )
     count = len(rotation)
     start = choose_start(count) if next_index is None else next_index
@@ -407,6 +412,7 @@ def select_monster_action(
     fire_breath_effective: bool = True,
     poison_breath_effective: bool = True,
     can_earthquake: bool = False,
+    can_iai: bool = False,
     can_intimidate: bool = False,
     can_tempt: bool = False,
     black_wind_has_targets: bool = False,
@@ -477,6 +483,7 @@ def select_monster_action(
         intelligence=intelligence, fire_breath_effective=fire_breath_effective,
         poison_breath_effective=poison_breath_effective,
         can_earthquake=can_earthquake,
+        can_iai=can_iai,
         can_intimidate=monster_intimidation_is_eligible(
             specials, has_targets=can_intimidate, intelligence=intelligence, roll=random.random,
         ),

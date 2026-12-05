@@ -59,6 +59,7 @@ if __package__:
         PHYSICAL_HIT_ROLL_COUNT,
         PHYSICAL_STATUS_EFFECTS,
         drain_healing_amount,
+        iai_attack_power,
         inner_steel_attack,
         physical_weapon_is_effective,
         resolve_monster_attack_effects,
@@ -69,6 +70,7 @@ if __package__:
         counter_stun_succeeds,
         resolve_earthquake_attack,
         resolve_intimidation_stun,
+        weapon_attribute_revealed_on_confirm,
         weapon_can_drain,
     )
     from .battle_speed import (
@@ -155,6 +157,7 @@ else:
         PHYSICAL_HIT_ROLL_COUNT,
         PHYSICAL_STATUS_EFFECTS,
         drain_healing_amount,
+        iai_attack_power,
         inner_steel_attack,
         physical_weapon_is_effective,
         resolve_monster_attack_effects,
@@ -165,6 +168,7 @@ else:
         counter_stun_succeeds,
         resolve_earthquake_attack,
         resolve_intimidation_stun,
+        weapon_attribute_revealed_on_confirm,
         weapon_can_drain,
     )
     from battle_speed import (
@@ -1172,8 +1176,11 @@ class BattleForecast:
         counter = False
         for hand, weapon, result in strikes:
             self.reveal(target, "profile")
-            if weapon.attribute is not None:
-                self.reveal(target, weapon.attribute.value)
+            revealed_attribute = weapon_attribute_revealed_on_confirm(
+                weapon.attribute, weapon.effect, target.spec.resistances,
+            )
+            if revealed_attribute is not None:
+                self.reveal(target, revealed_attribute.value)
             if not target.is_alive:
                 continue
             was_sleeping_or_confused = target.sleeping or target.confused
@@ -1181,6 +1188,8 @@ class BattleForecast:
                 target.damage(result.damage)
                 if weapon_can_drain(weapon.effect, target.spec.resistances):
                     actor.drain(result.damage)
+                elif weapon.effect is AdditionalEffect.DRAIN and result.damage > 0:
+                    self.reveal(target, ResistanceType.DARK.value)
             if (
                 hand == 0 and not is_counter and target.spec.enemy
                 and not was_sleeping_or_confused
@@ -1213,7 +1222,7 @@ class BattleForecast:
                 effects.append((AdditionalEffect.DEATH, False))
             for effect, stacked in effects:
                 resistance = PHYSICAL_EFFECT_RESISTANCE[effect]
-                successful = resolve_physical_additional_effect(
+                resolution = resolve_physical_additional_effect(
                     effect=effect,
                     adjusted_hit=result.adjusted_hit,
                     effect_roll=int(
@@ -1234,8 +1243,10 @@ class BattleForecast:
                         target_resistances=target.spec.resistances,
                     ),
                     stacked_death=stacked,
-                ).success
-                if successful and target.is_alive:
+                )
+                if resolution.resisted and effect is weapon.effect and resistance is not None:
+                    self.reveal(target, resistance.value)
+                if resolution.success and target.is_alive:
                     self.apply_extra(actor, target, effect, roll_target=roll_target)
         return counter
 
@@ -1773,6 +1784,7 @@ class BattleForecast:
             can_charge=bool(available),
             can_breathe=bool(available),
             can_earthquake=bool(allies),
+            can_iai=bool(available),
             can_intimidate=monster_intimidation_is_eligible(
                 actor.spec.special_actions,
                 has_targets=bool(available),
@@ -2043,6 +2055,12 @@ class BattleForecast:
                             actor, target, spell, actor.spec.magic, roll_target=n,
                         ):
                             target.poisoned = True
+        elif action is MonsterAction.IAI:
+            self.record_monster_area_attack(actor)
+            attack = iai_attack_power(actor.spec.attack)
+            for target in available:
+                self.enemy_physical(actor, target, attack=attack)
+            delay = IAI_GAUGE_ADJUSTMENT
         elif action in (MonsterAction.ATTACK, MonsterAction.CHARGE, MonsterAction.CONSTRICTION):
             charged = action is MonsterAction.CHARGE
             normal_attack = action is MonsterAction.ATTACK
@@ -2187,13 +2205,14 @@ class BattleForecast:
         return None
 
     def enemy_physical(
-        self, actor, target, *, charged=False, constricting=False, roll_offset=0, allow_counter=False,
+        self, actor, target, *, attack=None, charged=False, constricting=False,
+        roll_offset=0, allow_counter=False,
     ):
         power_hit = MonsterSpecialAction.POWER_HIT in actor.spec.special_actions
         defending = target.is_defending if target.spec.enemy else target.defending
         roll_count = CONSTRICTION_HIT_ROLL_COUNT if constricting else PHYSICAL_HIT_ROLL_COUNT
         result = resolve_physical_attack(
-            attack=int(actor.spec.attack * (1.5 if charged else 1)),
+            attack=attack if attack is not None else int(actor.spec.attack * (1.5 if charged else 1)),
             hit=actor.spec.hit,
             target_defense=target.defense,
             target_evasion=target.evasion,

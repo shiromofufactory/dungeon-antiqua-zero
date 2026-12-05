@@ -171,7 +171,7 @@ class MonsterDrainTest(unittest.TestCase):
                             scene.monsters = (actor, target)
                             scene._monster_draw_x = Mock(return_value=4)
                             scene._begin_confused_monster_action(actor)
-                            self.assertTrue(scene.action_presentation.confused_attack_results[0].is_critical)
+                            self.assertTrue(scene.action_presentation.monster_physical_results[0].is_critical)
                             scene._apply_action_results(scene.action_presentation)
                             scene._apply_action_results(scene.action_presentation)
                         sound.assert_called_once_with(
@@ -317,7 +317,7 @@ class MonsterDrainTest(unittest.TestCase):
             scene._apply_action_results(presentation)
         sound.assert_called_once_with(BATTLE_DRAIN_SE_ID)
         self.assertEqual(target.state.hp, 0)
-        damage = presentation.confused_attack_results[0].damage
+        damage = presentation.monster_physical_results[0].damage
         self.assertEqual(actor.state.hp, min(actor.state.max_hp, 1 + damage))
 
     def test_sheet_effect_codes_apply_poison_and_confusion_after_an_attack(self):

@@ -18,7 +18,15 @@ from item import AdditionalEffect, AttackAttribute
 from member import EquipmentSlot, FormationRow
 from monster import MonsterTribe
 from resistance import ResistanceType
-from scenes.battle import BattleMonster, BattleScene
+from scenes.battle import (
+    ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT,
+    RESIST_ICON_SOURCE_Y,
+    BattleMonster,
+    BattlePhase,
+    BattleScene,
+)
+from state import SaveData
+from systems import MonsterRecordSystem
 
 
 class BattleTribeTest(unittest.TestCase):
@@ -40,6 +48,8 @@ class BattleTribeTest(unittest.TestCase):
         scene = BattleScene.__new__(BattleScene)
         scene.party = (member,)
         scene.active_party_index = 0
+        scene._clear_action_motion_state()
+        scene.affinity_popups = []
         scene.monsters = (BattleMonster.from_record(self.goblin, is_front_row=True),)
         scene.attack_poses = {}
         scene.selected_command = command
@@ -153,12 +163,16 @@ class BattleTribeTest(unittest.TestCase):
             for resistant in (False, True):
                 with self.subTest(command=command, resistant=resistant):
                     scene = self.scene(self.items["CHIZAKURA!"], command=command)
+                    scene.monster_record_system = MonsterRecordSystem(SaveData())
                     caster = scene.party[0]
                     caster.hp = caster.max_hp - 1
                     if command is BattleCommand.IAI:
                         caster.skills.append(self.skills["Iai"])
                     target = scene.monsters[0]
                     target.resistances = frozenset({ResistanceType.DARK}) if resistant else frozenset()
+                    records = scene.monster_record_system
+                    scene.phase = BattlePhase.TARGET
+                    self.assertIs(scene._target_affinity(0), SpellAffinity.NORMAL)
                     scene.healing_popups = []
                     scene._party_draw_position = Mock(return_value=(188, 64))
                     scene._refresh_party_hp_text = Mock()
@@ -169,13 +183,75 @@ class BattleTribeTest(unittest.TestCase):
                         strike, = presentation.strikes
                         damages.append(strike.damage)
                         self.assertGreater(strike.damage, 0)
+                        self.assertEqual(records.affinity_is_revealed(target.key, ResistanceType.DARK),
+                                         not resistant)
                         presentation.elapsed_frame = strike.hit_start_frame - 1
                         scene._update_attack_presentation()
+                        presentation.elapsed_frame += ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT - 1
+                        scene._update_attack_presentation()
+                    self.assertTrue(records.affinity_is_revealed(target.key, ResistanceType.DARK))
+                    self.assertEqual([popup.affinity for popup in scene.affinity_popups],
+                                     [SpellAffinity.RESIST] if resistant else [])
+                    scene.phase = BattlePhase.TARGET
+                    self.assertIs(scene._target_affinity(0),
+                                  SpellAffinity.RESIST if resistant else SpellAffinity.NORMAL)
                     self.assertLess(target.state.hp, target.state.max_hp)
                     self.assertEqual(caster.hp, caster.max_hp - int(resistant))
                     self.assertEqual([popup.amount for popup in scene.healing_popups], [] if resistant else [1])
             if len(damages) == 2:
                 self.assertEqual(damages[0], damages[1])
+
+    def test_sleep_blade_reveals_sleep_resistance_on_hit(self):
+        scene = self.scene(self.items["SLEEP BLADE"])
+        target = scene.monsters[0]
+        target.resistances = frozenset({ResistanceType.SLEEP})
+        scene.monster_record_system = MonsterRecordSystem(SaveData())
+        scene.phase = BattlePhase.TARGET
+        self.assertIs(scene._target_affinity(0), SpellAffinity.NORMAL)
+
+        with patch("scenes.battle.random.randint", return_value=0), patch("scenes.battle.play_se"):
+            self.assertTrue(scene._begin_attack_presentation())
+            strike, = scene.attack_presentation.strikes
+            self.assertEqual(strike.additional_effects, ())
+            self.assertFalse(scene.monster_record_system.affinity_is_revealed(
+                target.key, ResistanceType.SLEEP,
+            ))
+            scene.attack_presentation.elapsed_frame = (
+                strike.hit_start_frame + ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT - 1
+            )
+            scene._update_attack_presentation()
+
+        self.assertEqual(target.state.sleeping, 0)
+        self.assertTrue(scene.monster_record_system.affinity_is_revealed(
+            target.key, ResistanceType.SLEEP,
+        ))
+        with patch("scenes.battle.pyxel.blt") as blt:
+            scene._draw_affinity_popups()
+            blt.assert_called_once()
+            self.assertEqual(blt.call_args.args[4], RESIST_ICON_SOURCE_Y)
+        scene.phase = BattlePhase.TARGET
+        with patch("scenes.battle.pyxel.frame_count", 0), patch("scenes.battle.pyxel.blt") as blt:
+            scene._draw_target_affinity_indicators()
+            blt.assert_called_once()
+            self.assertEqual(blt.call_args.args[4], RESIST_ICON_SOURCE_Y)
+
+    def test_missed_chizakura_attack_does_not_discover_dark_resistance(self):
+        scene = self.scene(self.items["CHIZAKURA!"])
+        target = scene.monsters[0]
+        target.resistances = frozenset({ResistanceType.DARK})
+        target.combat_stats = replace(target.combat_stats, evasion=100)
+        scene.monster_record_system = MonsterRecordSystem(SaveData())
+        with patch("scenes.battle.random.randint", return_value=99):
+            self.assertTrue(scene._begin_attack_presentation())
+            strike, = scene.attack_presentation.strikes
+            self.assertFalse(strike.is_hit)
+            scene.attack_presentation.elapsed_frame = strike.hit_start_frame - 1
+            scene._update_attack_presentation()
+
+        self.assertFalse(scene.monster_record_system.affinity_is_revealed(
+            target.key, ResistanceType.DARK,
+        ))
+        self.assertEqual(scene.affinity_popups, [])
 
     def test_species_bonus_increases_status_effect_points(self):
         weapon = replace(self.items["GOBLIN SLAYER"], additional_effect=AdditionalEffect.POISON)
@@ -184,8 +260,9 @@ class BattleTribeTest(unittest.TestCase):
         monster.resistances = frozenset((ResistanceType.POISON, ResistanceType.DEATH))
         with patch("scenes.battle.random.randint", return_value=0):
             self.assertTrue(scene._begin_attack_presentation())
-        self.assertEqual(scene.attack_presentation.strikes[0].additional_effects,
-                         (AdditionalEffect.POISON,))
+        strike, = scene.attack_presentation.strikes
+        self.assertEqual(strike.additional_effects, (AdditionalEffect.POISON,))
+        self.assertIsNone(strike.resisted_extra)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,10 @@ def _spell(attribute: ResistanceType | None) -> SimpleNamespace:
     return SimpleNamespace(attribute=attribute, action=SpellAction.DAMAGE)
 
 
+def _weapon(attribute: AttackAttribute) -> SimpleNamespace:
+    return SimpleNamespace(attack_attribute=attribute, additional_effect=None, reach=1)
+
+
 class BattleMonsterRecordTest(unittest.TestCase):
     def _target_scene(self) -> BattleScene:
         scene = BattleScene.__new__(BattleScene)
@@ -175,8 +179,8 @@ class BattleMonsterRecordTest(unittest.TestCase):
         self,
     ) -> None:
         scene = self._target_scene()
-        weapon = SimpleNamespace(attack_attribute=AttackAttribute.FIRE)
-        equipment = SimpleNamespace(weapon_at=Mock(return_value=weapon))
+        weapon = _weapon(AttackAttribute.FIRE)
+        equipment = SimpleNamespace(weapon_at={EquipmentSlot.RIGHT: weapon}.get)
         scene.phase = BattlePhase.TARGET
         scene.selected_command = BattleCommand.ATTACK
         scene.active_party_index = 0
@@ -193,12 +197,12 @@ class BattleMonsterRecordTest(unittest.TestCase):
 
     def test_physical_target_selection_hides_cold_resistance(self) -> None:
         scene = self._target_scene()
-        weapon = SimpleNamespace(attack_attribute=AttackAttribute.FREEZE)
+        weapon = _weapon(AttackAttribute.FREEZE)
         scene.phase = BattlePhase.TARGET
         scene.active_party_index = 0
         scene.party = (
             SimpleNamespace(
-                equipment=SimpleNamespace(weapon_at=Mock(return_value=weapon))
+                equipment=SimpleNamespace(weapon_at={EquipmentSlot.RIGHT: weapon}.get)
             ),
         )
         scene.monsters = (
@@ -230,12 +234,8 @@ class BattleMonsterRecordTest(unittest.TestCase):
     def test_dual_wield_displays_weakness_throughout_the_visible_interval(self) -> None:
         scene = self._target_scene()
         weapons = {
-            EquipmentSlot.RIGHT: SimpleNamespace(
-                attack_attribute=AttackAttribute.FIRE
-            ),
-            EquipmentSlot.LEFT: SimpleNamespace(
-                attack_attribute=AttackAttribute.FREEZE
-            ),
+            EquipmentSlot.RIGHT: _weapon(AttackAttribute.FIRE),
+            EquipmentSlot.LEFT: _weapon(AttackAttribute.FREEZE),
         }
         scene.phase = BattlePhase.TARGET
         scene.selected_command = BattleCommand.ATTACK
@@ -276,13 +276,13 @@ class BattleMonsterRecordTest(unittest.TestCase):
 
     def test_draws_known_physical_weakness_during_target_selection(self) -> None:
         scene = self._target_scene()
-        weapon = SimpleNamespace(attack_attribute=AttackAttribute.FIRE)
+        weapon = _weapon(AttackAttribute.FIRE)
         scene.phase = BattlePhase.TARGET
         scene.selected_command = BattleCommand.ATTACK
         scene.active_party_index = 0
         scene.party = (
             SimpleNamespace(
-                equipment=SimpleNamespace(weapon_at=Mock(return_value=weapon))
+                equipment=SimpleNamespace(weapon_at={EquipmentSlot.RIGHT: weapon}.get)
             ),
         )
         scene.monster_record_system.reveal_affinity(

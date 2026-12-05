@@ -120,13 +120,16 @@ from battle_physical import (
     resolve_intimidation_stun,
     PhysicalAttackResult,
     drain_healing_amount,
+    iai_attack_power,
     inner_steel_attack,
     member_physical_attack,
     physical_weapon_is_effective,
     resolve_monster_attack_effects,
     resolve_physical_additional_effect,
     resolve_physical_attack,
+    weapon_attribute_revealed_on_confirm,
     weapon_can_drain,
+    weapon_extra_resistance,
 )
 from battle_timeline import (
     GAUGE_READY_VALUE,
@@ -476,9 +479,16 @@ DAMAGE_POPUP_FRAME_COUNT = (
     + DAMAGE_POPUP_LAST_FRAME_HOLD_COUNT
 )
 MONSTER_DAMAGE_FRAME_COUNT = DAMAGE_POPUP_FRAME_COUNT
-MONSTER_MISS_FRAME_COUNT = len(DA2_MISS_VERTICAL_OFFSETS) * FPS // DA2_REFERENCE_FPS
+MISS_POPUP_LAST_FRAME_HOLD_COUNT = 2
+MONSTER_MISS_FRAME_COUNT = (
+    len(DA2_MISS_VERTICAL_OFFSETS) * FPS // DA2_REFERENCE_FPS
+    + MISS_POPUP_LAST_FRAME_HOLD_COUNT
+)
 MISS_POPUP_HIDDEN_FRAME_COUNT = FPS // DA2_REFERENCE_FPS
-NORMAL_ATTACK_MISS_FRAME_COUNT = MISS_POPUP_HIDDEN_FRAME_COUNT + DAMAGE_POPUP_FRAME_COUNT
+NORMAL_ATTACK_MISS_FRAME_COUNT = (
+    MISS_POPUP_HIDDEN_FRAME_COUNT + DAMAGE_POPUP_FRAME_COUNT
+    + MISS_POPUP_LAST_FRAME_HOLD_COUNT
+)
 MONSTER_DAMAGE_SPRITE_SOURCE_X = 16 * 5
 MONSTER_DAMAGE_SHAKE_X = (8, 9)
 COVER_POSITION_OFFSET_X = 26
@@ -521,7 +531,7 @@ CRITICAL_MARKER_SOURCE_X = 204
 CRITICAL_MARKER_SOURCE_Y = 24
 CRITICAL_MARKER_WIDTH = 28
 CRITICAL_MARKER_HEIGHT = 8
-CRITICAL_MARKER_FRAME_COUNT = MONSTER_MISS_FRAME_COUNT
+CRITICAL_MARKER_FRAME_COUNT = 13 * FPS // DA2_REFERENCE_FPS
 STUN_MARKER_SOURCE_X = 208
 STUN_MARKER_SOURCE_Y = 8
 DEFENSE_DOWN_MARKER_SOURCE_X = 224
@@ -1196,8 +1206,8 @@ class BattleAffinityPopup:
 
 
 @dataclass(frozen=True)
-class BattleConfusedAttackResult:
-    """One same-side basic attack forced by confusion."""
+class BattleMonsterPhysicalResult:
+    """One target's physical impact during a monster's action presentation."""
 
     target_side: str
     target_index: int
@@ -1209,6 +1219,7 @@ class BattleConfusedAttackResult:
     additional_effects: tuple[AdditionalEffect, ...] = ()
     drain_actor_index: int | None = None
     is_critical: bool = False
+    tribe_resisted: bool = False
 
 
 @dataclass
@@ -1269,7 +1280,7 @@ class BattleActionPresentation:
     party_confuse_results: tuple[BattlePartyConfuseResult, ...] = ()
     party_slow_results: tuple[BattlePartySlowResult, ...] = ()
     party_break_results: tuple[BattlePartyBreakResult, ...] = ()
-    confused_attack_results: tuple[BattleConfusedAttackResult, ...] = ()
+    monster_physical_results: tuple[BattleMonsterPhysicalResult, ...] = ()
     drain_party_index: int | None = None
     drain_monster_index: int | None = None
     fade_escape: bool = False
@@ -1324,6 +1335,11 @@ class BattleActionPresentation:
             return True
         if visible and self.intimidation:
             return index in self.party_stun_marker_frames
+        if visible and any(
+            result.target_side == "ally" and result.target_index == index and result.damage > 0
+            for result in self.monster_physical_results
+        ):
+            return True
         return visible and any(
             result.target_index == index
             and not result.is_miss
@@ -1416,6 +1432,13 @@ class BattleAttackStrike:
     affinity_popup_started: bool = False
     drains_hp: bool = False
     weapon_slot: EquipmentSlot = EquipmentSlot.RIGHT
+    resisted_extra: ResistanceType | None = None
+
+    @property
+    def affinity(self) -> SpellAffinity:
+        if self.resisted_extra is not None:
+            return SpellAffinity.RESIST
+        return SpellAffinity.WEAK if self.is_weak else SpellAffinity.NORMAL
 
     def pose_at(self, elapsed_frame: int) -> AttackPoseDefinition | None:
         if (
@@ -5778,6 +5801,7 @@ class BattleScene:
             return ()
 
         attributes: tuple[ResistanceType, ...] = ()
+        extra_resistances: set[ResistanceType] = set()
         flying_effective = False
         reduces_hp_to_one = False
         is_breath = self.phase is BattlePhase.TARGET and self.selected_command is BattleCommand.BREATH
@@ -5792,22 +5816,30 @@ class BattleScene:
                     BattleCommand.AMBUSH,
                     BattleCommand.AIM,
                     BattleCommand.FOCUS,
+                    BattleCommand.IAI,
                 )
                 or self.active_party_index is None
             ):
                 return ()
             member = self.party[self.active_party_index]
-            weapon_slots = [EquipmentSlot.RIGHT]
-            if getattr(member, "has_skill", lambda _key: False)("Dual-Wield"):
-                weapon_slots.append(EquipmentSlot.LEFT)
+            if self.selected_command is BattleCommand.IAI:
+                weapons = (member.equipment.weapon_at(EquipmentSlot.RIGHT),)
+            else:
+                weapons = tuple(weapon for _, weapon in member_attack_weapons(
+                    member,
+                    attacker_is_front_row=self._party_member_is_front_row(self.active_party_index),
+                    unrestricted_range=self.selected_command is BattleCommand.AMBUSH,
+                ))
             selected_attributes: list[ResistanceType] = []
-            for slot in weapon_slots:
-                weapon = member.equipment.weapon_at(slot)
+            for weapon in weapons:
                 if weapon is None:
                     continue
                 attribute = WEAPON_ATTRIBUTE_RESISTANCE.get(weapon.attack_attribute)
                 if attribute is not None and attribute not in selected_attributes:
                     selected_attributes.append(attribute)
+                extra_resistance = weapon_extra_resistance(weapon.additional_effect)
+                if extra_resistance is not None:
+                    extra_resistances.add(extra_resistance)
             attributes = tuple(selected_attributes)
         elif self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy:
             spell = self.pending_spell
@@ -5848,6 +5880,11 @@ class BattleScene:
                 affinity = SpellAffinity.WEAK
             if affinity is not SpellAffinity.NORMAL and affinity not in affinities:
                 affinities.append(affinity)
+        if any(
+            records.affinity_is_revealed(monster.key, resistance)
+            for resistance in extra_resistances.intersection(resistances)
+        ):
+            affinities.append(SpellAffinity.RESIST)
         return tuple(affinities)
 
     def _target_affinity(self, index: int) -> SpellAffinity:
@@ -7103,16 +7140,24 @@ class BattleScene:
                         is_miss=True,
                     )
                 )
-        for result in presentation.confused_attack_results:
+        for result in presentation.monster_physical_results:
+            if ready_targets is not None and (result.target_side, result.target_index) not in ready_targets:
+                continue
+            smash_position = None
             if result.target_side == "ally":
                 member = self.party[result.target_index]
-                self._record_hp_growth_participation(member)
-                member.take_damage(result.damage)
+                can_react = isinstance(member, Member) and not (member.sleeping or member.confused)
+                self._apply_monster_attack_damage(result.target_index, result.damage)
                 applied_effects = self._apply_additional_effects_to_member(
                     result.target_index,
                     result.additional_effects,
                 )
-                self._refresh_party_hp_text(result.target_index)
+                if physical_attacker is not None and can_react:
+                    self._apply_counter_stun(physical_attacker, member, attack_hit=result.is_hit)
+                if result.tribe_resisted:
+                    self._show_monster_tribe_resist(result.target_index)
+                if result.is_critical and result.damage > 0:
+                    smash_position = self._party_effect_position(result.target_index)
             elif result.target_side == "enemy":
                 monster = self.monsters[result.target_index]
                 if not result.is_hit and physical_attacker is not None:
@@ -7124,7 +7169,7 @@ class BattleScene:
                 )
                 promote_rear_monsters_if_front_empty(self.monsters)
             else:
-                raise RuntimeError("confused attack target side must be ally or enemy")
+                raise RuntimeError("physical attack target side must be ally or enemy")
             if AdditionalEffect.DEATH in applied_effects:
                 self._show_instant_death_message(actor_is_enemy=True)
             damage_popups.append(
@@ -7133,6 +7178,7 @@ class BattleScene:
                     result.popup_y,
                     result.damage,
                     is_miss=not result.is_hit,
+                    smash_position=smash_position,
                 )
             )
             if result.is_hit:
@@ -7144,7 +7190,10 @@ class BattleScene:
                     ):
                         self._apply_monster_drain_healing()
                         hit_se = BATTLE_DRAIN_SE_ID
-                play_se(hit_se)
+                if result.target_side == "enemy" or hit_se == BATTLE_DRAIN_SE_ID:
+                    play_se(hit_se)
+        if presentation.results_applied and getattr(self, "monster_action", None) is MonsterAction.IAI:
+            play_se(ATTACK_SLASH_SE_ID)
 
     def _delay_slow_target(self, target: Member | BattleMonster, gauge_delay: int) -> None:
         """Reflect a successful SLOW in its target's waiting turn immediately."""
@@ -7513,7 +7562,7 @@ class BattleScene:
             ]
             defeated_indexes.extend(
                 result.target_index
-                for result in presentation.confused_attack_results
+                for result in presentation.monster_physical_results
                 if result.target_side == "enemy"
                 and not self.monsters[result.target_index].is_alive
             )
@@ -7534,6 +7583,22 @@ class BattleScene:
             self.action_progression_weapon = None
             self.action_progression_enemy_levels = ()
             self._release_palette_variant(SPELL_EFFECT_FLASH_PALETTE)
+            if getattr(self, "monster_action", None) is MonsterAction.IAI:
+                self._remove_defeated_party_from_timeline()
+                if self._party_is_defeated():
+                    if getattr(self, "escape_requested", False) and not self._active_party_indexes():
+                        self._begin_escape_animation()
+                    else:
+                        self._begin_defeat_message()
+                    return
+                self._reveal_hidden_party_if_all_unavailable()
+                completion = FormationAnimationCompletion.COMPLETE_CURRENT_TURN
+                if not (
+                    self._prune_surprise_pending_party(completion)
+                    or self._begin_front_promotion_if_needed(completion)
+                ):
+                    self._complete_current_turn()
+                return
             if presentation.fade_escape:
                 self._begin_fade_escape()
                 return
@@ -8157,6 +8222,10 @@ class BattleScene:
                     else None
                 ),
             )
+            effects, resisted_extra = self._resolve_member_attack_additional_effects(
+                member, weapon, monster, result,
+                attacker_hidden=attacker_hidden, weapon_effective=weapon_effective,
+            )
             strikes.append(
                 BattleAttackStrike(
                     damage=result.damage,
@@ -8179,16 +8248,8 @@ class BattleScene:
                     is_critical=getattr(result, "critical", False),
                     is_weak=weapon_effective,
                     drains_hp=weapon_can_drain(weapon.additional_effect, monster.resistances),
-                    additional_effects=(
-                        self._resolve_member_attack_additional_effects(
-                            member,
-                            weapon,
-                            monster,
-                            result,
-                            attacker_hidden=attacker_hidden,
-                            weapon_effective=weapon_effective,
-                        )
-                    ),
+                    additional_effects=effects,
+                    resisted_extra=resisted_extra,
                     sound_effect_id=ATTACK_SE_ID_BY_SUBTYPE.get(
                         weapon.subtype,
                         ATTACK_SLASH_SE_ID,
@@ -8198,8 +8259,11 @@ class BattleScene:
             motion_start_frame = (
                 strikes[-1].motion_end_frame + DUAL_WIELD_ATTACK_INTERVAL_FRAME_COUNT
             )
-            if records is not None and weapon_attribute is not None:
-                records.reveal_affinity(monster.key, weapon_attribute)
+            revealed_attribute = weapon_attribute_revealed_on_confirm(
+                weapon_attribute, weapon.additional_effect, monster.resistances,
+            )
+            if records is not None and revealed_attribute is not None:
+                records.reveal_affinity(monster.key, revealed_attribute)
 
         self.attack_presentation = BattleAttackPresentation(
             target_index=index,
@@ -8247,7 +8311,7 @@ class BattleScene:
             return False
         weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
         stats = member.battle_stats
-        attack = self._member_weapon_attack(member, weapon, stats.attack_right * 60 // 100)
+        attack = self._member_weapon_attack(member, weapon, iai_attack_power(stats.attack_right))
         hidden = party_index in getattr(self, "hidden_party_indexes", set())
         power_hit = member.has_skill("Power Hit")
         weapon_power_hit = weapon.special is ItemSpecial.POWER_HIT
@@ -8298,6 +8362,10 @@ class BattleScene:
                     else None
                 ),
             )
+            effects, resisted_extra = self._resolve_member_attack_additional_effects(
+                member, weapon, monster, result,
+                attacker_hidden=hidden, weapon_effective=effective,
+            )
             strikes.append(
                 BattleAttackStrike(
                     damage=result.damage,
@@ -8317,14 +8385,8 @@ class BattleScene:
                     is_critical=getattr(result, "critical", False),
                     is_weak=effective,
                     drains_hp=weapon_can_drain(weapon.additional_effect, monster.resistances),
-                    additional_effects=self._resolve_member_attack_additional_effects(
-                        member,
-                        weapon,
-                        monster,
-                        result,
-                        attacker_hidden=hidden,
-                        weapon_effective=effective,
-                    ),
+                    additional_effects=effects,
+                    resisted_extra=resisted_extra,
                     sound_effect_id=ATTACK_SE_ID_BY_SUBTYPE.get(
                         weapon.subtype, ATTACK_SLASH_SE_ID
                     ),
@@ -8333,8 +8395,11 @@ class BattleScene:
             )
             if records is not None:
                 records.reveal_profile(monster.key)
-                if attribute is not None:
-                    records.reveal_affinity(monster.key, attribute)
+                revealed_attribute = weapon_attribute_revealed_on_confirm(
+                    attribute, weapon.additional_effect, monster.resistances,
+                )
+                if revealed_attribute is not None:
+                    records.reveal_affinity(monster.key, revealed_attribute)
         self.attack_presentation = BattleAttackPresentation(
             target_index=targets[0],
             strikes=tuple(strikes),
@@ -8382,12 +8447,21 @@ class BattleScene:
         *,
         attacker_hidden: bool = False,
         weapon_effective: bool = False,
-    ) -> tuple[AdditionalEffect, ...]:
-        """Resolve all DA2-style effects carried by one successful strike."""
+    ) -> tuple[tuple[AdditionalEffect, ...], ResistanceType | None]:
+        """Resolve a strike's effects and identify a blocked weapon extra."""
 
+        if not result.hit:
+            return (), None
+        resisted_extra = None
+        if (
+            weapon.additional_effect is AdditionalEffect.DRAIN
+            and result.damage > 0
+            and not weapon_can_drain(weapon.additional_effect, monster.resistances)
+        ):
+            resisted_extra = ResistanceType.DARK
         candidates = self._effect_candidates_for_member_attack(member, weapon)
-        if not result.hit or not candidates:
-            return ()
+        if not candidates:
+            return (), resisted_extra
         effect_roll = random.randint(0, 99)
         successful: list[AdditionalEffect] = []
         for effect, stacked_death in candidates:
@@ -8412,7 +8486,9 @@ class BattleScene:
             )
             if resolution.success:
                 successful.append(effect)
-        return tuple(successful)
+            elif resolution.resisted and effect is weapon.additional_effect:
+                resisted_extra = resistance
+        return tuple(successful), resisted_extra
 
     def _apply_additional_effects_to_monster(
         self,
@@ -8503,6 +8579,9 @@ class BattleScene:
                     applied_effects = ()
                     hit_target = False
                     if targets_enemy and monster is not None and monster.is_alive:
+                        records = getattr(self, "monster_record_system", None)
+                        if records is not None and strike.resisted_extra is not None:
+                            records.reveal_affinity(monster.key, strike.resisted_extra)
                         monster.state.take_damage(strike.damage)
                         hit_target = True
                         if provokes_counter:
@@ -8525,6 +8604,8 @@ class BattleScene:
                             self._apply_counter_stun(party_index, member, attack_hit=True)
                     if hit_target and strike.drains_hp and party_index is not None:
                         self._apply_party_drain(party_index, strike.damage)
+                    if not hit_target:
+                        strike.resisted_extra = None
                     strike.additional_effects = applied_effects
                     if not presentation.is_iai:
                         if AdditionalEffect.DEATH in applied_effects:
@@ -8539,7 +8620,7 @@ class BattleScene:
                 strike.damage_applied = True
             if (
                 strike.is_hit
-                and strike.is_weak
+                and strike.affinity is not SpellAffinity.NORMAL
                 and targets_enemy
                 and monster is not None
                 and not strike.affinity_popup_started
@@ -8557,7 +8638,7 @@ class BattleScene:
                     BattleAffinityPopup(
                         center_x - AFFINITY_ICON_WIDTH // 2,
                         base_y + 20,
-                        SpellAffinity.WEAK,
+                        strike.affinity,
                     )
                 )
                 strike.affinity_popup_started = True
@@ -10094,8 +10175,8 @@ class BattleScene:
         center_x = self._monster_draw_x(target_index) + target.width // 2
         self.action_presentation = BattleActionPresentation(
             (),
-            confused_attack_results=(
-                BattleConfusedAttackResult(
+            monster_physical_results=(
+                BattleMonsterPhysicalResult(
                     target_side="enemy",
                     target_index=target_index,
                     damage=result.damage,
@@ -10249,7 +10330,7 @@ class BattleScene:
         )
 
     def _monster_charge_target_indexes(self) -> tuple[int, ...]:
-        """Return every living member because charge has ranged reach."""
+        """Return living targets for attacks that reach both rows."""
 
         hidden = getattr(self, "hidden_party_indexes", set())
         return tuple(
@@ -10299,7 +10380,7 @@ class BattleScene:
         ):
             return True
         if any(action in actor.special_actions for action in (
-            MonsterSpecialAction.CHARGE, MonsterSpecialAction.POISON_BREATH,
+            MonsterSpecialAction.CHARGE, MonsterSpecialAction.IAI, MonsterSpecialAction.POISON_BREATH,
             MonsterSpecialAction.FIRE_BREATH,
         )):
             return bool(self._monster_charge_target_indexes())
@@ -10739,6 +10820,9 @@ class BattleScene:
             self._show_monster_action_message("battle.monster.constriction")
             self._begin_standard_monster_attack(actor, constricting=True)
             return
+        if action is MonsterAction.IAI:
+            self._begin_monster_iai(actor)
+            return
         if action is MonsterAction.POISON_BREATH:
             if not self._begin_monster_poison_breath(actor):
                 self._start_timeline_animation()
@@ -10947,6 +11031,7 @@ class BattleScene:
             can_charge=bool(breath_targets),
             can_breathe=bool(breath_targets),
             can_earthquake=has_party_targets,
+            can_iai=bool(breath_targets),
             can_intimidate=bool(breath_targets),
             can_tempt=(
                 MonsterSpecialAction.TEMPTATION in actor.special_actions
@@ -11192,6 +11277,51 @@ class BattleScene:
         play_se(BATTLE_EARTHQUAKE_SE_ID)
         self._record_monster_area_attack(actor)
         return True
+
+    def _begin_monster_iai(self, actor: BattleMonster) -> None:
+        indexes = self._monster_charge_target_indexes()
+        attack = iai_attack_power(actor.combat_stats.attack)
+        actor_index = self._monster_index(actor)
+        results = []
+        for index in indexes:
+            result = self._resolve_monster_physical_hit(actor, index, attack=attack)
+            effects = self._resolve_monster_attack_additional_effects(actor, index, result)
+            x, y = self._party_effect_position(index)
+            results.append(BattleMonsterPhysicalResult(
+                target_side="ally",
+                target_index=index,
+                damage=result.damage,
+                is_hit=result.hit,
+                popup_x=x + 14,
+                popup_y=y + 16,
+                effect_row=ATTACK_EFFECT_ROW_BY_SUBTYPE["KATANA"],
+                additional_effects=effects,
+                drain_actor_index=(
+                    actor_index if AdditionalEffect.DRAIN in actor.additional_effects
+                    and not result.tribe_resisted and result.damage > 0 else None
+                ),
+                is_critical=result.critical,
+                tribe_resisted=result.tribe_resisted,
+            ))
+        impact_frames = {
+            ("ally", index): ATTACK_POSE_RAISE_FRAME_COUNT + order * IAI_TARGET_STAGGER_FRAME_COUNT
+            for order, index in enumerate(indexes)
+        }
+        wait = ATTACK_HIT_FRAME_COUNT
+        if not any(result.is_hit for result in results):
+            wait += MISSED_ACTION_RETURN_WAIT_FRAME_COUNT
+        self.action_presentation = BattleActionPresentation(
+            (),
+            monster_physical_results=tuple(results),
+            physical_monster_index=actor_index,
+            result_start_frame=ATTACK_POSE_RAISE_FRAME_COUNT,
+            target_result_frames=impact_frames,
+            post_effect_wait_frame_count=max(impact_frames.values()) + wait,
+        )
+        self.action_gauge_adjustment += IAI_GAUGE_ADJUSTMENT
+        self.phase = BattlePhase.ACTION_PRESENTATION
+        self._show_monster_action_message("battle.command.iai")
+        self._record_monster_area_attack(actor)
 
     def _begin_monster_intimidation(self, actor: BattleMonster) -> bool:
         indexes = self._monster_charge_target_indexes()
@@ -11828,6 +11958,13 @@ class BattleScene:
         )
         if target_index != protected_index:
             getattr(self, "hidden_party_indexes", set()).discard(target_index)
+        return target_index, self._resolve_monster_physical_hit(
+            actor, target_index, attack=attack, constricting=constricting,
+        )
+
+    def _resolve_monster_physical_hit(
+        self, actor: BattleMonster, target_index: int, *, attack: int, constricting: bool = False,
+    ) -> PhysicalAttackResult:
         target = self.party[target_index]
         target_stats = target.battle_stats
         target_incapacitated = bool(
@@ -11835,7 +11972,7 @@ class BattleScene:
         )
         power_hit = MonsterSpecialAction.POWER_HIT in actor.special_actions
         roll_count = CONSTRICTION_HIT_ROLL_COUNT if constricting else PHYSICAL_HIT_ROLL_COUNT
-        result = resolve_physical_attack(
+        return resolve_physical_attack(
             attack=attack,
             hit=actor.combat_stats.hit,
             target_defense=target_stats.defense,
@@ -11857,7 +11994,6 @@ class BattleScene:
                 random.randint(0, 99) if power_hit or target_incapacitated else None
             ),
         )
-        return target_index, result
 
     def _resolve_monster_attack_additional_effects(
         self,
@@ -12781,7 +12917,7 @@ class BattleScene:
         self._draw_party_attack_projectile()
         self._draw_aim_reticle()
         self._draw_party_attack_effect()
-        self._draw_confused_monster_attack_effect()
+        self._draw_monster_physical_effects()
         self._draw_spell_effects()
         self._draw_identify_effect()
         self._draw_sleeping_icons()
@@ -13003,7 +13139,10 @@ class BattleScene:
             and self.phase is BattlePhase.ATTACK_PRESENTATION
         ):
             for strike in presentation.visible_result_strikes():
-                if not (strike.is_hit and strike.is_critical and not strike.is_weak):
+                if not (
+                    strike.is_hit and strike.is_critical
+                    and strike.affinity is SpellAffinity.NORMAL
+                ):
                     continue
                 index = strike.target_index
                 monster = self.monsters[index]
@@ -13068,7 +13207,7 @@ class BattleScene:
             and strike is not None
             and strike.is_hit
             and strike.is_critical
-            and not strike.is_weak
+            and strike.affinity is SpellAffinity.NORMAL
         )
 
     def _draw_additional_effect_markers(self) -> None:
@@ -13103,7 +13242,7 @@ class BattleScene:
             and self.phase is BattlePhase.ATTACK_PRESENTATION
         ):
             for result in presentation.visible_result_strikes():
-                if not result.is_hit or result.is_weak:
+                if not result.is_hit or result.affinity is not SpellAffinity.NORMAL:
                     continue
                 if not self.settings.screen_flash_enabled and result.is_critical:
                     continue
@@ -13151,7 +13290,7 @@ class BattleScene:
             or presentation is None
             or strike is None
             or not strike.is_hit
-            or strike.is_weak
+            or strike.affinity is not SpellAffinity.NORMAL
             or self._party_attack_smash_marker_visible(presentation)
         ):
             return
@@ -13994,8 +14133,8 @@ class BattleScene:
                 TRANSPARENT_INDEX,
             )
 
-    def _draw_confused_monster_attack_effect(self) -> None:
-        """Draw the rod/wand impact when a confused monster attacks another."""
+    def _draw_monster_physical_effects(self) -> None:
+        """Draw each monster impact at its scheduled frame."""
 
         presentation = getattr(self, "action_presentation", None)
         if (
@@ -14003,15 +14142,17 @@ class BattleScene:
             or presentation is None
         ):
             return
-        effect_elapsed_frame = (
-            presentation.elapsed_frame - presentation.result_start_frame
-        )
-        if not 0 <= effect_elapsed_frame < ATTACK_HIT_FRAME_COUNT:
-            return
-        pattern = effect_elapsed_frame // ATTACK_HIT_PATTERN_FRAME_COUNT
-        for result in presentation.confused_attack_results:
-            if not result.is_hit or result.effect_row is None:
+        for result in presentation.monster_physical_results:
+            impact_frame = presentation.target_result_frames.get(
+                (result.target_side, result.target_index), presentation.result_start_frame,
+            )
+            effect_elapsed_frame = presentation.elapsed_frame - impact_frame
+            if (
+                not result.is_hit or result.effect_row is None
+                or not 0 <= effect_elapsed_frame < ATTACK_HIT_FRAME_COUNT
+            ):
                 continue
+            pattern = effect_elapsed_frame // ATTACK_HIT_PATTERN_FRAME_COUNT
             anchor_x, anchor_y = self._spell_effect_anchor(
                 result.target_side,
                 result.target_index,

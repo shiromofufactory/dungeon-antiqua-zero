@@ -1052,6 +1052,11 @@
       "bgm_id": "da3-dungeon1",
       "steps": [
         {
+          "id": "simple_event_82aab223bf41435889caa553e892cc09",
+          "type": "simple_event",
+          "event_id": "dry_run.event_33"
+        },
+        {
           "id": "simple_event_1a86a9bedc2c46f6b604822f13a6356d",
           "type": "simple_event",
           "event_id": "dry_run.event_27"
@@ -1519,9 +1524,9 @@
           }
         },
         {
-          "id": "event_battle_df0782e74f204ebeba64883d6de210a8",
-          "type": "event_battle",
-          "battle_id": "battle_30"
+          "id": "simple_event_b44dd99e439b47a7a659a43592749d72",
+          "type": "simple_event",
+          "event_id": "dry_run.event_32"
         }
       ]
     },

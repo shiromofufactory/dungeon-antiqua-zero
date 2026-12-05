@@ -63,6 +63,7 @@ class PhysicalAdditionalEffectResult:
     success: bool
     activation_points: int
     success_rate: float
+    resisted: bool = False
 
 
 def drain_healing_amount(*, damage: int, hp: int, max_hp: int) -> int:
@@ -79,6 +80,26 @@ def weapon_can_drain(
     """Dark resistance blocks a weapon's HP drain on a successful hit."""
 
     return effect is AdditionalEffect.DRAIN and ResistanceType.DARK not in target_resistances
+
+
+def weapon_extra_resistance(effect: AdditionalEffect | None) -> ResistanceType | None:
+    """Return the resistance that can block a weapon's extra effect."""
+
+    if effect is AdditionalEffect.DRAIN:
+        return ResistanceType.DARK
+    return PHYSICAL_EFFECT_RESISTANCE.get(effect)
+
+
+def weapon_attribute_revealed_on_confirm(
+    attribute: ResistanceType | None,
+    effect: AdditionalEffect | None,
+    target_resistances: Collection[ResistanceType],
+) -> ResistanceType | None:
+    """Defer discovery of a matching extra's resistance to the hit result."""
+
+    if attribute is weapon_extra_resistance(effect) and attribute in target_resistances:
+        return None
+    return attribute
 
 
 def _nonnegative_integer(value: int, name: str) -> int:
@@ -126,6 +147,12 @@ def member_physical_attack(
         * (175 + weapon_level * 25 + internal_level)
         // 1250
     )
+
+
+def iai_attack_power(attack: int) -> int:
+    """Scale the weapon or monster attack value for Iai."""
+
+    return attack * 60 // 100
 
 
 def inner_steel_at_low_hp(hp: int, max_hp: int) -> bool:
@@ -380,6 +407,7 @@ def resolve_physical_additional_effect(
         activation_points > 0 and success_rate > effect_roll,
         activation_points,
         success_rate,
+        resisted=target_is_resistant and activation_points <= 0,
     )
 
 
@@ -529,9 +557,12 @@ __all__ = [
     "resolve_earthquake_attack",
     "resolve_intimidation_stun",
     "resolve_monster_attack_effects",
+    "iai_attack_power",
     "member_physical_attack",
     "physical_weapon_is_effective",
     "resolve_physical_additional_effect",
     "resolve_physical_attack",
+    "weapon_attribute_revealed_on_confirm",
     "weapon_can_drain",
+    "weapon_extra_resistance",
 ]

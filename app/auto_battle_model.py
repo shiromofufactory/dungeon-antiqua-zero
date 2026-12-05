@@ -11,7 +11,7 @@ if __package__:
     from .battle_breath import member_breath_attack
     from .battle_commands import BattleCommand, member_attack_weapons
     from .battle_layout import MonsterPlacement
-    from .battle_physical import member_physical_attack
+    from .battle_physical import iai_attack_power, member_physical_attack
     from .item import AdditionalEffect, Item, ItemSpecial
     from .member import (
         EquipmentSet,
@@ -30,7 +30,7 @@ else:
     from battle_breath import member_breath_attack
     from battle_commands import BattleCommand, member_attack_weapons
     from battle_layout import MonsterPlacement
-    from battle_physical import member_physical_attack
+    from battle_physical import iai_attack_power, member_physical_attack
     from item import AdditionalEffect, Item, ItemSpecial
     from member import (
         EquipmentSet,
@@ -200,7 +200,7 @@ class AutoCombatant:
                     reduces_attack_wait=weapon.special is ItemSpecial.ATK_REDUCE_WT,
                     iai_attack=(
                         member_physical_attack(
-                            attack * 60 // 100,
+                            iai_attack_power(attack),
                             member.adjusted_abilities.strength,
                             member.weapon_level(weapon),
                             member.internal_level,
