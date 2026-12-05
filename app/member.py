@@ -1870,12 +1870,13 @@ class Member:
 
     @property
     def retaliate_rate_multiplier(self) -> int:
-        """Count the learned skill and equipped source of Retaliate independently."""
+        """Combine the learned and equipped Retaliate with any enhancement."""
 
-        return (
+        sources = (
             int(self.has_learned_skill(_RETALIATE_SKILL_KEY))
             + int(self.equipment.has_special(ItemSpecial.RETALIATE))
         )
+        return sources * (2 if self.equipment.has_special(ItemSpecial.ENHANCE) else 1)
 
     def has_skill(
         self,

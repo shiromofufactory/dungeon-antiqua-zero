@@ -371,6 +371,7 @@ class MonsterSpellTest(unittest.TestCase):
     def test_second_slow_on_same_member_shows_miss(self) -> None:
         actor = spellcaster(magic=7, spell_key="SLOW")
         mock = spell_scene(actor)
+        mock.progression = Mock()
         spell = mock.spells["SLOW"]
         target = mock.party[1]
 
@@ -393,6 +394,7 @@ class MonsterSpellTest(unittest.TestCase):
 
         self.assertEqual(target.speed_modifier, -1)
         self.assertEqual([popup.is_miss for popup in mock.spell_damage_popups], [True])
+        mock.progression.record_hp_growth_participation.assert_not_called()
         self.assertEqual(actor.state.mp, 8)
 
     def test_break_cancels_all_protection_then_applies_defense_down(self) -> None:
@@ -714,6 +716,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
         actor = spellcaster(magic=20, spell_key=spell_key)
         actor.state.take_damage(10)
         scene = spell_scene(actor)
+        scene.progression = Mock()
         scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
         scene.spell_effect_renderer = Mock()
         target = scene.party[0]
@@ -738,6 +741,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
             scene._update_action_presentation()
 
         self.assertEqual(target.hp, hp)
+        scene.progression.record_hp_growth_participation.assert_called_once_with(target)
         self.assertEqual(target.sleeping, 2)
         self.assertFalse(presentation.party_damage_motion_visible(0))
         self.assertEqual(actor.state.hp, 10)

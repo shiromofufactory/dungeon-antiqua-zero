@@ -3503,6 +3503,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.monsters = (monster,)
         mock.attack_poses = {}
         mock.selected_command = BattleCommand.AIM
+        mock.progression = Mock()
         mock.selectable_target_indexes = (0,)
         mock.selected_target_index = 0
         mock.target_cursor = Mock(active=True)
@@ -3519,6 +3520,7 @@ class BattleScreenMockTest(unittest.TestCase):
             self.assertTrue(mock._begin_attack_presentation())
 
         self.assertIs(mock.phase, BattleMockPhase.ATTACK_PRESENTATION)
+        mock.progression.record_hp_growth_participation.assert_called_once_with(mock.party[0])
         self.assertTrue(mock.attack_presentation.is_aimed)
         self.assertEqual(mock.action_gauge_adjustment, AIM_GAUGE_ADJUSTMENT)
         self.assertEqual(
@@ -10400,10 +10402,12 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.action_popup_window.draw.assert_not_called()
 
     def test_monster_miss_uses_da2_length_without_reducing_hp(self) -> None:
-        member = SimpleNamespace(hp=20, max_hp=30)
+        member, = load_mock_party(load_mock_items(), load_mock_skills(), character_keys=("Fiora",))
+        member.hp = 20
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.command_window = Mock()
         mock.party = (member,)
+        mock.progression = Mock()
         mock.monster_attack_target_index = 0
         mock.monster_attack_damage = 0
         mock.monster_attack_animation_frame = MONSTER_MISS_FRAME_COUNT - 1
@@ -10414,6 +10418,7 @@ class BattleScreenMockTest(unittest.TestCase):
             mock._update_monster_action()
 
         self.assertEqual(member.hp, 20)
+        mock.progression.record_hp_growth_participation.assert_called_once_with(member)
         play_se.assert_not_called()
         mock._refresh_party_hp_text.assert_not_called()
         mock._start_timeline_animation.assert_called_once_with()

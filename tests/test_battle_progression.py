@@ -664,6 +664,7 @@ class BattleProgressionTest(unittest.TestCase):
         progression = BattleProgression(
             (EnemyProgressionData(10, 0, 1, 500),)
         )
+        progression.record_hp_growth_participation(member)
         progression.record_weapon_action(member, (self.sword,), (10,))
         progression.record_spell_use(
             member,
@@ -713,12 +714,38 @@ class BattleProgressionTest(unittest.TestCase):
         member = Member.from_record(member_record("Fighter"))
         member.experience_offset = required_experience_for_level(5)
         progression = BattleProgression((EnemyProgressionData(1, 1, 1, 0),))
+        progression.record_hp_growth_participation(member)
 
         progression.settle(SaveData(), (member,))
 
         self.assertEqual(member.internal_level, 5)
         self.assertEqual((member.max_hp, member.hp_applied_level), (47, 2))
         self.assertEqual(member.calculated_max_hp(), 62)
+
+    def test_hp_growth_skips_members_without_participation_in_this_battle(self) -> None:
+        party = tuple(
+            Member.from_record(member_record(name))
+            for name in ("Caster", "First Fighter", "Second Fighter")
+        )
+        for member in party:
+            member.max_hp = 1
+        enemies = (EnemyProgressionData(1, 1, 1, 0),)
+        progression = BattleProgression(enemies)
+        progression.record_spell_use(party[0], ProficiencyKind.MYSTIC, (1,), mp_spent=1)
+        for member in party[1:]:
+            progression.record_hp_growth_participation(member)
+
+        save_data = SaveData()
+        growth = progression.settle(save_data, party)
+
+        self.assertEqual(
+            tuple(after.max_hp > 1 for after in growth.after), (False, True, False),
+        )
+        next_growth = BattleProgression(enemies).settle(save_data, party)
+        self.assertEqual(
+            tuple(after.max_hp for after in next_growth.after),
+            tuple(before.max_hp for before in next_growth.before),
+        )
 
     def test_victory_uses_spell_step_when_maximum_spell_level_increases(
         self,
@@ -746,6 +773,8 @@ class BattleProgressionTest(unittest.TestCase):
         first.max_mp = second.max_mp = 0
         first.mp = second.mp = 0
         progression = BattleProgression((EnemyProgressionData(10, 0, 1, 0),))
+        for member in (first, second):
+            progression.record_hp_growth_participation(member)
         progression.record_spell_use(
             first, ProficiencyKind.MYSTIC, (10,), mp_spent=1
         )
@@ -767,6 +796,7 @@ class BattleProgressionTest(unittest.TestCase):
         old_hp = member.max_hp
         old_proficiency = member.proficiency(ProficiencyKind.MYSTIC).progress
         progression = BattleProgression((EnemyProgressionData(10, 0, 1, 0),))
+        progression.record_hp_growth_participation(member)
         progression.record_spell_use(
             member, ProficiencyKind.MYSTIC, (10,), mp_spent=9
         )

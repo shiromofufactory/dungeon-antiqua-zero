@@ -16,6 +16,7 @@ from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_magic import SpellAffinity, spell_reflection_chance
 from event_flags import PARTY_MAGIC_BOOSTED
+from item import ItemSpecial
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
@@ -218,6 +219,35 @@ class SpellReflectionSceneTest(unittest.TestCase):
             defending=True, has_reflect=False, equipment_reflects=True,
         ), 2)
 
+    def test_enhanced_equipment_reflection_is_certain_with_defense_or_cover(self):
+        items = load_mock_items()
+        necklace = replace(items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        for command in (None, BattleCommand.DEFEND, BattleCommand.COVER):
+            with self.subTest(command=command):
+                scene = self.make_scene(spellcaster(magic=10, spell_key="FIRE1"))
+                member = scene.party[0]
+                member.skills = []
+                member.equipment = member.equipment.replaced({EquipmentSlot.HEAD: necklace})
+                self.assertFalse(scene._reflects_spell("ally", 0))
+                member.equipment = member.equipment.replaced({
+                    EquipmentSlot.LEFT: items["MIRROR SHIELD"],
+                })
+                scene.active_party_index = 0
+                if command is BattleCommand.DEFEND:
+                    self.assertTrue(scene._begin_defense())
+                elif command is BattleCommand.COVER:
+                    scene.selectable_party_target_indexes = (1,)
+                    scene.selected_party_target_index = 1
+                    self.assertTrue(scene._confirm_cover_target_selection())
+                    self.assertEqual(scene.cover_target_by_party_index, {0: 1})
+
+                with patch("scenes.battle.random.randrange", side_effect=(1, 2)) as roll:
+                    self.assertTrue(scene._reflects_spell("ally", 0))
+                    if command is None:
+                        self.assertFalse(scene._reflects_spell("ally", 0))
+                    else:
+                        roll.assert_not_called()
+
     def test_reflected_cast_can_defeat_the_member_and_a_direct_target(self):
         reflector = spellcaster(magic=10, spell_key="FIRE1")
         reflector.state.defending = True
@@ -293,6 +323,25 @@ class SpellReflectionForecastTest(AutoBattleFixtures, unittest.TestCase):
             forecast.enemy_turn(enemy)
         self.assertLess(enemy.hp, enemy.max_hp)
         self.assertEqual(party.hp, party.max_hp)
+
+    def test_forecast_enhanced_equipment_reflection_uses_the_same_thresholds(self):
+        ally = self.specs[0]
+        necklace = replace(self.items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        ally = replace(ally, skills=frozenset(), equipment=ally.equipment.replaced({
+            EquipmentSlot.HEAD: necklace,
+            EquipmentSlot.LEFT: self.items["MIRROR SHIELD"],
+        }))
+        for defending, cover, roll, reflects in (
+            (False, None, 0.49, True), (False, None, 0.50, False),
+            (True, None, 0.99, True), (True, 1, 0.99, True),
+        ):
+            with self.subTest(defending=defending, cover=cover, roll=roll):
+                defender = replace(ally, defending=defending, cover=cover)
+                forecast = BattleForecast(self.snapshot(defender, self.enemy()), 0)
+                actor = forecast.actors[5]
+                target = forecast.actors[0]
+                with patch.object(forecast, "roll", return_value=roll):
+                    self.assertIs(forecast.spell_recipient(actor, target), actor if reflects else target)
 
     def test_mirror_defense_halves_physical_damage(self):
         ally = self.specs[0]

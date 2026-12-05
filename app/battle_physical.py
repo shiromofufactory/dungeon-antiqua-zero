@@ -440,15 +440,18 @@ def resolve_monster_attack_effects(
 
 def counter_stun_succeeds(
     *,
+    attack_hit: bool,
     defender_has_counter_stun: bool,
+    defender_enhanced: bool,
     defender_actionable: bool,
     attacker_resistances: Collection[ResistanceType],
 ) -> bool:
-    """An evaded physical attack stuns its source if the passive can act."""
+    """Check whether the defender can stun the source of a physical attack."""
 
     return (
         defender_has_counter_stun
         and defender_actionable
+        and (not attack_hit or defender_enhanced)
         and ResistanceType.STUN not in attacker_resistances
     )
 

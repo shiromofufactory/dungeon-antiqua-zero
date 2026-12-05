@@ -50,13 +50,15 @@ def has_dispellable_buffs(protection: int, speed: int, magic_shield: bool) -> bo
 
 def spell_reflection_chance(
     *, defending: bool, has_reflect: bool, equipment_reflects: bool = False,
+    equipment_enhanced: bool = False,
 ) -> int:
-    """Return DA2's reflection threshold on a four-sided roll."""
+    """Return the reflection threshold on a four-sided roll."""
 
     if defending and has_reflect:
         return SPELL_REFLECTION_ROLL_COUNT
     if equipment_reflects:
-        return 2 if defending else 1
+        chance = 2 if defending else 1
+        return chance * (2 if equipment_enhanced else 1)
     return 0
 
 

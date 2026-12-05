@@ -127,6 +127,7 @@ class KnockoutBattleTest(unittest.TestCase):
     def _show_current_round_result(self):
         game = self.game
         scene = game.battle_scene
+        scene.progression.record_hp_growth_participation(scene.party[0])
         scene.monsters[0].state.defeat()
         scene.progression.record_enemy_defeat(0)
         with patch("systems.battle_progression.random.randrange", return_value=15):
@@ -276,6 +277,7 @@ class KnockoutBattleTest(unittest.TestCase):
         for member in game.party:
             member.max_hp = 999
         first_fighter.hp = first_fighter.max_hp = 1
+        scene._apply_monster_attack_damage(0, 0)
         first_fighter.paralyzed = True
         scene._activate_timeline_head()
         self.assertIs(scene.phase, BattlePhase.KNOCKOUT_HANDOFF)

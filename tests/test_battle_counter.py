@@ -296,6 +296,31 @@ class CounterSceneTest(unittest.TestCase):
                 randint.assert_called_once_with(0, 19)
                 self.assertEqual(scene.pending_party_counter_index, expected)
 
+    def test_enhance_doubles_the_existing_retaliate_rate(self):
+        scene, attacker = self.party_counter_scene(learned_retaliate=False)
+        member = scene.party[0]
+        necklace = replace(load_mock_items()["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
+
+        for learned, equipped, multiplier in (
+            (False, False, 0), (True, False, 2), (False, True, 2), (True, True, 4),
+        ):
+            with self.subTest(learned=learned, equipped=equipped):
+                member.skills = [load_mock_skills()["Retaliate"]] if learned else []
+                member.equipment = member.equipment.replaced({
+                    EquipmentSlot.HEAD: necklace,
+                    EquipmentSlot.RIGHT: replace(weapon, special=ItemSpecial.RETALIATE)
+                    if equipped else weapon,
+                })
+                attacker.agility = member.effective_agility
+                self.assertEqual(member.retaliate_rate_multiplier, multiplier)
+                limit = 5 * multiplier
+                for roll in {max(0, limit - 1), min(19, limit)}:
+                    scene.pending_party_counter_index = None
+                    with patch("scenes.battle.random.randint", return_value=roll):
+                        scene._queue_party_counter(0)
+                    self.assertEqual(scene.pending_party_counter_index, 0 if roll < limit else None)
+
     def test_party_counter_uses_actual_hit_recipient_and_keeps_enemy_turn(self):
         scene, actor = self.party_counter_scene()
         scene.protected_party_index = 1
@@ -537,6 +562,39 @@ class CounterSceneTest(unittest.TestCase):
                     sound.assert_not_called()
                 scene._start_timeline_animation.assert_called_once_with()
 
+    def test_enhanced_aegis_reacts_to_a_hit_on_the_actual_coverer(self):
+        items = load_mock_items()
+        necklace = replace(items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        for condition in ("hit", "zero_damage_hit", "resistant", "sleeping", "lethal", "no_aegis"):
+            with self.subTest(condition=condition), patch("scenes.battle.play_se"):
+                scene, attacker = self.party_counter_scene(learned_retaliate=False)
+                scene.action_popup_window = Mock()
+                defender = scene.party[0]
+                scene.party[1].formation_row = FormationRow.FRONT
+                defender.equipment = defender.equipment.replaced({
+                    EquipmentSlot.HEAD: necklace,
+                    EquipmentSlot.LEFT: None if condition == "no_aegis" else items["AEGIS"],
+                })
+                scene.cover_target_by_party_index = {0: 1}
+                if condition == "resistant":
+                    attacker.resistances = frozenset({ResistanceType.STUN})
+                if condition == "sleeping":
+                    defender.sleeping = 2
+                damage = {"zero_damage_hit": 0, "lethal": defender.hp}.get(condition, 1)
+                result = PhysicalAttackResult(hit=True, damage=damage, adjusted_hit=100, hit_value=100)
+                # A sleeping member cannot cover, so target that member directly.
+                target = 0 if condition == "sleeping" else 1
+                with patch("scenes.battle.resolve_physical_attack", return_value=result):
+                    scene._begin_standard_monster_attack(attacker, target_indexes=(target,))
+                self.assertEqual(scene.monster_attack_target_index, 0)
+                self.assertFalse(attacker.state.stunned)
+
+                scene._finish_monster_attack()
+
+                self.assertEqual(attacker.state.stunned, condition in ("hit", "zero_damage_hit"))
+                if attacker.state.stunned:
+                    self.assertIs(scene.phase, BattlePhase.COUNTER_STUN_PRESENTATION)
+
     def test_aegis_popup_waits_for_both_monster_strikes(self):
         scene, attacker = self.party_counter_scene(learned_retaliate=False)
         scene.action_popup_window = Mock()
@@ -675,6 +733,25 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[5].hp, attacker.hp)
         action.assert_called_once()
 
+    def test_forecast_enhanced_aegis_reacts_to_a_landed_attack(self):
+        ally = self.specs[0]
+        necklace = replace(self.items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        shield = self.items["AEGIS"]
+        for equipment, expected in (
+            ({EquipmentSlot.LEFT: shield}, False),
+            ({EquipmentSlot.HEAD: necklace}, False),
+            ({EquipmentSlot.LEFT: shield, EquipmentSlot.HEAD: necklace}, True),
+        ):
+            with self.subTest(equipment=tuple(equipment)):
+                defender = replace(ally, equipment=ally.equipment.replaced(equipment))
+                attacker = self.enemy(attack=40, hit=100)
+                forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+                with patch.object(forecast, "roll", return_value=0.0):
+                    forecast.enemy_physical(forecast.actors[5], forecast.actors[0])
+
+                self.assertLess(forecast.actors[0].hp, defender.hp)
+                self.assertEqual(forecast.actors[5].stunned, expected)
+
     def test_counter_uses_same_rules_and_does_not_spend_defender_gauge(self):
         ally = replace(self.specs[0], hp=100, max_hp=100)
         enemy = self.enemy(attack=10, hp=1000, max_hp=1000,
@@ -771,13 +848,17 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
         member = self.party[0]
         helm = replace(self.items["IRON HELM"], special=ItemSpecial.RETALIATE)
         equipment = member.equipment.replaced({EquipmentSlot.HEAD: helm})
+        necklace = replace(self.items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        enhanced = member.equipment.replaced({EquipmentSlot.HEAD: necklace})
         retaliate = load_mock_skills()["Retaliate"]
         for skills, equipped, expected_hp in (
             ([retaliate], member.equipment, 1),
             ([], equipment, 1),
             ([retaliate], equipment, 0),
+            ([], enhanced, 1),
+            ([retaliate], enhanced, 0),
         ):
-            with self.subTest(learned=bool(skills), equipped=equipped is equipment):
+            with self.subTest(learned=bool(skills), special=equipped.item_at(EquipmentSlot.HEAD)):
                 with patch.object(member, "skills", skills), patch.object(
                     member, "equipment", equipped,
                 ):

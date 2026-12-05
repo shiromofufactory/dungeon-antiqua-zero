@@ -58,6 +58,7 @@ class BattleResultOverlayTest(unittest.TestCase):
         member.max_hp -= 1
         member.hp = min(member.hp, member.max_hp)
         progression = BattleProgression((EnemyProgressionData(1, 0, 1, 0),))
+        progression.record_hp_growth_participation(member)
         weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
         progression.record_weapon_action(member, (weapon,), (1,))
         save_data = SaveData(experience=required_experience_for_level(member.internal_level))

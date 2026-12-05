@@ -206,7 +206,13 @@ class BattleProgression:
         self._defeated_enemy_indexes: dict[int, None] = {}
         self._weapon_uses: dict[str, dict[ProficiencyKind, _WeaponUse]] = {}
         self._spell_uses: dict[str, dict[ProficiencyKind, _SpellUse]] = {}
+        self._hp_growth_participants: set[str] = set()
         self._settled = False
+
+    def record_hp_growth_participation(self, member: Member) -> None:
+        """Record an executed attack command or received damage attempt."""
+
+        self._hp_growth_participants.add(member.definition.key)
 
     def register_enemy(self, enemy: EnemyProgressionData) -> int:
         """Keep a reinforcement's reward record under a new battle identity."""
@@ -512,6 +518,7 @@ class BattleProgression:
             if (
                 allow_max_hp_growth
                 and key in eligible
+                and key in self._hp_growth_participants
                 and key not in hp_growth_ineligible
                 and key != mp_growth_key
                 and member.calculated_max_hp() > member.max_hp

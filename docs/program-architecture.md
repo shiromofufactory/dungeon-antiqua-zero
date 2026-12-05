@@ -524,6 +524,10 @@ GameはSaveDataのフラグ集合をFieldMovementとFieldActorsへ注入し、�
 
 戦闘の単独確認起点は `tools/screen_mocks/battle.py` に置く。仕様が確定して本編でも使う入力、状態、描画は `app/` のScene、Field、Renderer、Overlayまたは表示部品へ置き、テスト起点から本番部品へリソースと疑似状態を注入して確認する。戦闘は `app/scenes/battle.py` の `BattleScene` が処理を所有し、`tools/screen_mocks/battle.py` はPyxel初期化、疑似パーティ・敵編成の構築、入力ポーリング、単独終了だけを担当する。本編の `Game` は現在の `InputState` とセッション状態を渡して同じSceneを利用し、ゲーム本体から `tools/` を参照しない。敵行動数と武器・呪文使用実績の集約、共有経験値・Gold・熟練度・最大HP/MPの成長対象確定はPyxel非依存の `systems/battle_progression.py` が所有する。逃走とフェードの確定では同Systemが経験値、Gold、お宝、最大HPを除外し、熟練度と最大MPだけを反映する。最大HP/MPの理論値と1回の成長上限は、戦闘とメニュー呪文使用で同じ規則を使うため `Member` が所有する。`BattleScene` はその記録契機、勝利・逃走演出、戦闘画面からリザルトへのフェードを調停する。6人リザルトのWindow、色、12フレームの待機、30フレーム補間、表示数値が変化したフレームのSE再生は `ui/battle_result.py` が所有する。リザルトと本編に接続済みのメニュー画面には単独モックを置かず、ゲーム内動線と `app/ui/` を直接対象にした回帰テストで確認する。
 
+最大HPの成長に使う攻撃コマンドの発動やダメージ結果は `BattleScene` が記録し、
+`BattleProgression` がキャラクターごとに戦闘終了まで保持する。判定条件は
+[最大HP・最大MPの成長](./features/battle.md#最大hp最大mpの成長)を参照する。
+
 敵画像の寸法に応じた配置と収容可否は、Pyxel非依存の `app/battle_layout.py` が所有する。
 `EncounterSystem` は抽選後に配置できた個体の数で再抽選を判定する。`BattleScene` は配置結果を使って
 戦闘に参加する個体、描画座標、隊列を決める。仲間呼びは既存位置を保ったまま空き領域を検証する。
@@ -1290,8 +1294,9 @@ BattleSceneは退散を着弾時に通常の撃破処理へ渡し、予測には
 オートバトル予測が共有する。BattleSceneは元の手番に反撃を予約し、反撃者の通常手番・ゲージを
 進めずに、通常攻撃またはMPドレインの演出を実行する。死亡した元の行動者は
 次の参加者を消費せずタイムラインから除外する。
-回避時のスタンも `battle_physical.py` の付与条件を共有する。BattleSceneとオートバトル予測は
-物理攻撃のミスを反映する時点で、実際の対象の特性・装備と状態を参照し、攻撃者へスタンを付与する。
+スタン反撃も `battle_physical.py` の付与条件を共有する。BattleSceneとオートバトル予測は
+物理攻撃の結果を反映するときに、実際の対象の特性・装備と状態を参照し、攻撃者へスタンを付与する。
+`COUNTER_STUN` と `ENHANCE` の併用による命中時の発動も、この付与条件で扱う。
 BattleSceneは反撃演出を攻撃の終了まで保留し、行動ポップアップ・スタン表示・味方の被ダメージモーションを
 同じフレームで開始する。対象フラッシュの混色曲線と一時パレットは呪文と共有する。
 演出の終了後に、止めていた手番終了や後続の反撃へ戻る。
@@ -1399,7 +1404,9 @@ NPCの固定装備を決定して交換しようとした場合は候補一覧�
 
 装備中の `special=DUAL_WIELD` は「にとうりゅう」、`special=TWO_HANDED` は
 「りょうてもち」、`special=VIGILANCE` は「けいかい」として `Member.has_skill()` が判定する。
-`RETALIATE` と習得済みの「はんげき」の反撃率補正は、`Member.retaliate_rate_multiplier` が解決する。
+`RETALIATE`、習得済みの「はんげき」、`ENHANCE` から反撃率補正を
+`Member.retaliate_rate_multiplier` が求める。`REFLECT` と `ENHANCE` による反射率は
+`battle_magic.py` の `spell_reflection_chance` が実戦と予測で共通に求める。
 武器以外の `POWER_HIT` は `EquipmentSet` が数え、反撃率補正とともに実戦・予測の
 共通計算へ渡す。成立条件は [戦闘仕様](./features/battle.md) を参照する。
 

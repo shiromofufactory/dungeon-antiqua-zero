@@ -145,6 +145,7 @@ class IaiBattleTest(unittest.TestCase):
         scene.action_party_index = 0
         scene.party = (member,)
         scene.monsters = (monster(front=False), monster(front=True, confused=2))
+        scene.progression = Mock()
         scene.selectable_target_indexes = (0, 1)
         scene.selected_command = BattleCommand.IAI
         scene.hidden_party_indexes = set()
@@ -163,6 +164,7 @@ class IaiBattleTest(unittest.TestCase):
         ):
             self.assertTrue(scene._begin_attack_presentation())
 
+        scene.progression.record_hp_growth_participation.assert_called_once_with(member)
         expected_attack = member_physical_attack(
             member.battle_stats.attack_right * 60 // 100,
             member.adjusted_abilities.strength,

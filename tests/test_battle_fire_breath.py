@@ -308,6 +308,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertEqual(member.hp, 99)
                 self.assertEqual(scene.all_target_cursors, ())
                 self.assertEqual(scene._party_sprite_source_x(0), 0)
+                scene.progression.record_hp_growth_participation.assert_not_called()
 
                 with (
                     patch("scenes.battle.random.random", return_value=0.5),
@@ -341,6 +342,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertEqual(member.hp, 80)
                 self.assertEqual(scene._party_sprite_source_x(0), 0)
                 scene._begin_monster_deaths.assert_called_once_with([0])
+                scene.progression.record_hp_growth_participation.assert_called_once_with(member)
                 scene.progression.record_weapon_action.assert_not_called()
                 scene.progression.record_spell_use.assert_not_called()
 

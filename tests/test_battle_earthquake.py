@@ -10,7 +10,7 @@ from auto_battle_simulation import BattleForecast
 from battle_magic import SpellAffinity
 from battle_physical import resolve_earthquake_attack
 from game import Game
-from item import AdditionalEffect
+from item import AdditionalEffect, ItemSpecial
 from member import EquipmentSlot, FormationRow, Race
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, monster_action_candidates
@@ -222,6 +222,28 @@ class EarthquakeSceneTest(unittest.TestCase):
 
         self.assertTrue(actor.state.stunned)
         self.assertEqual(member.hp, hp)
+
+    def test_enhanced_aegis_counters_an_earthquake_hit_if_wearer_can_act(self):
+        items = load_mock_items()
+        necklace = replace(items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        shield = replace(items["AEGIS"], resistances=frozenset())
+        for stun_roll, member_stunned in ((99, False), (0, True)):
+            with self.subTest(stun_roll=stun_roll):
+                scene, actor = self.scene()
+                member = scene.party[0]
+                member.hp = member.max_hp = 100
+                member.equipment = member.equipment.replaced({
+                    EquipmentSlot.HEAD: necklace,
+                    EquipmentSlot.LEFT: shield,
+                })
+                scene.defending_party_indexes = set()
+                self.begin(scene, actor, stun_roll=stun_roll)
+
+                scene._apply_action_results(scene.action_presentation)
+
+                self.assertLess(member.hp, 100)
+                self.assertEqual(member.stunned, member_stunned)
+                self.assertEqual(actor.state.stunned, not member_stunned)
 
     def test_grounded_fairy_takes_earthquake_damage(self):
         for condition, value in (

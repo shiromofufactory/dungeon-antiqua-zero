@@ -1239,14 +1239,20 @@ class BattleForecast:
                     self.apply_extra(actor, target, effect, roll_target=roll_target)
         return counter
 
-    def apply_counter_stun(self, attacker: ForecastActor, defender: ForecastActor) -> None:
+    def apply_counter_stun(
+        self, attacker: ForecastActor, defender: ForecastActor, *, attack_hit: bool = False,
+    ) -> None:
         has_counter_stun = (
             MonsterSpecialAction.COUNTER_STUN in defender.spec.special_actions
             if defender.spec.enemy
             else defender.spec.equipment.has_special(ItemSpecial.COUNTER_STUN)
         )
         if attacker.is_alive and counter_stun_succeeds(
+            attack_hit=attack_hit,
             defender_has_counter_stun=has_counter_stun,
+            defender_enhanced=(
+                not defender.spec.enemy and defender.equipment.has_special(ItemSpecial.ENHANCE)
+            ),
             defender_actionable=defender.actionable and (defender.spec.enemy or not self.surprise),
             attacker_resistances=attacker.spec.resistances,
         ):
@@ -1329,9 +1335,8 @@ class BattleForecast:
             chance = spell_reflection_chance(
                 defending=target.is_defending,
                 has_reflect=target.has_skill("Reflect"),
-                equipment_reflects=any(
-                    item.special is ItemSpecial.REFLECT for item in target.equipment.equipped_items()
-                ),
+                equipment_reflects=target.equipment.has_special(ItemSpecial.REFLECT),
+                equipment_enhanced=target.equipment.has_special(ItemSpecial.ENHANCE),
             )
         if chance == SPELL_REFLECTION_ROLL_COUNT or (
             chance > 0
@@ -1854,10 +1859,13 @@ class BattleForecast:
                     target_is_resistant=ResistanceType.STUN in target.spec.resistances,
                     target_defending=target.defending,
                 ).success
+                was_actionable = target.actionable
                 target.damage(result.damage)
                 if stun and target.is_alive:
                     target.stunned = True
                 target.interrupt_focus()
+                if was_actionable:
+                    self.apply_counter_stun(actor, target, attack_hit=True)
         elif action is MonsterAction.INTIMIDATION:
             for target in available:
                 if resolve_intimidation_stun(
@@ -2215,14 +2223,13 @@ class BattleForecast:
             target_defending=defending,
             constricting=constricting,
         )
-        if not result.hit:
-            self.apply_counter_stun(actor, target)
         if (
             not constricting and not result.tribe_resisted
             and AdditionalEffect.DRAIN in actor.spec.additional_effects
         ):
             actor.drain(result.damage)
-        could_counter_before_hit = target.actionable and target.focus is None
+        was_actionable = target.actionable
+        could_counter_before_hit = was_actionable and target.focus is None
         target.damage(result.damage)
         counter = (
             allow_counter and could_counter_before_hit and target.actionable
@@ -2240,6 +2247,8 @@ class BattleForecast:
             for effect in effects:
                 self.apply_extra(actor, target, effect)
         target.interrupt_focus()
+        if was_actionable:
+            self.apply_counter_stun(actor, target, attack_hit=result.hit)
         return counter
 
     def confused_turn(self, actor: ForecastActor) -> None:
@@ -2307,6 +2316,7 @@ class BattleForecast:
             if not result.hit:
                 self.apply_counter_stun(actor, target)
                 continue
+            was_actionable = target.actionable
             candidates = []
             if weapon.effect in PHYSICAL_STATUS_EFFECTS:
                 candidates.append(
@@ -2357,6 +2367,8 @@ class BattleForecast:
                 ).success
                 if success:
                     self.apply_extra(actor, target, effect)
+            if was_actionable:
+                self.apply_counter_stun(actor, target, attack_hit=True)
         target.interrupt_focus()
 
     def _turn_start_hp_delta(self, actor: ForecastActor) -> int:
