@@ -2850,6 +2850,7 @@ class Game:
 
     def _finish_item(self) -> None:
         self.item_screen = None
+        self._refresh_party_window_texts()
         self.command_cursor.active = True
 
     def _start_equipment(self) -> None:

@@ -2258,33 +2258,48 @@ class GameTest(unittest.TestCase):
         self.assertIsNone(mock.pending_screen_change)
         mock.command_window.update.assert_not_called()
 
-    def test_cancel_from_item_returns_to_selected_menu_command(self) -> None:
-        mock = Game.__new__(Game)
-        input_state = InputState(
-            cancel=InputButton(triggered=True, held=True)
-        )
-        mock.input_reader = Mock()
-        mock.input_reader.poll.return_value = input_state
-        mock.alert = Mock()
-        mock.command_cursor = Mock(active=False)
-        mock.palette_shifter = Mock(base_colors=(0x000000,))
-        mock.item_screen = Mock()
-        mock.item_screen.update.return_value = True
+    @patch("ui.item_menu.play_se")
+    def test_return_from_item_menu_displays_recovered_mp(self, _play_se: Mock) -> None:
+        game = Game.__new__(Game)
+        game.items = load_mock_items()
+        game.spells = load_mock_spells()
+        game.party = load_mock_party(game.items, load_mock_skills(), character_keys=("Fiora",))
+        member = game.party[0]
+        member.max_mp = 10
+        member.mp = 9
+        game.inventory_system = InventorySystem(game.items, {"MANA DROP": 1})
+        game.settings = Settings()
+        game.save_data = SaveData()
+        game.launch_mode = LaunchMode.NORMAL
+        game.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+        game.fonts = FontResources()
+        game.faces = object()
+        game.alert = Mock()
+        game.palette_shifter = Mock(base_colors=(0x000000,))
+        game.input_reader = Mock()
+        game._teleport_targets = Mock(return_value=())
+        game._build_main_windows(selected_command="item", animate=False)
+        self.assertIn("ＭＰ　　　９／　１０", [text.text for text in game.party_window.texts])
+        game._start_item()
 
-        item_screen = mock.item_screen
-        mock.update()
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
+        for _ in range(3):
+            game.update()
+        self.assertEqual(member.mp, 10)
 
-        item_screen.update.assert_called_once_with(input_state)
-        self.assertIs(mock.item_screen, item_screen)
-        self.assertIs(
-            mock.pending_screen_change,
-            GameScreenChange.CLOSE_ITEM,
-        )
+        item_screen = game.item_screen
+        game.input_reader.poll.return_value = InputState(cancel=InputButton(triggered=True))
+        for _ in range(2):
+            game.update()
+        self.assertIs(game.item_screen, item_screen)
+        self.assertIs(game.pending_screen_change, GameScreenChange.CLOSE_ITEM)
         for _frame in range(DEFAULT_FADE_FRAME_COUNT):
-            mock._update_fade()
+            game._update_fade()
 
-        self.assertIsNone(mock.item_screen)
-        self.assertTrue(mock.command_cursor.active)
+        self.assertIsNone(game.item_screen)
+        self.assertTrue(game.command_cursor.active)
+        self.assertEqual(game.command_cursor.selected_key, "item")
+        self.assertIn("ＭＰ　　１０／　１０", [text.text for text in game.party_window.texts])
 
     @patch("game.pyxel.camera")
     @patch("game.pyxel.cls")

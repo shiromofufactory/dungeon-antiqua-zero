@@ -791,6 +791,36 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(game.save_data.event_flags, {"test.opened"})
         self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open", "trial"])
 
+    def test_playthrough_field_displays_thirteen_destinations_and_wraps_left(self):
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1,
+            "menu": [
+                {"id": f"destination_{index}", "type": "simple_event", "target_id": "test.visit"}
+                for index in range(27)
+            ],
+            "events": [{"id": "test.visit", "name": "行き先", "commands": [
+                {"command": "set_monster_level", "level": 6},
+            ]}],
+        })
+        game._apply_start_game()
+        scene = game.playthrough_scene
+        entries = game.playthrough_catalog.entries
+        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[:13])
+        self.assertIn("←　１／３　→", [text.text for text in scene.window.texts])
+
+        game.input_reader.poll.return_value = InputState(navigation=Direction.LEFT)
+        game.update()
+        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[26:])
+        self.assertIn("←　３／３　→", [text.text for text in scene.window.texts])
+
+        game.update()
+        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[13:26])
+        game.input_reader.poll.return_value = InputState(navigation=Direction.RIGHT)
+        game.update()
+        game.update()
+        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[26:])
+
     def test_empty_playthrough_field_opens_menu_with_menu_button(self):
         game = self.game(LaunchMode.PLAYTHROUGH)
         game._apply_start_game()

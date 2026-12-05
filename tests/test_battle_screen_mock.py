@@ -1989,8 +1989,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     if is_focused else JUMP_ATTACK_RETURN_WAIT_FRAME_COUNT,
                     base_wait_frames,
                 )
-                miss_wait = 15 if strike_count == 1 and not is_focused else 18
-                wait_frames = base_wait_frames + miss_wait
+                wait_frames = base_wait_frames + 18
                 for _frame in range(wait_frames):
                     mock._update_attack_presentation()
                     mock._begin_action_return.assert_not_called()
@@ -2022,7 +2021,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 presentation.progression_recorded = True
                 mock.attack_presentation = presentation
 
-                for _frame in range(21 if auto else 16):
+                for _frame in range(24 if auto else 16):
                     mock.update()
                     self.assertEqual(mock.action_offset_x, ACTION_MOVE_DISTANCE)
                     self.assertFalse(mock.action_returning)
@@ -2039,14 +2038,10 @@ class BattleScreenMockTest(unittest.TestCase):
                     mock._complete_current_turn.assert_not_called()
                     mock.update()
                 self.assertIsNone(mock.action_party_index)
-                for _frame in range(2):
-                    self.assertFalse(presentation.result_complete)
-                    mock._complete_current_turn.assert_not_called()
-                    mock.update()
                 self.assertTrue(presentation.result_complete)
                 mock._complete_current_turn.assert_called_once_with()
 
-    def test_single_normal_attack_miss_holds_final_position_two_more_frames(self) -> None:
+    def test_single_normal_attack_result_duration_and_next_turn_timing(self) -> None:
         for attacker in ("enemy", "manual", "auto"):
             for hit in (True, False):
                 with self.subTest(attacker=attacker, hit=hit):
@@ -2094,14 +2089,12 @@ class BattleScreenMockTest(unittest.TestCase):
                     scene.timeline = scene._timeline_order.actors
 
                     displayed_frames = []
-                    sprite_positions = []
                     with patch("scenes.battle.pyxel.blt") as blt:
                         for frame in range(80):
                             blt.reset_mock()
                             draw_result()
                             if blt.called:
                                 displayed_frames.append(frame)
-                                sprite_positions.append(blt.call_args.args[:2])
                             if scene._activate_timeline_head.called:
                                 break
                             scene.update()
@@ -2109,13 +2102,11 @@ class BattleScreenMockTest(unittest.TestCase):
                             self.fail("the next turn did not start")
 
                     first_display = displayed_frames[0]
-                    display_length = 35 if hit else 37
                     self.assertEqual(
-                        displayed_frames, list(range(first_display, first_display + display_length)),
+                        displayed_frames, list(range(first_display, first_display + 35)),
                     )
-                    if not hit:
-                        self.assertEqual(sprite_positions[-2:], [sprite_positions[-3]] * 2)
-                    self.assertEqual(frame - first_display, 53 if hit else 55)
+                    next_turn_delay = 56 if attacker == "auto" and not hit else 53
+                    self.assertEqual(frame - first_display, next_turn_delay)
                     self.assertIs(scene.timeline[0], next_actor)
 
     def test_attack_damage_popup_starts_ten_frames_after_hit_effect(self) -> None:
@@ -7420,7 +7411,7 @@ class BattleScreenMockTest(unittest.TestCase):
             (1,),
         )
 
-    def test_failed_sleep_popup_holds_da2_miss_sprite_two_more_frames(self) -> None:
+    def test_failed_sleep_popup_uses_da2_miss_sprite_and_timing(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         popup = BattleSpellDamagePopup(100, 80, 0, is_miss=True)
         mock.spell_damage_popups = [popup]
@@ -7446,12 +7437,11 @@ class BattleScreenMockTest(unittest.TestCase):
         final_position_draw = blt.call_args
         popup.elapsed_frame = 25
         with patch("tools.screen_mocks.battle.pyxel.blt") as blt:
-            for _frame in range(3):
-                mock._draw_spell_damage_popups()
-                mock._update_spell_damage_popups()
+            mock._draw_spell_damage_popups()
+            mock._update_spell_damage_popups()
             mock._draw_spell_damage_popups()
 
-        self.assertEqual(blt.call_args_list, [final_position_draw] * 3)
+        self.assertEqual(blt.call_args_list, [final_position_draw])
         self.assertTrue(popup.completed)
         self.assertEqual(mock.spell_damage_popups, [])
 

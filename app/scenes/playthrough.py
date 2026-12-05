@@ -9,7 +9,7 @@ from ui import CursorTarget, LocalizedWindowTextFactory, WindowFactory
 from ui.debug_text import DEBUG_TEXT
 
 
-ROWS_PER_PAGE = 10
+ROWS_PER_PAGE = 13
 
 
 class PlaythroughScene:
@@ -42,7 +42,7 @@ class PlaythroughScene:
             placements.append(self.texts.create(DEBUG_TEXT.playthrough_empty, 4, 10))
         targets = []
         for index, (entry, name) in enumerate(page_entries):
-            y = 8 + index * 4
+            y = 7 + index * 4
             placements.append(self.texts.create(name, 6, y))
             targets.append(CursorTarget(3, y, key=entry))
         self.window = self.windows.create(0, 0, 64, 60, tuple(placements), opened=True)
@@ -56,8 +56,10 @@ class PlaythroughScene:
             if selected is not None:
                 self.on_select(selected)
         elif input_state.navigation in (Direction.LEFT, Direction.RIGHT):
-            step = -1 if input_state.navigation is Direction.LEFT else 1
-            page = min(max(0, self.page + step), self.page_count - 1)
+            if input_state.navigation is Direction.LEFT:
+                page = (self.page - 1) % self.page_count
+            else:
+                page = min(self.page + 1, self.page_count - 1)
             if self.page != page:
                 self.page = page
                 self._build_window()
