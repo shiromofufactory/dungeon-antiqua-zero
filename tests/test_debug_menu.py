@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock
 
-from event_flags import HIDEOUT_ENABLED
+from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
@@ -362,6 +362,25 @@ class DebugMenuOverlayTest(unittest.TestCase):
         )
         self.screen.update(self.cancel())
         self.assertTrue(self.screen.update(self.cancel()))
+
+    def test_unsealing_in_the_flag_editor_displays_and_dismisses_the_notice(self) -> None:
+        popup = Mock()
+        self.screen.on_spell_unsealed = Mock(return_value=popup)
+        self.screen.flag_ids = (REVIVE2_UNSEALED,)
+        self.screen.main_cursor.select_key("event_flags")
+        self.screen.update(self.confirm())
+        self.screen.update(self.confirm())
+
+        self.assertIn(REVIVE2_UNSEALED, self.save_data.event_flags)
+        self.screen.on_spell_unsealed.assert_called_once_with("REVIVE2", self.screen.party)
+        self.assertIs(self.screen.flag_menu.spell_learned_popup, popup)
+        popup.update.return_value = True
+        self.assertFalse(self.screen.update(self.cancel()))
+        self.assertIs(self.screen.phase, DebugMenuPhase.EVENT_FLAGS)
+        self.assertIsNone(self.screen.flag_menu.spell_learned_popup)
+        self.screen.update(self.confirm())
+        self.assertNotIn(REVIVE2_UNSEALED, self.save_data.event_flags)
+        self.screen.on_spell_unsealed.assert_called_once()
 
     def test_hideout_flags_show_and_save_both_flags_independently_across_pages(self) -> None:
         self.save_data.event_flags.add(HIDEOUT_ENABLED)

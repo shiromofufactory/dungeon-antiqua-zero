@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import ANY, Mock, call, patch
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
+from event_flags import REVIVE2_UNSEALED
 from game import (
     EVENT_ITEM_RECEIVED_TEXT_KEY, EVENT_SUB_PC_LIMIT_TEXT_KEY,
     FIRST_DEFEAT_RESTART_HINT_ID, TELEPORT_SE_ID, Game, GameScreenChange,
@@ -41,6 +42,7 @@ from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
 from ui.equipment_menu import EQUIP_SE_ID
 from ui.learn_skill import LearnSkillOverlay
+from ui.spell_learned import SpellLearnedPopup
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
 from ui.tagged_text import split_tagged_text
@@ -66,6 +68,7 @@ from systems import (
     TreasureSystem,
 )
 from tests.game_data_fixtures import (
+    create_fixture_party,
     load_fixture_records,
     load_mock_character_records,
     load_mock_items,
@@ -189,6 +192,69 @@ class GameEventTriggerTest(unittest.TestCase):
         )
         game.character_states = game.party_system.character_states
         return game
+
+    def test_unsealing_spell_notifies_each_eligible_member_before_the_event_continues(self) -> None:
+        for simple in (False, True):
+            with self.subTest(simple=simple):
+                mode = LaunchMode.PLAYTHROUGH if simple else LaunchMode.NORMAL
+                game = self._game_for_exploration_event(mode)
+                game.settings = Settings()
+                game.fonts = FontResources()
+                game.texts = TextCatalog.from_records(load_fixture_records("texts.json"))
+                game.party = create_fixture_party(
+                    load_mock_items(), load_mock_skills(),
+                    character_keys=("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Alphard"),
+                )
+                cerion, reserve = game.party[1], game.party[5]
+                cerion.proficiency(ProficiencyKind.SACRED).level = 9
+                reserve.proficiency(ProficiencyKind.SACRED).level = 9
+                reserve.hp = 0
+                game.party[2].proficiency(ProficiencyKind.SACRED).level = 8
+                set_flag = {"command": "set_flag", "flag_id": REVIVE2_UNSEALED}
+                commands = (set_flag, set_flag, {"command": "set_flag", "flag_id": "sample.done"})
+                if simple:
+                    game.playthrough_catalog = parse_playthrough({
+                        "format_version": 1, "menu": [], "events": [{
+                            "id": "sample.run", "name": "封印解除", "commands": list(commands),
+                        }],
+                    })
+                    game._apply_world_map_recovery = Mock()
+                    self.assertTrue(game._start_simple_event("sample.run"))
+                else:
+                    game.event_catalog = EventCatalog({"sample.run": EventDefinition("sample.run", commands)})
+                    self.assertTrue(game._start_field_event("sample.run"))
+
+                popup = game.event_message
+                self.assertIsInstance(popup, SpellLearnedPopup)
+                self.assertEqual(
+                    popup.notices, ((cerion, game.spells["REVIVE2"]), (reserve, game.spells["REVIVE2"])),
+                )
+                self.assertEqual(popup.window.texts[0].text, "セリオンは　%SACRED%リヴァイヴ２を　おぼえた！")
+                self.assertEqual(game.save_data.event_flags, {REVIVE2_UNSEALED})
+                game._update_event(InputState(confirm=InputButton(held=True)))
+                self.assertEqual(popup.index, 0)
+                game._update_event(InputState(confirm=InputButton(triggered=True, held=True)))
+                self.assertEqual(game.save_data.event_flags, {REVIVE2_UNSEALED})
+                self.assertIn("アルファード", popup.window.texts[0].text)
+                game._update_event(InputState(cancel=InputButton(triggered=True)))
+
+                self.assertIsNone(game.event_message)
+                self.assertIsNone(game.event_runner)
+                self.assertEqual(game.save_data.event_flags, {REVIVE2_UNSEALED, "sample.done"})
+
+    def test_unsealing_without_a_level_nine_member_continues_immediately(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.NORMAL)
+        game.event_catalog = EventCatalog({"sample.run": EventDefinition("sample.run", (
+            {"command": "set_flag", "flag_id": REVIVE2_UNSEALED},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ))})
+        game.party[1].proficiency(ProficiencyKind.SACRED).level = 8
+        game.settings, game.fonts = Settings(), FontResources()
+        game.texts = TextCatalog.from_records(load_fixture_records("texts.json"))
+
+        self.assertFalse(game._start_field_event("sample.run"))
+        self.assertIsNone(game.event_message)
+        self.assertEqual(game.save_data.event_flags, {REVIVE2_UNSEALED, "sample.done"})
 
     def test_player_selects_one_skill_in_field_and_simple_events(self) -> None:
         for mode in (LaunchMode.NORMAL, LaunchMode.PLAYTHROUGH):

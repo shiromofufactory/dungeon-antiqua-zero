@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from contextlib import nullcontext
 from dataclasses import replace
 from types import MappingProxyType
@@ -145,6 +146,7 @@ class BattleResultOverlay:
         character_sprites: object,
         palette_shifter: PaletteShifter,
         spells: tuple[Spell, ...] = (),
+        event_spell_keys: Collection[str] = (),
         texts: TextCatalog | None = None,
         growth_member_keys: set[str] | None = None,
         input_device: InputDevice = InputDevice.KEYBOARD,
@@ -200,10 +202,12 @@ class BattleResultOverlay:
             for index, member in enumerate(party)
             for kind in SPELL_PROFICIENCY_ORDER
             for spell in newly_learned_spells(
+                member,
                 kind,
                 growth.before[index].proficiencies[kind].level,
                 growth.after[index].proficiencies[kind].level,
                 spells,
+                event_spell_keys=event_spell_keys,
             )
         )
         self.spell_learned_popup = (

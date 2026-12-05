@@ -1,6 +1,6 @@
 """Development-only flag editor with a paged catalog."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from input import Direction, InputAction, InputDevice, InputState
 from member import Member
@@ -16,6 +16,7 @@ from ui import (
     input_icon_tag,
 )
 from ui.debug_text import DEBUG_TEXT
+from ui.spell_learned import SpellLearnedPopup
 
 FLAGS_PER_PAGE = 10
 MEMBER_FLAGS_PER_PAGE = 13
@@ -35,12 +36,15 @@ class DebugFlagsOverlay:
         fonts: FontResources, alert: object,
         party: Sequence[Member] = (),
         character_names: Mapping[str, str] | None = None,
+        on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None,
     ) -> None:
         self._character_names = character_names
         self.flag_ids = tuple(sorted(flag_ids) if character_names is None else character_names)
         self._flags_per_page = FLAGS_PER_PAGE if character_names is None else MEMBER_FLAGS_PER_PAGE
         self.save_data = save_data
         self.party = party
+        self.on_spell_unsealed = on_spell_unsealed
+        self.spell_learned_popup: SpellLearnedPopup | None = None
         self.alert = alert
         self.texts = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
         # Use the Latin font's normal display glyphs without changing flag keys.
@@ -148,6 +152,10 @@ class DebugFlagsOverlay:
         self._build_window()
 
     def update(self, input_state: InputState) -> bool:
+        if self.spell_learned_popup is not None:
+            if self.spell_learned_popup.update(input_state):
+                self.spell_learned_popup = None
+            return False
         if input_state.cancel.triggered:
             return True
         direction = input_state.navigation
@@ -169,7 +177,9 @@ class DebugFlagsOverlay:
                     self.alert.start()
                     return False
             else:
-                set_event_flag(key, self.save_data, self.party)
+                spell_key = set_event_flag(key, self.save_data, self.party)
+                if spell_key is not None and self.on_spell_unsealed is not None:
+                    self.spell_learned_popup = self.on_spell_unsealed(spell_key, self.party)
             self._build_window()
         elif not editing_event_flags and self.page_count > 1 and (
             (direction is Direction.UP and self.row == 0)
@@ -183,3 +193,5 @@ class DebugFlagsOverlay:
 
     def draw(self) -> None:
         self.window.draw()
+        if self.spell_learned_popup is not None:
+            self.spell_learned_popup.draw()

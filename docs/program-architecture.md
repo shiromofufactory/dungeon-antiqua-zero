@@ -1259,6 +1259,8 @@ MPドレインは呪文に対する反撃とし、`battle_physical.py` の共通
 ディストーションの即死と失敗時のダメージも `battle_magic.py` で解決し、BattleSceneと予測で共有する。
 BattleSceneは即死成立を着弾まで保持し、ダメージポップアップの経過時間から会心フラッシュまたはSMASHを描画する。
 カースの残りHPに基づくダメージも同じ経路で解決する。
+[ヘヴンゲート](./features/battle.md)の対象条件と退散判定は `battle_magic.py` で解決する。
+BattleSceneは退散を着弾時に通常の撃破処理へ渡し、予測には図鑑で開示済みの種族を渡す。
 基本AIは残MPと沈黙状態を候補選択へ使わず、選択後の共通発動処理が戦闘ごとの沈黙状態と
 現在MPをこの順に検査し、発動時だけMPを消費する。
 敵の蘇生は `monster_ai.py` で優先条件、`battle_layout.py` で配置の再利用可否を共有する。
@@ -1816,6 +1818,9 @@ BattleSceneは出場中の味方と味方の交代演出を所有し、同じ敵
 Memberへ反映し、ロード時は同フラグに対応する適性を使ってMemberを復元する。
 封印呪文はフラグから解放済みの呪文キーを取得し、各利用箇所の `Spell.is_learned_by()` へ渡す。
 解放済みかどうかと術者本人の対応系統がレベル9かどうかは、`Spell.is_learned_by()` で判定する。
+レベル成長による習得表示は成長前後のレベルを同じ判定に渡して差分を求める。イベントで
+解放フラグが立ったときはEventRunnerが `SpellUnsealedEffect` を返し、Gameが同行メンバーに対して
+共通の `SpellLearnedPopup` を開く。対象者がいる場合、全件の通知を閉じてからイベントを再開する。
 
 Sceneはトリガー検出、EventRunnerは条件評価とコマンド進行、既存のDomain Model／Systemは
 状態変更、Overlayはメッセージなどの入力待ちを担当する。RunnerはUIや具体的Sceneを直接参照せず、

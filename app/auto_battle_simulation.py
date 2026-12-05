@@ -35,6 +35,7 @@ if __package__:
         TEMPTATION_RATE,
         debuff_turn_range,
         has_dispellable_buffs,
+        heavengate_target_is_eligible,
         magic_shield_activates,
         member_spell_ability,
         member_spell_modifier,
@@ -130,6 +131,7 @@ else:
         TEMPTATION_RATE,
         debuff_turn_range,
         has_dispellable_buffs,
+        heavengate_target_is_eligible,
         magic_shield_activates,
         member_spell_ability,
         member_spell_modifier,
@@ -204,6 +206,7 @@ ALLY_SPELL_ACTIONS = frozenset(
         SpellAction.DAMAGE,
         SpellAction.BLOOD_SUCK,
         SpellAction.CURSE,
+        SpellAction.HEAVENGATE,
         SpellAction.SLEEP,
         SpellAction.CONFUSE,
         SpellAction.SLOW,
@@ -751,6 +754,14 @@ class BattleForecast:
             return ()
         if spell.action is SpellAction.PURGE and not any(
             has_dispellable_buffs(target.protection, target.speed, target.magic_shield_charges > 0)
+            for target in (self.actors[number] for number in targets)
+        ):
+            reject(spell.key, "no_change")
+            return ()
+        if spell.banishes_undead and not any(
+            heavengate_target_is_eligible(
+                spell, target_tribe=target.spec.tribe, target_is_boss=target.spec.is_boss,
+            )
             for target in (self.actors[number] for number in targets)
         ):
             reject(spell.key, "no_change")
@@ -1402,6 +1413,8 @@ class BattleForecast:
                         target_weaknesses=target.spec.weaknesses,
                         target_resistances=target.resistances_for_impact(spell.attribute),
                         target_is_shadow=target.spec.shadow,
+                        target_tribe=target.spec.tribe,
+                        target_is_boss=target.spec.is_boss,
                         dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                         roll_damage=lambda: u,
                         roll_status=lambda: int(self.roll(actor, roll_target, 10) * 20),
@@ -1961,6 +1974,8 @@ class BattleForecast:
                             target_resistances=target.resistances_for_impact(spell.attribute),
                             dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                             target_is_shadow=target.spec.shadow,
+                            target_tribe=target.spec.tribe,
+                            target_is_boss=target.spec.is_boss,
                             roll_damage=lambda: self.roll(actor, n, 5),
                             roll_status=lambda: int(self.roll(actor, n, 10) * 20),
                         )

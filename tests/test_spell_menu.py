@@ -699,6 +699,29 @@ class SpellMenuTest(unittest.TestCase):
 
     @patch("ui.spell_menu.play_se")
     @patch("ui.spell_menu.random.random", return_value=0.5)
+    def test_level_nine_field_spell_growth_announces_unsealed_revive2(self, _random, _play_se) -> None:
+        mock = SpellMenuHarness(member_index=1, event_spell_keys={"REVIVE2"})
+        mock.party[0].hp = 1
+        sacred = mock.member.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 8, 99
+        mock.member.proficiency(ProficiencyKind.SPEAR).level = 9
+        confirm = InputState(confirm=InputButton(True, True))
+        for _ in range(3):
+            mock.update(confirm)
+        self.assertEqual(sacred.level, 9)
+        self.assertIsNone(mock.spell_learned_popup)
+
+        for _ in range(PROFICIENCY_ANIMATION_FRAME_COUNT + 1):
+            mock.update(InputState())
+        self.assertEqual(
+            tuple(spell.key for _, spell in mock.spell_learned_popup.notices),
+            ("PUNISH", "REVIVE2"),
+        )
+        self.assertFalse(mock.update(confirm))
+        self.assertIn("%SACRED%リヴァイヴ", mock.spell_learned_popup.window.texts[0].text)
+
+    @patch("ui.spell_menu.play_se")
+    @patch("ui.spell_menu.random.random", return_value=0.5)
     def test_healing_scrolls_to_reserve_as_next_injured_member(
         self,
         _random_value: Mock,

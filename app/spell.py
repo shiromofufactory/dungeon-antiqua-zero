@@ -219,7 +219,13 @@ class Spell:
 
     @property
     def deals_damage(self) -> bool:
-        return self.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK, SpellAction.CURSE)
+        return self.action in (
+            SpellAction.DAMAGE, SpellAction.BLOOD_SUCK, SpellAction.CURSE, SpellAction.HEAVENGATE,
+        )
+
+    @property
+    def banishes_undead(self) -> bool:
+        return self.action is SpellAction.HEAVENGATE
 
     @property
     def reduces_hp_to_one(self) -> bool:
@@ -296,8 +302,10 @@ class Spell:
         self,
         member: Member,
         event_spell_keys: Collection[str] = (),
+        *,
+        proficiency_level: int | None = None,
     ) -> bool:
-        """Apply ZERO's level and event-spell acquisition rules."""
+        """Check acquisition at the current or a recorded proficiency level."""
 
         if not isinstance(member, Member):
             raise TypeError("member must be a Member")
@@ -308,11 +316,12 @@ class Spell:
         if self.type is SpellType.ITEM:
             return False
         proficiency = member.proficiency(SPELL_PROFICIENCY_BY_TYPE[self.type])
+        level = proficiency.level if proficiency_level is None else proficiency_level
         if self.level == 0:
-            if self.key in SEALED_SPELL_KEYS and proficiency.level != ULTIMATE_SPELL_LEVEL:
+            if self.key in SEALED_SPELL_KEYS and level != ULTIMATE_SPELL_LEVEL:
                 return False
             return bool(proficiency.aptitude) and self.key in event_spell_keys
-        return self.level <= proficiency.level
+        return self.level <= level
 
 
 __all__ = [

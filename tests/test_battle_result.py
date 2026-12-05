@@ -491,6 +491,36 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertTrue(overlay.show_proficiency_gains)
         self.assertTrue(overlay.update(confirm))
 
+    def test_level_nine_growth_appends_only_the_unsealed_ultimate_spell(self) -> None:
+        party = create_fixture_party(
+            load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion"),
+            internal_level=50,
+        )
+        cerion = party[1]
+        sacred = cerion.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 8, 99
+        progression = BattleProgression((EnemyProgressionData(20, 0, 1, 0),))
+        progression.record_spell_use(cerion, ProficiencyKind.SACRED, (20,), mp_spent=3)
+        save_data = SaveData(experience=required_experience_for_level(cerion.internal_level))
+        growth = progression.settle(save_data, party)
+        self.assertEqual(sacred.level, 9)
+        for event_spell_keys, expected in (
+            ({"TELEPORT"}, ("PUNISH",)),
+            ({"REVIVE2"}, ("PUNISH", "REVIVE2")),
+        ):
+            with self.subTest(event_spell_keys=event_spell_keys):
+                overlay = BattleResultOverlay(
+                    party=party, growth=growth, settings=Settings(), fonts=FontResources(),
+                    character_sprites=object(), palette_shifter=self.palette_shifter,
+                    spells=tuple(load_mock_spells().values()), event_spell_keys=event_spell_keys,
+                    texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
+                )
+                self.assertEqual(
+                    [(member.definition.key, spell.key)
+                     for member, spell in overlay.spell_learned_popup.notices],
+                    [("Cerion", key) for key in expected],
+                )
+
     def test_marks_level_and_max_hp_growth_with_positive_color(self) -> None:
         for _frame in range(
             RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT

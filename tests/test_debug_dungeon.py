@@ -18,7 +18,7 @@ from tests.game_data_fixtures import (
 from debug_dungeon import (
     DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
-from event_flags import PARTY_MAGIC_BOOSTED
+from event_flags import PARTY_MAGIC_BOOSTED, REVIVE2_UNSEALED
 from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange
 from input import Direction, InputButton, InputState
 from resources import EventCatalog, FontResources
@@ -222,9 +222,9 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.menu = Mock()
         self.exit = Mock()
 
-    def scene(self, data=None):
+    def scene(self, data=None, **catalogs):
         return DebugDungeonScene(
-            dungeon=parse_dungeons(data or source())[0], party=self.party,
+            dungeon=parse_dungeons(data or source(), **catalogs)[0], party=self.party,
             save_data=self.save_data,
             settings=self.settings, fonts=self.fonts, texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
             items=self.items, treasure_system=self.treasures,
@@ -407,6 +407,24 @@ class DebugDungeonSceneTest(unittest.TestCase):
                     expected = {"other.flag", "trial.guard"} if victory and flag_id else {"other.flag"}
                     self.assertEqual(self.save_data.event_flags, expected)
                     self.assertIsNone(scene.progress.current)
+
+    def test_dungeon_battle_can_display_the_spell_unsealed_by_its_victory_flag(self):
+        data = source()
+        boss = data["dungeons"][0]["steps"][2]
+        boss["flag_id"] = REVIVE2_UNSEALED
+        data["dungeons"][0]["steps"] = [boss]
+        scene = self.scene(data, flag_ids={REVIVE2_UNSEALED})
+        popup = Mock()
+        scene.on_spell_unsealed = Mock(return_value=popup)
+        scene.advance()
+        scene.complete_battle(victory=True)
+
+        self.assertIn(REVIVE2_UNSEALED, self.save_data.event_flags)
+        self.assertIs(scene.message, popup)
+        scene.on_spell_unsealed.assert_called_once_with("REVIVE2", self.party)
+        popup.update.return_value = True
+        scene.update(InputState(cancel=InputButton(True, True)))
+        self.assertIsNone(scene.message)
 
     def test_cleared_event_battle_skips_one_step_when_confirmed_on_entry_and_resume(self):
         data = source()

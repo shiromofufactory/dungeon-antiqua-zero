@@ -1,8 +1,8 @@
-"""Centered notice for spells unlocked by proficiency growth."""
+"""Centered notice for newly learned spells."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 from input import InputState
 from localization import Localizer
@@ -24,13 +24,18 @@ POPUP_PADDING_GRID = 2
 
 
 def newly_learned_spells(
+    member: Member,
     kind: ProficiencyKind,
     before_level: int,
     after_level: int,
     spells: Iterable[Spell],
+    *,
+    event_spell_keys: Collection[str] = (),
 ) -> tuple[Spell, ...]:
     """Return only spells first made usable by this level increase."""
 
+    if after_level <= before_level:
+        return ()
     return tuple(
         sorted(
             (
@@ -38,9 +43,14 @@ def newly_learned_spells(
                 for spell in spells
                 if spell.type is not SpellType.ITEM
                 and SPELL_PROFICIENCY_BY_TYPE[spell.type] is kind
-                and before_level < spell.level <= after_level
+                and spell.is_learned_by(
+                    member, event_spell_keys, proficiency_level=after_level,
+                )
+                and not spell.is_learned_by(
+                    member, event_spell_keys, proficiency_level=before_level,
+                )
             ),
-            key=lambda spell: spell.level,
+            key=lambda spell: (spell.level == 0, spell.level),
         )
     )
 

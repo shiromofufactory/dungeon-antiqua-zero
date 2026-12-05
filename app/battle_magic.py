@@ -10,10 +10,12 @@ from typing import TYPE_CHECKING
 if __package__ == "":
     from resistance import ResistanceType
     if TYPE_CHECKING:
+        from monster import MonsterTribe
         from spell import Spell
 else:
     from .resistance import ResistanceType
     if TYPE_CHECKING:
+        from .monster import MonsterTribe
         from .spell import Spell
 
 
@@ -373,15 +375,43 @@ def resolve_status_spell(
     return StatusSpellResult(success_rate > success_roll, success_rate, affinity)
 
 
+def heavengate_target_is_eligible(
+    spell: Spell, *, target_tribe: MonsterTribe | None, target_is_boss: bool,
+) -> bool:
+    """Only non-boss monsters of the spell's target tribe can be banished."""
+
+    return (
+        target_tribe is not None and target_tribe == spell.effective_race and not target_is_boss
+    )
+
+
 def resolve_attack_spell(
     spell: Spell, *, spell_modifier: float, target_hp: int,
     target_spell_defense: int, target_weaknesses: frozenset[ResistanceType],
     target_resistances: frozenset[ResistanceType], roll_damage: Callable[[], float],
     roll_status: Callable[[], int], target_is_shadow: bool = False,
+    target_tribe: MonsterTribe | None = None, target_is_boss: bool = False,
     dark_resistance_causes_miss: bool = False,
     boosted: bool = False,
 ) -> SpellDamageResult:
     """Resolve fixed HP loss, instant death, or damage for an offensive spell."""
+
+    if spell.banishes_undead:
+        if heavengate_target_is_eligible(
+            spell, target_tribe=target_tribe, target_is_boss=target_is_boss,
+        ):
+            result = resolve_status_spell(
+                spell_modifier=spell_modifier,
+                rate=spell.rate,
+                target_spell_defense=target_spell_defense,
+                attribute=None,
+                target_weaknesses=target_weaknesses,
+                target_resistances=target_resistances,
+                success_roll=roll_status(),
+            )
+            if result.success:
+                return SpellDamageResult(target_hp, instant_death=True)
+        return SpellDamageResult(0, is_miss=True)
 
     if spell.reduces_hp_to_one:
         if spell.attribute in target_resistances:

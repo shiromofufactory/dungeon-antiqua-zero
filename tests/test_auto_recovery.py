@@ -677,5 +677,27 @@ class AutoRecoveryTest(unittest.TestCase):
         level_up_jingle.assert_called_once_with()
 
 
+    @patch("ui.auto_recovery.play_se")
+    def test_level_nine_auto_recovery_growth_announces_unsealed_revive2(self, _play_se) -> None:
+        fiora, cerion = self.party[:2]
+        fiora.hp = 1
+        sacred = cerion.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 8, 99
+        cerion.proficiency(ProficiencyKind.SPEAR).level = 9
+        overlay = AutoRecoveryOverlay(
+            party=(fiora, cerion), spells=self.spells, items=self.items,
+            inventory=InventorySystem(self.items), save_data=SaveData(event_flags={REVIVE2_UNSEALED}),
+            settings=Settings(), texts=self.texts, fonts=FontResources(), faces=Mock(),
+        )
+        overlay.update(InputState(confirm=InputButton(True, True)))
+        self.assertEqual(sacred.level, 9)
+        for _ in range(PROFICIENCY_ANIMATION_FRAME_COUNT + 1):
+            overlay.update(InputState())
+        self.assertEqual(
+            tuple(spell.key for _, spell in overlay.spell_learned_popup.notices),
+            ("PUNISH", "REVIVE2"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

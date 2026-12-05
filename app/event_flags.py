@@ -21,17 +21,17 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
 })
 PERMANENT_EVENT_FLAGS = frozenset({FIORA_AWAKENED})
 
-_SPELL_KEY_BY_FLAG = {
+EVENT_SPELL_KEY_BY_FLAG = MappingProxyType({
     TELEPORT_UNSEALED: "TELEPORT",
     REVIVE2_UNSEALED: "REVIVE2",
     ABYSS_NOVA_UNSEALED: "ABYSS NOVA",
-}
-SEALED_SPELL_KEYS = frozenset(_SPELL_KEY_BY_FLAG.values())
+})
+SEALED_SPELL_KEYS = frozenset(EVENT_SPELL_KEY_BY_FLAG.values())
 
 
 def unlocked_event_spell_keys(event_flags: Collection[str]) -> frozenset[str]:
     """Return the party-wide spell unlocks from the current save flags."""
 
     return frozenset(
-        key for flag_id, key in _SPELL_KEY_BY_FLAG.items() if flag_id in event_flags
+        key for flag_id, key in EVENT_SPELL_KEY_BY_FLAG.items() if flag_id in event_flags
     )

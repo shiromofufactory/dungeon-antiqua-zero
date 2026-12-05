@@ -288,14 +288,17 @@ class AutoRecoveryOverlay:
     def _show_learned_spells(self) -> None:
         if self.result is None:
             return
+        event_spell_keys = unlocked_event_spell_keys(self.save_data.event_flags)
         notices = tuple(
             (self.party[index], spell)
             for index, growth in sorted(self.result.proficiency_growths.items())
             for spell in newly_learned_spells(
+                self.party[index],
                 growth.kind,
                 growth.before_total // 100,
                 growth.after_total // 100,
                 self.spells.values(),
+                event_spell_keys=event_spell_keys,
             )
         )
         if notices:

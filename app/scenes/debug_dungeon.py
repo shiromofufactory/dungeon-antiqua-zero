@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from debug_dungeon import HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoint, DungeonProgress, DungeonStep
 from input import InputState
 from localization import Localizer, format_number
+from member import Member
 from resources import play_se
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
 from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.debug_text import DEBUG_TEXT
+from ui.spell_learned import SpellLearnedPopup
 
 
 class DebugDungeonScene:
@@ -20,7 +22,8 @@ class DebugDungeonScene:
                  treasure_system, on_battle: Callable[[DungeonStep], bool],
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
-                 on_simple_event: Callable[[str], bool] | None = None) -> None:
+                 on_simple_event: Callable[[str], bool] | None = None,
+                 on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None) -> None:
         self.progress = DungeonProgress(dungeon)
         self.party = party
         self.save_data = save_data
@@ -32,10 +35,11 @@ class DebugDungeonScene:
         self.on_battle = on_battle
         self.on_event = on_event
         self.on_simple_event = on_simple_event
+        self.on_spell_unsealed = on_spell_unsealed
         self.on_menu = on_menu
         self.on_exit = on_exit
         self.alert = alert
-        self.message: MessageOverlay | None = None
+        self.message: MessageOverlay | SpellLearnedPopup | None = None
         self.warp_confirmation: Window | None = None
         self.notice = ""
         self.waiting_for_battle = False
@@ -181,7 +185,9 @@ class DebugDungeonScene:
         self.waiting_for_battle = False
         step = self.progress.current
         if victory and step.type == "event_battle" and step.flag_id is not None:
-            set_event_flag(step.flag_id, self.save_data, self.party)
+            spell_key = set_event_flag(step.flag_id, self.save_data, self.party)
+            if spell_key is not None and self.on_spell_unsealed is not None:
+                self.message = self.on_spell_unsealed(spell_key, self.party)
         self.progress.complete()
         self.notice = DEBUG_TEXT.dungeon_battle_finished
         self.refresh()

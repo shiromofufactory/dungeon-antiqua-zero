@@ -597,6 +597,28 @@
           }
         ]
       }
+    },
+    {
+      "id": "menu_29",
+      "type": "dungeon",
+      "target_id": "dungeon_d94501c6c961496c8d5755361f681920",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "stoneborough.event_3"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "forest_black.test_1"
+          },
+          {
+            "type": "flag_not_set",
+            "flag_id": "moutain_pass.test_1"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -1289,6 +1311,91 @@
             "conditions": [
               {
                 "type": "flag_set",
+                "flag_id": "riannor.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "riannor.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "stoneborough.event_3"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "占領されたリアンノルを解放しましょう"
+                  ]
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_26"
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_27"
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_28"
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_29"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "リアンノルを解放しました",
+                    "エルフからお礼の品をもらいました"
+                  ]
+                },
+                {
+                  "command": "give_item",
+                  "item_key": "ELVEN LEATHER+",
+                  "quantity": 1,
+                  "show_message": true
+                },
+                {
+                  "command": "give_item",
+                  "item_key": "ELVEN'S ARCANUM",
+                  "quantity": 1,
+                  "show_message": true
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "riannor.event_3"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "悪魔に占領されています",
+                    "立ち入るのは危険です"
+                  ]
+                },
+                {
+                  "command": "end_event"
+                }
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
                 "flag_id": "valens.event_1"
               },
               {
@@ -1411,7 +1518,15 @@
               ]
             }
           ],
-          "else": []
+          "else": [
+            {
+              "command": "message",
+              "text_ja": [
+                "エルフの村です",
+                "悪魔の襲撃により荒廃しています"
+              ]
+            }
+          ]
         },
         {
           "command": "join_party",

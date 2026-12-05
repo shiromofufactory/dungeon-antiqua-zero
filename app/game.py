@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import Iterable
 from enum import Enum, auto
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from game_data import (
 from ui.debug_menu import DebugMenuOverlay, DebugShopTarget
 from ui.auto_battle import AutoBattleOverlay
 from ui.auto_recovery import AutoRecoveryOverlay
+from ui.spell_learned import SpellLearnedPopup
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import wrap_japanese_message
@@ -44,7 +46,7 @@ from resources.playthrough import (
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
-    TrialPartyChoiceEffect,
+    SpellUnsealedEffect, TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
@@ -652,7 +654,7 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | LearnSkillOverlay | BlacksmithOverlay | TrialPartyOverlay | None
+            | LearnSkillOverlay | BlacksmithOverlay | TrialPartyOverlay | SpellLearnedPopup | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -2519,6 +2521,7 @@ class Game:
             encounter_system=self.encounter_system,
             on_encounter=self._start_debug_encounter,
             flag_ids=self.event_catalog.flag_ids,
+            on_spell_unsealed=self._create_unsealed_spell_popup,
         )
 
     def _exploration_bgm_id(self) -> str:
@@ -2572,6 +2575,7 @@ class Game:
             on_battle=self._start_debug_dungeon_battle,
             on_event=self._start_field_event,
             on_simple_event=self._start_simple_event,
+            on_spell_unsealed=self._create_unsealed_spell_popup,
             on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
             on_exit=lambda: self._begin_screen_change(GameScreenChange.EXIT_DEBUG_DUNGEON),
             alert=self.alert,
@@ -3929,6 +3933,13 @@ class Game:
                     fonts=self.fonts,
                 )
                 return
+            if isinstance(effect, SpellUnsealedEffect):
+                self.event_message = self._create_unsealed_spell_popup(effect.spell_key, self.party)
+                if self.event_message is not None:
+                    return
+                runner.complete_effect(effect)
+                self.event_effect = None
+                continue
             if isinstance(effect, MessageEffect):
                 self.event_message = self._create_event_message(effect.message_id)
                 return
@@ -3963,6 +3974,19 @@ class Game:
             raise EventRuntimeError(
                 runner.event_id, "effect", "unsupported event effect"
             )
+
+    def _create_unsealed_spell_popup(
+        self, spell_key: str, party: Iterable[Member],
+    ) -> SpellLearnedPopup | None:
+        spell = self.spells.get(spell_key)
+        if spell is None:
+            return None
+        notices = tuple(
+            (member, spell) for member in party if spell.is_learned_by(member, (spell_key,))
+        )
+        if not notices:
+            return None
+        return SpellLearnedPopup(notices, settings=self.settings, texts=self.texts, fonts=self.fonts)
 
     def _create_event_message(self, message_id: str) -> EventMessageOverlay:
         message = EventMessageOverlay(
@@ -4094,7 +4118,8 @@ class Game:
                 self._continue_event()
                 return
             if isinstance(effect, (
-                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, OpenBlacksmithEffect,
+                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SpellUnsealedEffect,
+                OpenBlacksmithEffect,
             )):
                 if self.event_message is not None and self.event_message.update(
                     input_state

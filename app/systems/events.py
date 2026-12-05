@@ -67,6 +67,11 @@ class ItemReceivedEffect:
 
 
 @dataclass(frozen=True)
+class SpellUnsealedEffect:
+    spell_key: str
+
+
+@dataclass(frozen=True)
 class JoinPartyChoiceEffect:
     candidate: Member
     command_path: str
@@ -195,6 +200,7 @@ EventEffect = (
     MessageEffect
     | SimpleMessageEffect
     | ItemReceivedEffect
+    | SpellUnsealedEffect
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
@@ -425,11 +431,11 @@ class EventRunner:
         command_type = command["command"]
         try:
             if command_type == "set_flag":
-                set_event_flag(
+                spell_key = set_event_flag(
                     str(command["flag_id"]), self.save_data,
                     self.party.active_party,
                 )
-                return None
+                return SpellUnsealedEffect(spell_key) if spell_key is not None else None
             if command_type == "clear_flag":
                 flag_id = str(command["flag_id"])
                 if not clear_event_flag(flag_id, self.save_data.event_flags):
@@ -674,6 +680,7 @@ __all__ = [
     "FlashScreenEffect",
     "MessageEffect",
     "ItemReceivedEffect",
+    "SpellUnsealedEffect",
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
     "LeavePartyChoiceEffect",

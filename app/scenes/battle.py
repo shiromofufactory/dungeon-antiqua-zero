@@ -995,6 +995,7 @@ class BattleSpellDamageResult:
     affinity_y: int
     is_miss: bool = False
     instant_death: bool = False
+    show_damage_popup: bool = True
 
 
 @dataclass(frozen=True)
@@ -6605,6 +6606,8 @@ class BattleScene:
                     "enemy", index, spell.attribute, presentation,
                 ),
                 target_is_shadow=monster.is_shadow,
+                target_tribe=monster.tribe,
+                target_is_boss=monster.is_boss,
                 dark_resistance_causes_miss=spell.action is SpellAction.BLOOD_SUCK,
                 roll_damage=random.random,
                 roll_status=lambda: random.randint(0, 19),
@@ -6623,6 +6626,7 @@ class BattleScene:
                     affinity_y=base_y + 20,
                     is_miss=resolution.is_miss,
                     instant_death=resolution.instant_death,
+                    show_damage_popup=not spell.banishes_undead,
                 )
             )
         return tuple(results)
@@ -6851,6 +6855,8 @@ class BattleScene:
                 monster = self.monsters[result.target_index]
                 damage = monster.state.take_damage(result.damage)
                 drained += damage
+                if not result.show_damage_popup:
+                    continue
                 if result.instant_death and damage:
                     smash_position = result.popup_x - CRITICAL_MARKER_WIDTH // 2, result.affinity_y
             damage_popups.append(
@@ -8871,6 +8877,7 @@ class BattleScene:
             character_sprites=self.character_sprites,
             palette_shifter=self.palette_shifter,
             spells=tuple(self.spells.values()),
+            event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
             texts=self.texts,
             input_device=self.input_device,
         )
@@ -8985,6 +8992,7 @@ class BattleScene:
             character_sprites=self.character_sprites,
             palette_shifter=self.palette_shifter,
             spells=tuple(self.spells.values()),
+            event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
             texts=self.texts,
             growth_member_keys=getattr(self, "knockout_participant_keys", None),
             input_device=input_state.device,

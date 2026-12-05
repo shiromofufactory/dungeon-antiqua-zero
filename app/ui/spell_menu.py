@@ -647,10 +647,12 @@ class SpellMenuOverlay:
         if animation.frame >= PROFICIENCY_ANIMATION_FRAME_COUNT:
             self._proficiency_animation = None
             learned = newly_learned_spells(
+                self.member,
                 animation.growth.kind,
                 animation.growth.before_total // 100,
                 animation.growth.after_total // 100,
                 self.spells.values(),
+                event_spell_keys=self.event_spell_keys,
             )
             if animation.preferred_target_index is None:
                 self.phase = SpellSelectionPhase.SPELL

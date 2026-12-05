@@ -35,6 +35,7 @@ from ui.debug_text import DEBUG_TEXT
 from resources.maps import MapRandomEncounter
 from ui.debug_encounter import DebugEncounterOverlay, DebugEncounterState
 from ui.debug_flags import DebugFlagsOverlay
+from ui.spell_learned import SpellLearnedPopup
 from ui.teleport_menu import (
     TeleportMenuLabels,
     TeleportMenuOverlay,
@@ -224,6 +225,7 @@ class DebugMenuOverlay:
         encounter_system: EncounterSystem | None = None,
         on_encounter: Callable[[MapRandomEncounter], bool] | None = None,
         flag_ids: Iterable[str] = (),
+        on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None,
     ) -> None:
         if not isinstance(editor, DebugPartyEditor):
             raise TypeError("editor must be a DebugPartyEditor")
@@ -276,6 +278,7 @@ class DebugMenuOverlay:
         self.on_encounter = on_encounter
         self.encounter_menu: DebugEncounterOverlay | None = None
         self.flag_ids = tuple(flag_ids)
+        self.on_spell_unsealed = on_spell_unsealed
         self.flag_menu: DebugFlagsOverlay | None = None
         self.localizer = Localizer(settings.language)
         self.debug_texts = LocalizedWindowTextFactory.from_language(
@@ -1353,6 +1356,7 @@ class DebugMenuOverlay:
                     flag_ids=self.flag_ids, save_data=self.save_data,
                     fonts=self.fonts, alert=self.alert, party=self.party,
                     character_names=character_names,
+                    on_spell_unsealed=self.on_spell_unsealed,
                 )
                 self.phase = DebugMenuPhase.EVENT_FLAGS
             elif key == "encounter":
