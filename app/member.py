@@ -1241,6 +1241,17 @@ class Member:
             self.proficiency(kind).level for kind in SPELL_PROFICIENCY_KINDS
         )
 
+    @property
+    def mastered_spell_school_count(self) -> int:
+        """Return how many of this member's spell schools have reached 9-99."""
+
+        return sum(
+            1
+            for kind, proficiency in self.proficiencies.items()
+            if kind in SPELL_PROFICIENCY_KINDS
+            and (proficiency.level, proficiency.progress) == (9, 99)
+        )
+
     def calculated_max_mp(self) -> int:
         """Return the current level/proficiency MP ceiling without mutating state."""
 

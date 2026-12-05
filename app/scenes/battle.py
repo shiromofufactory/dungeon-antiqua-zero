@@ -5741,6 +5741,7 @@ class BattleScene:
                     item.special is ItemSpecial.SPL_REDUCE_WT
                     for item in member.equipment.equipped_items()
                 ),
+                mastered_school_count=member.mastered_spell_school_count,
             )
         )
 

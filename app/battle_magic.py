@@ -180,11 +180,16 @@ def member_spell_modifier(
     return magic * (7 + spell_level + internal_level / 25) / 16
 
 
-def spell_cast_delay(*, spell_level: int, reduced_wait: bool = False) -> int:
-    """Return the post-action gauge cost for the caster's spell school."""
+def spell_cast_delay(
+    *, spell_level: int, reduced_wait: bool = False, mastered_school_count: int = 0,
+) -> int:
+    """Return the signed post-action delay after equipment and mastery bonuses."""
 
     spell_level = _nonnegative_integer(spell_level, "spell_level")
-    return 17 - spell_level - (8 if reduced_wait else 0)
+    mastered_school_count = _nonnegative_integer(
+        mastered_school_count, "mastered_school_count",
+    )
+    return 17 - spell_level - (8 if reduced_wait else 0) - mastered_school_count
 
 
 def resolve_pray_recovery(

@@ -839,7 +839,7 @@ class BattleForecast:
     def delay(self, actor: ForecastActor, action: AutoAction) -> float:
         if action.command in (BattleCommand.ATTACK, BattleCommand.AMBUSH, BattleCommand.AIM, BattleCommand.IAI):
             return self.attack_gauge_adjustment(actor, action.command)
-        if action.spell_key:
+        if action.spell_key and not action.item_key:
             spell = self.spells[action.spell_key]
             if spell.type is SpellType.ITEM:
                 return 0.0
@@ -848,7 +848,13 @@ class BattleForecast:
                 i.special is ItemSpecial.SPL_REDUCE_WT
                 for i in actor.equipment.equipped_items()
             )
-            return -float(spell_cast_delay(spell_level=level, reduced_wait=reduced))
+            return -float(
+                spell_cast_delay(
+                    spell_level=level,
+                    reduced_wait=reduced,
+                    mastered_school_count=actor.spec.mastered_spell_school_count,
+                )
+            )
         return 0.0
 
     def attack_gauge_adjustment(self, actor: ForecastActor, command: BattleCommand) -> float:

@@ -71,6 +71,20 @@ class SpellCastDelayTest(unittest.TestCase):
                     reduced,
                 )
 
+    def test_each_mastered_school_reduces_the_signed_delay(self) -> None:
+        for count in range(4):
+            with self.subTest(count=count):
+                self.assertEqual(
+                    spell_cast_delay(spell_level=5, mastered_school_count=count),
+                    12 - count,
+                )
+                self.assertEqual(
+                    spell_cast_delay(
+                        spell_level=9, reduced_wait=True, mastered_school_count=count,
+                    ),
+                    -count,
+                )
+
 
 class ResolveSpellDamageTest(unittest.TestCase):
     def test_uses_zero_damage_formula_at_each_random_bound(self) -> None:

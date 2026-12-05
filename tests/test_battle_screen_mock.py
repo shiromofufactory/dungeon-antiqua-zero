@@ -6118,25 +6118,36 @@ class BattleScreenMockTest(unittest.TestCase):
     def test_spell_and_item_delay_reaches_timeline_with_current_school_level(self) -> None:
         items = load_mock_items()
         spells = load_mock_spells()
+        mystic = ProficiencyKind.MYSTIC
+        nether = ProficiencyKind.NETHER
+        two_mastered = (mystic, nether)
         cases = (
-            ("FIRE1", None, ProficiencyKind.MYSTIC, 1, False, 16),
-            ("FIRE1", None, ProficiencyKind.MYSTIC, 9, False, 8),
-            ("FIRE1", None, ProficiencyKind.MYSTIC, 1, True, 8),
-            ("FIRE1", None, ProficiencyKind.MYSTIC, 9, True, 0),
-            ("SLOW", None, ProficiencyKind.MYSTIC, 1, False, 16),
-            ("PROTECTION", None, ProficiencyKind.SACRED, 5, False, 12),
-            ("SLEEP", None, ProficiencyKind.NETHER, 3, False, 14),
-            ("FIRE1", "FLAME RING", ProficiencyKind.MYSTIC, 1, False, 16),
-            ("FIRE1", "FLAME RING", ProficiencyKind.MYSTIC, 9, True, 0),
-            ("FIRE2", "WAND of FIRE", ProficiencyKind.MYSTIC, 1, True, 8),
-            ("POTION", "POTION", ProficiencyKind.MYSTIC, 1, True, 0),
-            ("FIRE1", "POTION", ProficiencyKind.MYSTIC, 1, True, 0),
+            ("FIRE1", None, mystic, 1, False, (), 16),
+            ("FIRE1", None, mystic, 9, False, (), 8),
+            ("FIRE1", None, mystic, 1, True, (), 8),
+            ("FIRE1", None, mystic, 9, True, (), 0),
+            ("FIRE1", None, mystic, 9, True, two_mastered, -2),
+            ("SLOW", None, mystic, 1, False, (), 16),
+            ("PROTECTION", None, ProficiencyKind.SACRED, 5, False, (), 12),
+            ("SLEEP", None, nether, 3, False, (mystic,), 13),
+            ("FIRE1", "FLAME RING", mystic, 1, False, (), 16),
+            ("FIRE1", "FLAME RING", mystic, 9, True, two_mastered, -2),
+            ("FIRE2", "WAND of FIRE", mystic, 1, True, (nether,), 7),
+            ("POTION", "POTION", mystic, 9, True, two_mastered, 0),
+            ("FIRE1", "POTION", mystic, 9, True, two_mastered, 0),
+            ("POTION", "FLAME RING", mystic, 9, True, two_mastered, 0),
         )
-        for key, item_key, school, level, reduced, delay in cases:
-            with self.subTest(spell=key, item=item_key, level=level, reduced=reduced):
+        for key, item_key, school, level, reduced, mastered, delay in cases:
+            with self.subTest(spell=key, item=item_key, level=level, reduced=reduced, mastered=mastered):
                 mock = BattleScreenMock.__new__(BattleScreenMock)
                 member = load_mock_party(items, load_mock_skills())[0]
-                member.proficiency(school).level = level
+                member.awaken()
+                proficiency = member.proficiency(school)
+                proficiency.level = level
+                proficiency.progress = 98 if level == 9 else 0
+                for kind in mastered:
+                    proficiency = member.proficiency(kind)
+                    proficiency.level, proficiency.progress = 9, 99
                 member.mp = 100
                 member.equipment = member.equipment.replaced(
                     {slot: None for slot in EquipmentSlot}

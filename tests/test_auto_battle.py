@@ -1374,6 +1374,39 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         with self.assertRaises(FrozenInstanceError):
             spec.hp = 2
 
+    def test_forecast_cast_speed_uses_all_mastered_spell_schools(self):
+        member = load_mock_party(
+            self.items, load_mock_skills(), character_keys=("Fiora",)
+        )[0]
+        member.awaken()
+        for kind in (ProficiencyKind.NETHER, ProficiencyKind.KNIFE):
+            proficiency = member.proficiency(kind)
+            proficiency.level, proficiency.progress = 9, 99
+        mystic = member.proficiency(ProficiencyKind.MYSTIC)
+        mystic.level, mystic.progress = 9, 98
+        member.equipment = member.equipment.replaced(
+            {EquipmentSlot.RIGHT: self.items["WAND of FIRE"]}
+        )
+        fire = self.spells["FIRE1"]
+        before = AutoCombatant.from_member(member, 0, front=True, spells=(fire,))
+        mystic.add_progress(1)
+        after = AutoCombatant.from_member(member, 0, front=True, spells=(fire,))
+
+        action = AutoAction(BattleCommand.SPELL, (5,), fire.key)
+        for spec, expected_bonus in ((before, 1), (after, 2)):
+            with self.subTest(expected_bonus=expected_bonus):
+                forecast = BattleForecast(self.snapshot(spec, self.enemy()), 0)
+                actor = forecast.actors[0]
+                self.assertEqual(
+                    forecast.delay(
+                        actor,
+                        AutoAction(BattleCommand.ITEM, (5,), fire.key, item_key="POTION"),
+                    ),
+                    0,
+                )
+                _, gauge = forecast.execute(0, action)
+                self.assertEqual(gauge, actor.agility + expected_bonus)
+
     @staticmethod
     def policy_without_spells(*actors):
         return AutoBattlePolicy(AutoBattleConfig(disabled_spells=frozenset(

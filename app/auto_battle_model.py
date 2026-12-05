@@ -150,6 +150,7 @@ class AutoCombatant:
     breath_attack: float = 0.0
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
     retaliate_rate_multiplier: int = 1
+    mastered_spell_school_count: int = 0
 
     @classmethod
     def from_member(
@@ -252,6 +253,7 @@ class AutoCombatant:
                 AutoProficiency(k, p.level, p.aptitude)
                 for k, p in member.proficiencies.items()
             ),
+            mastered_spell_school_count=member.mastered_spell_school_count,
             skills=frozenset(k for k in keys if member.has_skill(k)),
             retaliate_rate_multiplier=member.retaliate_rate_multiplier,
             spells=spells,
