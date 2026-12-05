@@ -158,7 +158,19 @@ class MonsterBattleStateTest(unittest.TestCase):
         self.assertTrue(state.apply_stun())
         self.assertFalse(state.apply_stun())
         self.assertTrue(state.consume_stun())
+        self.assertFalse(state.apply_stun())
         self.assertFalse(state.consume_stun())
+        self.assertTrue(state.apply_stun())
+
+    def test_stun_protection_from_healing_is_cleared_on_revival(self) -> None:
+        state = MonsterBattleState(max_hp=10)
+        self.assertTrue(state.apply_stun())
+        state.apply_healing(0, cure_ailments=True)
+        self.assertFalse(state.stunned)
+        self.assertFalse(state.apply_stun())
+        state.defeat()
+        self.assertGreater(state.revive(50), 0)
+        self.assertTrue(state.apply_stun())
 
     def test_silence_does_not_shorten_and_elapses_by_monster_turn(self) -> None:
         state = MonsterBattleState(max_hp=10)

@@ -12379,6 +12379,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._begin_front_promotion_if_needed = Mock(return_value=False)
         mock._apply_turn_start_hp_change = Mock(return_value=False)
         mock._start_timeline_animation = Mock()
+        mock._refresh_party_hp_text = Mock()
         mock._refresh_party_text_colors = Mock()
 
         mock._activate_timeline_head()
@@ -12386,6 +12387,15 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertFalse(member.stunned)
         self.assertEqual(mock.focused_target_by_party_index, {})
         mock._start_timeline_animation.assert_called_once_with()
+        stun = (AdditionalEffect.STUN,)
+        self.assertEqual(mock._apply_additional_effects_to_member(0, stun), ())
+        self.assertFalse(member.stunned)
+
+        member.sleeping = 1
+        mock._activate_timeline_head()
+
+        self.assertEqual(member.sleeping, 0)
+        self.assertEqual(mock._apply_additional_effects_to_member(0, stun), stun)
 
 
 if __name__ == "__main__":

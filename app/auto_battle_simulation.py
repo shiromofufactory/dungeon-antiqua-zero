@@ -268,6 +268,7 @@ class ForecastActor:
     defense_down_turns: int = 0
     action_rotation_index: int | None = None
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
+    stun_recovery_protected: bool = False
 
     @classmethod
     def create(cls, spec: AutoCombatant) -> ForecastActor:
@@ -294,6 +295,7 @@ class ForecastActor:
             defense_down_turns=spec.defense_down_turns,
             action_rotation_index=spec.action_rotation_index,
             tested_party_affinities=spec.tested_party_affinities,
+            stun_recovery_protected=spec.stun_recovery_protected,
         )
 
     @property
@@ -378,6 +380,7 @@ class ForecastActor:
             self.spec.spell_defense, self.spec.resistances, self.spec.weaknesses,
             self.spec.tribe, self.spec.shadow, self.agility, self.mp, self.defending,
             self.poisoned, self.sleeping, self.confused, self.paralyzed, self.stunned,
+            self.stun_recovery_protected,
             self.silenced, self.speed, self.protection, self.slow_turns, self.defense_down_turns,
             self.magic_shield_charges,
             self.action_rotation_index,
@@ -394,6 +397,7 @@ class ForecastActor:
 
     def clear_defeated_conditions(self) -> None:
         self.poisoned = self.paralyzed = self.stunned = self.hidden = False
+        self.stun_recovery_protected = False
         self.defending = False
         self.magic_shield_charges = 0
         self.sleeping = self.confused = self.silenced = 0
@@ -1268,7 +1272,6 @@ class BattleForecast:
             attacker_resistances=attacker.spec.resistances,
         ):
             self.apply_extra(defender, attacker, AdditionalEffect.STUN)
-            attacker.interrupt_focus()
 
     def apply_extra(self, actor, target, effect, *, roll_target=None):
         if roll_target is None:
@@ -1289,6 +1292,8 @@ class BattleForecast:
         elif effect is AdditionalEffect.POISON:
             target.poisoned = True
         elif effect is AdditionalEffect.STUN:
+            if target.stunned or target.stun_recovery_protected or not target.is_alive:
+                return
             target.stunned = True
         elif effect is AdditionalEffect.PARALIZE and not target.spec.enemy:
             target.paralyzed = True
@@ -1333,6 +1338,8 @@ class BattleForecast:
         result = self.heal_result(actor, target, spell, u, boosted=boosted)
         target.hp = min(target.max_hp, target.hp + result.amount)
         if result.cures_ailments:
+            if target.stunned:
+                target.stun_recovery_protected = True
             target.poisoned = target.paralyzed = target.stunned = False
             target.sleeping = target.confused = target.silenced = 0
 
@@ -1874,7 +1881,7 @@ class BattleForecast:
                 was_actionable = target.actionable
                 target.damage(result.damage)
                 if stun and target.is_alive:
-                    target.stunned = True
+                    self.apply_extra(actor, target, AdditionalEffect.STUN)
                 target.interrupt_focus()
                 if was_actionable:
                     self.apply_counter_stun(actor, target, attack_hit=True)
@@ -2130,6 +2137,7 @@ class BattleForecast:
             magic_shield_charges=0,
             poisoned=False, sleeping=0, silenced=0, paralyzed=False, defending=False,
             confused=0, stunned=False, protection=0, speed=0,
+            stun_recovery_protected=False,
             slow_turns=0, defense_down_turns=0, action_rotation_index=None,
             tested_party_affinities=frozenset(),
             monster_placement=placement,
@@ -2426,6 +2434,7 @@ class BattleForecast:
             actor.hp = min(actor.max_hp, actor.hp + delta)
         actor.interrupt_focus()
         skipped = False
+        actor.stun_recovery_protected = actor.stunned
         if actor.stunned:
             actor.stunned = False
             skipped = True

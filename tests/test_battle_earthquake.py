@@ -323,13 +323,16 @@ class EarthquakeForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertTrue(ally.equipment.resists_tribe(enemy.tribe))
         immune = replace(self.specs[1], hp=100, max_hp=100, defense=10,
                          resistances=frozenset((ResistanceType.STUN,)), floating=False)
-        forecast = BattleForecast(self.snapshot(ally, immune, enemy), 0)
+        recovered = replace(ally, number=2, stun_recovery_protected=True)
+        forecast = BattleForecast(self.snapshot(ally, immune, recovered, enemy), 0)
         forecast.roll = lambda actor, target, purpose: 0.99 if purpose == 2 else 0.0
         forecast.enemy_turn(forecast.actors[5])
         expected = resolve_earthquake_attack(attack=96, hit=100, target_defense=10, hit_roll=99).damage
         self.assertEqual(forecast.actors[0].hp, 100 - expected)
         self.assertTrue(forecast.actors[0].stunned)
         self.assertFalse(forecast.actors[1].stunned)
+        self.assertEqual(forecast.actors[2].hp, 100 - expected)
+        self.assertFalse(forecast.actors[2].stunned)
 
     def test_member_snapshot_and_forecast_keep_floating_fairies_immune(self):
         fairy = replace(self.specs[0], hp=26, max_hp=100)

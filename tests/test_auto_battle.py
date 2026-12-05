@@ -1981,10 +1981,32 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertTrue(forecast.prepare_turn(enemy))
         self.assertFalse(enemy.stunned)
         self.assertEqual(enemy.sleeping, 2)
+        forecast.apply_extra(forecast.actors[0], enemy, AdditionalEffect.STUN)
+        self.assertFalse(enemy.stunned)
         self.assertTrue(forecast.prepare_turn(enemy))
         self.assertEqual(enemy.sleeping, 1)
+        forecast.apply_extra(forecast.actors[0], enemy, AdditionalEffect.STUN)
+        self.assertTrue(enemy.stunned)
         enemy.damage(1)
         self.assertEqual(enemy.sleeping, 0)
+
+    def test_forecast_preserves_stun_recovery_from_snapshot_and_healing(self):
+        member = replace(self.party[0])
+        member.apply_stun()
+        member.consume_stun()
+        spec = AutoCombatant.from_member(member, 0, front=True, spells=())
+        forecast = BattleForecast(self.snapshot(spec, self.specs[1], self.enemy()), 0)
+        ally, enemy = forecast.actors[0], forecast.actors[5]
+
+        forecast.apply_extra(enemy, ally, AdditionalEffect.STUN)
+        self.assertFalse(ally.stunned)
+        self.assertFalse(forecast.prepare_turn(ally))
+        forecast.apply_extra(enemy, ally, AdditionalEffect.STUN)
+        self.assertTrue(ally.stunned)
+
+        forecast.cast(forecast.actors[1], AutoAction(BattleCommand.ITEM, (0,), spell_key="PANACEA"))
+        forecast.apply_extra(enemy, ally, AdditionalEffect.STUN)
+        self.assertFalse(ally.stunned)
 
     def test_inner_steel_recovers_before_action_and_uses_current_hp_in_forecast(self):
         spec = replace(
@@ -2798,6 +2820,8 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                          (state.max_hp, state.max_hp, 12, 12))
         self.assertEqual(initial.internal_level, 9)
         scene._record_monster_area_attack(scene.monsters[0])
+        state.apply_stun()
+        state.consume_stun()
         state.tested_party_affinities = frozenset({
             (scene.party[0].definition.key, ResistanceType.FIRE)
         })
@@ -2805,6 +2829,8 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
         forecast = BattleForecast(snapshot, 0)
         self.assertEqual(snapshot.monster_area_attack_attacker, 5)
         self.assertEqual(forecast.monster_area_attack_cooldown.attacker, 5)
+        forecast.apply_extra(forecast.actors[0], forecast.actors[5], AdditionalEffect.STUN)
+        self.assertFalse(forecast.actors[5].stunned)
         self.assertEqual(forecast.actors[5].tested_party_affinities, frozenset({
             (forecast.actors[0].spec.key, ResistanceType.FIRE)
         }))

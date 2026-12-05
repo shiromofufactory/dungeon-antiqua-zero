@@ -366,6 +366,7 @@ class MonsterBattleState:
     confused: int = 0
     silenced: int = 0
     stunned: bool = False
+    stun_recovery_protected: bool = field(default=False, init=False)
     magic_shield_charges: int = field(default=0, init=False)
     defense_modifier: int = 0
     speed_modifier: int = 0
@@ -503,6 +504,7 @@ class MonsterBattleState:
             self.confused = 0
             self.silenced = 0
             self.stunned = False
+            self.stun_recovery_protected = False
             self.magic_shield_charges = 0
             self.defense_modifier = 0
             self.speed_modifier = 0
@@ -525,8 +527,10 @@ class MonsterBattleState:
         assert previous is not None
         self.hp = min(self.max_hp, previous + amount)
         if cure_ailments:
-            self.poisoned = self.stunned = False
+            self.poisoned = False
             self.sleeping = self.confused = self.silenced = 0
+            if self.stunned:
+                self.consume_stun()
         return self.hp - previous
 
     def apply_sleep(self, turns: int) -> None:
@@ -584,6 +588,7 @@ class MonsterBattleState:
             self.confused = 0
             self.silenced = 0
             self.stunned = False
+            self.stun_recovery_protected = False
             self.magic_shield_charges = 0
             self.defense_modifier = 0
             self.speed_modifier = 0
@@ -635,18 +640,17 @@ class MonsterBattleState:
     def apply_stun(self) -> bool:
         """Mark the next timeline action to be skipped once."""
 
-        if self.stunned or not self.is_alive:
+        if self.stunned or self.stun_recovery_protected or not self.is_alive:
             return False
         self.stunned = True
         return True
 
     def consume_stun(self) -> bool:
-        """Clear one pending stun and report that this action must be skipped."""
+        """Report whether a stun was consumed and refresh recovery protection."""
 
-        if not self.stunned:
-            return False
+        self.stun_recovery_protected = self.stunned
         self.stunned = False
-        return True
+        return self.stun_recovery_protected
 
     def apply_protection(self) -> bool:
         """Raise defense by one stage and clear any defense-down timer."""
@@ -736,6 +740,7 @@ class MonsterBattleState:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
+        self.stun_recovery_protected = False
         self.magic_shield_charges = 0
         self.defense_modifier = 0
         self.speed_modifier = 0
@@ -767,6 +772,7 @@ class MonsterBattleState:
         self.confused = 0
         self.silenced = 0
         self.stunned = False
+        self.stun_recovery_protected = False
         self.magic_shield_charges = 0
         self.defense_modifier = 0
         self.speed_modifier = 0

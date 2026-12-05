@@ -3740,6 +3740,7 @@ class BattleScene:
                     confused=monster.state.confused,
                     silenced=monster.state.silenced,
                     stunned=monster.state.stunned,
+                    stun_recovery_protected=monster.state.stun_recovery_protected,
                     protection=monster.state.defense_modifier,
                     speed=monster.state.speed_modifier,
                     magic_shield_charges=monster.state.magic_shield_charges,
@@ -9738,10 +9739,12 @@ class BattleScene:
             if self._apply_turn_start_hp_change(actor):
                 return
             status_skips_turn = False
-            if getattr(actor.member, "stunned", False):
-                if isinstance(actor.member, Member):
-                    actor.member.consume_stun()
-                else:
+            stun_skips_turn = (
+                actor.member.consume_stun() if isinstance(actor.member, Member)
+                else getattr(actor.member, "stunned", False)
+            )
+            if stun_skips_turn:
+                if not isinstance(actor.member, Member):
                     actor.member.stunned = False
                 getattr(self, "focused_target_by_party_index", {}).pop(
                     self.active_party_index,

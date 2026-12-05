@@ -800,7 +800,11 @@
               ]
             },
             {
-              "command": "end_event"
+              "command": "force_field_move"
+            },
+            {
+              "command": "clear_flag",
+              "flag_id": "moutain_pass.test_1"
             }
           ],
           "else": []

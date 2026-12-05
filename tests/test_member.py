@@ -422,7 +422,19 @@ class MemberTest(unittest.TestCase):
         self.assertTrue(self.member.apply_stun())
         self.assertFalse(self.member.apply_stun())
         self.assertTrue(self.member.consume_stun())
+        self.assertFalse(self.member.apply_stun())
         self.assertFalse(self.member.consume_stun())
+        self.assertTrue(self.member.apply_stun())
+
+    def test_full_healing_grants_stun_protection_until_the_next_turn(self) -> None:
+        self.assertTrue(self.member.apply_stun())
+        self.member.apply_healing(0, cure_ailments=True)
+        self.assertFalse(self.member.stunned)
+        self.assertFalse(self.member.apply_stun())
+        self.member.apply_healing(0, cure_ailments=True)
+        self.assertFalse(self.member.apply_stun())
+        self.assertFalse(self.member.consume_stun())
+        self.assertTrue(self.member.apply_stun())
 
     def test_temporary_battle_ailments_are_cleared_after_battle(self) -> None:
         self.member.sleeping = 2

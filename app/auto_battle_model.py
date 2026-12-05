@@ -151,6 +151,7 @@ class AutoCombatant:
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
     retaliate_rate_multiplier: int = 1
     mastered_spell_school_count: int = 0
+    stun_recovery_protected: bool = False
 
     @classmethod
     def from_member(
@@ -264,6 +265,7 @@ class AutoCombatant:
             paralyzed=member.paralyzed,
             confused=member.confused,
             stunned=member.stunned,
+            stun_recovery_protected=member.stun_recovery_protected,
             protection=member.protection_level,
             speed=member.speed_modifier,
             magic_shield_charges=member.magic_shield_charges,
