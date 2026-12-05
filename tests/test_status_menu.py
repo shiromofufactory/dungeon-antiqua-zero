@@ -26,6 +26,7 @@ from ui.status_menu import (
     ATTACK_VALUE_X,
     DUAL_ATTACK_VALUE_X,
     LOCALIZED_POSITIONS,
+    PROFICIENCY_POSITIONS,
     RESISTANCE_POSITIONS,
     STATUS_CONDITION_OK_X,
     SKILL_DESCRIPTION_WINDOW_GRID,
@@ -299,6 +300,42 @@ class StatusMenuTest(unittest.TestCase):
             if item.text == "%FAVORED%"
         }
         self.assertEqual(favored_positions, {(32, 49), (32, 55)})
+
+    @patch("ui.tagged_text.pyxel")
+    def test_proficiency_colors_only_level_nine_and_its_capped_progress(
+        self, pyxel: Mock,
+    ) -> None:
+        fonts = Mock()
+        fonts.font_for.return_value = FixedWidthFont()
+        fonts.baseline_offset_for.return_value = 0
+        mock = StatusMenuHarness(fonts=fonts, faces=object())
+        mock.member.awaken()
+        cases = (
+            (ProficiencyKind.KNIFE, 9, 0, "%COL_POSITIVE%９%COL_END%－００"),
+            (ProficiencyKind.MYSTIC, 9, 98, "%COL_POSITIVE%９%COL_END%－９８"),
+            (ProficiencyKind.NETHER, 9, 99, "%COL_POSITIVE%９－９９"),
+            (ProficiencyKind.WAND, 8, 99, "８－９９"),
+        )
+        for kind, level, progress, _expected in cases:
+            proficiency = mock.member.proficiency(kind)
+            proficiency.level, proficiency.progress = level, progress
+        mock._rebuild_window()
+
+        texts = {(text.x, text.y): text.text for text in mock.status_window.texts}
+        positions = {kind: (icon, x, y) for kind, icon, x, y in PROFICIENCY_POSITIONS}
+        for kind, _level, _progress, expected in cases:
+            with self.subTest(kind=kind):
+                icon, x, y = positions[kind]
+                self.assertEqual(texts[x, y], f"{icon}：{expected}")
+
+        mock.status_window._draw_texts()
+        drawn = [args.args[2:4] for args in pyxel.text.call_args_list]
+        self.assertIn(("：", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("９", POSITIVE_COLOR), drawn)
+        self.assertIn(("－００", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("－９８", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("９－９９", POSITIVE_COLOR), drawn)
+        self.assertIn(("：８－９９", DEFAULT_TEXT_COLOR), drawn)
 
     def test_formats_dual_wield_attack_and_average_hit(self) -> None:
         stats = BattleStats(

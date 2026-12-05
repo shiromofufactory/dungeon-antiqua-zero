@@ -2743,6 +2743,22 @@
           "else": []
         }
       ]
+    },
+    {
+      "id": "dry_run.event_31",
+      "name": "パンデモニウム ワープポイント解放",
+      "commands": [
+        {
+          "command": "set_flag",
+          "flag_id": "pandemonium.event_1"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "ワープポイントが開通しました"
+          ]
+        }
+      ]
     }
   ]
 }

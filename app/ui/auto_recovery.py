@@ -8,8 +8,8 @@ from collections.abc import Callable
 
 from input import Direction, InputState
 from item import Item
-from localization import Localizer
-from member import Member
+from localization import LocalizedText, Localizer
+from member import Member, ProficiencyKind
 from rendering import PaletteShifter
 from resources import FontResources, play_se
 from event_flags import PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
@@ -144,10 +144,17 @@ class AutoRecoveryOverlay:
                 ),
                 None,
             )
-            return (
-                member.definition.localized_name(self.localizer)
-                if member is not None
-                else self._label("auto_recovery.healer.balance")
+            if member is None:
+                return self._label("auto_recovery.healer.balance")
+            name = member.definition.localized_name(self.localizer)
+            sacred = member.proficiency(ProficiencyKind.SACRED)
+            proficiency = spell_proficiency_text(
+                SpellType.SACRED, sacred.level * 100 + sacred.progress
+            )
+            return LocalizedText(
+                f"{name}　{proficiency}",
+                prefers_wide_font=getattr(name, "prefers_wide_font", False),
+                narrow_spans=getattr(name, "narrow_spans", ()),
             )
         raise ValueError(f"unsupported auto recovery row: {key}")
 

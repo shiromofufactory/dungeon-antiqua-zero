@@ -405,6 +405,34 @@ class AutoRecoveryTest(unittest.TestCase):
         overlay.update(InputState(navigation=Direction.RIGHT))
         self.assertEqual(save_data.auto_recovery.threshold, 90)
 
+    def test_healer_selection_shows_the_selected_members_sacred_proficiency(self) -> None:
+        healer = self.party[1]
+        sacred = healer.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 8, 7
+        overlay = AutoRecoveryOverlay(
+            party=self.party[:2],
+            spells=self.spells,
+            items=self.items,
+            inventory=InventorySystem(self.items),
+            save_data=SaveData(),
+            settings=Settings(),
+            texts=self.texts,
+            fonts=FontResources(),
+            faces=Mock(),
+        )
+        overlay.cursor.select_key("healer")
+        balance = self.texts.text("auto_recovery.healer.balance", overlay.localizer)
+        name = healer.definition.localized_name(overlay.localizer)
+        for direction, expected in (
+            (Direction.RIGHT, f"{name}　%SACRED%８－０７"),
+            (Direction.LEFT, balance),
+        ):
+            overlay.update(InputState(navigation=direction))
+            self.assertEqual(
+                [text.text for text in overlay.settings_window.texts if (text.x, text.y) == (34, 8)],
+                [expected],
+            )
+
     def test_no_action_message_distinguishes_need_from_available_recovery(self) -> None:
         cases = (
             ("no need", AutoRecoveryMethod.SPELLS_ITEMS, {}, None),
@@ -601,6 +629,12 @@ class AutoRecoveryTest(unittest.TestCase):
         self.assertEqual(
             window.texts[0].text,
             spell_proficiency_text(SpellType.SACRED, growth.after_total),
+        )
+        name = healer.definition.localized_name(overlay.localizer)
+        current_proficiency = spell_proficiency_text(SpellType.SACRED, growth.after_total)
+        self.assertIn(
+            f"{name}　{current_proficiency}",
+            [text.text for text in overlay.settings_window.texts],
         )
         overlay.update(InputState())
         self.assertIn(1, overlay.proficiency_windows)

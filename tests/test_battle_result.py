@@ -350,6 +350,29 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertEqual(lines[RESULT_WEAPON_GRID_Y], "%KNIFE%　　　－")
         self.assertEqual(lines[RESULT_SPELL_GRID_Y], "%MYSTIC%　　＋１　%NETHER%　　　－")
 
+    def test_level_nine_uses_growth_color_only_when_the_level_increases(self) -> None:
+        member = self.party[0]
+        member.awaken()
+        knife = member.proficiency(ProficiencyKind.KNIFE)
+        knife.level, knife.progress = 9, 98
+        mystic = member.proficiency(ProficiencyKind.MYSTIC)
+        mystic.level, mystic.progress = 8, 99
+        progression = BattleProgression((EnemyProgressionData(9, 0, 1, 0),))
+        weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
+        progression.record_weapon_action(member, (weapon,), (9,))
+        progression.record_spell_use(member, ProficiencyKind.MYSTIC, (9,), mp_spent=1)
+        growth = progression.settle_escape(SaveData(), self.party)
+        overlay = BattleResultOverlay(
+            party=self.party, growth=growth, settings=Settings(), fonts=FontResources(),
+            character_sprites=object(), palette_shifter=self.palette_shifter,
+        )
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+
+        lines = {text.y: text.text for text in overlay.windows[0].texts}
+        self.assertEqual(lines[RESULT_WEAPON_GRID_Y], "%KNIFE%９－９９")
+        self.assertIn("%COL_POSITIVE%%MYSTIC%９－", lines[RESULT_SPELL_GRID_Y])
+
     def test_earned_view_includes_a_weapon_consumed_in_the_battle(self) -> None:
         member = self.party[0]
         member.equipment = member.equipment.replaced({EquipmentSlot.RIGHT: None})

@@ -16,7 +16,10 @@ from game import (
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
 from item_detail import item_detail_lines
-from member import EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
+from member import (
+    EquipmentSlot, FormationRow, ProficiencyAptitude, ProficiencyKind,
+    required_experience_for_level,
+)
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
@@ -40,7 +43,7 @@ from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
-from ui.equipment_menu import EQUIP_SE_ID
+from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
@@ -977,6 +980,10 @@ class GameEventTriggerTest(unittest.TestCase):
         original_party = game.party
         game.save_data.hideout_eligible_character_keys.update(keys)
         ragna, liza = (game.character_states[key] for key in ("Ragna", "Liza"))
+        liza.proficiency(ProficiencyKind.KNIFE).level = 9
+        mystic = liza.proficiency(ProficiencyKind.MYSTIC)
+        mystic.aptitude = ProficiencyAptitude.FAVORED
+        mystic.level = 9
         cap = items["LEATHER CAP"]
         fixed_weapon = ragna.equipment.item_at(EquipmentSlot.RIGHT)
         liza_equipment = liza.equipment
@@ -1053,9 +1060,16 @@ class GameEventTriggerTest(unittest.TestCase):
                     [(TEXT_ICONS[f"%{kind.name}%"].u, TEXT_ICONS[f"%{kind.name}%"].v) for kind in schools],
                 )
                 self.assertEqual(
-                    [args.args[2] for args in text.call_args_list[-3:]],
-                    [str(liza.proficiency(kind).level) for kind in schools],
+                    [args.args[2:4] for args in text.call_args_list[-3:]],
+                    [("9", POSITIVE_COLOR), ("0", DISABLED_COLOR), ("0", DISABLED_COLOR)],
                 )
+                weapon_levels = dict(zip(
+                    equippable_proficiency_kinds(liza),
+                    (args.args[2:4] for args in text.call_args_list[:-3]),
+                    strict=True,
+                ))
+                self.assertEqual(weapon_levels[ProficiencyKind.KNIFE], ("9", POSITIVE_COLOR))
+                self.assertEqual(weapon_levels[ProficiencyKind.SHIELD], ("-", DEFAULT_TEXT_COLOR))
                 weapon_icons = [args.args[:2] for args in blt.call_args_list[1:-3]]
                 spell_icons = [args.args[:2] for args in blt.call_args_list[-3:]]
                 self.assertEqual(weapon_icons[0][0], spell_icons[0][0])

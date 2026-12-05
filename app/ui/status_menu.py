@@ -142,11 +142,15 @@ class StatusMenuDataError(RuntimeError):
 
 
 def proficiency_display(member: Member, kind: ProficiencyKind) -> str:
-    """Format one member proficiency with fullwidth fixed-width numbers."""
+    """Format and color a proficiency in the status screen."""
 
     proficiency = member.proficiency(kind)
     level = pad(proficiency.level, 1, fill="0")
     progress = pad(proficiency.progress, 2, fill="0")
+    if proficiency.level == 9:
+        level = "%COL_POSITIVE%" + level
+        if proficiency.progress != 99:
+            level += "%COL_END%"
     return f"{level}－{progress}"
 
 

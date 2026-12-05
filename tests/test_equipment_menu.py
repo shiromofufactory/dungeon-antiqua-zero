@@ -44,7 +44,7 @@ from item import ItemEquipType
 from member import BattleStats, EquipmentSlot, HandHit, ProficiencyKind
 from state import Language, Settings
 from systems import InventorySystem
-from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
+from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
 
 
 class EquipmentMenuTest(unittest.TestCase):
@@ -191,6 +191,9 @@ class EquipmentMenuTest(unittest.TestCase):
         mock = self.build_mock(member_index=4)
         kinds = mock._equippable_proficiency_kinds()
         self.assertIn(ProficiencyKind.SHIELD, kinds)
+        level_nine_kinds = (ProficiencyKind.SWORD, ProficiencyKind.AXE)
+        for kind in level_nine_kinds:
+            mock.member.proficiency(kind).level = 9
         mock._draw_equipment_levels()
 
         self.assertEqual(
@@ -205,9 +208,7 @@ class EquipmentMenuTest(unittest.TestCase):
                     "-"
                     if kind is ProficiencyKind.SHIELD
                     else str(mock.member.proficiency(kind).level),
-                    DEFAULT_TEXT_COLOR
-                    if kind is ProficiencyKind.SWORD
-                    else DISABLED_COLOR,
+                    POSITIVE_COLOR if kind in level_nine_kinds else DISABLED_COLOR,
                 )
                 for index, kind in enumerate(kinds)
             ],

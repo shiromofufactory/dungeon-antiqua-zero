@@ -1378,6 +1378,12 @@
       "bgm_id": "da2-dungeon5",
       "steps": [
         {
+          "id": "warp_900e49509805415da7c0ec3276467cbd",
+          "type": "warp",
+          "flag_id": "pandemonium.event_1",
+          "target_step_id": "random_encounter_6ecec2cd22484bf8a2585b3271b8cacf"
+        },
+        {
           "id": "random_encounter_939cd106a93944a89b11cd8febfda283",
           "type": "random_encounter",
           "count": 5,
@@ -1492,6 +1498,11 @@
         {
           "id": "healing_spring_8e759d8ade7e45bd96dbd57fe06fb3d7",
           "type": "healing_spring"
+        },
+        {
+          "id": "simple_event_8d0f3bfb5470491f85d123a69fd35179",
+          "type": "simple_event",
+          "event_id": "dry_run.event_31"
         },
         {
           "id": "random_encounter_6ecec2cd22484bf8a2585b3271b8cacf",

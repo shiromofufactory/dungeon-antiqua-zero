@@ -32,6 +32,7 @@ from text_catalog import TextCatalog
 from ui import (
     DEFAULT_TEXT_COLOR,
     DISABLED_COLOR,
+    POSITIVE_COLOR,
     TEXT_GRID_X,
     TEXT_GRID_Y,
     TEXT_ICONS,
@@ -171,9 +172,12 @@ def draw_proficiency_levels(
             proficiency.aptitude is not ProficiencyAptitude.DISABLED
             if kind in SPELL_PROFICIENCY_KINDS else kind.name in equipped_subtypes
         )
+        color = DEFAULT_TEXT_COLOR if highlighted else DISABLED_COLOR
+        if level == "9":
+            color = POSITIVE_COLOR
         pyxel.text(
             x + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH + HEADER_EQUIPMENT_LEVEL_RIGHT_OFFSET,
-            y, level, DEFAULT_TEXT_COLOR if highlighted else DISABLED_COLOR,
+            y, level, color,
         )
 
 
