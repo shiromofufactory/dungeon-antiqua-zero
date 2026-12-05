@@ -8794,7 +8794,7 @@ class BattleScene:
         )
 
     def _begin_victory_summary(self) -> None:
-        """Settle rewards and show DA1's victory message over the battlefield."""
+        """Settle rewards and show the victory message over the battlefield."""
 
         self.auto_battle_active = False
         self.auto_battle_planner = None
@@ -8838,7 +8838,9 @@ class BattleScene:
         self.growth_result = growth
         self.result_outcome = BattleResult.VICTORY
         message = self.texts.formatted_text(
-            "battle.victory.reward",
+            "battle.victory.reward_exp_only"
+            if growth.gold_gained == 0
+            else "battle.victory.reward",
             self.localizer,
             {
                 "EXP": self._victory_number(growth.experience_gained),
@@ -8994,8 +8996,6 @@ class BattleScene:
             self.victory_motion_frame + 1,
             VICTORY_MOTION_LIMIT,
         )
-        if self._finish_pending_victory():
-            return
         if self._update_hidden_party_victory_return():
             return
         if not input_state.confirm.triggered:
@@ -9004,7 +9004,7 @@ class BattleScene:
         if growth is None:
             raise RuntimeError("victory result requires settled growth")
         if not growth.has_result_growth and not getattr(self, "knockout_battle", False):
-            self._request_victory_completion()
+            self.result = BattleResult.VICTORY
             return
         self.result_overlay = BattleResultOverlay(
             party=self.result_party,

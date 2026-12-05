@@ -21,8 +21,6 @@ from ui.equipment_menu import (
     HEADER_NAME_Y,
     HEADER_TEXT_X,
     ITEM_FIRST_Y,
-    ITEM_INFO_WINDOW_GRID,
-    ITEM_LIST_WINDOW_GRID,
     ITEM_COUNT_X,
     ITEM_ROW_HEIGHT,
     ITEM_TEXT_X,
@@ -75,8 +73,9 @@ class EquipmentMenuTest(unittest.TestCase):
                 (window.x, window.y, window.width, window.height)
                 for window in mock.windows
             ],
-            [MAIN_WINDOW_GRID, ITEM_LIST_WINDOW_GRID, ITEM_INFO_WINDOW_GRID],
+            [MAIN_WINDOW_GRID, (33, 0, 31, 21), (33, 21, 31, 39)],
         )
+        self.assertEqual(len(mock.item_cursor.targets), 6)
         placed = {(text.x, text.y): text for text in mock.main_window.texts}
         self.assertEqual(placed[(HEADER_TEXT_X, HEADER_NAME_Y)].text, "フィオラ")
         self.assertEqual(
@@ -662,6 +661,19 @@ class EquipmentMenuTest(unittest.TestCase):
         self.assertIn(ItemEquipType.LEFT, item_types)
         self.assertIn(ItemEquipType.RIGHT, item_types)
         self.assertNotIn(ItemEquipType.TWO_HANDS, item_types)
+
+    def test_twelve_line_item_detail_fits_above_bottom_frame(self) -> None:
+        mock = self.build_mock()
+        mock.selected_main_key = EquipmentSlot.BODY
+        mock.update(InputState(confirm=InputButton(triggered=True, held=True)))
+        item = mock.items["EAN SI MANTLE"]
+        mock._move_item(mock.candidates.index(item))
+
+        detail = mock.item_info_window
+        last_text = detail.texts[-1]
+        self.assertEqual(last_text.text, "すばやさ　＋２")
+        _, last_y = detail.text_position(last_text)
+        self.assertLessEqual(last_y + 12, detail.pixel_y + detail.pixel_height - 4)
 
     def test_page_movement_keeps_cursor_on_disabled_pages(self) -> None:
         mock = self.build_mock()

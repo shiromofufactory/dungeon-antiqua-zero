@@ -23,7 +23,7 @@ from debug_dungeon import (
 from event_flags import PARTY_MAGIC_BOOSTED, REVIVE2_UNSEALED
 from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange
 from input import Direction, InputButton, InputState
-from resources import EventCatalog, FontResources
+from resources import EventCatalog, FontResources, FontRole
 from scenes import BattleEncounter, BattlePhase, BattleResult
 from scenes.debug_dungeon import DebugDungeonScene
 from state import LaunchMode, SaveData, Settings
@@ -290,8 +290,13 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.treasures = TreasureSystem(save_data=self.save_data, inventory=self.inventory)
         scene = self.scene(chaos_source())
         scene.texts = TextCatalog.from_records(json.loads((FIXTURE_DIR / "texts.json").read_text(encoding="utf-8")) + [
-            {"text_key": f"chaos_cave.{key}", "text_ja": key}
-            for key in ("mantle_offer", "equipment_offer", "trade_complete", "insufficient_gold", "no_equipment", "adventurers", "ghost")
+            {"text_key": f"chaos_cave.{key}", "text_ja": label}
+            for key, label in (
+                ("mantle_offer", "mantle_offer"), ("mantle_buy", "買う"), ("mantle_decline", "買わない"),
+                ("equipment_offer", "equipment_offer"), ("trade_complete", "trade_complete"),
+                ("insufficient_gold", "insufficient_gold"), ("no_equipment", "no_equipment"),
+                ("adventurers", "adventurers"), ("ghost", "ghost"),
+            )
         ])
         scene.progress.random = Mock()
         if npc is not None:
@@ -356,7 +361,11 @@ class DebugDungeonSceneTest(unittest.TestCase):
                 scene.progress.random.randint.assert_called_once_with(200, 300)
                 for _ in range(90):
                     scene.update(InputState())
-                self.assertEqual(scene.chaos_npc.choices.cursor.selected_key, 1)
+                choices = scene.chaos_npc.choices
+                self.assertEqual((choices.x * 2 + choices.width, choices.y * 2 + choices.height), (64, 60))
+                self.assertEqual(tuple(row.text for row in choices.texts), ("買う", "買わない"))
+                self.assertIs(choices.font, self.fonts.font_for(self.settings.language, role=FontRole.LARGE))
+                self.assertEqual(choices.cursor.selected_key, 1)
                 if buy:
                     scene.update(InputState(navigation=Direction.UP))
                 self.acknowledge_chaos_message(scene)

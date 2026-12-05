@@ -15,7 +15,7 @@ from systems.shop import purchase_item, sell_item
 from text_catalog import TextCatalog
 
 from .debug_text import DEBUG_TEXT
-from .event_message import MessageOverlay
+from .event_message import EVENT_MESSAGE_FONT_ROLE, MessageOverlay
 from .localized_text import LocalizedWindowTextFactory
 from .window import CursorTarget, Window, WindowFactory
 
@@ -36,7 +36,6 @@ class ChaosCaveNpcOverlay:
         self.random = random_source
         self.localizer = Localizer(settings.language)
         self.placements = LocalizedWindowTextFactory.from_language(fonts, settings.language)
-        self.windows = WindowFactory(self.placements.font)
         self.npc: ChaosCaveNpc | None = None
         self.monster_keys: tuple[str, ...] = ()
         self.offers: tuple[tuple[Item, int], ...] = ()
@@ -54,13 +53,17 @@ class ChaosCaveNpcOverlay:
             lines = self.texts.formatted_lines(key, self.localizer, {
                 "PRICE": str(cost), "GOLD": format_number(self.save_data.gold),
             })
-            self._show_choices((self.texts.text("settings.yes", self.localizer),), purchase=True)
+            self._show_choices(tuple(
+                self.texts.text(key, self.localizer)
+                for key in ("chaos_cave.mantle_buy", "chaos_cave.mantle_decline")
+            ), purchase=True)
         else:
             lines = self.texts.lines(key, self.localizer)
             if self.npc is ChaosCaveNpc.EQUIPMENT_BUYER:
                 self.offers = equipment_offers(self.inventory.items, self.random)
                 if self.offers:
-                    self._show_choices(tuple(item.localized_name(self.localizer) for item, _ in self.offers))
+                    labels = tuple(item.localized_name(self.localizer) for item, _ in self.offers)
+                    self._show_choices((*labels, self.texts.text("settings.no", self.localizer)))
                 else:
                     lines += self.texts.lines("chaos_cave.no_equipment", self.localizer)
             elif self.npc is ChaosCaveNpc.ADVENTURERS:
@@ -68,22 +71,28 @@ class ChaosCaveNpcOverlay:
         self.message = MessageOverlay(lines=lines, settings=self.settings, fonts=self.fonts)
 
     def _show_choices(self, labels: tuple[str, ...], *, purchase: bool = False) -> None:
-        decline = len(labels)
-        labels += (self.texts.text("settings.no", self.localizer),)
+        decline = len(self.offers)
+        if purchase:
+            placements = LocalizedWindowTextFactory.from_language(
+                self.fonts, self.settings.language, role=EVENT_MESSAGE_FONT_ROLE,
+            )
+            grid = (20, 24, 24, 12)
+        else:
+            placements = self.placements
+            grid = (0, 13, 64, 4 * len(labels) + 3)
         rows = []
         targets = []
         for index, label in enumerate(labels):
             y = 2 + index * 4
-            rows.append(self.placements.create(label, 6, y))
+            rows.append(placements.create(label, 6, y))
             targets.append(CursorTarget(3, y, key=index))
             if not purchase and index < decline:
                 price = self.texts.formatted_text("shop.gold_display", self.localizer, {
                     "GOLD": format_number(self.offers[index][1]),
                 })
-                x = 60 - (self.placements.text_width(price) + 3) // 4
-                rows.append(self.placements.create(price, x, y))
-        x, width = (40, 24) if purchase else (0, 64)
-        self.choices = self.windows.create(x, 13, width, 4 * len(labels) + 3, tuple(rows), opened=True)
+                x = 60 - (placements.text_width(price) + 3) // 4
+                rows.append(placements.create(price, x, y))
+        self.choices = WindowFactory(placements.font).create(*grid, tuple(rows), opened=True)
         cursor = self.choices.set_cursor(targets)
         if purchase:
             cursor.select_key(decline)

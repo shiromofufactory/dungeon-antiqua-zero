@@ -242,6 +242,10 @@
     "text_en": "Gained $EXP$ EXP and $GOLD$ Gold", "text_zhcn": "获得了 $EXP$ 经验值和 $GOLD$G"
   },
   {
+    "text_key": "battle.victory.reward_exp_only", "text_ja": "$EXP$のけいけんちを えた",
+    "text_en": "Gained $EXP$ EXP", "text_zhcn": "获得了 $EXP$ 经验值"
+  },
+  {
     "text_key": "battle.victory.treasure", "text_ja": "%COL_POSITIVE%$ITEM$%COL_END%を てにいれた",
     "text_en": "Obtained %COL_POSITIVE%$ITEM$%COL_END%", "text_zhcn": "获得了%COL_POSITIVE%$ITEM$%COL_END%"
   },

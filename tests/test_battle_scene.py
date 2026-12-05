@@ -1135,6 +1135,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         scene._begin_victory_summary()
 
         self.assertIs(scene.phase, BattlePhase.VICTORY_SUMMARY)
+        self.assertEqual(scene.victory_summary_window.texts[0].text, "１２のけいけんちを　えた")
         self.assertEqual(scene.timeline, survivors)
         self.assertEqual(scene._timeline_order.actors, survivors)
         self.assertIsNone(scene.timeline_animation_phase)
@@ -1229,27 +1230,57 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         self.assertEqual(scene.victory_return_frame, 1)
         self.assertEqual(scene.victory_returning_party_indexes, {0})
 
-    def test_waits_for_victory_jingle_before_leaving_results(self) -> None:
-        scene = BattleScene.__new__(BattleScene)
-        scene.phase = BattlePhase.VICTORY_SUMMARY
-        scene.result = None
-        scene.victory_motion_frame = 0
-        scene.victory_exit_pending = False
-        scene.growth_result = Mock(has_result_growth=False)
-        scene.bgm = Mock(current_id="da3-win")
+    def test_victory_without_growth_returns_while_the_jingle_keeps_playing(self) -> None:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from resources.audio import BgmPlayer
+        from tests.test_audio_resources import FakePyxel
 
-        scene._update_victory_summary(
-            InputState(confirm=InputButton(triggered=True))
-        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for bgm_id in ("da3-win", "da3-field"):
+                (root / f"{bgm_id}.ogg").touch()
+            px = FakePyxel()
+            bgm = BgmPlayer(root, pyxel_api=px)
+            scene = BattleScene.__new__(BattleScene)
+            scene.phase = BattlePhase.VICTORY_SUMMARY
+            scene.result = None
+            scene.result_party = ()
+            scene.result_overlay = None
+            scene.victory_motion_frame = 0
+            scene.growth_result = Mock(has_result_growth=False)
+            scene.bgm = bgm
+            scene.next_knockout_bgm_id = None
+            scene.return_bgm_id = "da3-field"
+            scene.return_bgm_start_sec = 12.5
+            scene._play_victory_jingle("da3-win")
 
-        self.assertIsNone(scene.result)
-        self.assertTrue(scene.victory_exit_pending)
+            game = Game.__new__(Game)
+            game.bgm = bgm
+            game.battle_scene = scene
+            game.current_map = SimpleNamespace(bgm_id="da3-field")
+            game.palette_shifter = Mock(base_colors=(0,))
+            game.party = ()
+            game.save_data = SaveData()
 
-        scene.bgm.current_id = "da3-field"
-        scene._update_victory_summary(InputState())
+            game._update_battle_scene(InputState(confirm=InputButton(triggered=True)))
 
-        self.assertIs(scene.result, BattleResult.VICTORY)
-        self.assertFalse(scene.victory_exit_pending)
+            self.assertIs(scene.result, BattleResult.VICTORY)
+            self.assertIsNone(scene.result_overlay)
+            self.assertIs(game.battle_return_fade.phase, FadePhase.FADING_OUT)
+            for _ in range(DEFAULT_FADE_FRAME_COUNT * 2):
+                game._update_battle_return(InputState())
+
+            self.assertIsNone(game.battle_scene)
+            self.assertIsNone(game.battle_return_fade)
+            self.assertEqual(bgm.current_id, "da3-win")
+            self.assertEqual(len(px.play_calls), 1)
+
+            px.play_position = None
+            bgm.update()
+
+            self.assertEqual(bgm.current_id, "da3-field")
+            self.assertEqual(px.play_calls[-1][2:], (12.5, True))
 
     def test_result_transition_fades_out_and_in_before_result(self) -> None:
         scene = BattleScene.__new__(BattleScene)
