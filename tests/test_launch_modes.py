@@ -16,7 +16,7 @@ from game import (
     Game, GameScreenChange, INITIAL_PARTY_KEYS, MENU_COMMANDS, NEW_GAME_EVENT_ID, NEW_GAME_MAP_ID,
 )
 from input import Direction, InputButton, InputDevice, InputState
-from member import FIORA_CHARACTER_KEY, ProficiencyKind, required_experience_for_level
+from member import FIORA_CHARACTER_KEY, FormationRow, ProficiencyKind, required_experience_for_level
 from resources import FontResources
 from resources.events import EventCatalog
 from resources.playthrough import parse_playthrough
@@ -756,7 +756,11 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertTrue(game.showing_field)
 
         game.battle_scene = Mock(return_bgm_start_sec=0.0)
-        game.party[0].hp = 1
+        front, rear = game.party
+        front.hp = 0
+        front.formation_row = FormationRow.FRONT
+        rear.hp = 1
+        rear.formation_row = FormationRow.BACK
         before_return = scene.window
         game.battle_return_result = BattleResult.VICTORY
         game._apply_battle_return()
@@ -764,7 +768,9 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
         self.assertEqual(game.save_data.battle_count, 1)
         self.assertIsNot(scene.window, before_return)
-        self.assertEqual(scene.party[0].hp, 1)
+        self.assertEqual(front.hp, 0)
+        self.assertEqual(rear.hp, 1)
+        self.assertTrue(rear.is_front_row)
 
     def test_playthrough_starts_at_menu_and_updates_conditions_from_simple_event(self):
         game = self.playthrough()
@@ -773,6 +779,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(tuple(member.definition.key for member in game.party), INITIAL_PARTY_KEYS)
         self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
                          [("open", "通行許可")])
+        self.assertEqual([target.key.id for target in game.playthrough_scene.cursor.targets], ["open"])
         game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
         self.assertEqual(game.save_data.monster_level, 6)
         self.assertEqual([(entry.id, name) for entry, name in game.playthrough_scene.entries],
@@ -783,6 +790,22 @@ class LaunchModeGameTest(unittest.TestCase):
         game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
         self.assertEqual(game.save_data.event_flags, {"test.opened"})
         self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open", "trial"])
+
+    def test_empty_playthrough_field_opens_menu_with_menu_button(self):
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game._apply_start_game()
+        scene = game.playthrough_scene
+        self.assertEqual(scene.cursor.targets, ())
+        self.assertNotIn("メニューを開く", [text.text for text in scene.window.texts])
+
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
+        game.update()
+        self.assertIsNone(game.pending_screen_change)
+        self.assertIsNone(game.event_runner)
+
+        game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.SHOW_MENU)
 
     def test_playthrough_recovers_without_reviving_when_simple_event_returns_to_field(self):
         game = self.playthrough()

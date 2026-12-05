@@ -75,7 +75,7 @@ from scenes.battle import (
     TIMELINE_SLOT_SPACING,
     monster_slot_indexes,
 )
-from state import Language, SaveData, Settings
+from state import Language, LaunchMode, SaveData, Settings
 from systems import (
     BattleProgression,
     DungeonExitReturn,
@@ -1969,29 +1969,39 @@ class BattleSceneIntegrationTest(unittest.TestCase):
     def test_battle_return_permanently_advances_first_recoverable_rear(
         self,
     ) -> None:
-        game = Game.__new__(Game)
-        game.battle_return_result = BattleResult.VICTORY
-        defeated_front = Mock(
-            hp=0,
-            paralyzed=False,
-            is_front_row=True,
-            formation_row=FormationRow.FRONT,
+        return_paths = (
+            (LaunchMode.NORMAL, False),
+            (LaunchMode.PLAYTHROUGH, False),
+            (LaunchMode.PLAYTHROUGH, True),
         )
-        rear = Mock(
-            hp=10,
-            paralyzed=False,
-            is_front_row=False,
-            formation_row=FormationRow.BACK,
-        )
-        game.party = (defeated_front, rear)
-        game.battle_scene = Mock()
-        game.save_data = SaveData()
-        game.current_map = Mock(bgm_id="da3-forest")
-        game.bgm = Mock()
+        items = load_mock_items()
+        skills = load_mock_skills()
+        for mode, in_dungeon in return_paths:
+            for result in (BattleResult.VICTORY, BattleResult.ESCAPED):
+                with self.subTest(mode=mode, in_dungeon=in_dungeon, result=result):
+                    game = Game.__new__(Game)
+                    game.launch_mode = mode
+                    game.battle_return_result = result
+                    defeated_front, rear, other_rear = load_mock_party(items, skills)[:3]
+                    defeated_front.hp = 0
+                    defeated_front.formation_row = FormationRow.FRONT
+                    rear.formation_row = other_rear.formation_row = FormationRow.BACK
+                    game.party = (defeated_front, rear, other_rear)
+                    game.battle_scene = Mock()
+                    game.save_data = SaveData()
+                    game.current_map = Mock(bgm_id="da3-forest")
+                    game.bgm = Mock()
+                    if in_dungeon:
+                        game.debug_dungeon_scene = Mock(waiting_for_battle=True)
+                        game.debug_dungeon_scene.complete_battle.side_effect = (
+                            lambda *, victory: self.assertTrue(rear.is_front_row)
+                        )
 
-        game._apply_battle_return()
+                    game._apply_battle_return()
 
-        self.assertIs(rear.formation_row, FormationRow.FRONT)
+                    self.assertTrue(rear.is_front_row)
+                    self.assertFalse(other_rear.is_front_row)
+                    self.assertIsNone(game.battle_scene)
 
     def test_escape_return_fades_the_result_out_before_showing_the_field(
         self,

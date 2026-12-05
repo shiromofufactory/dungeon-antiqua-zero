@@ -45,8 +45,6 @@ class PlaythroughScene:
             y = 8 + index * 4
             placements.append(self.texts.create(name, 6, y))
             targets.append(CursorTarget(3, y, key=entry))
-        placements.append(self.texts.create(DEBUG_TEXT.dungeon_menu, 6, 52))
-        targets.append(CursorTarget(3, 52, key="menu"))
         self.window = self.windows.create(0, 0, 64, 60, tuple(placements), opened=True)
         self.cursor = self.window.set_cursor(targets)
 
@@ -55,9 +53,7 @@ class PlaythroughScene:
             self.on_menu()
         elif input_state.confirm.triggered:
             selected = self.cursor.selected_key
-            if selected == "menu":
-                self.on_menu()
-            else:
+            if selected is not None:
                 self.on_select(selected)
         elif input_state.navigation in (Direction.LEFT, Direction.RIGHT):
             step = -1 if input_state.navigation is Direction.LEFT else 1

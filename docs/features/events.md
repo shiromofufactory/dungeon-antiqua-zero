@@ -687,6 +687,7 @@ npm run events-build
 - `recover_party`（復活含む）は死亡（HP 0）したメンバーも含めて全快させる。
   `recover_party_without_revive`（復活除く）は生存中のメンバーだけを全快させる。
   対象メンバーはHP・MPが最大値になり、全状態異常が解除される。対象は活動パーティ内に限る。
+- 簡易イベントの `recover_party` は [確認画面](./playthrough.md#簡易イベント) で承諾してから全快させる。
 - 回復の泉 `common.event_1` は復活除くコマンドを使う。
 
 ```json

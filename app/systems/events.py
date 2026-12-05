@@ -94,6 +94,11 @@ class LeavePartyChoiceEffect:
 
 
 @dataclass(frozen=True)
+class RecoverPartyChoiceEffect:
+    command_path: str
+
+
+@dataclass(frozen=True)
 class TrialPartyChoiceEffect:
     fixed_members: tuple[Member, ...]
     candidates: tuple[Member, ...]
@@ -204,6 +209,7 @@ EventEffect = (
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
+    | RecoverPartyChoiceEffect
     | TrialPartyChoiceEffect
     | LearnSkillChoiceEffect
     | PlaySeEffect
@@ -389,6 +395,13 @@ class EventRunner:
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        self.complete_effect(effect)
+
+    def complete_recover_party_choice(self, effect: RecoverPartyChoiceEffect, *, accepted: bool) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if accepted:
+            self.party.recover_all()
         self.complete_effect(effect)
 
     def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str) -> None:
@@ -615,6 +628,8 @@ class EventRunner:
                 return ChangeBrightnessEffect(int(command["percent"]))
             if command_type == "shake_screen":
                 return ShakeScreenEffect(int(command["frames"]))
+            if command_type == "recover_party" and self.definition.simple:
+                return RecoverPartyChoiceEffect(path)
             if command_type in ("recover_party", "recover_party_without_revive"):
                 self.party.recover_all(revive=command_type == "recover_party")
                 return None

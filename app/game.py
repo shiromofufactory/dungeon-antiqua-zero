@@ -29,7 +29,7 @@ from ui.auto_recovery import AutoRecoveryOverlay
 from ui.spell_learned import SpellLearnedPopup
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
-from ui.event_message import wrap_japanese_message
+from ui.event_message import RecoverPartyOverlay, wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
 from ui.learn_skill import LearnSkillOverlay
@@ -45,8 +45,8 @@ from resources.playthrough import (
 )
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
-    JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect, SimpleMessageEffect,
-    SpellUnsealedEffect, TrialPartyChoiceEffect,
+    JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect,
+    RecoverPartyChoiceEffect, SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportTarget
@@ -654,7 +654,7 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | LearnSkillOverlay | BlacksmithOverlay | TrialPartyOverlay | SpellLearnedPopup | None
+            | LearnSkillOverlay | BlacksmithOverlay | RecoverPartyOverlay | TrialPartyOverlay | SpellLearnedPopup | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -1515,6 +1515,8 @@ class Game:
             battle_scene.release_palette_variants()
         if result is BattleResult.VICTORY:
             self.save_data.battle_count += 1
+        if result is not BattleResult.DEFEAT and getattr(self, "party", ()):
+            self._promote_first_recoverable_member()
         simulation = getattr(self, "debug_dungeon_scene", None)
         if simulation is not None:
             simulation.party = self.party
@@ -1543,6 +1545,7 @@ class Game:
         if result is BattleResult.DEFEAT:
             for member in self.party:
                 member.fully_recover()
+            self._promote_first_recoverable_member()
             destination = self.encounter_system.defeat_return(
                 self.current_map,
                 self.field.position,
@@ -1567,8 +1570,6 @@ class Game:
                 )
                 self._reset_field_actors()
                 self._refresh_site_name_label(force=True)
-        if getattr(self, "party", ()):
-            self._promote_first_recoverable_member()
         self.battle_scene = None
         if getattr(self, "field_fade_active", False):
             self._sync_field_fade_palette()
@@ -3908,6 +3909,9 @@ class Game:
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
+            if isinstance(effect, RecoverPartyChoiceEffect):
+                self.event_message = RecoverPartyOverlay(fonts=self.fonts)
+                return
             if isinstance(effect, TrialPartyChoiceEffect):
                 self.event_message = TrialPartyOverlay(
                     fixed_members=effect.fixed_members, candidates=effect.candidates,
@@ -4081,7 +4085,7 @@ class Game:
                 return
             if isinstance(effect, (
                 JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect, LearnSkillChoiceEffect,
-                TrialPartyChoiceEffect,
+                RecoverPartyChoiceEffect, TrialPartyChoiceEffect,
             )):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
@@ -4101,6 +4105,11 @@ class Game:
                     if accepted is None:
                         return
                     runner.complete_leave_choice(effect, accepted=accepted)
+                elif isinstance(effect, RecoverPartyChoiceEffect) and isinstance(overlay, RecoverPartyOverlay):
+                    accepted = overlay.update(input_state)
+                    if accepted is None:
+                        return
+                    runner.complete_recover_party_choice(effect, accepted=accepted)
                 elif isinstance(effect, LearnSkillChoiceEffect) and isinstance(overlay, LearnSkillOverlay):
                     selection = overlay.update(input_state)
                     if selection is None:

@@ -43,7 +43,7 @@
                 "flag_id": "fairy_village.event_2"
               },
               {
-                "type": "flag_not_set",
+                "type": "flag_set",
                 "flag_id": "hydra_cave.event_3"
               }
             ]
@@ -550,6 +550,10 @@
           {
             "type": "flag_not_set",
             "flag_id": "fairy_village.event_3"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "hydra_cave.event_3"
           }
         ]
       }
@@ -2830,6 +2834,10 @@
           "command": "set_hideout_eligibility",
           "character_key": "Ragna",
           "eligible": false
+        },
+        {
+          "command": "set_monster_level",
+          "level": 8
         }
       ]
     },
