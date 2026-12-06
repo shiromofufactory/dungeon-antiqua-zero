@@ -167,7 +167,9 @@ class MonsterDrainTest(unittest.TestCase):
                             scene._update_monster_charge()
                             scene._update_monster_charge()
                         else:
-                            target = replace(actor, state=replace(actor.state, hp=20))
+                            target = replace(
+                                actor, state=replace(actor.state, hp=20), resistances=frozenset(),
+                            )
                             scene.monsters = (actor, target)
                             scene._monster_draw_x = Mock(return_value=4)
                             scene._begin_confused_monster_action(actor)
@@ -239,6 +241,25 @@ class MonsterDrainTest(unittest.TestCase):
         self.assertEqual(presentation.amount, min(scene.monster_attack_damage,
                                                 actor.state.max_hp - 1))
 
+    def test_lesser_vampire_cannot_drain_a_dark_resistant_coverer(self):
+        scene, actor = self.scene(monster_key="Lesser Vampire")
+        scene._covering_member_index.return_value = 1
+        protected, target = scene.party
+        target.equipment = target.equipment.replaced({
+            EquipmentSlot.BODY: load_mock_items()["ELVEN LEATHER"],
+        })
+        protected_hp, target_hp = protected.hp, target.hp
+
+        sound = self.begin(scene, actor)
+        scene._finish_monster_attack()
+
+        self.assertEqual(protected.hp, protected_hp)
+        self.assertLess(target.hp, target_hp)
+        self.assertEqual(actor.state.hp, 1)
+        self.assertIsNone(getattr(scene, "monster_drain_presentation", None))
+        self.assertEqual(scene.healing_popups, [])
+        sound.assert_called_once_with(BATTLE_HIT_SE_ID)
+
     def test_lethal_attack_recovers_resolved_damage_without_target_hp_cap(self):
         scene, actor = self.scene()
         scene.party[0].hp = 1
@@ -303,22 +324,24 @@ class MonsterDrainTest(unittest.TestCase):
             scene._update_monster_charge()
         self.assertEqual(actor.state.hp, recovered_hp)
 
-    def test_confused_monster_drains_from_another_monster(self):
-        scene, actor = self.scene()
-        target = replace(actor, state=replace(actor.state, hp=1))
-        scene.monsters = (actor, target)
-        scene._monster_draw_x = Mock(return_value=4)
-        with patch("scenes.battle.random.randint", return_value=0), \
-             patch("scenes.battle.random.choice", return_value=1):
-            scene._begin_confused_monster_action(actor)
-        presentation = scene.action_presentation
-        with patch("scenes.battle.play_se") as sound:
-            scene._apply_action_results(presentation)
-            scene._apply_action_results(presentation)
-        sound.assert_called_once_with(BATTLE_DRAIN_SE_ID)
-        self.assertEqual(target.state.hp, 0)
-        damage = presentation.monster_physical_results[0].damage
-        self.assertEqual(actor.state.hp, min(actor.state.max_hp, 1 + damage))
+    def test_confused_monster_drains_from_another_monster_without_dark_resistance(self):
+        for resistances in (frozenset(), frozenset({ResistanceType.DARK})):
+            with self.subTest(resistances=resistances):
+                scene, actor = self.scene()
+                target = replace(actor, state=replace(actor.state, hp=1), resistances=resistances)
+                scene.monsters = (actor, target)
+                scene._monster_draw_x = Mock(return_value=4)
+                with patch("scenes.battle.random.randint", return_value=0), \
+                     patch("scenes.battle.random.choice", return_value=1):
+                    scene._begin_confused_monster_action(actor)
+                presentation = scene.action_presentation
+                with patch("scenes.battle.play_se") as sound:
+                    scene._apply_action_results(presentation)
+                    scene._apply_action_results(presentation)
+                sound.assert_called_once_with(BATTLE_HIT_SE_ID if resistances else BATTLE_DRAIN_SE_ID)
+                self.assertEqual(target.state.hp, 0)
+                damage = presentation.monster_physical_results[0].damage
+                self.assertEqual(actor.state.hp, 1 if resistances else min(actor.state.max_hp, 1 + damage))
 
     def test_sheet_effect_codes_apply_poison_and_confusion_after_an_attack(self):
         scene, _ = self.scene()
@@ -399,17 +422,21 @@ class DrainForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[0].hp, member.hp)
         self.assertEqual(forecast.actors[5].hp, enemy.hp)
 
-    def test_forecast_recovers_for_attack_charge_and_confusion(self):
+    def test_forecast_applies_drain_rules_for_attack_charge_and_confusion(self):
         for mode in ("attack", "charge", "confused"):
-            for hp, defense in ((1, 0), (119, 0), (120, 0), (1, 100)):
-                with self.subTest(mode=mode, hp=hp, defense=defense):
+            for hp, defense, resistant in (
+                (1, 0, False), (119, 0, False), (120, 0, False), (1, 100, False), (1, 0, True),
+            ):
+                with self.subTest(mode=mode, hp=hp, defense=defense, resistant=resistant):
                     enemy = self.enemy(hp=hp,
                         additional_effects=(AdditionalEffect.DRAIN, AdditionalEffect.POISON),
                         special_actions=(MonsterSpecialAction.CHARGE,)
                         if mode == "charge" else ())
+                    resistances = frozenset({ResistanceType.DARK}) if resistant else frozenset()
                     member = replace(self.specs[0], hp=1000, max_hp=1000,
-                                     defense=defense, resistances=frozenset((ResistanceType.DARK,)))
-                    other = self.enemy(6, hp=1000, max_hp=1000, defense=defense)
+                                     defense=defense, resistances=resistances)
+                    other = self.enemy(6, hp=1000, max_hp=1000, defense=defense,
+                                       resistances=resistances)
                     forecast = BattleForecast(self.snapshot(member, enemy, other), 0)
                     forecast.roll = Mock(side_effect=lambda _actor, _target, purpose:
                         0.99 if mode == "charge" and purpose == 0 else 0.0)
@@ -426,7 +453,7 @@ class DrainForecastTest(AutoBattleFixtures, unittest.TestCase):
                         forecast.enemy_turn(actor)
                     damage = 1000 - target.hp
                     self.assertEqual(damage, expected)
-                    self.assertEqual(actor.hp, min(120, hp + damage))
+                    self.assertEqual(actor.hp, hp if resistant else min(120, hp + damage))
                     self.assertTrue(target.poisoned)
                     if defense == 0:
                         self.assertGreater(damage, 0)

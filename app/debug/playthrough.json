@@ -1295,7 +1295,7 @@
             },
             {
               "command": "give_item",
-              "item_key": "SLEEP BLADE",
+              "item_key": "MACE of SNAKE",
               "quantity": 1,
               "show_message": true
             }

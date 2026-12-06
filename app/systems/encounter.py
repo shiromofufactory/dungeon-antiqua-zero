@@ -238,6 +238,24 @@ class EncounterSystem:
                 current_level = max(1, current_level - 1)
 
         selected_monsters.sort(key=lambda monster: _TRIBE_PLACEMENT_PRIORITY[monster.tribe])
+        indexes_by_group: dict[MonsterTribe, list[int]] = {}
+        for index, monster in enumerate(selected_monsters):
+            # Goblins and animals share placement indexes so goblins can take the earlier ones.
+            group = (
+                MonsterTribe.GOBLIN
+                if monster.tribe is MonsterTribe.ANIMAL
+                else monster.tribe
+            )
+            indexes_by_group.setdefault(group, []).append(index)
+        for indexes in indexes_by_group.values():
+            group_monsters = sorted(
+                (selected_monsters[index] for index in indexes),
+                key=lambda monster: (monster.tribe is MonsterTribe.GOBLIN, monster.level),
+                reverse=True,
+            )
+            for index, monster in zip(indexes, group_monsters):
+                selected_monsters[index] = monster
+
         placed_indexes = monster_layout(selected_monsters).monster_indexes
         if not placed_indexes:
             raise EncounterGenerationError("no enemy image fits the battle screen")
@@ -284,10 +302,13 @@ class EncounterSystem:
 
             has_fire_weakness = ResistanceType.FIRE in monster.weaknesses
             has_freeze_weakness = ResistanceType.FREEZE in monster.weaknesses
-            if settings.polarity == "yang" and has_fire_weakness:
+            if settings.polarity == "yang" and (
+                has_fire_weakness or ResistanceType.FREEZE in monster.resistances
+            ):
                 continue
             if settings.polarity == "yin" and (
                 has_freeze_weakness
+                or ResistanceType.FIRE in monster.resistances
                 or MonsterSpecialAction.FIRE_BREATH in monster.special_actions
             ):
                 continue

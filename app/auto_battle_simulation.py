@@ -62,6 +62,7 @@ if __package__:
         iai_attack_power,
         inner_steel_attack,
         physical_weapon_is_effective,
+        resists_hp_drain,
         resolve_monster_attack_effects,
         resolve_physical_additional_effect,
         resolve_physical_attack,
@@ -160,6 +161,7 @@ else:
         iai_attack_power,
         inner_steel_attack,
         physical_weapon_is_effective,
+        resists_hp_drain,
         resolve_monster_attack_effects,
         resolve_physical_additional_effect,
         resolve_physical_attack,
@@ -2253,6 +2255,7 @@ class BattleForecast:
         if (
             not constricting and not result.tribe_resisted
             and AdditionalEffect.DRAIN in actor.spec.additional_effects
+            and not resists_hp_drain(target.spec.resistances)
         ):
             actor.drain(result.damage)
         was_actionable = target.actionable

@@ -74,12 +74,18 @@ def drain_healing_amount(*, damage: int, hp: int, max_hp: int) -> int:
     return min(damage, max_hp - hp) if hp > 0 else 0
 
 
+def resists_hp_drain(target_resistances: Collection[ResistanceType]) -> bool:
+    """Dark resistance blocks HP drain from physical attacks."""
+
+    return ResistanceType.DARK in target_resistances
+
+
 def weapon_can_drain(
     effect: AdditionalEffect | None, target_resistances: Collection[ResistanceType],
 ) -> bool:
-    """Dark resistance blocks a weapon's HP drain on a successful hit."""
+    """Check whether a weapon can drain HP from the target on a hit."""
 
-    return effect is AdditionalEffect.DRAIN and ResistanceType.DARK not in target_resistances
+    return effect is AdditionalEffect.DRAIN and not resists_hp_drain(target_resistances)
 
 
 def weapon_extra_resistance(effect: AdditionalEffect | None) -> ResistanceType | None:
@@ -560,6 +566,7 @@ __all__ = [
     "iai_attack_power",
     "member_physical_attack",
     "physical_weapon_is_effective",
+    "resists_hp_drain",
     "resolve_physical_additional_effect",
     "resolve_physical_attack",
     "weapon_attribute_revealed_on_confirm",

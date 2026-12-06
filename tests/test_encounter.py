@@ -570,6 +570,10 @@ class EncounterSystemTest(unittest.TestCase):
                 ("GIANT", "GOBLIN", "DEMON", "UNDEAD", "ANIMATED"),
                 ("DEMON", "ANIMATED", "GIANT", "GOBLIN", "UNDEAD"),
             ),
+            (
+                ("ANIMAL", "GIANT", "ANIMATED", "UNDEAD", "GOBLIN"),
+                ("ANIMATED", "GOBLIN", "GIANT", "UNDEAD", "ANIMAL"),
+            ),
         )
         for draw_order, expected_order in cases:
             with self.subTest(draw_order=draw_order):
@@ -585,6 +589,28 @@ class EncounterSystemTest(unittest.TestCase):
                 )
 
                 self.assertEqual(formation.monster_keys, expected_order)
+
+    def test_formation_places_higher_level_monsters_earlier_within_their_tribe(self) -> None:
+        random_source = ScriptedRandom(
+            randrange_values=(0, 1, 0, 1, 0, 1, 0),
+            randint_values=(1, 1, 1, 1, 1, 1, 1, 5),
+        )
+        system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+
+        formation = system.generate_formation(
+            (
+                monster("Animal", tribe="ANIMAL", lv=6, early_appear=1),
+                monster("Goblin Knight", tribe="GOBLIN", lv=5),
+                monster("Other Goblin", tribe="GOBLIN", lv=5),
+                monster("Goblin Lord", tribe="GOBLIN", lv=6, early_appear=1),
+            ),
+            encounter_settings(monster_level=5), monster_level=5, living_member_count=3,
+        )
+
+        self.assertEqual(
+            formation.monster_keys,
+            ("Goblin Lord", "Goblin Knight", "Other Goblin", "Animal"),
+        )
 
     def test_tribe_priority_applies_before_trimming_a_large_square_formation(self) -> None:
         random_source = ScriptedRandom(
@@ -810,12 +836,14 @@ class EncounterSystemTest(unittest.TestCase):
             ("Level 3", "Early Large Animal"),
         )
 
-    def test_polarity_filters_weaknesses_and_fire_breath(self) -> None:
+    def test_polarity_filters_weaknesses_resistances_and_fire_breath(self) -> None:
         monsters = (
             monster("Plain"),
             monster("Fire Weak", weakness="炎"),
             monster("Freeze Weak", weakness="冷"),
             monster("Fire Breath", special="逃炎"),
+            monster("Freeze Resistant", tolerance="冷毒"),
+            monster("Fire Resistant", tolerance="眠炎"),
         )
         system = EncounterSystem()
 
@@ -837,15 +865,27 @@ class EncounterSystemTest(unittest.TestCase):
 
         self.assertEqual(
             tuple((item.key, weight) for item, weight in yang),
-            (("Plain", 2), ("Freeze Weak", 2), ("Fire Breath", 2)),
+            (
+                ("Plain", 2),
+                ("Freeze Weak", 2),
+                ("Fire Breath", 2),
+                ("Fire Resistant", 2),
+            ),
         )
         self.assertEqual(
             tuple((item.key, weight) for item, weight in yin),
-            (("Plain", 2), ("Fire Weak", 2)),
+            (("Plain", 2), ("Fire Weak", 2), ("Freeze Resistant", 2)),
         )
         self.assertEqual(
             tuple((item.key, weight) for item, weight in neutral),
-            (("Plain", 2), ("Fire Weak", 1), ("Freeze Weak", 1), ("Fire Breath", 2)),
+            (
+                ("Plain", 2),
+                ("Fire Weak", 1),
+                ("Freeze Weak", 1),
+                ("Fire Breath", 2),
+                ("Freeze Resistant", 2),
+                ("Fire Resistant", 2),
+            ),
         )
 
     def test_rejects_settings_with_no_eligible_first_group(self) -> None:

@@ -124,6 +124,7 @@ from battle_physical import (
     inner_steel_attack,
     member_physical_attack,
     physical_weapon_is_effective,
+    resists_hp_drain,
     resolve_monster_attack_effects,
     resolve_physical_additional_effect,
     resolve_physical_attack,
@@ -10183,7 +10184,8 @@ class BattleScene:
                     additional_effects=effects,
                     drain_actor_index=(
                         actor_index if AdditionalEffect.DRAIN in actor.additional_effects
-                        and result.damage > 0 else None
+                        and result.damage > 0 and not resists_hp_drain(target.resistances)
+                        else None
                     ),
                     is_critical=result.critical,
                 ),
@@ -11294,7 +11296,9 @@ class BattleScene:
                 additional_effects=effects,
                 drain_actor_index=(
                     actor_index if AdditionalEffect.DRAIN in actor.additional_effects
-                    and not result.tribe_resisted and result.damage > 0 else None
+                    and not result.tribe_resisted and result.damage > 0
+                    and not resists_hp_drain(self.party[index].resistances)
+                    else None
                 ),
                 is_critical=result.critical,
                 tribe_resisted=result.tribe_resisted,
@@ -12266,6 +12270,7 @@ class BattleScene:
             if (
                 not constricting and not tribe_resisted
                 and AdditionalEffect.DRAIN in actor.additional_effects
+                and not resists_hp_drain(self.party[target_index].resistances)
             ):
                 x, y = self._party_effect_position(target_index)
                 if self._begin_monster_drain(
@@ -12328,6 +12333,7 @@ class BattleScene:
             draining=(
                 AdditionalEffect.DRAIN in actor.additional_effects
                 and not tribe_resisted
+                and not resists_hp_drain(self.party[target_index].resistances)
             ),
             tribe_resisted=tribe_resisted,
             is_hit=result.hit,
