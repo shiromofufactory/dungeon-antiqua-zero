@@ -623,10 +623,46 @@ class MonsterDoubleAttackTest(unittest.TestCase):
         scene._resolve_monster_attack_additional_effects = Mock(return_value=())
         return scene
 
-    def test_second_attack_starts_after_fourteen_frames_during_rear_promotion(self):
+    def test_last_front_members_death_ends_double_attack_before_rear_promotion(self):
+        for ranged in (False, True):
+            with self.subTest(ranged=ranged):
+                scene = self._make_scene((
+                    SimpleNamespace(hp=1, is_front_row=True),
+                    SimpleNamespace(hp=30, is_front_row=False),
+                ))
+                if ranged:
+                    scene.monsters[0].special_actions += (MonsterSpecialAction.RANGED_ATTACK,)
+                scene._resolve_monster_attack = Mock(
+                    return_value=(0, SimpleNamespace(hit=True, damage=1)),
+                )
+
+                with patch("scenes.battle.play_se"):
+                    scene._update_monster_action()
+                    for _ in range(MONSTER_DAMAGE_FRAME_COUNT - 1):
+                        scene._update_monster_action()
+                    self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
+                    self.assertEqual(scene.monster_attack_target_index, 0)
+                    self.assertFalse(scene._party_member_is_front_row(1))
+                    scene._start_timeline_animation.assert_not_called()
+                    scene._update_monster_action()
+
+                self.assertIsNone(scene.monster_attack_target_index)
+                self.assertIs(scene.phase, BattlePhase.FORMATION)
+                self.assertEqual(scene.formation_actor_indexes, (1,))
+                self.assertTrue(scene._party_member_is_front_row(1))
+                scene._start_timeline_animation.assert_not_called()
+                for _ in range(FORMATION_MOVE_FRAME_COUNT):
+                    scene._update_formation_animation()
+
+                self.assertEqual(scene.party[0].hp, 0)
+                self.assertEqual(scene.party[1].hp, 30)
+                scene._resolve_monster_attack.assert_called_once()
+                scene._start_timeline_animation.assert_called_once_with()
+
+    def test_second_attack_starts_after_fourteen_frames_if_another_front_member_survives(self):
         scene = self._make_scene((
             SimpleNamespace(hp=1, is_front_row=True),
-            SimpleNamespace(hp=30, is_front_row=False),
+            SimpleNamespace(hp=30, is_front_row=True),
         ))
         scene._resolve_monster_attack = Mock(side_effect=(
             (0, SimpleNamespace(hit=True, damage=1)),
@@ -644,24 +680,19 @@ class MonsterDoubleAttackTest(unittest.TestCase):
             self.assertEqual(scene.monster_attack_target_index, 1)
             self.assertEqual(scene.monster_attack_animation_frame, 0)
             self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
-            self.assertEqual(scene.formation_actor_indexes, (1,))
             with patch.object(scene, "_draw_monster_attack_popup") as draw_popup:
                 scene._draw_monster_attack_result()
             self.assertEqual(draw_popup.call_count, 2)
             self.assertEqual(draw_popup.call_args_list[0].args[1:], (1, 14))
             self.assertEqual(draw_popup.call_args_list[1].args[1:], (7, 0))
-            for _ in range(FORMATION_MOVE_FRAME_COUNT):
-                scene._update_monster_action()
-            self.assertEqual(scene.formation_actor_indexes, ())
-            self.assertEqual(scene.monster_attack_animation_frame, FORMATION_MOVE_FRAME_COUNT)
-            for _ in range(MONSTER_DAMAGE_FRAME_COUNT - FORMATION_MOVE_FRAME_COUNT - 1):
+            for _ in range(MONSTER_DAMAGE_FRAME_COUNT - 1):
                 scene._update_monster_action()
             scene._start_timeline_animation.assert_not_called()
             scene._update_monster_action()
 
         self.assertEqual(
             [call.args[1] for call in scene._resolve_monster_attack.call_args_list],
-            [(0,), (1,)],
+            [(0, 1), (1,)],
         )
         self.assertEqual(scene.party[1].hp, 23)
         scene._select_monster_action.assert_called_once_with(scene.monsters[0])

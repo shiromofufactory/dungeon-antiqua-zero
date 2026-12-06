@@ -515,34 +515,40 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertTrue(overlay.show_proficiency_gains)
         self.assertTrue(overlay.update(confirm))
 
-    def test_level_nine_growth_appends_only_the_unsealed_ultimate_spell(self) -> None:
-        party = create_fixture_party(
-            load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion"),
-            internal_level=50,
+    def test_growth_notifies_level_spells_and_any_unsealed_ultimate(self) -> None:
+        spells = load_mock_spells()
+        cases = (
+            ("Fiora", ProficiencyKind.MYSTIC, 7, (), ("TELEPORT",)),
+            ("Fiora", ProficiencyKind.MYSTIC, 8, {"REVIVE2"}, ("FREEZE2",)),
+            ("Fiora", ProficiencyKind.MYSTIC, 8, {"DISTORTION"}, ("FREEZE2", "DISTORTION")),
+            ("Cerion", ProficiencyKind.SACRED, 8, {"DISTORTION"}, ("PUNISH",)),
+            ("Cerion", ProficiencyKind.SACRED, 8, {"REVIVE2"}, ("PUNISH", "REVIVE2")),
         )
-        cerion = party[1]
-        sacred = cerion.proficiency(ProficiencyKind.SACRED)
-        sacred.level, sacred.progress = 8, 99
-        progression = BattleProgression((EnemyProgressionData(20, 0, 1, 0),))
-        progression.record_spell_use(cerion, ProficiencyKind.SACRED, (20,), mp_spent=3)
-        save_data = SaveData(experience=required_experience_for_level(cerion.internal_level))
-        growth = progression.settle(save_data, party)
-        self.assertEqual(sacred.level, 9)
-        for event_spell_keys, expected in (
-            ({"TELEPORT"}, ("PUNISH",)),
-            ({"REVIVE2"}, ("PUNISH", "REVIVE2")),
-        ):
-            with self.subTest(event_spell_keys=event_spell_keys):
+        for member_key, kind, before_level, event_spell_keys, expected in cases:
+            with self.subTest(member=member_key, before_level=before_level, keys=event_spell_keys):
+                party = create_fixture_party(
+                    load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion"),
+                    internal_level=50,
+                )
+                member = next(member for member in party if member.definition.key == member_key)
+                if member_key == "Fiora" and before_level == 8:
+                    member.awaken()
+                proficiency = member.proficiency(kind)
+                proficiency.level, proficiency.progress = before_level, 99
+                progression = BattleProgression((EnemyProgressionData(20, 0, 1, 0),))
+                progression.record_spell_use(member, kind, (20,), mp_spent=3)
+                save_data = SaveData(experience=required_experience_for_level(member.internal_level))
+                growth = progression.settle(save_data, party)
+                self.assertEqual(proficiency.level, before_level + 1)
                 overlay = BattleResultOverlay(
                     party=party, growth=growth, settings=Settings(), fonts=FontResources(),
                     character_sprites=object(), palette_shifter=self.palette_shifter,
-                    spells=tuple(load_mock_spells().values()), event_spell_keys=event_spell_keys,
+                    spells=tuple(spells.values()), event_spell_keys=event_spell_keys,
                     texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
                 )
                 self.assertEqual(
-                    [(member.definition.key, spell.key)
-                     for member, spell in overlay.spell_learned_popup.notices],
-                    [("Cerion", key) for key in expected],
+                    overlay.spell_learned_popup.notices,
+                    tuple((member, spells[key]) for key in expected),
                 )
 
     def test_marks_level_and_max_hp_growth_with_positive_color(self) -> None:

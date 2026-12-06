@@ -40,20 +40,20 @@
     "description_en": ["Damage to all enemies", "($INTENSITY$x) effective:%FLY%"]
   },
   {
-    "name_en": "FREEZE2", "name_ja": "フリーズ2", "type": "mystic", "lv": 8, "mp": 8, "on_camp": 0, "on_battle": 1,
+    "name_en": "TELEPORT", "name_ja": "テレポート", "type": "mystic", "lv": 8, "mp": 0, "on_camp": 1, "on_battle": 1,
+    "to_enemy": 0, "to_all": 1, "attr": "", "race": "", "action": "TELEPORT", "intensity": 0, "rate": 0,
+    "description_ja": ["いったことがある", "まほうじんまで ひとっとび"], "description_en": []
+  },
+  {
+    "name_en": "FREEZE2", "name_ja": "フリーズ2", "type": "mystic", "lv": 9, "mp": 8, "on_camp": 0, "on_battle": 1,
     "to_enemy": 1, "to_all": 1, "attr": "冷", "race": "", "action": "DAMAGE", "intensity": 45, "rate": 0,
     "description_ja": ["てきすべてに%FREEZE%れいきぞくせいの", "ダメージ（ばいりつ：$INTENSITY$）"],
     "description_en": ["Deals %FREEZE% damage", "to all enemies($INTENSITY$x)"]
   },
   {
-    "name_en": "DISTORTION", "name_ja": "ディストーション", "type": "mystic", "lv": 9, "mp": 8, "on_camp": 0, "on_battle": 1,
+    "name_en": "DISTORTION", "name_ja": "ディストーション", "type": "mystic", "lv": 0, "mp": 8, "on_camp": 0, "on_battle": 1,
     "to_enemy": 1, "to_all": 0, "attr": "死", "race": "", "action": "DAMAGE", "intensity": 120, "rate": 6,
     "description_ja": ["てき１たいを %DEATH%そくしさせる", "または ダメージ（x$INTENSITY$）"], "description_en": []
-  },
-  {
-    "name_en": "TELEPORT", "name_ja": "テレポート", "type": "mystic", "lv": 0, "mp": 0, "on_camp": 1, "on_battle": 1,
-    "to_enemy": 0, "to_all": 1, "attr": "", "race": "", "action": "TELEPORT", "intensity": 0, "rate": 0,
-    "description_ja": ["いったことがある", "まほうじんまで ひとっとび"], "description_en": []
   },
   {
     "name_en": "HEALING1", "name_ja": "ヒーリング1", "type": "sacred", "lv": 1, "mp": 3, "on_camp": 1, "on_battle": 1,

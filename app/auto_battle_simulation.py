@@ -2091,10 +2091,14 @@ class BattleForecast:
                 allow_counter=normal_attack and not self.surprise,
             )
             if normal_attack and MonsterSpecialAction.DOUBLE_ATTACK in actor.spec.special_actions:
-                self.normalize()
-                targets = self._enemy_attack_targets(actor, self.allies())
-                if targets and not self.party_defeated:
-                    self.enemy_attack(actor, targets, roll_offset=5)
+                front_line_defeated = any(ally.front for ally in allies) and not any(
+                    ally.front and ally.is_alive for ally in allies
+                )
+                if not front_line_defeated:
+                    self.normalize()
+                    targets = self._enemy_attack_targets(actor, self.allies())
+                    if targets and not self.party_defeated:
+                        self.enemy_attack(actor, targets, roll_offset=5)
             if countering_member is not None and countering_member.actionable:
                 self._physical_target(
                     countering_member, actor,

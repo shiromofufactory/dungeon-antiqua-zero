@@ -12512,15 +12512,25 @@ class BattleScene:
         ):
             self.monster_attack_damage_applied = True
             return
+        target_defeated = self._member_is_dead(self.party[target_index])
         self.monster_previous_attack_popup = None
         if double_attack_pending:
-            if self._party_is_defeated():
+            front_line_defeated = (
+                target_defeated
+                and self._party_member_is_front_row(target_index)
+                and not any(
+                    self._party_member_is_front_row(index)
+                    for index in self._active_party_indexes()
+                )
+            )
+            if front_line_defeated or self._party_is_defeated():
                 if (
                     self.monster_attack_animation_frame
                     < self._monster_attack_animation_frame_count()
                 ):
                     self.monster_attack_damage_applied = True
                     return
+                double_attack_pending = False
             elif (position := self._party_draw_position(target_index)) is not None:
                 self.monster_previous_attack_popup = BattleMonsterAttackPopup(
                     target_index, damage, self.monster_attack_critical,
@@ -12556,7 +12566,7 @@ class BattleScene:
             else:
                 self._complete_current_turn()
             return
-        if self._member_is_dead(self.party[target_index]):
+        if target_defeated:
             self.defending_party_indexes.discard(target_index)
             getattr(self, "cover_target_by_party_index", {}).pop(
                 target_index,

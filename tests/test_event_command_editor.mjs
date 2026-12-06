@@ -52,23 +52,23 @@ function editor(isPlaythrough = false) {
 
 test('reserved flags can be selected for set_flag and conditions', () => {
   const { state, context } = editor();
-  const flagId = 'progress.teleport_unsealed';
+  const flagId = 'progress.mystic_ultimate_unsealed';
   state.reservedFlags = [{ flag_id: flagId, note: 'テレポートを解放' }];
   assert.equal(context.defaultCommand('set_flag').flag_id, 'story.done');
   assert.match(
     context.renderCommand({command: 'set_flag', flag_id: flagId}, '0'),
-    /value="progress.teleport_unsealed" selected>.*予約済み/,
+    /value="progress.mystic_ultimate_unsealed" selected>.*予約済み/,
   );
   assert.match(
     context.renderCondition({type: 'flag_set', flag_id: flagId}, '0', ''),
-    /value="progress.teleport_unsealed" selected>.*予約済み/,
+    /value="progress.mystic_ultimate_unsealed" selected>.*予約済み/,
   );
 });
 
 test('both event editors can select, edit and undo a clear flag command', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers, state } = editor(isPlaythrough);
-    const flagId = 'progress.teleport_unsealed';
+    const flagId = 'progress.mystic_ultimate_unsealed';
     state.reservedFlags = [
       {flag_id: 'progress.fiora_awakened', clearable: false},
       {flag_id: flagId, note: 'テレポートを解放', clearable: true},
@@ -82,7 +82,7 @@ test('both event editors can select, edit and undo a clear flag command', () => 
     const html = context.renderCommand(savedCommand(), '0', '', 0);
     assert.match(html, /value="clear_flag" selected>フラグを消す/);
     assert.match(html, /data-command-field="flag_id"/);
-    assert.match(html, /value="progress.teleport_unsealed".*予約済み/);
+    assert.match(html, /value="progress.mystic_ultimate_unsealed".*予約済み/);
     assert.doesNotMatch(html, /progress\.fiora_awakened/);
     change({commandPath: '0', commandField: 'flag_id'}, flagId);
     assert.deepEqual(savedCommand(), {command: 'clear_flag', flag_id: flagId});

@@ -581,14 +581,12 @@ class SpellMenuTest(unittest.TestCase):
         target = TeleportTarget("sample_town", "サンプルの町")
         mock = SpellMenuHarness(
             member_index=0,
-            event_spell_keys={"TELEPORT"},
             teleport_targets=(target,),
             on_field_teleport=teleport,
         )
         spell = mock.spells["TELEPORT"]
-        mock.member.awaken()
         proficiency = mock.member.proficiency(ProficiencyKind.MYSTIC)
-        proficiency.level = 9
+        proficiency.level = 8
         mock._build_windows()
         initial_mp = mock.member.mp
         initial_progress = proficiency.progress
@@ -609,12 +607,10 @@ class SpellMenuTest(unittest.TestCase):
 
     def test_canceling_teleport_destination_returns_to_spell_selection(self) -> None:
         mock = SpellMenuHarness(
-            event_spell_keys={"TELEPORT"},
             teleport_targets=(TeleportTarget("sample_town", "サンプルの町"),),
             on_field_teleport=Mock(return_value=True),
         )
-        mock.member.awaken()
-        mock.member.proficiency(ProficiencyKind.MYSTIC).level = 9
+        mock.member.proficiency(ProficiencyKind.MYSTIC).level = 8
         mock._build_windows()
         mock.update(InputState(confirm=InputButton(True, True)))
         mock.spell_cursor.select_key("TELEPORT")
@@ -801,19 +797,28 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(mock.spell_cursor.draw.call_count, 2)
         mock.member_cursor.draw.assert_called_once_with()
 
-    def test_teleport_appears_in_event_row_with_matching_flag_and_level(self) -> None:
-        for keys, level in (((), 9), ({"TELEPORT"}, 8), ({"TELEPORT"}, 9)):
+    def test_mystic_spells_appear_in_level_rows_and_the_unsealed_event_row(self) -> None:
+        rows = {"TELEPORT": 7, "FREEZE2": 8, "DISTORTION": 9}
+        cases = (
+            ((), 7, ()),
+            ((), 8, ("TELEPORT",)),
+            ({"DISTORTION"}, 8, ("TELEPORT",)),
+            ((), 9, ("TELEPORT", "FREEZE2")),
+            ({"DISTORTION"}, 9, ("TELEPORT", "FREEZE2", "DISTORTION")),
+        )
+        for keys, level, expected in cases:
             with self.subTest(keys=keys, level=level):
                 mock = SpellMenuHarness(event_spell_keys=keys)
-                mock.member.awaken()
+                if level == 9:
+                    mock.member.awaken()
                 mock.member.proficiency(ProficiencyKind.MYSTIC).level = level
                 mock._build_windows()
-                positions = [
-                    (target.x, target.y) for target in mock.spell_cursor.targets
-                    if target.key == "TELEPORT"
-                ]
-                expected = [(SPELL_CURSOR_X[0], SPELL_FIRST_Y + 9 * SPELL_ROW_HEIGHT)]
-                self.assertEqual(positions, expected if keys and level == 9 else [])
+                self.assertEqual(
+                    {target.key: (target.x, target.y) for target in mock.spell_cursor.targets
+                     if target.key in rows},
+                    {key: (SPELL_CURSOR_X[0], SPELL_FIRST_Y + rows[key] * SPELL_ROW_HEIGHT)
+                     for key in expected},
+                )
 
     def test_member_without_spell_aptitude_has_no_cursor_selection(self) -> None:
         mock = SpellMenuHarness(member_index=4)

@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 from PIL import Image
 
-from app.event_flags import TELEPORT_UNSEALED
+from app.event_flags import MYSTIC_ULTIMATE_UNSEALED
 from scripts.map_pipeline import initial_worldmap_tileset, load_map_source, save_tileset
 from tools.editor.server import create_server, make_handler
 from tools.event_editor.server import EventEditorApplication
@@ -197,7 +197,7 @@ class EditorServerTest(unittest.TestCase):
             "events": [{"id": "trial.intro", "name": "出発の案内", "commands": [
                 {"command": "message", "text_ja": ["出発します。"]},
                 {"command": "set_monster_level", "level": 4},
-                {"command": "clear_flag", "flag_id": TELEPORT_UNSEALED},
+                {"command": "clear_flag", "flag_id": MYSTIC_ULTIMATE_UNSEALED},
                 {"command": "force_field_move"},
             ]}],
             "menu": [{"id": "go", "type": "dungeon", "target_id": "trial",

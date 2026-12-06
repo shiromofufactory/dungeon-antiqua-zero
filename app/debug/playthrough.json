@@ -2593,7 +2593,7 @@
             "conditions": [
               {
                 "type": "flag_not_set",
-                "flag_id": "progress.teleport_unsealed"
+                "flag_id": "progress.mystic_ultimate_unsealed"
               },
               {
                 "type": "flag_set",
@@ -2622,7 +2622,7 @@
                 },
                 {
                   "command": "set_flag",
-                  "flag_id": "progress.teleport_unsealed"
+                  "flag_id": "progress.mystic_ultimate_unsealed"
                 },
                 {
                   "command": "message",

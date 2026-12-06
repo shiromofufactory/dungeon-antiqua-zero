@@ -230,7 +230,7 @@ npm run events-build
 | フラグID | 設定箇所 | 効果 |
 |---|---|---|
 | `progress.fiora_awakened` | 孤児院襲撃後のフィオラ覚醒イベント | フィオラの武器・呪文の通常適性を1から2に上げる。該当種別の成長上限は8-99から9-99になる |
-| `progress.teleport_unsealed` | 峠の道の理術封印解除イベント | テレポートを解放 |
+| `progress.mystic_ultimate_unsealed` | 峠の道の理術封印解除イベント | ディストーションを解放 |
 | `progress.revive2_unsealed` | 大雪原の聖術封印解除イベント | リヴァイヴ2を解放 |
 | `progress.abyss_nova_unsealed` | 漆黒の森の冥術封印解除イベント | アビスノヴァを解放 |
 | `progress.hideout_enabled` | シルヴァリアのアジト有効化イベント | ONにした時点の同行者を編成可能にし、以後の加入者も編成可能にする |

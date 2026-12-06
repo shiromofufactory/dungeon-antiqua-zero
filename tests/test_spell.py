@@ -12,8 +12,8 @@ from tests.game_data_fixtures import (
 )
 from event_flags import (
     ABYSS_NOVA_UNSEALED,
+    MYSTIC_ULTIMATE_UNSEALED,
     REVIVE2_UNSEALED,
-    TELEPORT_UNSEALED,
     unlocked_event_spell_keys,
 )
 from localization import Localizer
@@ -77,7 +77,7 @@ class SpellTest(unittest.TestCase):
         fiora, cerion, _alvan, _elika, ragna, _dain = self.party
         fiora.awaken()
         cases = (
-            (TELEPORT_UNSEALED, "TELEPORT", fiora, ragna),
+            (MYSTIC_ULTIMATE_UNSEALED, "DISTORTION", fiora, ragna),
             (REVIVE2_UNSEALED, "REVIVE2", cerion, fiora),
             (ABYSS_NOVA_UNSEALED, "ABYSS NOVA", fiora, ragna),
         )

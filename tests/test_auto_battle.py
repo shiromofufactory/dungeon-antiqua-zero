@@ -41,9 +41,9 @@ from battle_physical import member_physical_attack, resolve_physical_attack
 from battle_timeline import TimelineEntry, TimelineOrder, complete_timeline_action
 from event_flags import (
     ABYSS_NOVA_UNSEALED,
+    MYSTIC_ULTIMATE_UNSEALED,
     PARTY_MAGIC_BOOSTED,
     REVIVE2_UNSEALED,
-    TELEPORT_UNSEALED,
 )
 from item import AdditionalEffect, ItemSpecial
 from member import EquipmentSlot, ProficiencyKind
@@ -321,12 +321,37 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[0].hp, front.hp)
         self.assertEqual(forecast.actors[2].hp, hidden.hp)
 
-    def test_enemy_double_attack_forecast_retargets_after_front_member_dies(self):
-        front = replace(self.specs[0], hp=1)
+    def test_enemy_double_attack_forecast_ends_before_promoting_rear_member(self):
+        front = replace(self.specs[0], hp=1, front=True)
         rear = replace(self.specs[1], front=False)
+        for specials in (
+            (MonsterSpecialAction.DOUBLE_ATTACK,),
+            (MonsterSpecialAction.DOUBLE_ATTACK, MonsterSpecialAction.RANGED_ATTACK),
+        ):
+            with self.subTest(specials=specials):
+                enemy = self.enemy(attack=100, special_actions=specials)
+                forecast = BattleForecast(self.snapshot(enemy, front, rear, active=5), 0)
+                actor = forecast.actors[5]
+
+                with (
+                    patch("auto_battle_simulation.monster_action_candidates", return_value=(MonsterAction.ATTACK,)),
+                    patch.object(forecast, "roll", return_value=0.0),
+                    patch.object(forecast, "enemy_attack", wraps=forecast.enemy_attack) as attack,
+                ):
+                    forecast.enemy_turn(actor)
+
+                self.assertEqual(forecast.actors[0].hp, 0)
+                self.assertEqual(forecast.actors[1].hp, rear.hp)
+                self.assertTrue(forecast.actors[1].front)
+                attack.assert_called_once()
+                self.assertEqual(forecast.turns[5], 1)
+
+    def test_enemy_double_attack_forecast_retargets_remaining_front_member(self):
+        front = replace(self.specs[0], hp=1)
+        other_front = replace(self.specs[1], front=True)
         enemy = self.enemy(attack=100, special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,))
         forecast = BattleForecast(self.snapshot(
-            enemy, front, rear, active=5,
+            enemy, front, other_front, active=5,
         ), 0)
         actor = forecast.actors[5]
 
@@ -337,7 +362,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             forecast.enemy_turn(actor)
 
         self.assertEqual(forecast.actors[0].hp, 0)
-        self.assertLess(forecast.actors[1].hp, rear.hp)
+        self.assertLess(forecast.actors[1].hp, other_front.hp)
         roll.assert_any_call(actor, 0, 2)
         roll.assert_any_call(actor, 1, 7)
         self.assertEqual(forecast.turns[5], 1)
@@ -2700,7 +2725,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
 
         scene.party[0].awaken()
         for flag_id, spell_key, member_index, kind in (
-            (TELEPORT_UNSEALED, "TELEPORT", 0, ProficiencyKind.MYSTIC),
+            (MYSTIC_ULTIMATE_UNSEALED, "DISTORTION", 0, ProficiencyKind.MYSTIC),
             (ABYSS_NOVA_UNSEALED, "ABYSS NOVA", 0, ProficiencyKind.NETHER),
             (REVIVE2_UNSEALED, "REVIVE2", 1, ProficiencyKind.SACRED),
         ):
