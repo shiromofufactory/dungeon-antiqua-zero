@@ -63,7 +63,8 @@ class ChaosCaveNpcOverlay:
                 self.offers = equipment_offers(self.inventory.items, self.random)
                 if self.offers:
                     labels = tuple(item.localized_name(self.localizer) for item, _ in self.offers)
-                    self._show_choices((*labels, self.texts.text("settings.no", self.localizer)))
+                    decline_label = self.texts.text("chaos_cave.equipment_decline", self.localizer)
+                    self._show_choices((*labels, decline_label))
                 else:
                     lines += self.texts.lines("chaos_cave.no_equipment", self.localizer)
             elif self.npc is ChaosCaveNpc.ADVENTURERS:

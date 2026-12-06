@@ -1705,12 +1705,22 @@
       "name": "大雪原（東）走破",
       "commands": [
         {
-          "command": "set_flag",
-          "flag_id": "snowfield.event_1"
-        },
-        {
-          "command": "set_monster_level",
-          "level": 4
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "snowfield.event_1"
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "snowfield.event_1"
+            },
+            {
+              "command": "set_monster_level",
+              "level": 4
+            }
+          ],
+          "else": []
         }
       ]
     },
@@ -2372,14 +2382,24 @@
       "name": "試練の塔ワープポイント解放",
       "commands": [
         {
-          "command": "set_flag",
-          "flag_id": "tower_of_trial.event_1"
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "ワープポイントが開通しました"
-          ]
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "tower_of_trial.event_1"
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "tower_of_trial.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "ワープポイントが開通しました"
+              ]
+            }
+          ],
+          "else": []
         }
       ]
     },

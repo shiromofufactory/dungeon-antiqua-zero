@@ -293,7 +293,8 @@ class DebugDungeonSceneTest(unittest.TestCase):
             {"text_key": f"chaos_cave.{key}", "text_ja": label}
             for key, label in (
                 ("mantle_offer", "mantle_offer"), ("mantle_buy", "買う"), ("mantle_decline", "買わない"),
-                ("equipment_offer", "equipment_offer"), ("trade_complete", "trade_complete"),
+                ("equipment_offer", "equipment_offer"), ("equipment_decline", "なにも うらない"),
+                ("trade_complete", "trade_complete"),
                 ("insufficient_gold", "insufficient_gold"), ("no_equipment", "no_equipment"),
                 ("adventurers", "adventurers"), ("ghost", "ghost"),
             )
@@ -385,6 +386,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.acknowledge_chaos_message(scene)
         scene.progress.random.sample.assert_called_once_with([eligible], 1)
         scene.progress.random.randint.assert_called_once_with(80, 160)
+        self.assertEqual(scene.chaos_npc.choices.texts[-1].text, "なにも　うらない")
         self.acknowledge_chaos_message(scene)
         self.assertEqual(self.inventory.quantity(eligible), 0)
         self.assertEqual(self.inventory.quantity("POTION"), 1)
