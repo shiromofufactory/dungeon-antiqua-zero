@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from math import ceil, cos, hypot, pi
@@ -261,6 +261,7 @@ from ui import (
 )
 from item_detail import ItemDetailContext, item_detail_lines
 from ui.auto_battle import AutoBattleOverlay
+from ui.status_menu import FACES_IMAGE_ID, StatusMenuOverlay
 from ui.text_layout import right_aligned_grid_x
 from rendering.victory_pose import (
     VICTORY_MOTION_LIMIT,
@@ -353,7 +354,7 @@ ESCAPE_CHOICE_CURSOR_X = 2
 ESCAPE_YES_Y = 2
 ESCAPE_NO_Y = 5
 COMMAND_GUIDE_WINDOW_GRID = (0, 0, 34, 13)
-GLOBAL_COMMAND_WINDOW_GRID = (47, 0, 17, 16)
+GLOBAL_COMMAND_WINDOW_GRID = (34, 0, 30, 13)
 INPUT_GUIDE_WINDOW_GRID = (48, 56, 16, 4)
 ITEM_GUIDE_WINDOW_GRID = (0, 0, 34, 13)
 ITEM_WINDOW_GRID = (33, 0, 31, 13)
@@ -501,6 +502,7 @@ IDENTIFY_DETAIL_LARGE_WINDOW_GRID = (4, 0, 56)
 IDENTIFY_DETAIL_TEXT_X = 2
 IDENTIFY_DETAIL_FIRST_Y = 2
 IDENTIFY_DETAIL_ROW_HEIGHT = 3
+IDENTIFY_DETAIL_ROW_COUNT = 11
 IDENTIFY_DETAIL_SMALL_IMAGE_X = 96
 IDENTIFY_DETAIL_LARGE_IMAGE_X = 112
 IDENTIFY_DETAIL_IMAGE_Y = -2
@@ -792,9 +794,6 @@ FORMATION_COMMAND_GUIDE_TEXT_KEYS = {
 COMMAND_TEXT_X = (4, 18)
 COMMAND_CURSOR_X = (2, 16)
 COMMAND_ROW_Y = (2, 5, 8)
-GLOBAL_COMMAND_TEXT_X = 4
-GLOBAL_COMMAND_CURSOR_X = 2
-GLOBAL_COMMAND_ROW_Y = (2, 5, 8, 11)
 RecordValue = TypeVar("RecordValue")
 
 
@@ -841,6 +840,8 @@ class BattlePhase(StrEnum):
     INITIAL = "initial"
     COMMAND = "command"
     GLOBAL_COMMAND = "global_command"
+    INSPECT_TARGET = "inspect_target"
+    INSPECT_RESULT = "inspect_result"
     AUTO_THINKING = "auto_thinking"
     ITEM = "item"
     SPELL = "spell"
@@ -887,6 +888,8 @@ class BattleGlobalCommand(StrEnum):
     ESCAPE = "escape"
     AUTO = "auto"
     TACTICS = "tactics"
+    INSPECT = "inspect"
+    STATUS = "status"
 
 
 class TimelineAnimationPhase(StrEnum):
@@ -1990,7 +1993,7 @@ def identify_detail_texts(
     *,
     number: int,
     definition: MonsterDefinition,
-    revealed_fields: set[str],
+    revealed_fields: Collection[str],
     items: Mapping[str, Item],
     texts: TextCatalog,
     localizer: Localizer,
@@ -2013,17 +2016,10 @@ def identify_detail_texts(
     )
 
 
-def identify_detail_layout(
-    monster: BattleMonster,
-    line_count: int,
-) -> tuple[tuple[int, int, int, int], int]:
+def identify_detail_layout(monster: BattleMonster) -> tuple[tuple[int, int, int, int], int]:
     """Translate DA2's dynamic Identify window and image offset to ZERO's grid."""
 
-    if isinstance(line_count, bool) or not isinstance(line_count, int):
-        raise TypeError("line_count must be an integer")
-    if line_count <= 0:
-        raise ValueError("line_count must be positive")
-    content_rows = max(line_count - 1, monster.height // 16)
+    content_rows = max(IDENTIFY_DETAIL_ROW_COUNT - 1, monster.height // 16)
     x, y, width = (
         IDENTIFY_DETAIL_SMALL_WINDOW_GRID
         if monster.width <= 64
@@ -2290,6 +2286,7 @@ class BattleScene:
         self.background = resources.image(BACKGROUND_IMAGE_ID)
         self.monster_shadow = resources.image(MONSTER_SHADOW_IMAGE_ID)
         self.character_sprites = resources.image(CH_BATTLE_IMAGE_ID)
+        self.faces = resources.image(FACES_IMAGE_ID)
         self.attack_effect_image = resources.image(ATTACK_EFFECT_IMAGE_ID)
         self.attack_poses = attack_poses
         self.spell_effect_renderer = spell_effect_renderer
@@ -2674,6 +2671,7 @@ class BattleScene:
         self.identify_target_index: int | None = None
         self.identify_effect_elapsed_frame = 0
         self.identify_detail_window: Window | None = None
+        self.status_screen: StatusMenuOverlay | None = None
         self.identified_monster_indexes: set[int] = set()
         self.victory_returning_party_indexes: set[int] = set()
         self.victory_return_frame = 0
@@ -2862,6 +2860,13 @@ class BattleScene:
         self._update_inner_steel_palette()
 
     def _update_battle(self, input_state: InputState) -> None:
+        status_screen = getattr(self, "status_screen", None)
+        if status_screen is not None:
+            self.input_device = input_state.device
+            if status_screen.update(input_state):
+                self.status_screen = None
+                self.global_command_cursor.active = True
+            return
         auto_battle_screen = getattr(self, "auto_battle_screen", None)
         if auto_battle_screen is not None:
             self.input_device = input_state.device
@@ -2893,6 +2898,8 @@ class BattleScene:
         if getattr(self, "phase", None) in (
             BattlePhase.BOSS_INTRO,
             BattlePhase.IDENTIFY_RESULT,
+            BattlePhase.INSPECT_TARGET,
+            BattlePhase.INSPECT_RESULT,
         ):
             self.confirm_hold_frame_count = 0
         else:
@@ -3025,6 +3032,9 @@ class BattleScene:
         if self.phase is BattlePhase.GLOBAL_COMMAND:
             self._update_global_command_selection(input_state)
             return
+        if self.phase in (BattlePhase.INSPECT_TARGET, BattlePhase.INSPECT_RESULT):
+            self._update_inspect(input_state)
+            return
 
         if input_state.cancel.triggered:
             self._open_global_command_menu()
@@ -3136,6 +3146,12 @@ class BattleScene:
                 self.confirm_hold_frame_count = 0
                 command.active = False
                 return
+            if command.selected_key is BattleGlobalCommand.INSPECT:
+                self._begin_inspect()
+                return
+            if command.selected_key is BattleGlobalCommand.STATUS:
+                self._open_party_status(input_state.device)
+                return
             if (
                 isinstance(command.selected_key, BattleGlobalCommand)
                 and self._command_memory_enabled
@@ -3152,6 +3168,21 @@ class BattleScene:
                 self._begin_auto_battle()
                 return
         self.global_command_window.update(input_state.navigation)
+
+    def _open_party_status(self, input_device: InputDevice) -> None:
+        current_member = self.party[self.active_party_index]
+        self.status_screen = StatusMenuOverlay(
+            party=self.result_party,
+            settings=self.settings,
+            texts=self.texts,
+            fonts=self.fonts,
+            faces=self.faces,
+            palette_shifter=self.palette_shifter,
+            member_index=self.result_party.index(current_member),
+            input_device=input_device,
+        )
+        self.confirm_hold_frame_count = 0
+        self.global_command_cursor.active = False
 
     def _notify_invalid_action(self) -> None:
         """Play the battle's shared alert for an unavailable selection."""
@@ -3588,36 +3619,28 @@ class BattleScene:
             BattleGlobalCommand.ESCAPE,
             BattleGlobalCommand.AUTO,
             BattleGlobalCommand.TACTICS,
+            BattleGlobalCommand.INSPECT,
+            BattleGlobalCommand.STATUS,
         )
         escape_enabled = self.encounter.escape_command_enabled
-        for row_index, command in enumerate(commands):
-            label = self.texts.text(
-                f"battle.command.{command.value}",
-                self.localizer,
+        targets = []
+        for index, command in enumerate(commands):
+            row, column = divmod(index, len(COMMAND_TEXT_X))
+            y = COMMAND_ROW_Y[row]
+            text_key = (
+                "menu.command.status"
+                if command is BattleGlobalCommand.STATUS
+                else f"battle.command.{command.value}"
             )
-            if command is BattleGlobalCommand.ESCAPE and not escape_enabled:
-                self.global_command_window.add_text(
-                    label,
-                    GLOBAL_COMMAND_TEXT_X,
-                    GLOBAL_COMMAND_ROW_Y[row_index],
-                    color=DISABLED_COLOR,
-                )
-            else:
-                self.global_command_window.add_text(
-                    label,
-                    GLOBAL_COMMAND_TEXT_X,
-                    GLOBAL_COMMAND_ROW_Y[row_index],
-                )
-        self.global_command_cursor = self.global_command_window.set_cursor(
-            tuple(
-                CursorTarget(
-                    GLOBAL_COMMAND_CURSOR_X,
-                    GLOBAL_COMMAND_ROW_Y[row_index],
-                    key=command,
-                )
-                for row_index, command in enumerate(commands)
+            label = self.texts.text(text_key, self.localizer)
+            color = (
+                DISABLED_COLOR
+                if command is BattleGlobalCommand.ESCAPE and not escape_enabled
+                else DEFAULT_TEXT_COLOR
             )
-        )
+            self.global_command_window.add_text(label, COMMAND_TEXT_X[column], y, color=color)
+            targets.append(CursorTarget(COMMAND_CURSOR_X[column], y, key=command))
+        self.global_command_cursor = self.global_command_window.set_cursor(tuple(targets))
         remembered = getattr(self, "last_global_command", None)
         if (
             self._command_memory_enabled
@@ -7890,6 +7913,47 @@ class BattleScene:
         self._refresh_monster_name_colors()
         return True
 
+    def _begin_inspect(self) -> None:
+        """Select a living monster to view its recorded details."""
+
+        targets = tuple(
+            index for index, monster in enumerate(self.monsters) if monster.is_alive
+        )
+        if not targets:
+            self._notify_invalid_action()
+            return
+        self.phase = BattlePhase.INSPECT_TARGET
+        self.selectable_target_indexes = targets
+        self.selected_target_index = targets[-1]
+        self.global_command_cursor.active = False
+        self.global_command_window.close_immediately()
+        self.target_cursor.active = True
+        self.target_cursor.select_key(self.selected_target_index)
+
+    def _update_inspect(self, input_state: InputState) -> None:
+        if self.phase is BattlePhase.INSPECT_RESULT:
+            if input_state.confirm.triggered or input_state.cancel.triggered:
+                self._close_identify_detail()
+                self.phase = BattlePhase.INSPECT_TARGET
+                self.target_cursor.active = True
+            return
+        if input_state.cancel.triggered:
+            self.target_cursor.active = False
+            self.selectable_target_indexes = ()
+            self.selected_target_index = None
+            self.phase = BattlePhase.GLOBAL_COMMAND
+            self.global_command_cursor.active = True
+            self.global_command_window.open()
+            return
+        if input_state.confirm.triggered:
+            self.target_cursor.active = False
+            self._open_identify_detail(self.selected_target_index)
+            self.phase = BattlePhase.INSPECT_RESULT
+            return
+        if input_state.navigation is not None:
+            self._move_target(input_state.navigation)
+        self.target_cursor.update()
+
     def _begin_attack_target_selection(
         self,
         *,
@@ -8012,6 +8076,12 @@ class BattleScene:
         self.monster_record_system.reveal_all_identify_fields(monster.key)
         # Track boss identification for the bestiary's defeat requirement.
         self.identified_monster_indexes.add(target_index)
+        self._open_identify_detail(target_index)
+        self.phase = BattlePhase.IDENTIFY_RESULT
+
+    def _open_identify_detail(self, target_index: int) -> None:
+        self.identify_target_index = target_index
+        monster = self.monsters[target_index]
         definition = self.monster_definitions_by_key[monster.key]
         if self.identify_text_factory is None:
             self.identify_text_factory = LocalizedWindowTextFactory.from_language(
@@ -8021,22 +8091,18 @@ class BattleScene:
         detail_texts = identify_detail_texts(
             number=self.monster_book_number_by_key[monster.key],
             definition=definition,
-            revealed_fields=self.save_data.monster_records[monster.key],
+            revealed_fields=self.save_data.monster_records.get(monster.key, ()),
             items=self.item_catalog,
             texts=self.texts,
             localizer=self.localizer,
             text_factory=self.identify_text_factory,
         )
-        window_grid, _image_x = identify_detail_layout(
-            monster,
-            len(detail_texts),
-        )
+        window_grid, _image_x = identify_detail_layout(monster)
         self.identify_detail_window = self.window_factory.create(
             *window_grid,
             detail_texts,
         )
         self.identify_detail_window.open_immediately()
-        self.phase = BattlePhase.IDENTIFY_RESULT
 
     def _update_identify_result(self, input_state: InputState) -> None:
         """Close the inspected detail and finish the acting member's turn."""
@@ -8045,12 +8111,15 @@ class BattleScene:
             self._finish_identify_result()
 
     def _finish_identify_result(self) -> None:
+        self._close_identify_detail()
+        self._begin_action_return(complete_turn=True)
+
+    def _close_identify_detail(self) -> None:
         if self.identify_detail_window is not None:
             self.identify_detail_window.close_immediately()
         self.identify_detail_window = None
         self.identify_target_index = None
         self.identify_effect_elapsed_frame = 0
-        self._begin_action_return(complete_turn=True)
 
     def _throwing_projectile_frame_count(
         self,
@@ -9503,6 +9572,7 @@ class BattleScene:
             getattr(self, "phase", None) not in (BattlePhase.COMMAND, BattlePhase.GLOBAL_COMMAND)
             or getattr(self, "auto_battle_active", False)
             or getattr(self, "auto_battle_screen", None) is not None
+            or getattr(self, "status_screen", None) is not None
             or getattr(self, "escape_start_frame_by_party_index", {})
         ):
             self._stop_inner_steel_palette()
@@ -12891,6 +12961,11 @@ class BattleScene:
     def draw(self) -> None:
         """Draw the battle screen in explicit back-to-front order."""
 
+        status_screen = getattr(self, "status_screen", None)
+        if status_screen is not None:
+            pyxel.cls(0)
+            status_screen.draw()
+            return
         if (
             getattr(self, "phase", None) is BattlePhase.FADE_ESCAPE
             and getattr(self, "fade_escape_snapshot", None) is not None
@@ -13048,10 +13123,7 @@ class BattleScene:
         window = self.identify_detail_window
         target = self.monsters[target_index]
         definition = self.monster_definitions_by_key[target.key]
-        _window_grid, image_x = identify_detail_layout(
-            target,
-            len(window.texts),
-        )
+        _window_grid, image_x = identify_detail_layout(target)
         window.draw()
         pyxel.blt(
             window.content_x + image_x,
@@ -15198,6 +15270,9 @@ class BattleScene:
     def _draw_target_cursor(self) -> None:
         if getattr(self, "auto_battle_active", False):
             return
+        if self.phase is BattlePhase.INSPECT_TARGET:
+            self.target_cursor.draw()
+            return
         if self.phase is BattlePhase.TARGET:
             if getattr(self, "selected_command", None) in ALL_ENEMY_TARGET_COMMANDS:
                 if pyxel.frame_count % 2 == 0:
@@ -15473,14 +15548,21 @@ class BattleScene:
             window = getattr(self, "global_command_window", None)
             return window is not None and window.is_open
         return (
-            self.phase in (BattlePhase.BOSS_INTRO, BattlePhase.TARGET)
+            self.phase in (
+                BattlePhase.BOSS_INTRO,
+                BattlePhase.TARGET,
+                BattlePhase.INSPECT_TARGET,
+            )
             or (self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy)
             or (self.phase is BattlePhase.INITIAL and self.command_window.is_closed)
         )
 
     def _visible_identify_target_index(self) -> int | None:
         if (
-            getattr(self, "phase", None) is BattlePhase.IDENTIFY_RESULT
+            getattr(self, "phase", None) in (
+                BattlePhase.IDENTIFY_RESULT,
+                BattlePhase.INSPECT_RESULT,
+            )
             and getattr(self, "identify_detail_window", None) is not None
         ):
             return getattr(self, "identify_target_index", None)

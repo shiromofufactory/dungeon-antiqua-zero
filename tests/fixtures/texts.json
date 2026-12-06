@@ -169,6 +169,9 @@
     "text_key": "battle.command.tactics", "text_ja": "さくせん", "text_en": "Tactics", "text_zhcn": "战术"
   },
   {
+    "text_key": "battle.command.inspect", "text_ja": "しらべる", "text_en": "Inspect", "text_zhcn": "查看"
+  },
+  {
     "text_key": "battle.escape.confirm", "text_ja": "ほんとうに にげて いいですか？", "text_en": "Are you sure you want to run away?",
     "text_zhcn": "真的要逃跑吗？"
   },

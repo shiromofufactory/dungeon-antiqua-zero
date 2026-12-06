@@ -31,6 +31,7 @@ from localization import Localizer
 from item import ItemSpecial
 from member import EquipmentSlot, FormationRow
 from battle_layout import MONSTER_AREA_BOTTOM, monster_front_rows, monster_layout
+from resistance import ResistanceType
 from resources import FontResources
 from rendering import (
     DEFAULT_FADE_FRAME_COUNT,
@@ -65,6 +66,7 @@ from scenes.battle import (
     BattleCharacter,
     BattleAttackPresentation,
     BattleAttackStrike,
+    BattleGlobalCommand,
     BattlePhase,
     FormationAnimationCompletion,
     TIMELINE_BASE_X,
@@ -86,6 +88,7 @@ from systems import (
 )
 from text_catalog import TextCatalog
 from ui import LocalizedWindowTextFactory, POSITIVE_COLOR, WindowFactory
+from ui.status_menu import StatusMenuOverlay
 from ui.tagged_text import TextColor, split_tagged_text
 
 
@@ -1099,6 +1102,117 @@ class BattleTimelineRemovalTest(unittest.TestCase):
 
 
 class BattleSceneIntegrationTest(unittest.TestCase):
+    def _scene_at_global_command(self) -> BattleScene:
+        items = load_mock_items()
+        party = load_mock_party(items, load_mock_skills())
+        fonts = FontResources()
+        resources = Mock()
+        resources.entry.return_value = SimpleNamespace(width=256, height=240)
+        scene = BattleScene(
+            settings=Settings(),
+            palette_shifter=Mock(base_colors=tuple(range(16))),
+            bgm=Mock(current_id=None),
+            resources=resources,
+            windows=WindowFactory(fonts.font_for(Language.JAPANESE)),
+            font_6x8=fonts.font_for(Language.ENGLISH),
+            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
+            item_catalog=items,
+            spells=load_mock_spells(),
+            inventory_system=InventorySystem(items),
+            character_records=load_mock_character_records(),
+            party=party[:5],
+            result_party=party,
+            monster_records=load_fixture_records("monsters.json"),
+            encounter=BattleEncounter(("Coyote", "Giant Spider")),
+            attack_poses={},
+            spell_effect_renderer=Mock(),
+            spell_effects={},
+            fonts=fonts,
+        )
+        scene.active_party_index = 0
+        scene._open_global_command_menu()
+        scene.global_command_window.open_immediately()
+        return scene
+
+    def test_inspect_uses_known_fields_and_returns_without_an_action(self) -> None:
+        scene = self._scene_at_global_command()
+        scene.last_global_command = BattleGlobalCommand.AUTO
+        scene.monster_record_system.reveal_affinity("Giant Spider", ResistanceType.POISON)
+        scene.monster_record_system.reveal_all_identify_fields("Coyote")
+        records = {key: fields.copy() for key, fields in scene.save_data.monster_records.items()}
+        timeline = scene.timeline
+        scene.global_command_cursor.select_key(BattleGlobalCommand.INSPECT)
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        scene.update(confirm)
+        self.assertIs(scene.phase, BattlePhase.INSPECT_TARGET)
+        scene.update(cancel)
+        self.assertIs(scene.phase, BattlePhase.GLOBAL_COMMAND)
+        self.assertIs(scene.global_command_cursor.selected_key, BattleGlobalCommand.INSPECT)
+        scene.global_command_window.open_immediately()
+
+        scene.update(confirm)
+        scene.update(confirm)
+        self.assertIs(scene.phase, BattlePhase.INSPECT_RESULT)
+        partial = tuple(text.text for text in scene.identify_detail_window.texts)
+        self.assertTrue(any("？？？？" in text for text in partial))
+        self.assertIn("%POISON%", partial)
+        self.assertNotIn("%FIRE_DISABLED%", partial)
+        detail_height = scene.identify_detail_window.height
+        scene.update(confirm)
+        self.assertIs(scene.phase, BattlePhase.INSPECT_TARGET)
+        self.assertIsNone(scene.identify_detail_window)
+        self.assertTrue(scene.target_cursor.active)
+        self.assertEqual(scene.target_cursor.selected_key, 1)
+        self.assertTrue(scene.global_command_window.is_closed)
+
+        scene.update(InputState(navigation=Direction.UP))
+        self.assertEqual(scene.selected_target_index, 0)
+        scene.update(confirm)
+        complete = tuple(text.text for text in scene.identify_detail_window.texts)
+        self.assertTrue(any("２０" in text for text in complete))
+        self.assertEqual(scene.identify_detail_window.height, detail_height)
+        scene.update(cancel)
+        self.assertIs(scene.phase, BattlePhase.INSPECT_TARGET)
+        self.assertIsNone(scene.identify_detail_window)
+        self.assertTrue(scene.target_cursor.active)
+        self.assertEqual(scene.target_cursor.selected_key, 0)
+        self.assertTrue(scene.global_command_window.is_closed)
+
+        scene.update(cancel)
+        self.assertIs(scene.phase, BattlePhase.GLOBAL_COMMAND)
+        self.assertIs(scene.global_command_cursor.selected_key, BattleGlobalCommand.INSPECT)
+        self.assertIs(scene.last_global_command, BattleGlobalCommand.AUTO)
+        self.assertEqual(scene.save_data.monster_records, records)
+        self.assertEqual(scene.identified_monster_indexes, set())
+        self.assertEqual(scene.active_party_index, 0)
+        self.assertIs(scene.timeline, timeline)
+
+    def test_status_browses_the_reserve_and_returns_to_the_same_turn(self) -> None:
+        scene = self._scene_at_global_command()
+        scene.last_global_command = BattleGlobalCommand.AUTO
+        timeline = scene.timeline
+        scene.global_command_cursor.select_key(BattleGlobalCommand.STATUS)
+
+        scene.update(InputState(confirm=InputButton(triggered=True)))
+        status = scene.status_screen
+        self.assertIsInstance(status, StatusMenuOverlay)
+        self.assertIs(status.member, scene.party[0])
+        scene.update(InputState(navigation=Direction.LEFT))
+        self.assertIs(status.member, scene.result_party[5])
+        scene.update(InputState(navigation=Direction.RIGHT))
+        self.assertIs(status.member, scene.party[0])
+        scene.update(InputState(cancel=InputButton(triggered=True)))
+
+        self.assertIsNone(scene.status_screen)
+        self.assertIs(scene.phase, BattlePhase.GLOBAL_COMMAND)
+        self.assertTrue(scene.global_command_cursor.active)
+        self.assertIs(scene.global_command_cursor.selected_key, BattleGlobalCommand.STATUS)
+        self.assertIs(scene.last_global_command, BattleGlobalCommand.AUTO)
+        self.assertEqual(scene.active_party_index, 0)
+        self.assertIs(scene.timeline, timeline)
+
     def test_victory_clears_sleep_and_confusion_before_showing_summary(self) -> None:
         party = load_mock_party(load_mock_items(), load_mock_skills())
         for member in party[:4]:

@@ -16,6 +16,7 @@ from resources import FontResources, FontRole
 from scenes.battle import (
     BattleCharacter,
     BattleEncounter,
+    GLOBAL_COMMAND_WINDOW_GRID,
     BattleGlobalCommand,
     BattleItemCandidate,
     BattlePhase,
@@ -56,7 +57,7 @@ class BattlePreferencesTest(AutoBattleFixtures, unittest.TestCase):
         scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(settings.language)
         scene.global_command_window = WindowFactory(object()).create(
-            0, 0, 17, 16, opened=True
+            *GLOBAL_COMMAND_WINDOW_GRID, opened=True
         )
         scene._open_member_command_menu = Mock()
         scene._begin_escape_confirmation = Mock()
@@ -78,13 +79,19 @@ class BattlePreferencesTest(AutoBattleFixtures, unittest.TestCase):
         )
         self.assertEqual(memory.global_command, "escape")
         targets = scene.global_command_cursor.targets
-        self.assertEqual([target.selectable for target in targets], [True, True, True, True])
-        self.assertTrue(scene.global_command_cursor.move_down())
+        self.assertTrue(all(target.selectable for target in targets))
+        self.assertTrue(scene.global_command_cursor.move_right())
         self.assertEqual(
             scene.global_command_cursor.selected_key,
             BattleGlobalCommand.ESCAPE,
         )
-        scene.global_command_cursor.select_key(BattleGlobalCommand.AUTO)
+        self.assertTrue(scene.global_command_cursor.move_down())
+        self.assertEqual(scene.global_command_cursor.selected_key, BattleGlobalCommand.TACTICS)
+        self.assertTrue(scene.global_command_cursor.move_down())
+        self.assertEqual(scene.global_command_cursor.selected_key, BattleGlobalCommand.STATUS)
+        self.assertTrue(scene.global_command_cursor.move_left())
+        self.assertEqual(scene.global_command_cursor.selected_key, BattleGlobalCommand.INSPECT)
+        self.assertTrue(scene.global_command_cursor.move_up())
         self.assertEqual(
             scene.global_command_cursor.selected_key, BattleGlobalCommand.AUTO
         )

@@ -780,7 +780,7 @@ class BattleScreenMockTest(unittest.TestCase):
             global_command_window_call.args[:4],
             GLOBAL_COMMAND_WINDOW_GRID,
         )
-        self.assertEqual(GLOBAL_COMMAND_WINDOW_GRID[2:], (17, 16))
+        self.assertEqual(GLOBAL_COMMAND_WINDOW_GRID, (34, 0, 30, 13))
         self.assertFalse(global_command_window_call.kwargs["opened"])
         item_guide_window_call = windows.return_value.create.call_args_list[3]
         self.assertEqual(
@@ -5076,7 +5076,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         self.assertEqual(
             mock.window_factory.create.call_args.args[:4],
-            (*IDENTIFY_DETAIL_SMALL_WINDOW_GRID, 18),
+            (*IDENTIFY_DETAIL_SMALL_WINDOW_GRID, 36),
         )
         detail_window.open_immediately.assert_called_once_with()
 
@@ -11099,7 +11099,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._open_member_command_menu.assert_called_once_with()
         mock.global_command_window.update.assert_not_called()
 
-    def test_global_command_menu_has_fight_escape_auto_and_tactics(self) -> None:
+    def test_global_command_menu_has_two_columns_and_three_rows(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.encounter = BattleEncounter(("Coyote",))
         mock.global_command_window = Mock()
@@ -11114,10 +11114,12 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(
             mock.global_command_window.add_text.call_args_list,
             [
-                call("battle.command.fight", 4, 2),
-                call("battle.command.escape", 4, 5),
-                call("battle.command.auto", 4, 8),
-                call("battle.command.tactics", 4, 11),
+                call("battle.command.fight", 4, 2, color=DEFAULT_TEXT_COLOR),
+                call("battle.command.escape", 18, 2, color=DEFAULT_TEXT_COLOR),
+                call("battle.command.auto", 4, 5, color=DEFAULT_TEXT_COLOR),
+                call("battle.command.tactics", 18, 5, color=DEFAULT_TEXT_COLOR),
+                call("battle.command.inspect", 4, 8, color=DEFAULT_TEXT_COLOR),
+                call("menu.command.status", 18, 8, color=DEFAULT_TEXT_COLOR),
             ],
         )
         targets = mock.global_command_window.set_cursor.call_args.args[0]
@@ -11128,6 +11130,8 @@ class BattleScreenMockTest(unittest.TestCase):
                 BattleGlobalCommand.ESCAPE,
                 BattleGlobalCommand.AUTO,
                 BattleGlobalCommand.TACTICS,
+                BattleGlobalCommand.INSPECT,
+                BattleGlobalCommand.STATUS,
             ],
         )
         self.assertIs(mock.global_command_cursor, new_cursor)
@@ -11144,7 +11148,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
         self.assertEqual(
             mock.global_command_window.add_text.call_args_list[1],
-            call("battle.command.escape", 4, 5, color=DISABLED_COLOR),
+            call("battle.command.escape", 18, 2, color=DISABLED_COLOR),
         )
         targets = mock.global_command_window.set_cursor.call_args.args[0]
         self.assertTrue(targets[1].selectable)
