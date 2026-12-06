@@ -1536,6 +1536,11 @@
       "bgm_id": "da3-dungeon1",
       "steps": [
         {
+          "id": "simple_event_072a38cad57045aeb49f6051dd836d06",
+          "type": "simple_event",
+          "event_id": "dry_run.event_34"
+        },
+        {
           "id": "chaos_cave_10f65be0595141178dcc3a7d0b54f8ad",
           "type": "chaos_cave",
           "count": 10,

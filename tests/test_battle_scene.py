@@ -18,6 +18,7 @@ from tests.game_data_fixtures import (
 )
 
 from field import FieldPosition
+from battle_commands import selectable_attack_target_indexes
 from battle_timeline import TimelineEntry, TimelineOrder
 from game import (
     SE_CHANNEL,
@@ -29,7 +30,7 @@ from input import Direction, InputButton, InputDevice, InputState
 from localization import Localizer
 from item import ItemSpecial
 from member import EquipmentSlot, FormationRow
-from battle_layout import MONSTER_AREA_BOTTOM, monster_layout
+from battle_layout import MONSTER_AREA_BOTTOM, monster_front_rows, monster_layout
 from resources import FontResources
 from rendering import (
     DEFAULT_FADE_FRAME_COUNT,
@@ -61,7 +62,6 @@ from scenes.battle import (
     INNER_STEEL_PALETTE,
     SPELL_EFFECT_FLASH_PALETTE,
     UNSELECTABLE_TARGET_PALETTE,
-    _battle_start_front_monster_indexes,
     BattleCharacter,
     BattleAttackPresentation,
     BattleAttackStrike,
@@ -256,21 +256,17 @@ class BattleEncounterTest(unittest.TestCase):
             BattleEncounter(("Coyote",), escape_command_enabled=None)
 
     def test_battle_start_promotes_every_monster_when_all_are_rear(self) -> None:
+        monster = SimpleNamespace(width=64, height=64)
         self.assertEqual(
-            _battle_start_front_monster_indexes((0, 1)),
-            frozenset((0, 1)),
+            monster_front_rows(((monster, 0), (monster, 1))),
+            (True, True),
         )
 
     def test_battle_start_resolves_rows_from_standard_display_slots(self) -> None:
+        monster = SimpleNamespace(width=64, height=64)
         self.assertEqual(
-            _battle_start_front_monster_indexes((0, 1, 2, 3, 4)),
-            frozenset((2, 3, 4)),
-        )
-
-    def test_battle_start_resolves_rows_when_tall_monster_skips_slot(self) -> None:
-        self.assertEqual(
-            _battle_start_front_monster_indexes((0, 2, 3, 4)),
-            frozenset((1, 2, 3)),
+            monster_front_rows((monster, slot) for slot in range(5)),
+            (False, False, True, True, True),
         )
 
     def test_standard_first_monster_keeps_all_five_slots(self) -> None:
@@ -297,8 +293,8 @@ class BattleEncounterTest(unittest.TestCase):
                     ((4, 64 if first_height == 96 else 48), (68, 16), (68, 80)),
                 )
                 self.assertEqual(
-                    _battle_start_front_monster_indexes(layout.slot_indexes),
-                    frozenset((1, 2)),
+                    monster_front_rows(zip(monsters, layout.slot_indexes)),
+                    (False, True, True),
                 )
 
     def test_other_standard_lineups_keep_their_initial_slots(self) -> None:
@@ -323,6 +319,10 @@ class BattleEncounterTest(unittest.TestCase):
             layout.positions,
             ((4, 64), (68, 16), (68, 80), (68, 144)),
         )
+        self.assertEqual(
+            monster_front_rows(zip(monsters, layout.slot_indexes)),
+            (False, True, True, True),
+        )
 
     def test_64_by_96_first_monster_leaves_out_a_fifth_monster(self) -> None:
         monsters = tuple(
@@ -344,7 +344,7 @@ class BattleEncounterTest(unittest.TestCase):
 
         self.assertEqual(layout.monster_indexes, (0, 1))
         self.assertEqual(layout.positions, ((4, 48), (68, 32)))
-        self.assertEqual(_battle_start_front_monster_indexes(layout.slot_indexes), {1})
+        self.assertEqual(monster_front_rows(zip(monsters, layout.slot_indexes)), (False, True))
 
     def test_two_tall_monsters_and_one_small_monster_fit_without_overlap(self) -> None:
         for heights, positions in (
@@ -366,10 +366,9 @@ class BattleEncounterTest(unittest.TestCase):
                             x + monster.width <= other_x or other_x + other.width <= x
                             or y + monster.height <= other_y or other_y + other.height <= y
                         )
-                front = _battle_start_front_monster_indexes(layout.slot_indexes)
                 self.assertEqual(
-                    front,
-                    frozenset(i for i, (x, _y) in enumerate(layout.positions) if x == 68),
+                    monster_front_rows(zip(monsters, layout.slot_indexes)),
+                    tuple(x == 68 for x, _ in layout.positions),
                 )
 
     def test_rear_second_slot_can_fit_an_enemy_after_front_slots_fill(self) -> None:
@@ -397,7 +396,6 @@ class BattleEncounterTest(unittest.TestCase):
         self.assertEqual(layout.monster_indexes, (0, 2))
         self.assertEqual(layout.slot_indexes, (0, 3))
         self.assertEqual(layout.positions, ((4, 32), (68, 128)))
-        self.assertEqual(_battle_start_front_monster_indexes(layout.slot_indexes), {1})
 
     def test_large_square_monster_may_appear_after_its_companion_in_encounter_order(self) -> None:
         large = SimpleNamespace(width=96, height=96)
@@ -408,7 +406,6 @@ class BattleEncounterTest(unittest.TestCase):
         self.assertEqual(layout.monster_indexes, (0, 1))
         self.assertEqual(layout.slot_indexes, (3, 0))
         self.assertEqual(layout.positions, ((68, 128), (4, 32)))
-        self.assertEqual(_battle_start_front_monster_indexes(layout.slot_indexes), {0})
 
     def test_large_square_boss_moves_down_only_when_fighting_alone_without_summons(self) -> None:
         records = {record["name_en"]: record for record in load_fixture_records("monsters.json")}
@@ -456,6 +453,13 @@ class BattleEncounterTest(unittest.TestCase):
                 )
 
                 self.assertEqual(scene.monster_positions, expected_positions)
+                self.assertTrue(all(monster.is_front_row for monster in scene.monsters))
+                self.assertEqual(
+                    selectable_attack_target_indexes(
+                        attacker_is_front_row=True, weapon_reach=1, monsters=scene.monsters,
+                    ),
+                    tuple(range(len(keys))),
+                )
                 if special == "援":
                     self.assertEqual(
                         scene._monster_ally_placement(scene.monster_definitions_by_key["Coyote"]),

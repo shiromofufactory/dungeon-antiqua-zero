@@ -36,7 +36,7 @@ from tools.screen_mocks.battle import (
     monster_charge_approach_frame_count,
 )
 from battle_physical import member_physical_attack
-from battle_layout import monster_layout
+from battle_layout import monster_front_rows, monster_layout
 from battle_timeline import TimelineEntry, TimelineOrder
 from localization import Localizer
 from member import EquipmentSlot
@@ -58,7 +58,6 @@ from scenes.battle import (
     REINFORCEMENT_POST_ENTRANCE_WAIT_FRAME_COUNT,
     BattleMonster,
     BattlePhase,
-    _battle_start_front_monster_indexes,
     monster_slot_indexes,
 )
 from state import Language
@@ -137,11 +136,11 @@ class MonsterReinforcementTest(unittest.TestCase):
         for same_monster in (False, True):
             with self.subTest(same_monster=same_monster):
                 scene = BattleScene.__new__(BattleScene)
-                slots = monster_slot_indexes((definition,) * 3)
-                front_indexes = _battle_start_front_monster_indexes(slots)
+                definitions = (definition,) * 3
+                slots = monster_slot_indexes(definitions)
                 scene.monsters = tuple(
-                    BattleMonster.from_record(record, is_front_row=index in front_indexes)
-                    for index in range(3)
+                    BattleMonster.from_record(record, is_front_row=is_front)
+                    for is_front in monster_front_rows(zip(definitions, slots))
                 )
                 initial_monsters = scene.monsters
                 initial_positions = tuple(MONSTER_POSITIONS[slot] for slot in slots)
@@ -387,6 +386,18 @@ class MonsterReinforcementTest(unittest.TestCase):
 
         self.assertFalse(rear_monster.is_front_row)
         self.assertTrue(reinforcement.is_front_row)
+
+    def test_reinforcement_keeps_large_square_monster_in_front(self) -> None:
+        scene = BattleScene.__new__(BattleScene)
+        large = SimpleNamespace(width=96, height=96, is_alive=True, is_front_row=True)
+        companion = SimpleNamespace(is_alive=True, is_front_row=False)
+        scene.monsters = (large, companion)
+        scene.monster_slot_indexes = (0, 3)
+
+        scene._refresh_monster_rows_from_slots()
+
+        self.assertTrue(large.is_front_row)
+        self.assertTrue(companion.is_front_row)
 
 
 class MonsterCallTurnTest(unittest.TestCase):

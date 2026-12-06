@@ -2894,6 +2894,30 @@
           "else": []
         }
       ]
+    },
+    {
+      "id": "dry_run.event_34",
+      "name": "混沌の洞窟入り口",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "eisental_mine.boss_3"
+          },
+          "then": [],
+          "else": []
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "岩で塞がれており通れない"
+          ]
+        },
+        {
+          "command": "force_field_move"
+        }
+      ]
     }
   ]
 }

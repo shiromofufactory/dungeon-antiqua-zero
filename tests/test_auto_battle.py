@@ -193,6 +193,16 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                     self.assertEqual(newcomer.spec.monster_placement.slot, 4)
                     self.assertTrue(newcomer.front)
 
+    def test_forecast_keeps_large_square_enemy_in_front_when_companion_revives(self):
+        large = self.enemy(monster_placement=MonsterPlacement(0, 4, 32, 96, 96))
+        companion = self.enemy(6, hp=0, monster_placement=MonsterPlacement(3, 68, 128, 64, 64))
+        forecast = BattleForecast(self.snapshot(large, companion, self.specs[0], active=5), 0)
+
+        forecast.revive_spell_target(forecast.actors[6], self.spells["REVIVE1"])
+
+        self.assertTrue(forecast.actors[5].front)
+        self.assertTrue(forecast.actors[6].front)
+
     def test_forecast_rotating_escape_removes_enemy_without_eligibility_rolls(self):
         enemy = self.enemy(
             intelligence=3, action_rotation_index=0, attack=60,

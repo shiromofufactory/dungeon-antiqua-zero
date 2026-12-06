@@ -99,7 +99,10 @@ def runtime_document(commands: list[dict[str, object]]) -> dict[str, object]:
 class EventRunnerTest(unittest.TestCase):
     def test_add_skill_waits_for_player_choice_and_preserves_it_through_save_and_rejoining(self) -> None:
         records = (*self.records, {**character_record("Cerion", "SUB"), "skills": ["Aim"]})
-        skills = {key: Skill.from_record({"name_en": key}) for key in ("Aim", "Reflect", "Focus")}
+        skills = {
+            key: Skill.from_record({"name_en": key, "command": command})
+            for key, command in (("Aim", "AIM"), ("Focus", "FOCUS"), ("Reflect", ""))
+        }
         self.party = PartySystem(
             character_records=records, items=self.items, skills=skills, active_party=self.party.active_party,
         )
@@ -121,9 +124,10 @@ class EventRunnerTest(unittest.TestCase):
         runner.complete_skill_choice(choice, skill_key="Aim")
         choice = runner.advance()
         self.assertEqual([skill.key for skill in choice.skills], ["Aim", "Focus", "Reflect"])
-        self.assertEqual(choice.learnable_skill_keys, {"Focus", "Reflect"})
-        with self.assertRaisesRegex(EventRuntimeError, "not an offered choice"):
-            runner.complete_skill_choice(choice, skill_key="Aim")
+        self.assertEqual(choice.learnable_skill_keys, {"Reflect"})
+        for skill_key in ("Aim", "Focus"):
+            with self.assertRaisesRegex(EventRuntimeError, "not an offered choice"):
+                runner.complete_skill_choice(choice, skill_key=skill_key)
         self.assertIs(runner.advance(), choice)
         runner.complete_skill_choice(choice, skill_key="Reflect")
         self.assertIsNone(runner.advance())
@@ -514,6 +518,8 @@ class EventRunnerTest(unittest.TestCase):
         )
         self.assertEqual(self.save_data.party_member_limit, 6)
         self.party.join("Alvan")
+        fiora = self.party.active_party[0]
+        fiora.take_damage(fiora.hp)
         runner = self.runner([
             {"command": "set_party_member_limit", "limit": 2},
             {"command": "join_party", "character_key": "Guest"},
@@ -530,6 +536,8 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(self.save_data.party_member_limit, 6)
         self.assertEqual([member.definition.key for member in self.party.active_party], ["Fiora", "Guest", "Another"])
         self.assertIsNotNone(self.party.character_states["Alvan"].departure_level)
+        self.assertFalse(fiora.is_alive)
+        self.assertTrue(self.party.character_states["Guest"].is_front_row)
 
     def test_total_party_overflow_joins_then_records_departure_with_hideout_enabled(self) -> None:
         records = (*self.records, character_record("Guest", "NPC"))
@@ -598,6 +606,60 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(cerion.hp, cerion.max_hp)
         self.assertEqual(away.departure_level, away_departure_level)
         self.assertNotIn("Unjoined", self.party.character_states)
+
+    def test_hideout_and_later_departure_promote_first_recoverable_member(self) -> None:
+        records = (*self.records, *(character_record(key, "NPC") for key in ("A", "B", "C")))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        for key in ("Alvan", "A", "B", "C"):
+            self.party.join(key)
+        fiora, _, paralyzed, first, second = self.party.active_party
+        fiora.take_damage(fiora.hp)
+        paralyzed.paralyzed = True
+        for member in (first, second):
+            member.formation_row = FormationRow.BACK
+        self.save_data.hideout_eligible_character_keys.update(("Alvan", "A", "B", "C"))
+        runner = self.runner([
+            {"command": "open_trial_party"},
+            {"command": "leave_party", "character_key": "B", "optional": True},
+        ])
+
+        self.assertTrue(runner.complete_trial_party(runner.advance(), companion_keys=("A", "B", "C")))
+        self.assertTrue(first.is_front_row)
+        self.assertFalse(second.is_front_row)
+        leave = runner.advance()
+        self.assertIsInstance(leave, LeavePartyChoiceEffect)
+        runner.complete_leave_choice(leave, accepted=True)
+
+        self.assertEqual(self.party.active_party, (fiora, paralyzed, second))
+        self.assertTrue(second.is_front_row)
+        self.assertFalse(fiora.is_alive)
+        self.assertTrue(paralyzed.paralyzed)
+
+    def test_last_recoverable_member_leaving_recovers_only_fiora(self) -> None:
+        records = (*self.records, character_record("Guest", "NPC"))
+        self.party = PartySystem(
+            character_records=records, items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Guest")
+        fiora, guest = self.party.active_party
+        guest.take_damage(guest.hp)
+        fiora.mp = 0
+        for fiora_hp, expected_hp in ((0, fiora.max_hp), (1, 1)):
+            with self.subTest(fiora_hp=fiora_hp):
+                self.party.join("Alvan")
+                fiora.hp = fiora_hp
+                fiora.paralyzed = fiora.is_alive
+                fiora.formation_row = FormationRow.BACK
+
+                self.runner([{"command": "leave_all_sub_pcs"}]).advance()
+
+                self.assertEqual(self.party.active_party, (fiora, guest))
+                self.assertTrue(fiora.is_front_row)
+                self.assertEqual((fiora.hp, fiora.mp), (expected_hp, 0))
+                self.assertFalse(fiora.paralyzed)
+                self.assertFalse(guest.is_alive)
 
     def test_trial_party_uses_eligibility_for_visibility_and_departure_locks_for_fixed_slots(self) -> None:
         records = (*self.records, *(character_record(key, "NPC") for key in ("Elika", "Ragna", "Guest")),

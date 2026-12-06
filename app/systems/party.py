@@ -142,13 +142,12 @@ class PartySystem:
         member.has_joined = True
         if wait_at_hideout:
             member.record_departure()
-        else:
-            if replace_character_key is not None:
-                self.leave(
-                    replace_character_key,
-                    departure_locked_character_keys=departure_locked_character_keys,
-                )
+        elif replace_character_key is None:
             self._active_party = (*self._active_party, member)
+        else:
+            departing = self._character_states[replace_character_key]
+            remaining = tuple(existing for existing in self._active_party if existing is not departing)
+            self._complete_departures((departing,), (*remaining, member))
         self._character_states[character_key] = member
         return True
 
@@ -376,15 +375,21 @@ class PartySystem:
     ) -> None:
         for member in departing:
             member.record_departure()
+
+        recoverable = tuple(member for member in remaining if member.is_alive and not member.paralyzed)
+        if departing and not recoverable:
+            fiora = next(member for member in remaining if member.definition.key == FIORA_CHARACTER_KEY)
+            fiora.revive(100)
+            fiora.paralyzed = False
+            recoverable = (fiora,)
+
         battle_party = remaining[:BATTLE_PARTY_MEMBER_COUNT]
-        if not any(member.is_front_row for member in battle_party):
-            promoted = next(
-                (member for member in battle_party if member.is_alive and not member.paralyzed),
-                battle_party[0],
-            )
-            promoted.formation_row = FormationRow.FRONT
-        if len(remaining) > BATTLE_PARTY_MEMBER_COUNT:
-            remaining[-1].formation_row = FormationRow.FRONT
+        reserve = remaining[-1] if len(remaining) > BATTLE_PARTY_MEMBER_COUNT else None
+        front_candidates = tuple(member for member in recoverable if member is not reserve) or battle_party
+        if not any(member.is_front_row for member in front_candidates):
+            front_candidates[0].formation_row = FormationRow.FRONT
+        if reserve is not None:
+            reserve.formation_row = FormationRow.FRONT
         self._active_party = remaining
 
     def recover_all(self, *, revive: bool = True) -> None:
@@ -410,7 +415,10 @@ class PartySystem:
             return ()
         unavailable = set(member.definition.initial_skill_keys)
         unavailable.update(skill.key for skill in member.skills)
-        return tuple(skill for skill in self.event_skills if skill.key not in unavailable)
+        return tuple(
+            skill for skill in self.event_skills
+            if skill.key not in unavailable and (character_key != "Cerion" or not skill.command)
+        )
 
     def add_event_skill(self, character_key: str, skill_key: str) -> None:
         for skill in self.event_skill_choices(character_key):

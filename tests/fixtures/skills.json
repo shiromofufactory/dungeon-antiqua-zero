@@ -53,7 +53,7 @@
     "description_en": ["Chance to instantly kill enemy"]
   },
   {
-    "name_en": "Regenerate", "name_ja": "さいせい", "command": "", "description_ja": ["せんとうじ ターンごとに HPをかいふく"],
+    "name_en": "Regenerate", "name_ja": "さいせい", "command": "", "description_ja": ["せんとうじ ターンごとに HPをかいふく", "　"],
     "description_en": ["Gradually restores HP", "every battle turn"]
   },
   {

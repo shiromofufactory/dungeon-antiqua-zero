@@ -2670,14 +2670,14 @@ class BattleScreenMockTest(unittest.TestCase):
                 monster_64,
                 *MONSTER_POSITIONS[0],
             ),
-            (3, 25),
+            (1, 25),
         )
         self.assertEqual(
             BattleScreenMock._monster_name_window_grid_position(
                 monster_96,
                 *MONSTER_POSITIONS[0],
             ),
-            (3, 33),
+            (1, 33),
         )
 
     def test_shadow_two_keeps_flying_profile_without_shadow_or_floating(self) -> None:
@@ -11860,8 +11860,11 @@ class BattleScreenMockTest(unittest.TestCase):
         name_font = Mock()
         name_font.text_width.side_effect = {"コブラ": 24, "ワイルドボア": 48}.__getitem__
         scene.monster_name_windows = [
-            Window(x, y, 20, 4, font=name_font, transparent=True)
-            for x, y in ((3, 25), (19, 33), (19, 17), (3, 41))
+            Window(
+                *scene._monster_name_window_grid_position(monster, *MONSTER_POSITIONS[slot]),
+                20, 4, font=name_font, transparent=True,
+            )
+            for monster, slot in zip(scene.monsters, scene.monster_slot_indexes)
         ]
         scene.monster_name_texts = [
             window.add_text(name, 0, 0)
@@ -11878,7 +11881,7 @@ class BattleScreenMockTest(unittest.TestCase):
         ):
             expected = (
                 (101, 229, "2"), (121, 229, "1"),
-                (38, 106, "1"), (126, 138, "3"), (102, 74, "2"),
+                (30, 106, "1"), (118, 138, "3"), (94, 74, "2"),
             )
             for phase in (
                 BattleMockPhase.GLOBAL_COMMAND, BattleMockPhase.TARGET,

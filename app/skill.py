@@ -1,4 +1,4 @@
-"""Skill identity data independent of UI and Pyxel."""
+"""Skill data independent of UI and Pyxel."""
 
 from __future__ import annotations
 
@@ -25,15 +25,16 @@ class SkillDataError(ValueError):
 
 @dataclass(frozen=True)
 class Skill:
-    """Immutable skill identity and localized display data."""
+    """Immutable skill identity, command, and localized display data."""
 
     key: str
     names: Mapping[str, str]
     descriptions: Mapping[str, tuple[str, ...]]
+    command: str = ""
 
     @classmethod
     def from_record(cls, record: Mapping[str, object]) -> Skill:
-        """Validate and normalize the identity portion of a skill record."""
+        """Validate and normalize a skill record."""
 
         if not isinstance(record, Mapping):
             raise SkillDataError("skill must be an object")
@@ -41,6 +42,9 @@ class Skill:
         key = record.get("name_en")
         if not isinstance(key, str) or not key:
             raise SkillDataError("skill.name_en must be a non-empty string")
+        command = record.get("command", "")
+        if not isinstance(command, str):
+            raise SkillDataError("skill.command must be a string")
 
         names: dict[str, str] = {}
         descriptions: dict[str, tuple[str, ...]] = {}
@@ -64,6 +68,7 @@ class Skill:
             key=key,
             names=MappingProxyType(names),
             descriptions=MappingProxyType(descriptions),
+            command=command,
         )
 
     def localized_name(self, localizer: Localizer) -> str:

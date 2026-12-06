@@ -23,7 +23,13 @@ if __package__:
         resolve_battle_commands,
         weapon_usable_from_row,
     )
-    from .battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
+    from .battle_layout import (
+        MonsterPlacement,
+        find_monster_placement,
+        monster_front_rows,
+        monster_occupies_front_row,
+        monster_revival_placement_available,
+    )
     from .battle_magic import (
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
         MAGIC_SHIELD_MAX_CHARGES,
@@ -122,7 +128,13 @@ else:
         resolve_battle_commands,
         weapon_usable_from_row,
     )
-    from battle_layout import MonsterPlacement, find_monster_placement, monster_revival_placement_available
+    from battle_layout import (
+        MonsterPlacement,
+        find_monster_placement,
+        monster_front_rows,
+        monster_occupies_front_row,
+        monster_revival_placement_available,
+    )
     from battle_magic import (
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
         MAGIC_SHIELD_MAX_CHARGES,
@@ -2135,7 +2147,7 @@ class BattleForecast:
         spec = replace(
             caller.spec, number=number, key=f"enemy:{species_key}:{number - 5}",
             species_key=species_key, hp=caller.max_hp, mp=caller.spec.max_mp,
-            front=placement.slot >= 2, hp_displayed=False,
+            front=monster_occupies_front_row(placement, placement.slot), hp_displayed=False,
             magic_shield_charges=0,
             poisoned=False, sleeping=0, silenced=0, paralyzed=False, defending=False,
             confused=0, stunned=False, protection=0, speed=0,
@@ -2157,12 +2169,12 @@ class BattleForecast:
 
     def refresh_placed_enemy_rows(self) -> None:
         placed_enemies = tuple(
-            (enemy, enemy.spec.monster_placement.slot) for enemy in self.enemies()
-            if enemy.spec.monster_placement is not None
+            (enemy, placement) for enemy in self.enemies()
+            if (placement := enemy.spec.monster_placement) is not None
         )
-        front_slot_occupied = any(slot >= 2 for _, slot in placed_enemies)
-        for enemy, slot in placed_enemies:
-            enemy.front = slot >= 2 or not front_slot_occupied
+        rows = monster_front_rows((placement, placement.slot) for _, placement in placed_enemies)
+        for (enemy, _), is_front in zip(placed_enemies, rows):
+            enemy.front = is_front
 
     def preferred_monster_party_targets(
         self, actor: ForecastActor, indexes: tuple[int, ...], *, normal_attack: bool = False,

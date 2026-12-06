@@ -302,9 +302,9 @@ class GameEventTriggerTest(unittest.TestCase):
                 ])
                 self.assertEqual(
                     [label.text for label in overlay.window.texts if label.color == DISABLED_COLOR],
-                    ["ねらう"],
+                    ["ねらう", "かくれる", "しきべつ", "いのり", "かばう", "ためる"],
                 )
-                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual(overlay.cursor.selected_key, "Two-Handed")
                 self.assertEqual(overlay.message_window.texts[0].text, "セリオンの習得スキルを選んでください")
                 self.assertEqual(overlay.message_window.y + overlay.message_window.height, overlay.window.y)
                 self.assertEqual(overlay.window.y + overlay.window.height, overlay.detail_window.y)
@@ -318,20 +318,26 @@ class GameEventTriggerTest(unittest.TestCase):
 
                 cancel = InputState(cancel=InputButton(triggered=True))
                 confirm = InputState(confirm=InputButton(triggered=True, held=True))
+                down = InputState(navigation=Direction.DOWN)
                 game._update_event(cancel)
                 self.assertIs(game.event_message, overlay)
-                game._update_event(InputState(navigation=Direction.UP))
-                self.assertEqual(overlay.cursor.selected_key, "Aim")
-                self.assertIn("ヒットする", overlay.detail_window.texts[0].text)
-                game._update_event(confirm)
-                game.alert.start.assert_called_once_with()
-                self.assertIs(game.event_message, overlay)
-                self.assertIsNone(overlay.confirmation_window)
-                self.assertEqual(overlay.cursor.selected_key, "Aim")
+                for skill_key, detail in (
+                    ("Aim", "ヒットする"), ("Hide", "かくれる"), ("Identify", "しきべつ"),
+                    ("Pray", "いのり"), ("Cover", "かばう"), ("Focus", "ためて"),
+                ):
+                    game._update_event(down)
+                    self.assertEqual(overlay.cursor.selected_key, skill_key)
+                    self.assertIn(detail, overlay.detail_window.texts[0].text)
+                    game.alert.start.reset_mock()
+                    game._update_event(confirm)
+                    game.alert.start.assert_called_once_with()
+                    self.assertIs(game.event_message, overlay)
+                    self.assertIsNone(overlay.confirmation_window)
+                    self.assertEqual(overlay.cursor.selected_key, skill_key)
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
                 self.assertNotIn("sample.done", game.save_data.event_flags)
 
-                game._update_event(InputState(navigation=Direction.DOWN))
+                game._update_event(down)
                 game._update_event(confirm)
                 confirmation = overlay.confirmation_window
                 self.assertIsNotNone(confirmation)
@@ -344,7 +350,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertEqual(continuation.text, "でよろしいですか？")
                 color_parts = split_tagged_text(prompt.text)
                 self.assertEqual(color_parts[1].color, BLUE_TEXT_COLOR)
-                self.assertEqual(color_parts[2], "かくれる")
+                self.assertEqual(color_parts[2], "りょうてもち")
                 self.assertFalse(overlay.cursor.active)
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
                 self.assertNotIn("sample.done", game.save_data.event_flags)
@@ -354,32 +360,36 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertIs(game.event_message, overlay)
                 self.assertIsNone(overlay.confirmation_window)
                 self.assertTrue(overlay.cursor.active)
-                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual(overlay.cursor.selected_key, "Two-Handed")
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
                 self.assertNotIn("sample.done", game.save_data.event_flags)
 
                 game._update_event(confirm)
                 confirmation = overlay.confirmation_window
-                game._update_event(InputState(navigation=Direction.DOWN))
+                game._update_event(down)
                 self.assertEqual(confirmation.cursor.selected_key, "no")
                 game._update_event(confirm)
                 self.assertIsNone(overlay.confirmation_window)
                 self.assertEqual(overlay.message_window.texts[0].text, "セリオンの習得スキルを選んでください")
                 self.assertTrue(overlay.cursor.active)
-                self.assertEqual(overlay.cursor.selected_key, "Hide")
+                self.assertEqual(overlay.cursor.selected_key, "Two-Handed")
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
                 self.assertNotIn("sample.done", game.save_data.event_flags)
 
                 game._update_event(InputState(navigation=Direction.RIGHT))
-                game._update_event(InputState(navigation=Direction.DOWN))
-                self.assertEqual(overlay.cursor.selected_key, "Lethal")
-                self.assertIn("いちげき", overlay.detail_window.texts[0].text)
+                for _ in range(3):
+                    game._update_event(InputState(navigation=Direction.UP))
+                self.assertEqual(overlay.cursor.selected_key, "Regenerate")
+                self.assertEqual(
+                    [line.text.strip() for line in overlay.detail_window.texts],
+                    ["せんとうじ　ターンごとに　ＨＰをかいふく", ""],
+                )
                 game._update_event(confirm)
-                self.assertEqual(split_tagged_text(overlay.message_window.texts[0].text)[2], "ひっさつ")
+                self.assertEqual(split_tagged_text(overlay.message_window.texts[0].text)[2], "さいせい")
                 game._update_event(InputState(confirm=InputButton(held=True)))
                 self.assertEqual([skill.key for skill in cerion.skills], ["Aim"])
                 game._update_event(confirm)
-                self.assertEqual([skill.key for skill in cerion.skills], ["Aim", "Lethal"])
+                self.assertEqual([skill.key for skill in cerion.skills], ["Aim", "Regenerate"])
                 self.assertIsNone(game.event_runner)
                 self.assertIsNone(game.event_message)
                 self.assertIn("sample.done", game.save_data.event_flags)

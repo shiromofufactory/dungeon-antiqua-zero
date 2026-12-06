@@ -19,8 +19,10 @@ from battle_layout import (
     MONSTER_POSITIONS,
     MonsterPlacement,
     find_monster_placement,
-    monster_revival_placement_available,
+    monster_front_rows,
     monster_layout,
+    monster_occupies_front_row,
+    monster_revival_placement_available,
 )
 from auto_battle import AutoBattlePlanner
 from auto_battle_model import (
@@ -2094,19 +2096,6 @@ class BattleEncounter:
             raise TypeError("escape_command_enabled must be a boolean")
 
 
-def _battle_start_front_monster_indexes(
-    slot_indexes: Sequence[int],
-) -> frozenset[int]:
-    """Resolve rows from display slots, promoting a lineup with no front slot."""
-
-    front_indexes = frozenset(
-        index for index, slot_index in enumerate(slot_indexes) if slot_index >= 2
-    )
-    if front_indexes:
-        return front_indexes
-    return frozenset(range(len(slot_indexes)))
-
-
 def _battle_bgm_id(monster_record: Mapping[str, object]) -> str:
     """Select the track using the boss type from a validated monster record."""
 
@@ -2387,15 +2376,14 @@ class BattleScene:
         if not layout.monster_indexes:
             raise BattleDataError("no enemy image fits the battle screen")
         self.monster_slot_indexes = layout.slot_indexes
-        front_monster_indexes = _battle_start_front_monster_indexes(
-            self.monster_slot_indexes
-        )
+        placed_monsters = tuple(encounter_definitions[index] for index in layout.monster_indexes)
+        front_rows = monster_front_rows(zip(placed_monsters, layout.slot_indexes))
         self.monsters = tuple(
             BattleMonster.from_record(
-                monsters_by_key[encounter_definitions[encounter_index].key],
-                is_front_row=index in front_monster_indexes,
+                monsters_by_key[definition.key],
+                is_front_row=is_front,
             )
-            for index, encounter_index in enumerate(layout.monster_indexes)
+            for definition, is_front in zip(placed_monsters, front_rows)
         )
         self.initial_monsters = self.monsters
         if knockout_party:
@@ -10903,7 +10891,7 @@ class BattleScene:
         record = self.monster_records_by_key[target.key]
         monster = BattleMonster.from_record(
             record,
-            is_front_row=slot >= 2,
+            is_front_row=monster_occupies_front_row(target, slot),
         )
         index = len(self.monsters)
         self.monsters += (monster,)
@@ -10952,17 +10940,15 @@ class BattleScene:
         return True
 
     def _refresh_monster_rows_from_slots(self) -> None:
-        """Restore slot rows when reinforcements refill an empty front line."""
+        """Recalculate living enemies' rows after a reinforcement or revival."""
 
-        front_slot_occupied = any(
-            existing.is_alive and existing_slot >= 2
-            for existing, existing_slot in zip(self.monsters, self.monster_slot_indexes)
+        living = tuple(
+            (monster, slot)
+            for monster, slot in zip(self.monsters, self.monster_slot_indexes)
+            if monster.is_alive
         )
-        for existing, existing_slot in zip(self.monsters, self.monster_slot_indexes):
-            if existing.is_alive:
-                existing.is_front_row = (
-                    existing_slot >= 2 if front_slot_occupied else True
-                )
+        for (monster, _), is_front in zip(living, monster_front_rows(living)):
+            monster.is_front_row = is_front
 
     def _update_reinforcement_entrances(self) -> None:
         """Advance each arriving monster's slide in update, never in draw."""
@@ -15154,9 +15140,9 @@ class BattleScene:
         x: int,
         y: int,
     ) -> tuple[int, int]:
-        """Place the name at the same distance from every image's bottom."""
+        """Align the name with the image's left edge and offset it from the bottom."""
 
-        return x // 4 + 2, (y + monster.height - 12) // 4
+        return x // 4, (y + monster.height - 12) // 4
 
     def _monster_draw_position(self, index: int) -> tuple[int, int]:
         target_x, target_y = self._monster_base_position(index)

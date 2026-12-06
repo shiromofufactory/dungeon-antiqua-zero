@@ -1,6 +1,6 @@
 """Shared image-size constraints for enemy formations and battle placement."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 
@@ -44,6 +44,19 @@ class MonsterLayout:
 
 def _is_large_square(monster: object) -> bool:
     return (getattr(monster, "width", 64), getattr(monster, "height", 64)) == LARGE_SQUARE_SIZE
+
+
+def monster_occupies_front_row(monster: object, slot: int) -> bool:
+    """Resolve an enemy's base row from its size and slot."""
+
+    return slot >= 2 or _is_large_square(monster)
+
+
+def monster_front_rows(monsters_and_slots: Iterable[tuple[object, int]]) -> tuple[bool, ...]:
+    """Promote all placed enemies if none occupies the front row."""
+
+    rows = tuple(monster_occupies_front_row(monster, slot) for monster, slot in monsters_and_slots)
+    return rows if any(rows) else (True,) * len(rows)
 
 
 def _is_large_square_companion(placement: MonsterPlacement) -> bool:
