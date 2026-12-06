@@ -58,6 +58,8 @@ from battle_commands import (
     resolve_battle_commands,
 )
 from battle_magic import (
+    CONFUSE_MAX_TURNS,
+    CONFUSE_MIN_TURNS,
     DA2_DEFAULT_ITEM_SPELL_ABILITY,
     MAGIC_SHIELD_MAX_CHARGES,
     PRAY_SUCCESS_ROLL_COUNT,
@@ -544,8 +546,6 @@ SLEEP_ICON_PATTERN_COUNT = 4
 SLEEP_ICON_PATTERN_FRAME_COUNT = 4 * FPS // DA2_REFERENCE_FPS
 SLEEP_MIN_TURNS = 2
 SLEEP_MAX_TURNS = 3
-CONFUSE_MIN_TURNS = 2
-CONFUSE_MAX_TURNS = 3
 CONFUSE_ICON_SOURCE_X = 128
 CONFUSE_ICON_SOURCE_Y = 128
 CONFUSE_ICON_SIZE = 8
@@ -6119,12 +6119,16 @@ class BattleScene:
         caster_is_monster = caster_side == "enemy"
         monster_caster = self.monsters[caster_index] if caster_is_monster else None
         save_data = getattr(self, "save_data", None)
+        item_candidate = getattr(self, "pending_item_candidate", None)
         boosted = (
             not caster_is_monster
-            and spell.type is not SpellType.ITEM
-            and getattr(self, "pending_item_candidate", None) is None
             and save_data is not None
             and PARTY_MAGIC_BOOSTED in save_data.event_flags
+            and (
+                spell.type is not SpellType.ITEM
+                if item_candidate is None
+                else item_candidate.item.is_spell_book
+            )
         )
         target_side = caster_side
         if spell.to_enemy:
@@ -14889,7 +14893,11 @@ class BattleScene:
         """Fill the four-column condition grid to the right of the sprite."""
 
         member = self.party_visuals[index].member
-        if not getattr(member, "is_alive", True):
+        if (
+            not getattr(member, "is_alive", True)
+            or index in getattr(self, "hidden_party_indexes", ())
+            or self._party_member_is_escaping(index)
+        ):
             return None
         position = self._party_draw_position(index)
         if position is None:

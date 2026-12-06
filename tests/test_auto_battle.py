@@ -1233,18 +1233,20 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         spell = self.spells["CONFUSION"]
         caster = replace(self.specs[0], spells=(spell,))
         enemy = self.enemy(spell_defense=0)
-        forecast = BattleForecast(self.snapshot(caster, enemy), 0)
-        forecast.roll = Mock(return_value=0.0)
 
-        actions = [a for a in forecast.candidates(0) if a.spell_key == spell.key]
-        self.assertEqual(
-            actions,
-            [AutoAction(BattleCommand.SPELL, (5,), spell.key)],
-        )
-        forecast.cast(forecast.actors[0], actions[0])
+        for duration_roll, turns in ((0.0, 2), (0.5, 3), (0.99, 4)):
+            with self.subTest(turns=turns):
+                forecast = BattleForecast(self.snapshot(caster, enemy), 0)
+                forecast.roll = Mock(side_effect=lambda actor, target, purpose: (
+                    duration_roll if purpose == 11 else 0.0
+                ))
 
-        self.assertEqual(forecast.actors[5].confused, 2)
-        self.assertEqual(forecast.actors[5].sleeping, 0)
+                actions = [a for a in forecast.candidates(0) if a.spell_key == spell.key]
+                self.assertEqual(actions, [AutoAction(BattleCommand.SPELL, (5,), spell.key)])
+                forecast.cast(forecast.actors[0], actions[0])
+
+                self.assertEqual(forecast.actors[5].confused, turns)
+                self.assertEqual(forecast.actors[5].sleeping, 0)
 
     def test_resistance_pruning_does_not_change_enemy_spell_choices(self):
         spell = self.spells["SLEEP"]

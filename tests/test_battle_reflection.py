@@ -20,7 +20,7 @@ from item import ItemSpecial
 from member import EquipmentSlot
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
-from scenes.battle import BattleCharacter, BattleMonster, BattleScene
+from scenes.battle import BattleCharacter, BattleItemCandidate, BattleMonster, BattleScene
 from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
 from state import SaveData
 from tests.test_auto_battle import AutoBattleFixtures
@@ -52,14 +52,19 @@ class SpellReflectionSceneTest(unittest.TestCase):
             scene.defending_party_indexes.add(index)
 
     def test_party_magic_boost_follows_the_caster_through_reflection(self):
-        actor = spellcaster(magic=15, spell_key="FIRE1")
+        items = load_mock_items()
+        book = BattleItemCandidate(items["BOOK of FIRE"])
+        wand = BattleItemCandidate(items["WAND of FIRE"], EquipmentSlot.RIGHT)
+        consumable = BattleItemCandidate(replace(book.item, subtype="ITEM"))
+        spell_key = book.item.use_spell_key
+        actor = spellcaster(magic=15, spell_key=spell_key)
         scene = self.make_scene(actor)
         scene.save_data = SaveData()
         scene.active_party_index = 0
-        spell = scene.spells["FIRE1"]
+        spell = scene.spells[spell_key]
 
-        def damage(caster, *, reflected=False, via_item=False):
-            scene.pending_item_candidate = Mock() if via_item else None
+        def damage(caster, *, reflected, item_candidate=None):
+            scene.pending_item_candidate = item_candidate
             with (
                 patch("scenes.battle.random.random", return_value=0.5),
                 patch.object(scene, "_reflects_spell", return_value=reflected),
@@ -76,14 +81,22 @@ class SpellReflectionSceneTest(unittest.TestCase):
                 scene.save_data.event_flags.clear()
                 party_damage = damage(("ally", 0), reflected=reflected)
                 enemy_damage = damage(("enemy", 0), reflected=reflected)
+                self.assertEqual(
+                    damage(("ally", 0), reflected=reflected, item_candidate=book), party_damage,
+                )
                 scene.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
-                self.assertEqual(
-                    damage(("ally", 0), reflected=reflected), party_damage * 3 // 2,
-                )
                 self.assertEqual(damage(("enemy", 0), reflected=reflected), enemy_damage)
-                self.assertEqual(
-                    damage(("ally", 0), reflected=reflected, via_item=True), party_damage,
-                )
+                for candidate, expected in (
+                    (None, party_damage * 3 // 2),
+                    (book, party_damage * 3 // 2),
+                    (wand, party_damage),
+                    (consumable, party_damage),
+                ):
+                    with self.subTest(item=candidate.item.subtype if candidate else None):
+                        self.assertEqual(
+                            damage(("ally", 0), reflected=reflected, item_candidate=candidate),
+                            expected,
+                        )
 
     def test_group_spell_reflects_each_target_independently_with_one_caster_result(self):
         actor = spellcaster(magic=15, spell_key="SPARK")

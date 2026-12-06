@@ -2472,73 +2472,83 @@
           },
           "then": [
             {
-              "command": "replace_npc_equipment",
-              "character_key": "Ragna",
-              "slot": "RIGHT",
-              "item_key": "ELIKA"
-            },
-            {
-              "command": "replace_npc_equipment",
-              "character_key": "Ragna",
-              "slot": "LEFT",
-              "item_key": "ALPHARD"
-            },
-            {
-              "command": "replace_npc_equipment",
-              "character_key": "Ragna",
-              "slot": "HEAD",
-              "item_key": "CRESS"
-            },
-            {
-              "command": "replace_npc_equipment",
-              "character_key": "Ragna",
-              "slot": "BODY",
-              "item_key": "DAIN"
-            },
-            {
-              "command": "replace_npc_equipment",
-              "character_key": "Ragna",
-              "slot": "ARM",
-              "item_key": "BARTHOLOME"
-            },
-            {
-              "command": "remove_character_equipment",
-              "character_key": "Alphard"
-            },
-            {
-              "command": "remove_character_equipment",
-              "character_key": "Bartholome"
-            },
-            {
-              "command": "remove_character_equipment",
-              "character_key": "Cress"
-            },
-            {
-              "command": "remove_character_equipment",
-              "character_key": "Dain"
-            },
-            {
-              "command": "remove_character_equipment",
-              "character_key": "Elika"
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "リンデンにメンバー集結。アバドーンの",
-                "幻影が現れ、太刀打ちできません。",
-                "クレス・アルファード・バルトロメ・",
-                "ダインが自らの姿を防具に変えました。",
-                "そこへストーンバラ孤児院襲撃の急報。",
-                "エリカは剣の姿となり、後を託します。",
-                "フィオラが覚醒し、スキル「ふくつの",
-                "とうし」を習得しました",
-                "５部具を装備したラグナとフィオラは、",
-                "ヘルとの決戦に挑みます。"
-              ]
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "progress.fiora_awakened"
+              "command": "branch",
+              "condition": {
+                "type": "flag_not_set",
+                "flag_id": "progress.fiora_awakened"
+              },
+              "then": [
+                {
+                  "command": "replace_npc_equipment",
+                  "character_key": "Ragna",
+                  "slot": "RIGHT",
+                  "item_key": "ELIKA"
+                },
+                {
+                  "command": "replace_npc_equipment",
+                  "character_key": "Ragna",
+                  "slot": "LEFT",
+                  "item_key": "ALPHARD"
+                },
+                {
+                  "command": "replace_npc_equipment",
+                  "character_key": "Ragna",
+                  "slot": "HEAD",
+                  "item_key": "CRESS"
+                },
+                {
+                  "command": "replace_npc_equipment",
+                  "character_key": "Ragna",
+                  "slot": "BODY",
+                  "item_key": "DAIN"
+                },
+                {
+                  "command": "replace_npc_equipment",
+                  "character_key": "Ragna",
+                  "slot": "ARM",
+                  "item_key": "BARTHOLOME"
+                },
+                {
+                  "command": "remove_character_equipment",
+                  "character_key": "Alphard"
+                },
+                {
+                  "command": "remove_character_equipment",
+                  "character_key": "Bartholome"
+                },
+                {
+                  "command": "remove_character_equipment",
+                  "character_key": "Cress"
+                },
+                {
+                  "command": "remove_character_equipment",
+                  "character_key": "Dain"
+                },
+                {
+                  "command": "remove_character_equipment",
+                  "character_key": "Elika"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "リンデンにメンバー集結。アバドーンの",
+                    "幻影が現れ、太刀打ちできません。",
+                    "クレス・アルファード・バルトロメ・",
+                    "ダインが自らの姿を防具に変えました。",
+                    "そこへストーンバラ孤児院襲撃の急報。",
+                    "エリカは剣の姿となり、後を託します。",
+                    "フィオラが覚醒し、スキル「ふくつの",
+                    "とうし」を習得しました",
+                    "５部具を装備したラグナとフィオラは、",
+                    "ヘルとの決戦に挑みます。"
+                  ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.fiora_awakened"
+                }
+              ],
+              "else": []
             },
             {
               "command": "start_battle",
@@ -2905,17 +2915,18 @@
             "type": "flag_not_set",
             "flag_id": "eisental_mine.boss_3"
           },
-          "then": [],
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "岩で塞がれており通れない"
+              ]
+            },
+            {
+              "command": "force_field_move"
+            }
+          ],
           "else": []
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "岩で塞がれており通れない"
-          ]
-        },
-        {
-          "command": "force_field_move"
         }
       ]
     }

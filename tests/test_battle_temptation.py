@@ -61,12 +61,12 @@ class TemptationSceneTest(unittest.TestCase):
         actor.state.apply_silence(2)
         with (
             patch("monster_ai.random.choice", return_value=MonsterAction.TEMPTATION) as choose,
-            patch("scenes.battle.random.randint", side_effect=(0, 3, 0)) as roll,
+            patch("scenes.battle.random.randint", side_effect=(0, 4, 0)) as roll,
             patch("scenes.battle.play_se") as sound,
         ):
             scene._update_monster_action()
             choose.assert_called_once_with([MonsterAction.TEMPTATION, MonsterAction.IDLE])
-            self.assertEqual(roll.call_args_list, [call(0, 19), call(2, 3), call(0, 19)])
+            self.assertEqual(roll.call_args_list, [call(0, 19), call(2, 4), call(0, 19)])
             scene.progression.record_enemy_action.assert_called_once_with(0)
             scene._show_monster_action_message.assert_called_once_with("battle.monster.temptation")
             self.assertEqual(actor.state.mp, 0)
@@ -96,7 +96,7 @@ class TemptationSceneTest(unittest.TestCase):
                 scene._update_action_presentation()
             scene.spell_effect_renderer.prepare_screen_flash.assert_called_with(flash, 32)
             self.assertIsNone(scene.action_presentation)
-            self.assertEqual([member.confused for member in scene.party], [0, 3, 0])
+            self.assertEqual([member.confused for member in scene.party], [0, 4, 0])
             scene._complete_current_turn.assert_called_once_with()
 
     def test_each_nonresistant_man_uses_his_own_success_roll(self):

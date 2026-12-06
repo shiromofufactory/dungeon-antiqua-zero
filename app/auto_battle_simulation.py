@@ -31,6 +31,8 @@ if __package__:
         monster_revival_placement_available,
     )
     from .battle_magic import (
+        CONFUSE_MAX_TURNS,
+        CONFUSE_MIN_TURNS,
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
         MAGIC_SHIELD_MAX_CHARGES,
         MAX_PROTECTION_LEVEL,
@@ -136,6 +138,8 @@ else:
         monster_revival_placement_available,
     )
     from battle_magic import (
+        CONFUSE_MAX_TURNS,
+        CONFUSE_MIN_TURNS,
         DA2_DEFAULT_ITEM_SPELL_ABILITY,
         MAGIC_SHIELD_MAX_CHARGES,
         MAX_PROTECTION_LEVEL,
@@ -1298,10 +1302,10 @@ class BattleForecast:
             )
             target.confused = 0
         elif effect is AdditionalEffect.CONFUSE:
-            target.confused = max(
-                target.confused,
-                2 + int(self.roll(actor, roll_target, 11) * 2),
+            turns = CONFUSE_MIN_TURNS + int(
+                self.roll(actor, roll_target, 11) * (CONFUSE_MAX_TURNS - CONFUSE_MIN_TURNS + 1)
             )
+            target.confused = max(target.confused, turns)
             target.sleeping = 0
         elif effect is AdditionalEffect.POISON:
             target.poisoned = True

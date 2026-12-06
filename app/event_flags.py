@@ -17,7 +17,7 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
     REVIVE2_UNSEALED: "大雪原で聖術の封印を解き、リヴァイヴ2を解放",
     ABYSS_NOVA_UNSEALED: "漆黒の森で冥術の封印を解き、アビスノヴァを解放",
     HIDEOUT_ENABLED: "アジト有効。加入枠を超えた仲間はシルヴァリアで待機する",
-    PARTY_MAGIC_BOOSTED: "パーティ魔力増強。ドラゴンの試練突破後、味方が唱える呪文のダメージ・回復量が1.5倍になる",
+    PARTY_MAGIC_BOOSTED: "パーティ魔力増強。ドラゴンの試練突破後、味方が唱える呪文と戦闘で使う呪文書のダメージ・回復量が1.5倍になる",
 })
 PERMANENT_EVENT_FLAGS = frozenset({FIORA_AWAKENED})
 

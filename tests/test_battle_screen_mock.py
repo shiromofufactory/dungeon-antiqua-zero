@@ -7854,6 +7854,46 @@ class BattleScreenMockTest(unittest.TestCase):
                             positions[1:],
                         )
 
+    def test_party_condition_icons_disappear_when_hiding_or_running_away(self) -> None:
+        mock = BattleScreenMock.__new__(BattleScreenMock)
+        mock.party = tuple(
+            SimpleNamespace(
+                hp=20,
+                poisoned=True,
+                formation_row=FormationRow.FRONT,
+                has_skill=Mock(return_value=True),
+            )
+            for _ in range(3)
+        )
+        mock.party_visuals = tuple(SimpleNamespace(member=member) for member in mock.party)
+        mock.phase = BattleMockPhase.COMMAND
+        mock.active_party_index = 0
+        mock.command_cursor = Mock()
+        mock.command_window = Mock()
+        mock._refresh_party_text_colors = Mock()
+
+        self.assertEqual(mock._party_condition_icon_position(0, "poisoned"), (174, 72))
+        with patch("scenes.battle.play_se"):
+            self.assertTrue(mock._begin_hide())
+            self.assertIsNotNone(mock._party_draw_position(0))
+            self.assertIsNone(mock._party_condition_icon_position(0, "poisoned"))
+            self.assertIsNotNone(mock._party_condition_icon_position(1, "poisoned"))
+
+            mock.phase = BattleMockPhase.COMMAND
+            self.assertIsNone(mock._party_condition_icon_position(0, "poisoned"))
+            mock.hidden_party_indexes.clear()
+            self.assertEqual(mock._party_condition_icon_position(0, "poisoned"), (174, 72))
+
+            mock._begin_party_member_escape(0)
+            self.assertIsNotNone(mock._party_draw_position(0))
+            self.assertIsNone(mock._party_condition_icon_position(0, "poisoned"))
+            self.assertIsNotNone(mock._party_condition_icon_position(1, "poisoned"))
+            mock._update_party_escape_runs()
+            mock._begin_party_member_escape(1)
+            self.assertIsNone(mock._party_condition_icon_position(0, "poisoned"))
+            self.assertIsNone(mock._party_condition_icon_position(1, "poisoned"))
+            self.assertIsNotNone(mock._party_condition_icon_position(2, "poisoned"))
+
     def test_stun_icon_uses_authored_bank_zero_sprite_beside_monster(self) -> None:
         monster = _damage_test_monster()
         monster.state.stunned = True
