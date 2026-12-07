@@ -649,11 +649,12 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         ):
             with self.subTest(hp=hp, enemy_hp=enemy_hp, enemy_attack=enemy_attack):
                 actor = replace(
-                    self.specs[0], hp=hp, max_hp=250, spells=(),
+                    self.specs[0], hp=hp, max_hp=250, mp=42, max_mp=42, spells=(),
                     skills=frozenset(("Hide",)), weapons=(AutoWeapon(80, 80),),
                 )
                 ally = replace(
-                    self.specs[2], hp=250, max_hp=250, spells=(), skills=frozenset(),
+                    self.specs[2], hp=250, max_hp=250, mp=36, max_mp=36,
+                    spells=(), skills=frozenset(), weapons=(AutoWeapon(129, 104),),
                 )
                 enemy = self.enemy(
                     hp=enemy_hp, max_hp=enemy_hp, attack=enemy_attack,

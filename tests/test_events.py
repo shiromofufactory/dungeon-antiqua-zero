@@ -734,7 +734,7 @@ class EventRunnerTest(unittest.TestCase):
             self.assertEqual((member.internal_level, member.departure_level), (3, 3))
             self.assertEqual(member.hp, member.calculated_max_hp())
             self.assertEqual(member.mp, member.calculated_max_mp())
-            self.assertEqual(member.proficiency(ProficiencyKind.SWORD).progress, 10)
+            self.assertEqual(member.proficiency(ProficiencyKind.SWORD).progress, 36)
         self.assertEqual((elsewhere.departure_level, elsewhere.hp), (1, 1))
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
         self.assertFalse(self.party.contains("Alvan"))
@@ -752,16 +752,16 @@ class EventRunnerTest(unittest.TestCase):
         alvan = self.party.character_states["Alvan"]
         runner = self.runner(commands)
         effect = runner.advance()
-        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 10)
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 36)
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=None))
 
         self.save_data.experience = required_experience_for_level(4)
         runner = self.runner(commands)
         effect = runner.advance()
         self.assertEqual((alvan.internal_level, alvan.departure_level), (4, 4))
-        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 50)
         self.assertTrue(runner.complete_trial_party(effect, companion_keys=("Alvan", "Iris")))
-        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 15)
+        self.assertEqual(alvan.proficiency(ProficiencyKind.SWORD).progress, 50)
         self.assertIsNone(alvan.departure_level)
 
     def test_trial_party_keeps_mp_level_lag_through_rounding_and_reload(self) -> None:
@@ -1018,7 +1018,8 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual((alvan.departure_level, alvan.hp, sword.progress), (1, 1, 95))
         self.assertEqual(offer.candidate.internal_level, 3)
         self.assertEqual(offer.candidate.hp, offer.candidate.max_hp)
-        self.assertEqual(offer.candidate.proficiency(ProficiencyKind.SWORD).progress, 5)
+        preview_sword = offer.candidate.proficiency(ProficiencyKind.SWORD)
+        self.assertEqual((preview_sword.level, preview_sword.progress), (2, 31))
 
         runner.complete_join_choice(offer, accepted=False)
         self.assertIsNone(runner.advance())
@@ -1033,7 +1034,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIs(self.party.active_party[-1], alvan)
         self.assertIsNone(alvan.departure_level)
         self.assertEqual(alvan.hp, offer.candidate.hp)
-        self.assertEqual(sword.progress, 5)
+        self.assertEqual((sword.level, sword.progress), (2, 31))
 
     def test_awakening_upgrades_only_fioras_normal_aptitudes(self) -> None:
         fiora = self.party.active_party[0]
@@ -1320,14 +1321,14 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIs(self.party.active_party[-1], alvan)
         self.assertEqual(alvan.experience_offset, 0)
         for kind, expected in (
-            (ProficiencyKind.SWORD, (4, 40)),
-            (ProficiencyKind.SACRED, (2, 49)),
+            (ProficiencyKind.SWORD, (5, 9)),
+            (ProficiencyKind.SACRED, (3, 29)),
             (ProficiencyKind.MYSTIC, (0, 0)),
         ):
             current = alvan.proficiency(kind)
             self.assertEqual((current.level, current.progress), expected)
         self.assertEqual((alvan.hp, alvan.max_hp), (90, 90))
-        self.assertEqual((alvan.mp, alvan.max_mp), (13, 13))
+        self.assertEqual((alvan.mp, alvan.max_mp), (14, 14))
 
     def test_rejoining_advances_max_points_from_their_lagging_levels(self) -> None:
         self.records[1]["base_mp"] = 26
@@ -1347,7 +1348,7 @@ class EventRunnerTest(unittest.TestCase):
 
         self.assertEqual(alvan.internal_level, 12)
         self.assertEqual((alvan.hp, alvan.max_hp), (90, 90))
-        self.assertEqual((sacred.level, sacred.progress), (2, 5))
+        self.assertEqual((sacred.level, sacred.progress), (2, 13))
         self.assertEqual((alvan.mp, alvan.max_mp), (36, 36))  # Level 10, spell level 2, plus 3.
         self.assertEqual((alvan.hp_applied_level, alvan.mp_applied_level), (10, 10))
 

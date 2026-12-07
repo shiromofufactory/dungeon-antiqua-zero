@@ -956,15 +956,33 @@ class MemberTest(unittest.TestCase):
                 member.proficiency(ProficiencyKind.SPEAR).level,
                 member.proficiency(ProficiencyKind.SPEAR).progress,
             ),
-            (1, 78),
+            (1, 88),
         )
         self.assertEqual(
             (
                 member.proficiency(ProficiencyKind.KNIFE).level,
                 member.proficiency(ProficiencyKind.KNIFE).progress,
             ),
-            (1, 10),
+            (1, 36),
         )
+
+    def test_joining_proficiency_uses_the_square_root_curve(self) -> None:
+        for internal_level, normal, favored in (
+            (1, (1, 0), (1, 46)),
+            (3, (1, 36), (1, 88)),
+            (10, (2, 14), (2, 80)),
+            (20, (2, 90), (3, 68)),
+            (30, (3, 50), (4, 37)),
+            (50, (4, 44), (5, 47)),
+            (99, (6, 16), (7, 48)),
+        ):
+            for aptitude, expected in (
+                (ProficiencyAptitude.NORMAL, normal),
+                (ProficiencyAptitude.FAVORED, favored),
+            ):
+                with self.subTest(internal_level=internal_level, aptitude=aptitude):
+                    proficiency = Proficiency.for_joining_member(aptitude, internal_level)
+                    self.assertEqual((proficiency.level, proficiency.progress), expected)
 
     def test_initial_level_adjustments_are_applied_per_kind_within_aptitude_bounds(self) -> None:
         member = self.build_member(
@@ -977,22 +995,22 @@ class MemberTest(unittest.TestCase):
             sp_sacred=1,
             sp_nether=1,
             ad_sword=3,
-            ad_hammer=-3,
+            ad_hammer=-4,
             ad_rod=10,
             ad_mystic=2,
             ad_sacred=1,
-            ad_nether=-2,
+            ad_nether=-3,
         )
 
         self.assertEqual(member.internal_level, 25)
         for kind, expected in (
             (ProficiencyKind.SWORD, (0, 0)),
-            (ProficiencyKind.KNIFE, (2, 20)),
+            (ProficiencyKind.KNIFE, (3, 21)),
             (ProficiencyKind.HAMMER, (0, 0)),
             (ProficiencyKind.ROD, (9, 99)),
-            (ProficiencyKind.MYSTIC, (5, 10)),
-            (ProficiencyKind.SACRED, (3, 20)),
-            (ProficiencyKind.NETHER, (0, 20)),
+            (ProficiencyKind.MYSTIC, (6, 4)),
+            (ProficiencyKind.SACRED, (4, 21)),
+            (ProficiencyKind.NETHER, (0, 21)),
         ):
             with self.subTest(kind=kind):
                 proficiency = member.proficiency(kind)
@@ -1022,14 +1040,14 @@ class MemberTest(unittest.TestCase):
                 member.proficiency(ProficiencyKind.SWORD).level,
                 member.proficiency(ProficiencyKind.SWORD).progress,
             ),
-            (4, 60),
+            (5, 47),
         )
         self.assertEqual(
             (
                 member.proficiency(ProficiencyKind.KNIFE).level,
                 member.proficiency(ProficiencyKind.KNIFE).progress,
             ),
-            (3, 45),
+            (4, 44),
         )
 
     def test_explicit_level_one_keeps_fiora_starting_proficiencies(self) -> None:
@@ -1082,14 +1100,14 @@ class MemberTest(unittest.TestCase):
                 member.proficiency(ProficiencyKind.SPEAR).level,
                 member.proficiency(ProficiencyKind.SPEAR).progress,
             ),
-            (7, 54),
+            (7, 48),
         )
         self.assertEqual(
             (
                 member.proficiency(ProficiencyKind.KNIFE).level,
                 member.proficiency(ProficiencyKind.KNIFE).progress,
             ),
-            (5, 90),
+            (6, 16),
         )
 
     def test_proficiency_progress_carries_at_100_and_respects_cap(self) -> None:

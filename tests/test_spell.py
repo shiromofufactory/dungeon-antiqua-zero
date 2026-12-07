@@ -57,13 +57,18 @@ class SpellTest(unittest.TestCase):
 
     def test_learning_uses_each_members_spell_proficiency_level(self) -> None:
         fiora, cerion, alvan, _elika, ragna, _dain = self.party
+        slow = self.spells["SLOW"]
+        mystic = alvan.proficiency(SPELL_PROFICIENCY_BY_TYPE[slow.type])
+        mystic.level = 1
 
         self.assertTrue(self.spells["FIRE1"].is_learned_by(fiora))
         self.assertTrue(self.spells["POISON1"].is_learned_by(fiora))
         self.assertFalse(self.spells["HEALING1"].is_learned_by(fiora))
         self.assertTrue(self.spells["HEALING1"].is_learned_by(cerion))
         self.assertTrue(self.spells["FIRE1"].is_learned_by(alvan))
-        self.assertFalse(self.spells["SLOW"].is_learned_by(alvan))
+        self.assertFalse(slow.is_learned_by(alvan))
+        mystic.level = 2
+        self.assertTrue(slow.is_learned_by(alvan))
         self.assertFalse(self.spells["FIRE1"].is_learned_by(ragna))
 
     def test_level_zero_requires_explicit_event_acquisition(self) -> None:

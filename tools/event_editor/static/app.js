@@ -20,7 +20,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["leave_all_sub_pcs", "サブPCを全て離脱"],
   ["open_trial_party", "アジトで編成（ドラゴンの試練）"],
   ["set_hideout_eligibility", "アジト編成の可否を変更"],
-  ["set_party_departure_lock", "任意離脱の可否を変更"],
+  ["set_party_departure_lock", "固定編成を変更"],
   ["add_skill", "スキル追加"],
   ["replace_npc_equipment", "NPCの装備を交換する"],
   ["remove_character_equipment", "キャラクタの装備を外す"],
@@ -847,7 +847,7 @@ function renderCommand(command, path, listPath, index) {
     if (type === "set_hideout_eligibility") {
       fields += field("アジト編成可能", `<input type="checkbox" ${attr("eligible")} ${command.eligible === true ? "checked" : ""}>`);
     } else if (type === "set_party_departure_lock") {
-      fields += field("任意離脱不可", `<input type="checkbox" ${attr("locked")} ${command.locked === true ? "checked" : ""}>`);
+      fields += field("固定編成", `<input type="checkbox" ${attr("locked")} ${command.locked === true ? "checked" : ""}>`);
     } else if (type === "join_party" || type === "leave_party") {
       const label = type === "join_party" ? "任意加入" : "任意離脱";
       fields += field(label, `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);

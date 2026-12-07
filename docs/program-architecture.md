@@ -1436,20 +1436,21 @@ NPCの固定装備を決定して交換しようとした場合は候補一覧�
 `Member` は種別ごとの現在レベルと熟練度を保持する。`PartySystem` と `DebugPartyEditor` は
 離脱時の内部LV保存と復活を `Member.record_departure()` に委ねる。再加入時は
 `Member.refresh_rejoining_growth()` で [再加入時の規則](./features/events.md#パーティとアイテム) を適用する。
-`ProficiencyAptitude` は初加入と再加入で共通の内部LVあたりの熟練度係数を提供する。
+`ProficiencyAptitude.base_progress_at_level()` は内部LVと適性から熟練度の基礎値を求める。
+初加入では初期レベル調整値を足し、再加入とアジトでの成長反映では現在の内部LVと基準LVの基礎値の差を使う。
 パーティ全体とサブPCの加入上限は `SaveData.party_member_limit` と `SaveData.sub_pc_limit` が所有する。
 EventRunnerは加入時に現在値を `PartySystem` へ渡し、`PartySystem` はメンバーを新規生成・再加入処理する前に活動パーティ全体と `type=SUB` の人数を検査する。
 枠がなければ、EventRunnerは `progress.hideout_enabled` に従って離脱状態として登録するか、
 入れ替え候補とメッセージIDを効果として返し、GameがOverlayを開く。`PartySystem` は候補の加入を準備してから
 選ばれた仲間の離脱と加入を適用し、アジトで待機する候補には通常の離脱処理を適用する。
-任意離脱不可の初期値は `CharacterDefinition`、プレイ中の状態は `SaveData.departure_locked_character_keys` が所有する。
+固定編成の初期値は `CharacterDefinition`、プレイ中の状態は `SaveData.departure_locked_character_keys` が所有する。
 EventRunnerは現在のキー集合を `PartySystem` へ渡す。サブPCが満員のときの交代候補とイベントの任意離脱は
 同じ離脱可否を参照し、決定時にも照合する。
 試練の編成では、EventRunnerが固定メンバーと加入済み候補を効果で渡し、選択中の編成と装備解除予定はOverlayが保持する。
 `SaveData.hideout_eligible_character_keys` が編成可否を保持する。アジト解放時に同行中のキーを登録し、
 解放後の加入処理と個別変更コマンドが更新する。一覧に表示する加入済みメンバーはこの集合で判定する。
-`PartySystem` はフィオラ、編成不可の同行者、任意離脱不可の同行者を固定枠に入れる。
-編成可能で任意離脱不可の離脱者は、選択必須の候補として効果に含める。
+`PartySystem` はフィオラ、編成不可の同行者、固定編成がONの同行者を固定枠に入れる。
+編成可能で固定編成がONの離脱者は、選択必須の候補として効果に含める。
 編成上限は `SaveData.party_member_limit` を使う。Overlayはカーソル先の顔、HP・MP、装備を表示し、
 レベルのアイコンと数字の描画は装備メニューと共有する。
 本人専用のステータス・呪文の閲覧とページ切り替えは、任意加入とアジト編成で同じ `MemberPreviewOverlay` を使う。

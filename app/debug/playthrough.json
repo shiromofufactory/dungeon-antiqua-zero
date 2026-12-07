@@ -1029,24 +1029,15 @@
         {
           "command": "branch",
           "condition": {
-            "type": "all",
+            "type": "any",
             "conditions": [
               {
-                "type": "any",
-                "conditions": [
-                  {
-                    "type": "flag_set",
-                    "flag_id": "riannor.event_2"
-                  },
-                  {
-                    "type": "flag_not_set",
-                    "flag_id": "lorewick.event_1"
-                  }
-                ]
+                "type": "flag_set",
+                "flag_id": "riannor.event_2"
               },
               {
                 "type": "flag_not_set",
-                "flag_id": "silvalia.event_3"
+                "flag_id": "lorewick.event_1"
               }
             ]
           },

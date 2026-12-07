@@ -3019,6 +3019,7 @@ class BattleScreenMockTest(unittest.TestCase):
             character_keys=BATTLE_MOCK_PARTY_CHARACTER_KEYS,
             internal_level=MAX_INTERNAL_LEVEL,
         )
+        mock.party[0].proficiency(ProficiencyKind.KNIFE).level = 5
         mock.active_party_index = 0
         mock.command_cursor = SimpleNamespace(active=False)
         mock.target_cursor = SimpleNamespace(active=True)

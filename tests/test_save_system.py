@@ -842,7 +842,7 @@ class SaveSystemTest(unittest.TestCase):
         )
         restored_party.join("Alvan", shared_experience=loaded.save_data.experience)
         restored_sword = restored_party.active_party[-1].proficiency(ProficiencyKind.SWORD)
-        self.assertEqual((restored_sword.level, restored_sword.progress), (3, 13))
+        self.assertEqual((restored_sword.level, restored_sword.progress), (3, 18))
 
         self.set_save_version(document, 4)
         for state in states.values():

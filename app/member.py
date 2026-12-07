@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import IntEnum, StrEnum
+from math import isqrt
 from types import MappingProxyType
 from typing import Mapping, TypeVar
 
@@ -129,13 +130,14 @@ class ProficiencyAptitude(IntEnum):
             ProficiencyAptitude.FAVORED: 9,
         }[self]
 
-    @property
-    def progress_per_internal_level(self) -> int:
-        return {
-            ProficiencyAptitude.DISABLED: 0,
-            ProficiencyAptitude.NORMAL: 5,
-            ProficiencyAptitude.FAVORED: 6,
+    def base_progress_at_level(self, internal_level: int) -> int:
+        """Return the cumulative recruitment curve in proficiency points."""
+        scale, base = {
+            ProficiencyAptitude.DISABLED: (0, 0),
+            ProficiencyAptitude.NORMAL: (60, 16),
+            ProficiencyAptitude.FAVORED: (70, 48),
         }[self]
+        return isqrt((internal_level + 1) * scale**2) + base
 
 
 EnumValue = TypeVar("EnumValue", bound=StrEnum)
@@ -370,9 +372,7 @@ class Proficiency:
         if is_fiora:
             return cls(aptitude, level=1, progress=0)
 
-        base = 160 if aptitude is ProficiencyAptitude.FAVORED else 95
-        total = base + internal_level * aptitude.progress_per_internal_level
-        total += level_adjustment * 100
+        total = aptitude.base_progress_at_level(internal_level) + level_adjustment * 100
         total = min(max(total, 0), aptitude.max_level * 100 + 99)
         level, progress = divmod(total, 100)
         return cls(aptitude, level=level, progress=progress)
@@ -1176,10 +1176,11 @@ class Member:
         """Apply pending off-party growth and advance its baseline while away."""
 
         self.refresh_internal_level(shared_experience)
-        if self.departure_level is None:
+        departure_level = self.departure_level
+        if departure_level is None:
             self.departure_level = self.internal_level
             return
-        levels_gained = self.internal_level - self.departure_level
+        levels_gained = self.internal_level - departure_level
         if levels_gained <= 0:
             return
         previous_spell_level = self.maximum_spell_level()
@@ -1190,10 +1191,12 @@ class Member:
             self.mp_applied_level, min(self.mp_applied_level + levels_gained, self.internal_level),
         )
         for proficiency in self.proficiencies.values():
-            proficiency.add_progress(
-                levels_gained * proficiency.aptitude.progress_per_internal_level,
-                level_limit=level_limit,
+            aptitude = proficiency.aptitude
+            gain = (
+                aptitude.base_progress_at_level(self.internal_level)
+                - aptitude.base_progress_at_level(departure_level)
             )
+            proficiency.add_progress(gain, level_limit=level_limit)
         # Keep points already gained between level thresholds, including item boosts.
         hp_growth = self._uncapped_max_hp(next_hp_level) - self._uncapped_max_hp(self.hp_applied_level)
         mp_growth = self._uncapped_max_mp(next_mp_level, self.maximum_spell_level()) - (
