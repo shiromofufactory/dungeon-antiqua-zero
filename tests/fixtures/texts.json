@@ -435,6 +435,10 @@
     "text_zhcn": ["受到攻击时偶尔", "以眩晕反击敌人"]
   },
   {
+    "text_key": "item.detail.special.DISABLE_PURGE", "text_ja": ["じゅもん「パージ」の", "こうかを うけない"],
+    "text_en": "", "text_zhcn": ""
+  },
+  {
     "text_key": "item.detail.special.DUAL_WIELD", "text_ja": ["ぶきの %COL_BLUE%にとうりゅう%COL_END% が", "かのうに なる"],
     "text_en": ["%COL_BLUE%Dual-Wield%COL_END%", "becomes possible"], "text_zhcn": ["可以%COL_BLUE%双持%COL_END%武器"]
   },

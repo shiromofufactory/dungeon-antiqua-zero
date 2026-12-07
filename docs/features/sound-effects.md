@@ -24,7 +24,7 @@
 `spell_fire1`、`spell_slow`、`spell_poison1`、`spell_healing1` へ割り当てる。
 `battle_hit`、`battle_monster_death`、`battle_focus`、`battle_identify`、
 `battle_weapon_slash`、`battle_weapon_blunt`、`battle_weapon_light`、`equip_complete`、
-`treasure_open` は、それぞれ同名のWAVへ割り当てる。
+`teleport`、`treasure_open` は、それぞれ同名のWAVへ割り当てる。
 WAVはゲーム用素材として直接読み込み、BGMのOGG変換処理へ含めない。
 SE IDは呪文エフェクトとイベントから引き続き参照し、音源の切替時に参照側を書き換えない。
 再生元や再生状態はセーブデータへ保存しない。

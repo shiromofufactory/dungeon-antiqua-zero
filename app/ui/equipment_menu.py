@@ -159,11 +159,14 @@ def draw_proficiency_icons(kinds: tuple[ProficiencyKind, ...], x: int, y: int) -
 
 def draw_proficiency_levels(
     member: Member, kinds: tuple[ProficiencyKind, ...], x: int, y: int,
+    *, equipment: EquipmentSet | None = None,
 ) -> None:
+    if equipment is None:
+        equipment = member.equipment
     equipped_subtypes = {
         item.subtype
         for slot in (EquipmentSlot.RIGHT, EquipmentSlot.LEFT)
-        if (item := member.equipment.item_at(slot)) is not None
+        if (item := equipment.item_at(slot)) is not None
     }
     for index, kind in enumerate(kinds):
         proficiency = member.proficiency(kind)
@@ -370,6 +373,7 @@ class EquipmentMenuOverlay:
         )
         self.labels = self._localized_labels()
         self._window_factory = WindowFactory(self.fonts.font_for(Language.JAPANESE))
+        self._equipment_preview = self._preview_equipment()
         self.main_window = self._window_factory.create(
             *MAIN_WINDOW_GRID,
             self._main_texts(),
@@ -425,10 +429,7 @@ class EquipmentMenuOverlay:
             )
         )
 
-        previewing = (
-            self.phase is EquipmentSelectionPhase.ITEM
-            and self._candidate_is_equippable(self.selected_item_index)
-        )
+        previewing = self._equipment_preview is not None
         current_values = self._stat_displays(
             current_stats,
             include_hit_bonus=not previewing,
@@ -526,19 +527,21 @@ class EquipmentMenuOverlay:
             "spell_resistance": pad(stats.spell_resistance, 3),
         }
 
-    def _preview_values(self) -> tuple[BattleStats, frozenset[ResistanceType]]:
+    def _preview_equipment(self) -> EquipmentSet | None:
         if self.phase is not EquipmentSelectionPhase.ITEM:
-            return self.member.battle_stats, self.member.resistances
-        if not self._candidate_is_equippable(self.selected_item_index):
-            return self.member.battle_stats, self.member.resistances
+            return None
         slot = self.selected_slot
         if slot is None:
-            return self.member.battle_stats, self.member.resistances
-        preview = self.inventory_system.preview_equipment(
-            self.member,
-            slot,
-            self.selected_candidate,
+            return None
+        candidates = self.candidates
+        if not 0 <= self.selected_item_index < len(candidates):
+            return None
+        return self.inventory_system.preview_equipment(
+            self.member, slot, candidates[self.selected_item_index],
         )
+
+    def _preview_values(self) -> tuple[BattleStats, frozenset[ResistanceType]]:
+        preview = self._equipment_preview
         if preview is None:
             return self.member.battle_stats, self.member.resistances
         current = self.member.equipment
@@ -857,7 +860,10 @@ class EquipmentMenuOverlay:
     def _draw_equipment_levels(self) -> None:
         icon_origin_x = self.main_window.pixel_x + HEADER_TEXT_X * TEXT_GRID_X
         y = self.main_window.pixel_y + HEADER_EQUIPMENT_LEVEL_PIXEL_Y
-        draw_proficiency_levels(self.member, self._equippable_proficiency_kinds(), icon_origin_x, y)
+        draw_proficiency_levels(
+            self.member, self._equippable_proficiency_kinds(), icon_origin_x, y,
+            equipment=self._equipment_preview,
+        )
 
 
 __all__ = [

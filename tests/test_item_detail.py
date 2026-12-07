@@ -157,6 +157,12 @@ class ItemDetailTest(unittest.TestCase):
 
         self.assertFalse(any("ATK_REDUCE_WT" in line for line in lines))
 
+    def test_flower_crown_shows_two_line_purge_immunity_description(self) -> None:
+        self.assertEqual(
+            self.detail("FLOWER CROWN").lines[-2:],
+            ("じゅもん「パージ」の", "こうかを　うけない"),
+        )
+
     def test_resistance_follows_attribute_and_additional_effect(self) -> None:
         lines = self.detail("CHIZAKURA!").lines
 

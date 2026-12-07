@@ -303,6 +303,16 @@ class MpDrainResult:
     restored_mp: int
 
 
+def mp_drain_is_eligible(
+    *, intelligence: int, target_mp: int, caster_mp: int, caster_max_mp: int,
+) -> bool:
+    """Check the current MP of both combatants before rolling for the counter."""
+
+    return (intelligence <= 0 or target_mp > 0) and (
+        intelligence not in (1, 2, 4) or caster_mp * 5 < caster_max_mp * 4
+    )
+
+
 def resolve_mp_drain(
     *, magic: int, target_spell_defense: int, target_mp: int,
     caster_mp: int, caster_max_mp: int, random_factor: float,
@@ -559,6 +569,7 @@ __all__ = [
     "battle_healing_amount",
     "member_spell_ability",
     "member_spell_modifier",
+    "mp_drain_is_eligible",
     "poison_tick_damage",
     "resolve_attack_spell",
     "resolve_healing",

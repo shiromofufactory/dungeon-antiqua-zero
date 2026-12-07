@@ -10,7 +10,7 @@ from tests.game_data_fixtures import (
     load_mock_skills,
 )
 from item import ItemSpecial
-from member import EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
+from member import Ability, EquipmentSlot, FormationRow, ProficiencyKind, required_experience_for_level
 from state import SaveData
 from systems import (
     DebugPartyEditor,
@@ -48,29 +48,37 @@ class DebugPartyEditorTest(unittest.TestCase):
         self.assertEqual(self.editor.baseline_level, 1)
 
     def test_recreates_party_from_fiora_baseline_and_level_differences(self) -> None:
+        cerion = self.editor.member("Cerion")
+        for ability in Ability:
+            self.assertTrue(cerion.increase_ability(ability))
+        permanent_abilities = cerion.permanent_abilities
+        spear = cerion.proficiency(ProficiencyKind.SPEAR)
+        spear.level, spear.progress = 4, 37
+        sacred = cerion.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 9, 99
+        self.editor.toggle_member_skill("Cerion", "Aim")
+        self.editor.toggle_member_skill("Cerion", "Hide")
+
         self.editor.set_baseline_level(90)
 
         members = {member.definition.key: member for member in self.editor.party}
         self.assertEqual(members["Fiora"].internal_level, 90)
         self.assertEqual(members["Cerion"].internal_level, 92)
         self.assertEqual(members["Alvan"].internal_level, 99)
+        self.assertEqual(members["Cerion"].permanent_abilities, permanent_abilities)
         self.assertEqual(
             (members["Cerion"].hp, members["Cerion"].max_hp),
             (members["Cerion"].max_hp, members["Cerion"].max_hp),
         )
         self.assertEqual(
             (members["Cerion"].mp, members["Cerion"].max_mp),
-            (members["Cerion"].max_mp, members["Cerion"].max_mp),
+            (members["Cerion"].calculated_max_mp(),) * 2,
         )
-        self.assertEqual(
-            (
-                members["Cerion"].proficiency(ProficiencyKind.SPEAR).level,
-                members["Cerion"].proficiency(ProficiencyKind.SPEAR).progress,
-            ),
-            (7, 12),
-        )
-        alvan_sword = members["Alvan"].proficiency(ProficiencyKind.SWORD)
-        self.assertEqual((alvan_sword.level, alvan_sword.progress), (8, 54))
+        self.assertEqual([skill.key for skill in members["Cerion"].skills], ["Hide"])
+        updated_spear = members["Cerion"].proficiency(ProficiencyKind.SPEAR)
+        updated_sacred = members["Cerion"].proficiency(ProficiencyKind.SACRED)
+        self.assertEqual((updated_spear.level, updated_spear.progress), (4, 37))
+        self.assertEqual((updated_sacred.level, updated_sacred.progress), (9, 99))
         self.assertIs(members["Cerion"].formation_row, FormationRow.BACK)
 
     def test_adds_member_at_level_derived_from_current_baseline(self) -> None:

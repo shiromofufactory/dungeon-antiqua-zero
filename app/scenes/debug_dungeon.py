@@ -197,7 +197,7 @@ class DebugDungeonScene:
         )
         self.warp_confirmation.set_cursor(
             CursorTarget(4, y, key=key) for key, y in choices
-        ).select_key("no")
+        ).select_key("yes")
         self.cursor.active = False
 
     def _update_warp_confirmation(self, input_state: InputState) -> None:

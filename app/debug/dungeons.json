@@ -1555,7 +1555,8 @@
         {
           "id": "event_battle_3ab09483c27f48b8a2e3cbfbd5ef1cab",
           "type": "event_battle",
-          "battle_id": "battle_32"
+          "battle_id": "battle_32",
+          "flag_id": "chaos_cave.event_1"
         },
         {
           "id": "chaos_cave_8add13eae9c64af89023df5c31227ff0",

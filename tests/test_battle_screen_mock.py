@@ -2042,10 +2042,13 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock._complete_current_turn.assert_called_once_with()
 
     def test_single_normal_attack_result_duration_and_next_turn_timing(self) -> None:
-        for attacker in ("enemy", "manual", "auto"):
+        for attacker, auto_battle in (
+            ("enemy", False), ("enemy", True), ("ally", False), ("ally", True),
+        ):
             for hit in (True, False):
-                with self.subTest(attacker=attacker, hit=hit):
+                with self.subTest(attacker=attacker, auto_battle=auto_battle, hit=hit):
                     scene = BattleScreenMock.__new__(BattleScreenMock)
+                    scene.auto_battle_active = auto_battle
                     scene.command_window = Mock()
                     scene.command_cursor = Mock()
                     scene.input_reader = Mock()
@@ -2070,7 +2073,6 @@ class BattleScreenMockTest(unittest.TestCase):
                     else:
                         scene.phase = BattleMockPhase.ATTACK_PRESENTATION
                         scene.active_party_index = 0
-                        scene.auto_battle_active = attacker == "auto"
                         scene.action_offset_x = ACTION_MOVE_DISTANCE
                         scene.action_motion_frame = 0
                         scene._begin_action_motion(use_cast_pose=False, jump=scene.auto_battle_active)
@@ -2101,12 +2103,16 @@ class BattleScreenMockTest(unittest.TestCase):
                         else:
                             self.fail("the next turn did not start")
 
-                    first_display = displayed_frames[0]
-                    self.assertEqual(
-                        displayed_frames, list(range(first_display, first_display + 35)),
-                    )
-                    next_turn_delay = 56 if attacker == "auto" and not hit else 53
-                    self.assertEqual(frame - first_display, next_turn_delay)
+                    if attacker == "enemy":
+                        self.assertEqual(displayed_frames, list(range(0 if hit else 2, 35)))
+                        self.assertEqual(frame, 53)
+                    else:
+                        first_display = displayed_frames[0]
+                        self.assertEqual(
+                            displayed_frames, list(range(first_display, first_display + 35)),
+                        )
+                        next_turn_delay = 56 if auto_battle and not hit else 53
+                        self.assertEqual(frame - first_display, next_turn_delay)
                     self.assertIs(scene.timeline[0], next_actor)
 
     def test_attack_damage_popup_starts_ten_frames_after_hit_effect(self) -> None:
@@ -4911,17 +4917,22 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.palette_shifter = Mock()
         mock.palette_shifter.shifted.return_value = nullcontext()
 
-        with (
-            patch("tools.screen_mocks.battle.pyxel.blt") as blt,
-            patch("tools.screen_mocks.battle.pyxel.dither") as dither,
+        for has_target_palette, expected_palette in (
+            (True, UNSELECTABLE_TARGET_PALETTE),
+            (False, MONOCHROME_PALETTE),
         ):
-            mock._draw_monsters()
+            with self.subTest(has_target_palette=has_target_palette):
+                mock.palette_shifter.has_variant.return_value = has_target_palette
+                mock.palette_shifter.shifted.reset_mock()
+                with (
+                    patch("tools.screen_mocks.battle.pyxel.blt") as blt,
+                    patch("tools.screen_mocks.battle.pyxel.dither") as dither,
+                ):
+                    mock._draw_monsters()
 
-        mock.palette_shifter.shifted.assert_called_once_with(
-            UNSELECTABLE_TARGET_PALETTE,
-        )
-        dither.assert_not_called()
-        self.assertEqual(blt.call_count, 2)
+                mock.palette_shifter.shifted.assert_called_once_with(expected_palette)
+                dither.assert_not_called()
+                self.assertEqual(blt.call_count, 2)
 
     def test_identify_command_opens_enemy_target_selection(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)

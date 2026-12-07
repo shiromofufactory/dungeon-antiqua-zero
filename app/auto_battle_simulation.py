@@ -48,6 +48,7 @@ if __package__:
         member_spell_ability,
         member_spell_modifier,
         modified_defense,
+        mp_drain_is_eligible,
         poison_tick_damage,
         resolve_attack_spell,
         resolve_healing,
@@ -155,6 +156,7 @@ else:
         member_spell_ability,
         member_spell_modifier,
         modified_defense,
+        mp_drain_is_eligible,
         poison_tick_damage,
         resolve_attack_spell,
         resolve_healing,
@@ -331,6 +333,10 @@ class ForecastActor:
     @property
     def equipment(self):
         return self.spec.equipment
+
+    @property
+    def blocks_purge(self) -> bool:
+        return not self.spec.enemy and self.equipment.has_special(ItemSpecial.DISABLE_PURGE)
 
     def proficiency(self, kind):
         return next(p for p in self.spec.proficiencies if p.kind is kind)
@@ -1399,6 +1405,8 @@ class BattleForecast:
                 self.reveal(target, "profile")
                 if spell.attribute is not None:
                     self.reveal(target, spell.attribute.value)
+            if spell.action is SpellAction.PURGE and target.blocks_purge:
+                continue
             if spell.to_enemy and spell.action is not SpellAction.IDENTIFY:
                 target = self.spell_recipient(actor, target)
             if (
@@ -1424,7 +1432,8 @@ class BattleForecast:
             elif spell.action is SpellAction.MAGIC_SHIELD:
                 target.magic_shield_charges = MAGIC_SHIELD_MAX_CHARGES
             elif spell.action is SpellAction.PURGE:
-                target.purge_buffs()
+                if not target.blocks_purge:
+                    target.purge_buffs()
             elif spell.action is SpellAction.HASTE:
                 target.apply_haste()
             elif spell.action is SpellAction.CURE:
@@ -1523,7 +1532,12 @@ class BattleForecast:
                 actor.drain(drained)
         if actor.is_alive:
             for counter in mp_drain_counters:
-                if not counter.actionable or (counter.spec.intelligence > 0 and not actor.mp):
+                if not counter.actionable or not mp_drain_is_eligible(
+                    intelligence=counter.spec.intelligence,
+                    target_mp=actor.mp,
+                    caster_mp=counter.mp,
+                    caster_max_mp=counter.spec.max_mp,
+                ):
                     continue
                 if counter_roll_succeeds(
                     attacker_stat=actor.spec.magic,
@@ -1770,6 +1784,7 @@ class BattleForecast:
                         self.actors[n].speed, self.actors[n].protection,
                         actor.known_target_resistances(self.actors[n]),
                         magic_shield=self.actors[n].magic_shield_charges > 0,
+                        blocks_purge=self.actors[n].blocks_purge,
                     )
                     for n in indexes
                 )
@@ -1997,6 +2012,7 @@ class BattleForecast:
                 if spell.to_enemy:
                     recipients = tuple(
                         (n, self.spell_recipient(actor, self.actors[n])) for n in targets
+                        if not (spell.action is SpellAction.PURGE and self.actors[n].blocks_purge)
                     )
                     attribute = spell.attribute
                     if intelligence == 4 and attribute is not None:

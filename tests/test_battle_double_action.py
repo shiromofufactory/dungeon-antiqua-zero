@@ -16,7 +16,7 @@ from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, MonsterSpellAction
 from scenes.battle import (
     MONSTER_BLINK_FRAME_COUNT,
-    NORMAL_ATTACK_MISS_FRAME_COUNT,
+    MONSTER_DAMAGE_FRAME_COUNT,
     BattleMonster,
     BattlePhase,
 )
@@ -101,7 +101,7 @@ class MonsterDoubleActionSceneTest(unittest.TestCase):
         scene._begin_pending_party_counter = Mock(side_effect=start_counter)
         actor.state.silenced = 1
         scene._activate_timeline_head()
-        for _ in range(MONSTER_BLINK_FRAME_COUNT + NORMAL_ATTACK_MISS_FRAME_COUNT):
+        for _ in range(MONSTER_BLINK_FRAME_COUNT + MONSTER_DAMAGE_FRAME_COUNT):
             scene._update_monster_action()
 
         self.assertIs(scene.phase, BattlePhase.ATTACK_PRESENTATION)

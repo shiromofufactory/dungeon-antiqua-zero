@@ -90,6 +90,7 @@ class MonsterSpellTarget:
     protection: int
     resistances: frozenset[ResistanceType]
     magic_shield: bool = False
+    blocks_purge: bool = False
 
 
 @dataclass(frozen=True)
@@ -188,7 +189,8 @@ def evaluate_monster_spell(
         if not has_effective_target:
             return MonsterSpellCandidate(())
     if spell.to_all and spell.action is SpellAction.PURGE and not any(
-        has_dispellable_buffs(target.protection, target.speed, target.magic_shield)
+        not target.blocks_purge
+        and has_dispellable_buffs(target.protection, target.speed, target.magic_shield)
         for target in targets
     ):
         return MonsterSpellCandidate(())

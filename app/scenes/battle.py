@@ -72,6 +72,7 @@ from battle_magic import (
     magic_shield_activates,
     member_spell_ability,
     member_spell_modifier,
+    mp_drain_is_eligible,
     poison_tick_damage,
     resolve_attack_spell,
     resolve_healing,
@@ -873,6 +874,18 @@ class BattlePhase(StrEnum):
     RESULT = "result"
 
 
+INNER_STEEL_INPUT_PHASES = (
+    BattlePhase.COMMAND,
+    BattlePhase.GLOBAL_COMMAND,
+    BattlePhase.ITEM,
+    BattlePhase.SPELL,
+    BattlePhase.TARGET,
+    BattlePhase.COVER_TARGET,
+    BattlePhase.ACTION_TARGET,
+    BattlePhase.INSPECT_TARGET,
+)
+
+
 class BattleResult(StrEnum):
     """Terminal result reported to the future scene-transition owner."""
 
@@ -1260,6 +1273,7 @@ class BattleActionPresentation:
     magic_shield_targets: tuple[tuple[str, int], ...] = ()
     magic_shield_uses: dict[tuple[str, int], int] = field(default_factory=dict)
     purge_targets: tuple[tuple[str, int], ...] = ()
+    purge_miss_indexes: tuple[int, ...] = ()
     cure_results: tuple[BattleCureResult, ...] = ()
     revive_results: tuple[BattleReviveResult, ...] = ()
     silence_results: tuple[BattleSilenceResult, ...] = ()
@@ -2852,12 +2866,12 @@ class BattleScene:
             raise TypeError("input_state must be an InputState")
         was_targeting = getattr(self, "phase", None) is BattlePhase.TARGET
         self._update_battle(input_state)
-        if getattr(self, "phase", None) is BattlePhase.TARGET:
-            self._stop_inner_steel_palette()
-            self._sync_unselectable_target_palette()
-        elif was_targeting:
+        is_targeting = getattr(self, "phase", None) is BattlePhase.TARGET
+        if was_targeting and not is_targeting:
             self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
         self._update_inner_steel_palette()
+        if is_targeting:
+            self._sync_unselectable_target_palette()
 
     def _update_battle(self, input_state: InputState) -> None:
         status_screen = getattr(self, "status_screen", None)
@@ -6006,6 +6020,12 @@ class BattleScene:
             internal_level=actor.internal_level,
         )
 
+    def _blocks_purge(self, side: str, index: int) -> bool:
+        if side != "ally":
+            return False
+        member = self.party[index]
+        return isinstance(member, Member) and member.equipment.has_special(ItemSpecial.DISABLE_PURGE)
+
     def _reflects_spell(self, side: str, index: int) -> bool:
         if side == "enemy":
             monster = self.monsters[index]
@@ -6192,7 +6212,11 @@ class BattleScene:
                 presentation.cure_results = self._resolve_cure_results(spell, indexes)
             reflected = ()
         else:
-            reflected = tuple(index for index in indexes if self._reflects_spell(target_side, index))
+            reflected = tuple(
+                index for index in indexes
+                if not (spell.action is SpellAction.PURGE and self._blocks_purge(target_side, index))
+                and self._reflects_spell(target_side, index)
+            )
             if spell.action is SpellAction.BLOOD_SUCK:
                 if caster_is_monster:
                     presentation.drain_monster_index = caster_index
@@ -6225,9 +6249,13 @@ class BattleScene:
         for side, targets in target_groups:
             if not targets:
                 continue
+            unique_targets = tuple(dict.fromkeys(targets))
             if spell.action is SpellAction.PURGE:
-                presentation.purge_targets += tuple((side, index) for index in dict.fromkeys(targets))
-                hits, affinities = targets, ()
+                misses = tuple(index for index in unique_targets if self._blocks_purge(side, index))
+                hits = tuple(index for index in unique_targets if index not in misses)
+                presentation.purge_targets += tuple((side, index) for index in hits)
+                presentation.purge_miss_indexes += misses
+                affinities = ()
             elif spell.to_enemy:
                 modifier = (
                     monster_caster.magic
@@ -6239,7 +6267,6 @@ class BattleScene:
                 )
             else:
                 hits, affinities = targets, ()
-            unique_targets = tuple(dict.fromkeys(targets))
             hits = tuple(dict.fromkeys(hits))
             if len(unique_targets) < len(targets):
                 # Several reflected portions land on one caster. Keep their damage in one popup.
@@ -6861,6 +6888,10 @@ class BattleScene:
         if damage_popups is None:
             damage_popups = []
             self.spell_damage_popups = damage_popups
+        for index in presentation.purge_miss_indexes:
+            if ready_targets is None or ("ally", index) in ready_targets:
+                x, y = self._party_effect_position(index)
+                damage_popups.append(BattleSpellDamagePopup(x + 6, y + 16, 0, is_miss=True))
         mp_drain = presentation.mp_drain_result
         if mp_drain is not None and (
             ready_targets is None or ("ally", mp_drain.target_index) in ready_targets
@@ -9568,8 +9599,14 @@ class BattleScene:
         )
 
     def _update_inner_steel_palette(self) -> None:
+        phase = getattr(self, "phase", None)
         if (
-            getattr(self, "phase", None) not in (BattlePhase.COMMAND, BattlePhase.GLOBAL_COMMAND)
+            phase not in INNER_STEEL_INPUT_PHASES
+            or getattr(self, "active_party_index", None) is None
+            or (
+                phase in (BattlePhase.COMMAND, BattlePhase.GLOBAL_COMMAND)
+                and not self.is_party_command_ready
+            )
             or getattr(self, "auto_battle_active", False)
             or getattr(self, "auto_battle_screen", None) is not None
             or getattr(self, "status_screen", None) is not None
@@ -9584,9 +9621,14 @@ class BattleScene:
             if isinstance(member, Member) and member.is_alive
             and (member.inner_steel_active or index == recovery_index)
         )
-        if not flashing_indexes or not self.is_party_command_ready:
+        if not flashing_indexes:
             self._stop_inner_steel_palette()
             return
+        if phase is BattlePhase.TARGET and not self.palette_shifter.can_define_variant(
+            INNER_STEEL_PALETTE
+        ):
+            # Out-of-range enemies can reuse the shared monochrome palette.
+            self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
         if not self.palette_shifter.can_define_variant(INNER_STEEL_PALETTE):
             self._stop_inner_steel_palette()
             return
@@ -11209,6 +11251,7 @@ class BattleScene:
                 protection=self.party[index].protection_level,
                 resistances=self._known_party_resistances(actor, index),
                 magic_shield=self.party[index].magic_shield_charges > 0,
+                blocks_purge=self._blocks_purge("ally", index),
             )
             for index in indexes
         )
@@ -12254,7 +12297,12 @@ class BattleScene:
             if not self._monster_can_counter(actor) or self._member_is_dead(member):
                 continue
             if counter.drains_mp and (
-                (actor.intelligence > 0 and not member.mp)
+                not mp_drain_is_eligible(
+                    intelligence=actor.intelligence,
+                    target_mp=member.mp,
+                    caster_mp=actor.state.mp,
+                    caster_max_mp=actor.state.max_mp,
+                )
                 or not counter_roll_succeeds(
                     attacker_stat=member.adjusted_abilities.magic,
                     defender_stat=actor.magic,
@@ -12527,13 +12575,12 @@ class BattleScene:
         )
 
     def _monster_attack_animation_frame_count(self) -> int:
-        if self.monster_attack_damage != 0:
-            return MONSTER_DAMAGE_FRAME_COUNT
-        if (
+        if self.monster_attack_damage != 0 or (
             getattr(self, "monster_action", None) is MonsterAction.ATTACK
             and not self._monster_double_attack_pending()
         ):
-            return NORMAL_ATTACK_MISS_FRAME_COUNT
+            # Hold a single normal miss on its last pattern until the damage duration ends.
+            return MONSTER_DAMAGE_FRAME_COUNT
         return MONSTER_MISS_FRAME_COUNT
 
     def _monster_double_attack_pending(self) -> bool:
@@ -13583,7 +13630,7 @@ class BattleScene:
             self._draw_spell_effect_target("ally", index, draw_body)
         elif phase is BattlePhase.COUNTER_STUN_PRESENTATION:
             self._draw_counter_stun_target(index, draw_body, is_monster=False)
-        elif phase in (BattlePhase.COMMAND, BattlePhase.GLOBAL_COMMAND) and index in getattr(
+        elif phase in INNER_STEEL_INPUT_PHASES and index in getattr(
             self, "inner_steel_flashing_indexes", ()
         ):
             with self.palette_shifter.shifted(INNER_STEEL_PALETTE):

@@ -13,7 +13,6 @@ if __package__ == "systems":
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
-        FormationRow,
         Member,
         required_experience_for_level,
     )
@@ -28,7 +27,6 @@ else:
         MAX_INTERNAL_LEVEL,
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
-        FormationRow,
         Member,
         required_experience_for_level,
     )
@@ -236,7 +234,7 @@ class DebugPartyEditor:
         )
 
     def set_baseline_level(self, level: int) -> None:
-        """Recreate all selected members at levels derived from Fiora."""
+        """Set party levels while retaining equipment, skills, and learned gains."""
 
         if isinstance(level, bool) or not isinstance(level, int):
             raise TypeError("debug party level must be an integer")
@@ -245,17 +243,27 @@ class DebugPartyEditor:
                 f"debug party level must be from {MIN_INTERNAL_LEVEL} "
                 f"to {MAX_INTERNAL_LEVEL}"
             )
-        formation_rows = {
-            key: member.formation_row for key, member in self._party_by_key.items()
-        }
         shared_experience = required_experience_for_level(level)
         experience_shift = shared_experience - self._shared_experience
         self._baseline_level = level
         self._shared_experience = shared_experience
-        self._party_by_key = {
-            key: self._new_member(key, formation_row=formation_rows[key])
-            for key in self._party_order
-        }
+        rebuilt_party: dict[str, Member] = {}
+        for key in self._party_order:
+            previous = self._party_by_key[key]
+            member = self._new_member(key)
+            member.formation_row = previous.formation_row
+            member.equipment = previous.equipment
+            member.event_equipment_overrides = previous.event_equipment_overrides.copy()
+            member.skills = previous.skills.copy()
+            member.ability_bonuses = previous.ability_bonuses
+            for kind, proficiency in member.proficiencies.items():
+                current = previous.proficiency(kind)
+                proficiency.level = current.level
+                proficiency.progress = current.progress
+            member.max_mp = member.calculated_max_mp()
+            member.mp = member.max_mp
+            rebuilt_party[key] = member
+        self._party_by_key = rebuilt_party
         self._character_states.update(self._party_by_key)
         for key, member in self._character_states.items():
             if key not in self._party_by_key and member.has_joined:
@@ -285,12 +293,7 @@ class DebugPartyEditor:
         self._party_by_key[character_key] = member
         self._party_order.append(character_key)
 
-    def _new_member(
-        self,
-        character_key: str,
-        *,
-        formation_row: FormationRow | None = None,
-    ) -> Member:
+    def _new_member(self, character_key: str) -> Member:
         member = Member.from_record_at_internal_level(
             self._records_by_key[character_key],
             self.effective_internal_level(character_key),
@@ -300,8 +303,6 @@ class DebugPartyEditor:
         if character_key == FIORA_CHARACTER_KEY and FIORA_AWAKENED in self._event_flags:
             member.awaken()
         member.set_joining_experience_offset(self._shared_experience)
-        if formation_row is not None:
-            member.formation_row = formation_row
         return member
 
     def _definition(self, character_key: str) -> CharacterDefinition:

@@ -162,9 +162,10 @@ class BattlePhysicalSoundTest(unittest.TestCase):
 
 
 class BattlePaletteLifecycleTest(unittest.TestCase):
-    def test_inner_steel_waits_for_a_free_slot_and_releases_it_for_targeting(self) -> None:
+    def test_inner_steel_waits_for_a_free_slot_and_pulses_through_selection(self) -> None:
         colors = [0x000000] * 62
-        shifter = PaletteShifter(colors, Mock())
+        remap = Mock()
+        shifter = PaletteShifter(colors, remap)
         for name in (DIMMED_PALETTE, MONOCHROME_PALETTE, SPELL_EFFECT_FLASH_PALETTE):
             shifter.define_variant(name, shifter.base_colors)
         skills = load_mock_skills()
@@ -174,6 +175,8 @@ class BattlePaletteLifecycleTest(unittest.TestCase):
         scene = BattleScene.__new__(BattleScene)
         scene.palette_shifter = shifter
         scene.party = (member,)
+        scene.party_visuals = (BattleCharacter(member, 0, 0, 0),)
+        scene.character_sprites = object()
         scene.active_party_index = 0
         scene.phase = BattlePhase.COMMAND
         scene.command_window = SimpleNamespace(is_open=True)
@@ -207,17 +210,56 @@ class BattlePaletteLifecycleTest(unittest.TestCase):
         scene.update(InputState())
         self.assertEqual(colors[186], 0x000000)
 
-        scene._update_battle.side_effect = lambda _input: setattr(scene, "phase", BattlePhase.TARGET)
+        phases = (
+            BattlePhase.TARGET, BattlePhase.COMMAND, BattlePhase.COVER_TARGET,
+            BattlePhase.COMMAND, BattlePhase.SPELL, BattlePhase.ACTION_TARGET,
+            BattlePhase.SPELL, BattlePhase.COMMAND, BattlePhase.ITEM,
+            BattlePhase.ACTION_TARGET, BattlePhase.ITEM, BattlePhase.COMMAND,
+            BattlePhase.GLOBAL_COMMAND, BattlePhase.INSPECT_TARGET,
+        )
+        next_phases = iter(phases)
+        scene._update_battle.side_effect = lambda _input: setattr(scene, "phase", next(next_phases))
+        with patch("scenes.battle.pyxel.blt") as blt:
+            for frame, phase in enumerate(phases, start=1):
+                with self.subTest(frame=frame, phase=phase):
+                    scene.update(InputState())
+                    self.assertEqual(scene.inner_steel_frame, frame)
+                    self.assertTrue(shifter.has_variant(INNER_STEEL_PALETTE))
+                    self.assertFalse(shifter.has_variant(UNSELECTABLE_TARGET_PALETTE))
+                    self.assertEqual(len(colors), 248)
+                    remap.reset_mock()
+                    blt.reset_mock()
+                    scene._draw_party_body(0, 172, 64, 0, 16)
+                    blt.assert_called_once()
+                    self.assertEqual(remap.call_args_list[0], call(0, 186))
+                    self.assertEqual(remap.call_args_list[-1], call())
+
+        scene._update_battle.side_effect = None
+        scene.phase = BattlePhase.ACTION_PRESENTATION
         scene.update(InputState())
         self.assertFalse(shifter.has_variant(INNER_STEEL_PALETTE))
-        self.assertTrue(shifter.has_variant(UNSELECTABLE_TARGET_PALETTE))
-        self.assertEqual(len(colors), 248)
+        self.assertEqual(len(colors), 186)
 
-        scene._update_battle.side_effect = lambda _input: setattr(scene, "phase", BattlePhase.GLOBAL_COMMAND)
+        member.hp = member.max_hp
+        scene.inner_steel_recovery_index = 0
+        scene.phase = BattlePhase.COMMAND
         scene.update(InputState())
-        self.assertFalse(shifter.has_variant(UNSELECTABLE_TARGET_PALETTE))
+        scene.phase = BattlePhase.ITEM
+        for _ in range(INNER_STEEL_CYCLE_FRAMES - 1):
+            scene.update(InputState())
+        self.assertEqual(scene.inner_steel_frame, INNER_STEEL_CYCLE_FRAMES - 1)
+        self.assertEqual(scene.inner_steel_flashing_indexes, (0,))
+        self.assertIsNone(scene.inner_steel_recovery_index)
+        scene.update(InputState())
+        self.assertFalse(shifter.has_variant(INNER_STEEL_PALETTE))
+
+        scene.phase = BattlePhase.TARGET
+        scene.update(InputState())
+        self.assertTrue(shifter.has_variant(UNSELECTABLE_TARGET_PALETTE))
+        member.hp = 1
+        scene.update(InputState())
         self.assertTrue(shifter.has_variant(INNER_STEEL_PALETTE))
-        self.assertEqual(scene.inner_steel_frame, 0)
+        self.assertFalse(shifter.has_variant(UNSELECTABLE_TARGET_PALETTE))
 
         scene.release_palette_variants()
         self.assertEqual(len(colors), 186)

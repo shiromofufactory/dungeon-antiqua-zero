@@ -65,7 +65,7 @@
       "sound": 6
     },
     "teleport": {
-      "sound": 8
+      "wav": "teleport.wav"
     },
     "treasure_open": {
       "wav": "treasure_open.wav"

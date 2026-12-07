@@ -228,14 +228,16 @@ class EquipmentMenuTest(unittest.TestCase):
 
     @patch("ui.equipment_menu.play_se")
     @patch("ui.equipment_menu.pyxel.text")
-    def test_weapon_level_color_follows_confirmed_equipment(self, text, _play_se) -> None:
+    def test_weapon_level_color_follows_candidate_preview(self, text, _play_se) -> None:
         mock = self.build_mock()
         confirm = InputState(confirm=InputButton(triggered=True, held=True))
-        mock.update(confirm)
-        mock.selected_item_index = mock.candidates.index(mock.items["WAND of POISON"])
-        mock._rebuild()
+        cancel = InputState(cancel=InputButton(triggered=True))
 
-        def assert_equipped_kind(expected: ProficiencyKind | None) -> None:
+        def select_candidate(key: str) -> None:
+            index = mock.candidates.index(mock.items[key])
+            mock._move_item(index - mock.selected_item_index)
+
+        def assert_highlighted_kind(expected: ProficiencyKind | None) -> None:
             text.reset_mock()
             mock._draw_equipment_levels()
             self.assertEqual(
@@ -251,16 +253,29 @@ class EquipmentMenuTest(unittest.TestCase):
                 [] if expected is None else [expected],
             )
 
-        assert_equipped_kind(ProficiencyKind.KNIFE)
+        assert_highlighted_kind(ProficiencyKind.KNIFE)
         mock.update(confirm)
-        assert_equipped_kind(ProficiencyKind.WAND)
+        select_candidate("WAND of POISON")
+        assert_highlighted_kind(ProficiencyKind.WAND)
+        self.assertIs(
+            mock.member.equipment.item_at(EquipmentSlot.RIGHT), mock.items["DAGGER"],
+        )
+        mock.update(confirm)
+        assert_highlighted_kind(ProficiencyKind.WAND)
 
         mock.update(confirm)
-        mock.selected_item_index = mock.candidates.index(None)
-        mock._rebuild()
-        assert_equipped_kind(ProficiencyKind.WAND)
+        assert_highlighted_kind(None)
+        select_candidate("DAGGER")
+        assert_highlighted_kind(ProficiencyKind.KNIFE)
+        select_candidate("IRON SWORD")
+        assert_highlighted_kind(ProficiencyKind.WAND)
+        select_candidate("DAGGER")
+        mock.update(cancel)
+        assert_highlighted_kind(ProficiencyKind.WAND)
+
         mock.update(confirm)
-        assert_equipped_kind(None)
+        mock.update(confirm)
+        assert_highlighted_kind(None)
 
     def test_equipment_stats_use_three_digit_values_and_sum_dual_attack(
         self,

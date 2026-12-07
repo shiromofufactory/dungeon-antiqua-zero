@@ -105,6 +105,8 @@ class DebugDungeonDataTest(unittest.TestCase):
         entries = rng.choice.call_args.args[0]
         self.assertEqual(len(entries), 10)
         self.assertEqual(entries.count("GOLD ORE"), 2)
+        self.assertEqual(entries.count("EAN SI MEAT"), 1)
+        self.assertNotIn(MANTLE_KEY, entries)
 
     def test_warp_validates_flag_and_destination_even_after_reordering(self):
         data = warp_source()
@@ -437,11 +439,10 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertIn(DEBUG_TEXT.dungeon_warp_available, [text.text for text in scene.window.texts])
         confirm = InputState(confirm=InputButton(triggered=True))
         scene.update(confirm)
-        self.assertEqual(scene.warp_confirmation.cursor.selected_key, "no")
+        self.assertEqual(scene.warp_confirmation.cursor.selected_key, "yes")
         self.assertEqual(scene.progress.current.id, "shortcut")
         scene.update(InputState(menu=InputButton(triggered=True)))
         self.menu.assert_not_called()
-        scene.update(InputState(navigation=Direction.UP))
         scene.update(confirm)
 
         self.assertIsNone(scene.warp_confirmation)
@@ -469,6 +470,9 @@ class DebugDungeonSceneTest(unittest.TestCase):
                 scene.update(confirm)
                 if response is not None:
                     self.assertIsNotNone(scene.warp_confirmation)
+                    if response is confirm:
+                        scene.update(InputState(navigation=Direction.DOWN))
+                        self.assertEqual(scene.warp_confirmation.cursor.selected_key, "no")
                     scene.update(response)
                 self.assertIsNone(scene.warp_confirmation)
                 self.assertEqual(scene.progress.current.id, "chest_1")

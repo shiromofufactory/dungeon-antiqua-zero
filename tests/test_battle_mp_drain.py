@@ -38,9 +38,10 @@ class MpDrainRuleTest(unittest.TestCase):
 class MpDrainSceneTest(unittest.TestCase):
     def setUp(self):
         record = next(r for r in load_fixture_records("monsters.json") if r["name_en"] == "Abaddon")
-        record = record | {"special": "奪", "spells": "", "is_boss": 2, "int": 1}
+        record = record | {"special": "奪", "spells": "", "is_boss": 2, "int": 1, "mmp": 10}
         self.assertTrue(MonsterDefinition.from_record(record).is_boss)
         self.actor = BattleMonster.from_record(record, is_front_row=False)
+        self.actor.state.mp = 0
         self.assertTrue(self.actor.is_boss)
         self.assertEqual(self.actor.special_actions, (MonsterSpecialAction.MP_DRAIN,))
         self.scene = spell_scene(self.actor)
@@ -81,7 +82,7 @@ class MpDrainSceneTest(unittest.TestCase):
         caster_hp = caster.hp
         spell_cost = scene.pending_spell.mp
         caster.mp = spell_cost + 4
-        actor.state.mp = actor.state.max_mp - 2
+        actor.state.mp = 7
         actor.state.apply_silence(2)
         timeline = scene._timeline_order
         with (
@@ -108,7 +109,7 @@ class MpDrainSceneTest(unittest.TestCase):
             self.assertEqual(effect.target_index, 1)
             for _ in range(presentation.result_start_frame - 1):
                 scene._update_action_presentation()
-            self.assertEqual((caster.mp, actor.state.mp), (4, actor.state.max_mp - 2))
+            self.assertEqual((caster.mp, actor.state.mp), (4, 7))
             scene._update_action_presentation()
             self.finish_presentation()
             self.assertEqual([call.args[0] for call in sound.call_args_list].count("spell_blood_suck"), 1)
@@ -116,7 +117,7 @@ class MpDrainSceneTest(unittest.TestCase):
         self.assertEqual((other.mp, caster.mp, actor.state.mp), (other_mp, 0, actor.state.max_mp))
         self.assertEqual((caster.hp, actor.state.silenced), (caster_hp, 2))
         self.assertEqual(scene.spell_damage_popups[-1].damage, 4)
-        self.assertEqual([popup.amount for popup in scene.healing_popups], [2])
+        self.assertEqual([popup.amount for popup in scene.healing_popups], [3])
         scene._start_timeline_animation.assert_called_once_with()
 
     def finish_presentation(self):
@@ -143,6 +144,18 @@ class MpDrainSceneTest(unittest.TestCase):
             self.assertTrue(scene._confirm_action_target_selection())
             self.finish_presentation()
         roll.assert_not_called()
+        scene._start_timeline_animation.assert_called_once_with()
+
+    def test_counter_at_eighty_percent_mp_skips_roll(self):
+        scene = self.scene
+        caster = scene.party[1]
+        caster.mp = scene.pending_spell.mp + 4
+        self.actor.state.mp = 8
+        with patch("scenes.battle.random.randint") as roll, patch("scenes.battle.play_se"):
+            self.assertTrue(scene._confirm_action_target_selection())
+            self.finish_presentation()
+        roll.assert_not_called()
+        self.assertEqual((caster.mp, self.actor.state.mp), (4, 8))
         scene._start_timeline_animation.assert_called_once_with()
 
     def test_monster_never_selects_drain_on_regular_turns(self):
@@ -193,6 +206,27 @@ class MpDrainSceneTest(unittest.TestCase):
 
 
 class MpDrainForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_counter_mp_threshold_depends_on_intelligence(self):
+        spell = self.spells["FIRE1"]
+        caster = replace(self.specs[0], mp=spell.mp + 7, magic=25)
+        cases = (
+            (0, 40, True), (3, 40, True), (7, 40, True),
+            (1, 39, True), (1, 40, False), (1, 41, False),
+            (2, 39, True), (2, 40, False), (2, 41, False),
+            (4, 39, True), (4, 40, False), (4, 41, False),
+        )
+        for intelligence, mp, drains in cases:
+            with self.subTest(intelligence=intelligence, mp=mp):
+                enemy = self.enemy(
+                    intelligence=intelligence, magic=25, mp=mp, max_mp=50,
+                    special_actions=(MonsterSpecialAction.MP_DRAIN,),
+                )
+                forecast = BattleForecast(self.snapshot(caster, enemy), 0)
+                forecast.roll = Mock(return_value=0.0)
+                forecast.execute(0, AutoAction(BattleCommand.SPELL, (5,), spell.key))
+                self.assertEqual(forecast.actors[0].mp, 0 if drains else 7)
+                self.assertEqual(forecast.actors[5].mp, mp + 7 if drains else mp)
+
     def test_cast_drains_remaining_mp_only_from_caster_and_enemy_turn_does_not_drain(self):
         spell = self.spells["FIRE1"]
         enemy = self.enemy(

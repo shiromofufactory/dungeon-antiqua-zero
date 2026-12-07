@@ -494,7 +494,7 @@
   {
     "name_en": "FLOWER CROWN", "name_ja": "はなかんむり", "type1": "HEAD", "type2": "MAGICAL", "requirements": "ONLY_FAIRYS",
     "price": 2, "tolerance": "黙", "race": "", "weapon_img": "", "atk": 0, "hit": 0, "reach": 0, "extra": "", "dfc": 1,
-    "rst": 10, "eva": 0, "attr": "", "str": 1, "agi": 1, "mag": 1, "healing": 0, "use": "", "special": "", "break": 0,
+    "rst": 10, "eva": 0, "attr": "", "str": 1, "agi": 1, "mag": 1, "healing": 0, "use": "", "special": "DISABLE_PURGE", "break": 0,
     "source": "ドロップ（フェニックス）"
   },
   {

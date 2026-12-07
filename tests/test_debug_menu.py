@@ -9,6 +9,7 @@ from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
+from member import EquipmentSlot
 from resources import FontResources, FontRole
 from state import Language, SaveData, Settings
 from systems import (
@@ -91,7 +92,19 @@ class DebugMenuOverlayTest(unittest.TestCase):
     def cancel() -> InputState:
         return InputState(cancel=InputButton(triggered=True, held=True))
 
-    def test_enters_level_on_da2_style_keypad_and_rebuilds_party(self) -> None:
+    def test_enters_party_level_on_keypad_and_preserves_equipment(self) -> None:
+        fiora = self.editor.member("Fiora")
+        alvan = self.editor.member("Alvan")
+        knife = load_mock_items()["SILVER KNIFE"]
+        self.assertTrue(self.inventory.add(knife, members=self.editor.party))
+        self.assertTrue(self.inventory.equip(fiora, EquipmentSlot.RIGHT, knife))
+        self.assertTrue(self.inventory.equip(fiora, EquipmentSlot.BODY, None))
+        self.assertTrue(self.inventory.replace_npc_equipment(
+            alvan, EquipmentSlot.RIGHT, "GREAT SWORD+", members=self.editor.party,
+        ))
+        equipment_before = tuple(member.equipment for member in self.editor.party)
+        inventory_before = dict(self.inventory.quantities)
+
         self.screen.main_cursor.select_key("party_level")
         self.screen.update(self.confirm())
         self.assertIs(self.screen.phase, DebugMenuPhase.NUMBER)
@@ -107,6 +120,9 @@ class DebugMenuOverlayTest(unittest.TestCase):
 
         self.assertIs(self.screen.phase, DebugMenuPhase.MAIN)
         self.assertEqual(self.editor.baseline_level, 99)
+        self.assertEqual(tuple(member.equipment for member in self.screen.party), equipment_before)
+        self.assertTrue(self.editor.member("Alvan").is_equipment_fixed(EquipmentSlot.RIGHT))
+        self.assertEqual(self.inventory.quantities, inventory_before)
         self.assertTrue(
             all(member.hp == member.max_hp for member in self.screen.party)
         )

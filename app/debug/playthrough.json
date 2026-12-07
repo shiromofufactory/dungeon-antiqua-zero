@@ -2872,6 +2872,9 @@
         {
           "command": "set_monster_level",
           "level": 8
+        },
+        {
+          "command": "force_field_move"
         }
       ]
     },
