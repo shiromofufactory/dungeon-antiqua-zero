@@ -14,6 +14,8 @@ if __package__ == "systems":
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
         Member,
+        Proficiency,
+        ProficiencyKind,
         required_experience_for_level,
     )
     from skill import Skill
@@ -28,6 +30,8 @@ else:
         MIN_INTERNAL_LEVEL,
         CharacterDefinition,
         Member,
+        Proficiency,
+        ProficiencyKind,
         required_experience_for_level,
     )
     from ..skill import Skill
@@ -194,6 +198,24 @@ class DebugPartyEditor:
         if not isinstance(paralyzed, bool):
             raise TypeError("paralyzed must be a boolean")
         self.member(character_key).paralyzed = paralyzed
+
+    def set_member_proficiency(
+        self,
+        character_key: str,
+        kind: ProficiencyKind,
+        *,
+        level: int,
+        progress: int,
+    ) -> None:
+        """Set one proficiency directly using the member's existing aptitude."""
+
+        member = self.member(character_key)
+        current = member.proficiency(kind)
+        try:
+            edited = Proficiency(current.aptitude, level=level, progress=progress)
+        except ValueError as error:
+            raise DebugPartyError(str(error)) from error
+        member.proficiencies[kind] = edited
 
     def toggle_member_skill(self, character_key: str, skill_key: str) -> None:
         """Add or remove one catalog skill within the two-skill limit."""

@@ -332,7 +332,10 @@ class BgmPlayerTest(unittest.TestCase):
         pyxel.channels = [SimpleNamespace(gain=0.42) for _ in range(4)]
         se_dir = SE_CATALOG_PATH.parent.parent / "se"
 
-        for se_id in ("equip_complete", "treasure_open"):
+        for se_id in (
+            "equip_complete", "treasure_open", "spell_protection", "status_up",
+            "save_complete", "spell_sleep",
+        ):
             with self.subTest(se_id=se_id):
                 sound = FakeSound()
                 pyxel.Sound.return_value = sound
@@ -343,11 +346,9 @@ class BgmPlayerTest(unittest.TestCase):
                 self.assertEqual(sound.pcm_paths, [str(se_dir / f"{se_id}.wav")])
                 pyxel.play.assert_called_once_with(SE_CHANNEL, sound)
 
-        for se_id, sound in (("save_complete", 6), ("battle_counter_stun", 21)):
-            with self.subTest(se_id=se_id):
-                pyxel.play.reset_mock()
-                play_se(se_id, pyxel_api=pyxel)
-                pyxel.play.assert_called_once_with(SE_CHANNEL, sound)
+        pyxel.play.reset_mock()
+        play_se("battle_counter_stun", pyxel_api=pyxel)
+        pyxel.play.assert_called_once_with(SE_CHANNEL, 21)
         self.assertTrue(
             {
                 "alert",
@@ -378,7 +379,6 @@ class BgmPlayerTest(unittest.TestCase):
             with self.subTest(se_id=se_id):
                 self.assertEqual(sound_effect_definition(se_id).wav, f"{se_id}.wav")
         self.assertEqual(sound_effect_definition("result_increment").sound, 2)
-        self.assertEqual(sound_effect_definition("save_complete").sound, 6)
         with self.assertRaises(AudioResourceError):
             play_se("missing", pyxel_api=pyxel)
         with self.assertRaises(AudioResourceError):

@@ -1634,6 +1634,9 @@ Scene切り替えはTransitionとして調停する。拠点名Windowやフェ�
 各Memberが同時に持てるスキルは最大2つとし、2つ選択済みの状態で未選択スキルを決定しても
 構成を変更せず、デバッグ画面のエラー通知を行う。
 スキル名は本編データと現在言語から解決し、安定キーや表示名を編集状態として複製しない。
+「武器・呪文」は `ProficiencyKind` ごとのLVと熟練度を2列に表示し、同じ数値入力を使って
+選択した欄を編集する。`DebugPartyEditor` は現在の適性で `Proficiency` を検証してから
+対象の `Member` へ反映する。
 デバッグアイテム画面にはComposition Rootから既存の `InventorySystem` を注入する。
 画面は `InventorySystem.catalog_items` を無限在庫の候補、`InventorySystem.items` を現在の所持品として
 左右に表示し、候補の選択状態と列ごとのスクロール位置だけを所有する。右列の決定入力は

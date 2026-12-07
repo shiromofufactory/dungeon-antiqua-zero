@@ -62,7 +62,10 @@
       "sound": 2
     },
     "save_complete": {
-      "sound": 6
+      "wav": "save_complete.wav"
+    },
+    "status_up": {
+      "wav": "status_up.wav"
     },
     "teleport": {
       "wav": "teleport.wav"
@@ -86,7 +89,7 @@
       "wav": "spell_poison1.wav"
     },
     "spell_sleep": {
-      "sound": 16
+      "wav": "spell_sleep.wav"
     },
     "spell_spark": {
       "sound": 17

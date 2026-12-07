@@ -73,6 +73,7 @@ DROP_CONFIRM_CURSOR_X = 2
 DROP_CONFIRM_YES_Y = 2
 DROP_CONFIRM_NO_Y = 5
 HEALING_SE_ID = "spell_healing1"
+STATUS_UP_SE_ID = "status_up"
 TELEPORT_RING_KEY = "TELEPORT RING"
 FIELD_USE_ITEM_KEYS = frozenset(
     (
@@ -748,7 +749,7 @@ class ItemMenuOverlay:
             raise RuntimeError("accepted growth item could not increase the selected stat")
         self.ability_notice_window = window
         self._refresh_after_target_item(item, spell, target_index)
-        play_se(HEALING_SE_ID)
+        play_se(STATUS_UP_SE_ID)
         return True
 
     def _use_selected_fade_item(self) -> bool:

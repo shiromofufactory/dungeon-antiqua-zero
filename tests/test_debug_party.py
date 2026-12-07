@@ -253,6 +253,54 @@ class DebugPartyEditorTest(unittest.TestCase):
         with self.assertRaisesRegex(DebugPartyError, "not in the debug party"):
             self.editor.set_member_hp("Cress", 0)
 
+    def test_proficiency_edits_keep_aptitude_and_round_trip_in_save(self) -> None:
+        member = self.editor.member("Cerion")
+        original_mp = (member.mp, member.max_mp)
+        edits = (
+            (ProficiencyKind.SPEAR, 0, 37),
+            (ProficiencyKind.SACRED, 9, 99),
+        )
+        for kind, level, progress in edits:
+            aptitude = member.proficiency(kind).aptitude
+            self.editor.set_member_proficiency(
+                "Cerion", kind, level=level, progress=progress,
+            )
+            self.assertIs(member.proficiency(kind).aptitude, aptitude)
+        self.assertEqual(member.maximum_spell_level(), 9)
+        self.assertEqual((member.mp, member.max_mp), original_mp)
+
+        document = create_save_document(
+            save_data=SaveData(), active_party=self.editor.party,
+            character_states=self.editor.character_states,
+            inventory=InventorySystem(self.items), map_id="worldmap",
+            position=FieldPosition(19, 38), facing=Direction.UP,
+        )
+        loaded = restore_save_document(
+            document, character_records=self.records, items=self.items, skills=self.skills,
+        )
+        restored = next(
+            member for member in loaded.active_party if member.definition.key == "Cerion"
+        )
+        for kind, level, progress in edits:
+            proficiency = restored.proficiency(kind)
+            self.assertEqual((proficiency.level, proficiency.progress), (level, progress))
+        self.assertEqual((restored.mp, restored.max_mp), original_mp)
+
+    def test_invalid_proficiency_edits_leave_both_values_intact(self) -> None:
+        member = self.editor.member("Fiora")
+        for kind, level, progress in (
+            (ProficiencyKind.KNIFE, 9, 15),
+            (ProficiencyKind.KNIFE, 0, 100),
+            (ProficiencyKind.SWORD, 0, 1),
+        ):
+            with self.subTest(kind=kind, level=level, progress=progress):
+                before = member.proficiency(kind)
+                with self.assertRaises(DebugPartyError):
+                    self.editor.set_member_proficiency(
+                        "Fiora", kind, level=level, progress=progress,
+                    )
+                self.assertIs(member.proficiency(kind), before)
+
     def test_adds_and_removes_catalog_skills_up_to_two_without_duplicates(
         self,
     ) -> None:

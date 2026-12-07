@@ -1271,7 +1271,7 @@ class ItemMenuTest(unittest.TestCase):
                     self.assertTrue(notice.texts[0].text)
                     self.assertGreaterEqual(notice.x, 0)
                     self.assertLessEqual(notice.x + notice.width, 64)
-                    play.assert_called_once_with(HEALING_SE_ID)
+                    play.assert_called_once_with("status_up")
                     mock.update(InputState(confirm=InputButton(held=True)))
                     self.assertIs(mock.ability_notice_window, notice)
                     mock.update(InputState(cancel=InputButton(held=True)))
@@ -1329,7 +1329,7 @@ class ItemMenuTest(unittest.TestCase):
                 self.assertEqual(mock.inventory_system.quantity(key), 0)
                 self.assertEqual(mock.party_panel.show_mp, stat == "max_mp")
                 self.assertIn(label, mock.ability_notice_window.texts[0].text)
-                play.assert_called_once_with(HEALING_SE_ID)
+                play.assert_called_once_with("status_up")
 
     @patch("ui.item_menu.play_se")
     def test_hp_growth_notice_keeps_hp_when_cursor_moves_to_mp_item(self, _play) -> None:

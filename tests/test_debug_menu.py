@@ -9,13 +9,14 @@ from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
-from member import EquipmentSlot
+from member import EquipmentSlot, ProficiencyKind
 from resources import FontResources, FontRole
 from state import Language, SaveData, Settings
 from systems import (
     AUTO_SAVE_SLOT, DebugPartyEditor, InventorySystem, SaveRepository,
     create_save_document, restore_save_document,
 )
+from ui import DISABLED_COLOR
 from ui.debug_menu import (
     MAX_GOLD,
     DebugItemPane,
@@ -835,6 +836,66 @@ class DebugMenuOverlayTest(unittest.TestCase):
             "１／２",
             [placement.text for placement in self.screen.member_status_window.texts],
         )
+
+    def test_edits_weapon_level_and_progress_in_separate_fields(self) -> None:
+        self.screen.main_cursor.select_key("member_status")
+        for _ in range(2):
+            self.screen.update(self.confirm())
+        self.screen.member_status_cursor.select_key("proficiencies")
+        self.screen.update(self.confirm())
+
+        self.assertIs(self.screen.phase, DebugMenuPhase.MEMBER_PROFICIENCIES)
+        window = self.screen.member_proficiency_window
+        level_key = (ProficiencyKind.KNIFE, "level")
+        progress_key = (ProficiencyKind.KNIFE, "progress")
+        self.assertEqual(
+            {target.key[0] for target in window.cursor.targets},
+            set(ProficiencyKind),
+        )
+        self.assertEqual(window.cursor.selected_key, level_key)
+        self.assertIn(
+            ("けん", DISABLED_COLOR),
+            [(text.text, text.color) for text in window.texts],
+        )
+        member = self.editor.member("Fiora")
+
+        self.screen.update(self.confirm())
+        self.screen.numeric_cursor.select_key("9")
+        for _ in range(2):
+            self.screen.update(self.confirm())
+        self.alert.start.assert_called_once_with()
+        self.assertIs(self.screen.phase, DebugMenuPhase.NUMBER)
+        self.assertEqual(member.proficiency(ProficiencyKind.KNIFE).level, 1)
+        self.screen.update(self.cancel())
+        self.screen.numeric_cursor.select_key("8")
+        for _ in range(2):
+            self.screen.update(self.confirm())
+        self.assertEqual(self.screen.member_proficiency_window.cursor.selected_key, level_key)
+
+        self.screen.update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(self.screen.member_proficiency_window.cursor.selected_key, progress_key)
+        self.screen.update(self.confirm())
+        for digit in "99":
+            self.screen.numeric_cursor.select_key(digit)
+            self.screen.update(self.confirm())
+        self.screen.update(self.confirm())
+
+        proficiency = member.proficiency(ProficiencyKind.KNIFE)
+        self.assertEqual((proficiency.level, proficiency.progress), (8, 99))
+        self.assertEqual(self.screen.member_proficiency_window.cursor.selected_key, progress_key)
+        self.assertIn("９９", [text.text for text in self.screen.member_proficiency_window.texts])
+
+        self.screen.update(self.confirm())
+        self.screen.numeric_cursor.select_key("0")
+        self.screen.update(self.confirm())
+        self.screen.update(self.cancel())
+        self.screen.update(self.cancel())
+        self.assertEqual(member.proficiency(ProficiencyKind.KNIFE).progress, 99)
+        self.assertEqual(self.screen.member_proficiency_window.cursor.selected_key, progress_key)
+
+        self.screen.update(self.cancel())
+        self.assertIs(self.screen.phase, DebugMenuPhase.MEMBER_STATUS)
+        self.assertEqual(self.screen.member_status_cursor.selected_key, "proficiencies")
 
     def test_member_list_contains_all_characters_in_two_columns(self) -> None:
         self.screen._open_members()

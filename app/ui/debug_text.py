@@ -4,7 +4,27 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+if __package__ == "ui":
+    from member import ProficiencyKind
+else:
+    from ..member import ProficiencyKind
+
 _FULLWIDTH_DIGITS = str.maketrans("0123456789", "０１２３４５６７８９")
+
+DEBUG_PROFICIENCY_NAMES = {
+    ProficiencyKind.SWORD: "けん",
+    ProficiencyKind.KATANA: "かたな",
+    ProficiencyKind.SPEAR: "やり",
+    ProficiencyKind.KNIFE: "たんとう",
+    ProficiencyKind.AXE: "おの",
+    ProficiencyKind.HAMMER: "どんき",
+    ProficiencyKind.THROWING: "とうてき",
+    ProficiencyKind.ROD: "つえ",
+    ProficiencyKind.SHIELD: "たて",
+    ProficiencyKind.MYSTIC: "理術",
+    ProficiencyKind.SACRED: "聖術",
+    ProficiencyKind.NETHER: "冥術",
+}
 
 
 @dataclass(frozen=True)
@@ -35,6 +55,9 @@ class DebugText:
     skills: str = "スキル"
     skill_selection: str = "スキルいれかえ"
     skill_count_template: str = "{count}／２"
+    proficiencies: str = "武器・呪文"
+    proficiency_level: str = "ＬＶ"
+    proficiency_progress: str = "熟練度"
     condition_on: str = "あり"
     condition_off: str = "なし"
     teleport: str = "テレポート"
@@ -155,4 +178,4 @@ class DebugText:
 DEBUG_TEXT = DebugText()
 
 
-__all__ = ["DEBUG_TEXT", "DebugText"]
+__all__ = ["DEBUG_PROFICIENCY_NAMES", "DEBUG_TEXT", "DebugText"]

@@ -15,6 +15,7 @@ from member import (
     MAX_INTERNAL_LEVEL,
     MIN_INTERNAL_LEVEL,
     Member,
+    ProficiencyKind,
 )
 from resources import FontResources
 from state import Language, SaveData, Settings
@@ -31,7 +32,7 @@ from ui import (
     WindowText,
     input_icon_tag,
 )
-from ui.debug_text import DEBUG_TEXT
+from ui.debug_text import DEBUG_PROFICIENCY_NAMES, DEBUG_TEXT
 from resources.maps import MapRandomEncounter
 from ui.debug_encounter import DebugEncounterOverlay, DebugEncounterState
 from ui.debug_flags import DebugFlagsOverlay
@@ -87,11 +88,16 @@ MEMBER_STATUS_ROWS = (
     ("poisoned", MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT * 2),
     ("paralyzed", MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT * 3),
     ("skills", MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT * 4),
+    ("proficiencies", MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT * 5),
 )
 MEMBER_SKILL_FIRST_Y = 9
 MEMBER_SKILL_ROW_COUNT = 10
 MEMBER_SKILL_TEXT_X = (6, 34)
 MEMBER_SKILL_CURSOR_X = (4, 32)
+MEMBER_PROFICIENCY_COLUMNS = {
+    "level": (28, DEBUG_TEXT.proficiency_level, 1),
+    "progress": (42, DEBUG_TEXT.proficiency_progress, 2),
+}
 ITEM_FIRST_Y = 7
 ITEM_ROW_HEIGHT = DEBUG_ROW_HEIGHT
 ITEM_VISIBLE_COUNT = 13
@@ -124,6 +130,7 @@ class DebugMenuPhase(Enum):
     MEMBER_STATUS_LIST = auto()
     MEMBER_STATUS = auto()
     MEMBER_SKILLS = auto()
+    MEMBER_PROFICIENCIES = auto()
     ITEMS = auto()
     TELEPORT = auto()
     SHOP = auto()
@@ -305,6 +312,7 @@ class DebugMenuOverlay:
         self.member_skill_window: Window | None = None
         self.member_skill_cursor: WindowCursor | None = None
         self.member_skill_index = 0
+        self.member_proficiency_window: Window | None = None
         self.item_window: Window | None = None
         self.item_cursor: WindowCursor | None = None
         self.item_pane = DebugItemPane.WAREHOUSE
@@ -320,7 +328,7 @@ class DebugMenuOverlay:
         self.numeric_window: Window | None = None
         self.numeric_cursor: WindowCursor | None = None
         self.numeric_entry: NumericEntry | None = None
-        self.numeric_target: str | None = None
+        self.numeric_target: str | tuple[ProficiencyKind, str] | None = None
         self.numeric_member_key: str | None = None
         self._build_main_window()
 
@@ -578,6 +586,7 @@ class DebugMenuOverlay:
             "poisoned": DEBUG_TEXT.poisoned,
             "paralyzed": DEBUG_TEXT.paralyzed,
             "skills": DEBUG_TEXT.skills,
+            "proficiencies": DEBUG_TEXT.proficiencies,
         }
         values = {
             "hp": f"{format_number(member.hp)}／{format_number(member.max_hp)}",
@@ -595,13 +604,13 @@ class DebugMenuOverlay:
             ),
         ]
         for key, y in MEMBER_STATUS_ROWS:
+            placements.append(
+                self.debug_texts.create(labels[key], MEMBER_STATUS_LABEL_X, y)
+            )
+            if key not in values:
+                continue
             placements.extend(
                 (
-                    self.debug_texts.create(
-                        labels[key],
-                        MEMBER_STATUS_LABEL_X,
-                        y,
-                    ),
                     self.debug_texts.create("：", MEMBER_STATUS_COLON_X, y),
                     self.debug_texts.create(
                         values[key],
@@ -775,6 +784,70 @@ class DebugMenuOverlay:
                 if member.definition.key == selected_key
             )
 
+    def _build_member_proficiency_window(
+        self, selected_key: tuple[ProficiencyKind, str] | None = None,
+    ) -> None:
+        if self.member_status_key is None:
+            raise RuntimeError("member proficiency editing is not active")
+        member = self.editor.member(self.member_status_key)
+        placements = [
+            self.debug_texts.create(DEBUG_TEXT.proficiencies, 4, 3),
+            self.member_texts.create(
+                member.definition.localized_name(self.localizer), 32, 3,
+            ),
+            self._guide_text(),
+        ]
+        for x, label, _ in MEMBER_PROFICIENCY_COLUMNS.values():
+            placements.append(self.debug_texts.create(label, x, 6))
+        targets = []
+        for index, (kind, name) in enumerate(DEBUG_PROFICIENCY_NAMES.items()):
+            proficiency = member.proficiency(kind)
+            editable = bool(proficiency.aptitude)
+            color = DEFAULT_TEXT_COLOR if editable else DISABLED_COLOR
+            y = MEMBER_STATUS_FIRST_Y + index * DEBUG_ROW_HEIGHT
+            placements.append(
+                self.debug_texts.create(name, MEMBER_STATUS_LABEL_X, y, color=color)
+            )
+            for field, (x, _, digits) in MEMBER_PROFICIENCY_COLUMNS.items():
+                value = getattr(proficiency, field)
+                placements.append(
+                    self.debug_texts.create(f"{value:0{digits}d}", x, y, color=color)
+                )
+                targets.append(
+                    CursorTarget(x - 2, y, key=(kind, field), selectable=editable)
+                )
+        self.member_proficiency_window = self.windows.create(
+            *DEBUG_WINDOW_GRID, tuple(placements), opened=True,
+        )
+        cursor = self.member_proficiency_window.set_cursor(tuple(targets))
+        if selected_key is not None:
+            cursor.select_key(selected_key)
+
+    def _update_member_proficiencies(self, input_state: InputState) -> None:
+        window = self.member_proficiency_window
+        if window is None or window.cursor is None or self.member_status_key is None:
+            raise RuntimeError("member proficiency editing is not active")
+        if input_state.cancel.triggered:
+            self.phase = DebugMenuPhase.MEMBER_STATUS
+            self.member_proficiency_window = None
+            self._build_member_status_window(selected_key="proficiencies")
+        elif input_state.confirm.triggered:
+            target = window.cursor.selected_key
+            if target is None:
+                self.alert.start()
+                return
+            kind, field = target
+            proficiency = self.editor.member(self.member_status_key).proficiency(kind)
+            _, _, digits = MEMBER_PROFICIENCY_COLUMNS[field]
+            maximum = proficiency.max_level if field == "level" else 99
+            self.phase = DebugMenuPhase.NUMBER
+            self.numeric_target = target
+            self.numeric_member_key = self.member_status_key
+            self.numeric_entry = NumericEntry(0, maximum, digits)
+            self._build_numeric_window()
+        else:
+            window.update(input_state.navigation)
+
     def _update_member_status(self, input_state: InputState) -> None:
         if input_state.cancel.triggered:
             self._close_member_status()
@@ -785,6 +858,9 @@ class DebugMenuOverlay:
                 self._open_member_numeric(target)
             elif target == "skills":
                 self._open_member_skills()
+            elif target == "proficiencies":
+                self.phase = DebugMenuPhase.MEMBER_PROFICIENCIES
+                self._build_member_proficiency_window()
             elif isinstance(target, str):
                 self._toggle_member_condition(target)
             return
@@ -1141,7 +1217,12 @@ class DebugMenuOverlay:
             "mp": DEBUG_TEXT.mp,
             "monster_level": DEBUG_TEXT.monster_level,
         }
-        label = labels[self.numeric_target]
+        if isinstance(self.numeric_target, tuple):
+            kind, field = self.numeric_target
+            _, field_label, _ = MEMBER_PROFICIENCY_COLUMNS[field]
+            label = f"{DEBUG_PROFICIENCY_NAMES[kind]}　{field_label}"
+        else:
+            label = labels[self.numeric_target]
         digits = self.numeric_entry.digits
         display = digits + (
             "■" if len(digits) < self.numeric_entry.max_digits else ""
@@ -1217,15 +1298,33 @@ class DebugMenuOverlay:
             self.editor.set_member_hp(self.numeric_member_key, value)
         elif target == "mp" and self.numeric_member_key is not None:
             self.editor.set_member_mp(self.numeric_member_key, value)
+        elif isinstance(target, tuple) and self.numeric_member_key is not None:
+            kind, field = target
+            current = self.editor.member(self.numeric_member_key).proficiency(kind)
+            self.editor.set_member_proficiency(
+                self.numeric_member_key,
+                kind,
+                level=value if field == "level" else current.level,
+                progress=value if field == "progress" else current.progress,
+            )
         else:
             raise RuntimeError(f"numeric target has no destination: {target}")
+        self._close_numeric()
+
+    def _close_numeric(self) -> None:
+        target = self.numeric_target
+        if target is None:
+            raise RuntimeError("numeric input is not active")
         member_key = self.numeric_member_key
         self.numeric_entry = None
         self.numeric_target = None
         self.numeric_member_key = None
         self.numeric_window = None
         self.numeric_cursor = None
-        if member_key is not None:
+        if isinstance(target, tuple):
+            self.phase = DebugMenuPhase.MEMBER_PROFICIENCIES
+            self._build_member_proficiency_window(selected_key=target)
+        elif member_key is not None:
             self.phase = DebugMenuPhase.MEMBER_STATUS
             self._build_member_status_window(selected_key=target)
         else:
@@ -1239,19 +1338,7 @@ class DebugMenuOverlay:
             if self.numeric_entry.delete():
                 self._build_numeric_window()
             else:
-                target = self.numeric_target or "party_level"
-                member_key = self.numeric_member_key
-                self.numeric_entry = None
-                self.numeric_target = None
-                self.numeric_member_key = None
-                self.numeric_window = None
-                self.numeric_cursor = None
-                if member_key is not None:
-                    self.phase = DebugMenuPhase.MEMBER_STATUS
-                    self._build_member_status_window(selected_key=target)
-                else:
-                    self.phase = DebugMenuPhase.MAIN
-                    self._build_main_window(selected_key=target)
+                self._close_numeric()
             return
         if input_state.confirm.triggered:
             key = self.numeric_cursor.selected_key
@@ -1307,6 +1394,9 @@ class DebugMenuOverlay:
             return False
         if self.phase is DebugMenuPhase.MEMBER_SKILLS:
             self._update_member_skills(input_state)
+            return False
+        if self.phase is DebugMenuPhase.MEMBER_PROFICIENCIES:
+            self._update_member_proficiencies(input_state)
             return False
         if self.phase is DebugMenuPhase.MEMBERS:
             if input_state.cancel.triggered:
@@ -1400,6 +1490,11 @@ class DebugMenuOverlay:
             and self.member_skill_window is not None
         ):
             self.member_skill_window.draw()
+        elif (
+            self.phase is DebugMenuPhase.MEMBER_PROFICIENCIES
+            and self.member_proficiency_window is not None
+        ):
+            self.member_proficiency_window.draw()
         elif self.phase is DebugMenuPhase.ITEMS and self.item_window is not None:
             self.item_window.draw()
         elif (
