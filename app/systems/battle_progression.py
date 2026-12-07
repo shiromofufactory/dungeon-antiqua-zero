@@ -298,8 +298,8 @@ class BattleProgression:
             return
         uses = self._weapon_uses.setdefault(member.definition.key, {})
         for weapon in weapons:
-            if not isinstance(weapon, Item) or not weapon.is_weapon:
-                raise ValueError("weapons must contain weapon items")
+            if not isinstance(weapon, Item) or not (weapon.is_weapon or weapon.is_shield):
+                raise ValueError("weapons must contain weapon or shield items")
             kind = ProficiencyKind[weapon.subtype]
             usage = uses.setdefault(kind, _WeaponUse())
             usage.maximum_enemy_level = max(usage.maximum_enemy_level, max(levels))

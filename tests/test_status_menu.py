@@ -198,7 +198,7 @@ class StatusMenuTest(unittest.TestCase):
         self.assertEqual(placed[(20, 52)], "%HAMMER%：０－００")
         self.assertEqual(placed[(34, 52)], "%THROWING%：１－００")
         self.assertEqual(placed[(48, 52)], "%ROD%：１－００")
-        self.assertEqual(placed[(6, 55)], "%SHIELD%：×")
+        self.assertEqual(placed[(6, 55)], "%SHIELD%：０－００")
         self.assertEqual(placed[(20, 55)], "%MYSTIC%：１－００")
         self.assertEqual(placed[(34, 55)], "%SACRED%：０－００")
         self.assertEqual(placed[(48, 55)], "%NETHER%：１－００")
@@ -337,7 +337,7 @@ class StatusMenuTest(unittest.TestCase):
         self.assertIn(("９－９９", POSITIVE_COLOR), drawn)
         self.assertIn(("：８－９９", DEFAULT_TEXT_COLOR), drawn)
 
-    def test_shield_marker_follows_aptitude_when_changing_member(self) -> None:
+    def test_shield_proficiency_follows_member_selection(self) -> None:
         fonts = Mock()
         fonts.font_for.return_value = FixedWidthFont()
         fonts.baseline_offset_for.return_value = 0
@@ -346,18 +346,20 @@ class StatusMenuTest(unittest.TestCase):
         shield = next(
             text for text in mock.status_window.texts if (text.x, text.y) == (6, 55)
         )
-        self.assertEqual((shield.text, shield.color), ("%SHIELD%：×", DISABLED_COLOR))
+        self.assertEqual((shield.text, shield.color), ("%SHIELD%：０－００", DISABLED_COLOR))
 
         index = next(
             index for index, member in enumerate(mock.party)
             if member.proficiency(ProficiencyKind.SHIELD).aptitude == 1
         )
+        proficiency = mock.party[index].proficiency(ProficiencyKind.SHIELD)
+        proficiency.level, proficiency.progress = 2, 34
         for _ in range(index):
             mock.update(input_state(next_page=True))
         shield = next(
             text for text in mock.status_window.texts if (text.x, text.y) == (6, 55)
         )
-        self.assertEqual((shield.text, shield.color), ("%SHIELD%：○", DEFAULT_TEXT_COLOR))
+        self.assertEqual((shield.text, shield.color), ("%SHIELD%：２－３４", DEFAULT_TEXT_COLOR))
 
     def test_formats_dual_wield_attack_and_average_hit(self) -> None:
         stats = BattleStats(

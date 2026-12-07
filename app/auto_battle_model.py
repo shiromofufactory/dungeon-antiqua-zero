@@ -152,6 +152,7 @@ class AutoCombatant:
     retaliate_rate_multiplier: int = 1
     mastered_spell_school_count: int = 0
     stun_recovery_protected: bool = False
+    shield_bash_rate: int = 0
 
     @classmethod
     def from_member(
@@ -245,9 +246,10 @@ class AutoCombatant:
             magic=member.adjusted_abilities.magic,
             internal_level=member.internal_level,
             defense=sum(item.defense for item in armor),
-            evasion=sum(item.evasion for item in armor),
+            evasion=sum(item.evasion for item in armor) + member.shield_evasion_bonus,
             spell_defense=stats.spell_resistance,
-            breath_attack=member_breath_attack(member) if member.has_skill("Breath") else 0.0,
+            breath_attack=member_breath_attack(member),
+            shield_bash_rate=member.shield_bash_rate,
             weapons=tuple(weapons),
             equipment=member.equipment,
             proficiencies=tuple(

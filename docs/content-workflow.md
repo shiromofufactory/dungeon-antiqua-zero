@@ -268,7 +268,7 @@ Member状態で管理する。
 `GAIN_TWICE`、`LURE`、`POWER_HIT`、`REFLECT`、`RETALIATE`、`SHIELD_BASH`、`SPL_REDUCE_WT`、
 `TWO_HANDED`、`VIGILANCE` のいずれかとする。各値には
 `item.detail.special.<special>` の表示キーを必ず用意する。
-`SHIELD_BASH` は予約キーとし、効果と説明文の登録は実装時に行う。
+`SHIELD_BASH` は盾のシールドバッシュ発生率を40ポイント加算する。
 
 モンスターの最大MP `mmp`、物理戦闘に使う `attack`、`hit`、`defense`、`evasion`、
 行動順に使う `agi`、思考の知恵 `int` は、すべて0以上の整数として管理する。共有データの

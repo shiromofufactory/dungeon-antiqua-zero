@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import unittest
+from collections import deque
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from tests.game_data_fixtures import FIXTURE_DIR, load_mock_items, load_mock_skills
-from battle_physical import PhysicalAttackResult, counter_attack_succeeds
+from battle_physical import PhysicalAttackResult, counter_attack_succeeds, shield_bash_stuns
 from battle_timeline import TimelineEntry, TimelineOrder
 from item import AdditionalEffect, ItemSpecial
 from localization import Localizer
@@ -29,11 +30,24 @@ from tests.test_auto_battle import AutoBattleFixtures
 from auto_battle_simulation import BattleForecast
 from auto_battle_model import AutoAction, AutoCombatant
 from battle_commands import BattleCommand
-from member import EquipmentSlot, FormationRow
+from member import EquipmentSlot, FormationRow, Proficiency, ProficiencyAptitude, ProficiencyKind
 from ui.window import Window
 
 
 class CounterRuleTest(unittest.TestCase):
+    def test_shield_bash_doubles_stun_and_aegis_overrides_resistance(self):
+        for resistance, limit in ((None, 40), (ResistanceType.DEATH, 20), (ResistanceType.STUN, 0)):
+            for roll in (0, 19, 20, 39, 40, 99):
+                self.assertEqual(shield_bash_stuns(
+                    guaranteed=False,
+                    target_resistances=() if resistance is None else (resistance,),
+                    target_defending=False, roll=roll,
+                ), roll < limit)
+        self.assertTrue(shield_bash_stuns(
+            guaranteed=True, target_resistances=(ResistanceType.STUN,),
+            target_defending=True, roll=99,
+        ))
+
     def test_da2_speed_ratio_and_twenty_step_boundary(self):
         for attacker, defender, successes in ((10, 10, 5), (20, 10, 3), (1, 30, 9)):
             for roll in range(20):
@@ -619,6 +633,62 @@ class CounterSceneTest(unittest.TestCase):
             "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
         )
 
+    def test_shield_bash_charges_and_hits_on_contact_before_lethal_followup(self):
+        for lethal in (False, True):
+            with self.subTest(lethal=lethal):
+                scene, attacker = self.party_counter_scene(learned_retaliate=False)
+                scene.phase = BattlePhase.MONSTER_ACTION
+                del scene._party_draw_position
+                scene.pending_shield_bashes = deque()
+                scene.counter_stun_presentation = None
+                scene._begin_monster_death = Mock()
+                attacker.resistances = frozenset({ResistanceType.STUN, ResistanceType.FIRE})
+                if lethal:
+                    attacker.special_actions = (MonsterSpecialAction.DOUBLE_ATTACK,)
+                    attacker.state.hp = 1
+                member = scene.party[0]
+                member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: load_mock_items()["AEGIS"]})
+                member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.FAVORED, 9)
+                miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=0, hit_value=-1)
+                order = scene._timeline_order
+                before = attacker.state.hp
+                member_hp = member.hp
+                with (
+                    patch.object(scene, "_resolve_monster_attack", return_value=(0, miss)) as resolve,
+                    patch("scenes.battle.random.randint", return_value=39),
+                    patch("scenes.battle.random.random", return_value=0),
+                    patch("scenes.battle.play_se"),
+                ):
+                    scene._begin_standard_monster_attack(attacker, target_indexes=(0,))
+                    self.assertEqual(attacker.state.hp, before)
+                    self.assertFalse(attacker.state.stunned)
+                    scene._finish_monster_attack()
+                    self.assertIs(scene.phase, BattlePhase.SHIELD_BASH_PRESENTATION)
+                    scene._show_battle_popup.assert_called_once_with("シールドバッシュ", BATTLE_POPUP_FRAME_COUNT)
+                    charge = scene.shield_bash_presentation.charge
+                    self.assertGreater(charge.damage, 0)
+                    start = scene._party_draw_position(0)
+                    for _ in range(charge.approach_frame_count - 1):
+                        scene._update_shield_bash_presentation()
+                    self.assertNotEqual(scene._party_draw_position(0), start)
+                    self.assertEqual(attacker.state.hp, before)
+                    scene._update_shield_bash_presentation()
+                    self.assertEqual(scene._party_draw_position(0), (charge.target_x, charge.target_y))
+                    self.assertEqual(attacker.state.hp, max(0, before - charge.damage))
+                    self.assertEqual(attacker.state.stunned, not lethal)
+                    self.assertEqual(member.hp, member_hp)
+                    self.assertIs(scene._timeline_order, order)
+                    scene._begin_monster_death.assert_not_called()
+                    while scene.shield_bash_presentation is not None:
+                        scene._update_shield_bash_presentation()
+                    resolve.assert_called_once()
+                self.assertIsNone(scene.counter_stun_presentation)
+                self.assertEqual(scene._party_draw_position(0), start)
+                if lethal:
+                    scene._begin_monster_death.assert_called_once_with(0, from_timeline_head=True)
+                else:
+                    scene._start_timeline_animation.assert_called_once_with()
+
     def test_aegis_popup_waits_for_charge_to_return(self):
         sound = self.enterContext(patch("scenes.battle.play_se"))
         scene, attacker = self.party_counter_scene(learned_retaliate=False)
@@ -706,6 +776,22 @@ class CounterSceneTest(unittest.TestCase):
 
 
 class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_applies_aegis_bash_and_counter_stun_fallback(self):
+        ally = self.specs[0]
+        defender = replace(
+            ally, shield_bash_rate=40, breath_attack=100,
+            equipment=ally.equipment.replaced({EquipmentSlot.LEFT: self.items["AEGIS"]}),
+        )
+        attacker = self.enemy(hit=0, hp=100, max_hp=100, spell_defense=25)
+        for roll, expected_hp in ((0.39, 70), (0.40, 100)):
+            forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+            forecast.roll = lambda _actor, _target, purpose: {2: 0.99, 21: roll}.get(purpose, 0)
+            forecast.enemy_physical(forecast.actors[5], forecast.actors[0])
+            self.assertEqual(forecast.actors[5].hp, expected_hp)
+            self.assertTrue(forecast.actors[5].stunned)
+            self.assertEqual(forecast.actors[0].hp, defender.hp)
+            self.assertEqual(forecast.turns[0], 0)
+
     def test_forecast_shield_and_aegis_stun_the_physical_attacker(self):
         ally = self.specs[0]
         defender = self.enemy(evasion=100, special_actions=(MonsterSpecialAction.COUNTER_STUN,))

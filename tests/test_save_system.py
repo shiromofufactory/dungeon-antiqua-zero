@@ -38,6 +38,23 @@ from systems import (
 
 
 class SaveSystemTest(unittest.TestCase):
+    def test_shield_proficiency_loads_under_current_aptitude(self):
+        key = self.all_members[1].definition.key
+        for version in (6, SAVE_FORMAT_VERSION):
+            with self.subTest(version=version):
+                document = self.save_document()
+                self.set_save_version(document, version)
+                saved = document["party"]["character_states"][key]["proficiencies"]
+                saved["eq_shield"] = {"level": 9, "progress": 12}
+                for aptitude, expected in ((0, (0, 0)), (1, (8, 99)), (2, (9, 12))):
+                    records = load_mock_character_records()
+                    next(row for row in records if row["name_en"] == key)["eq_shield"] = aptitude
+                    restored = restore_save_document(
+                        document, character_records=records, items=self.items, skills=self.skills,
+                    )
+                    shield = restored.character_states[key].proficiency(ProficiencyKind.SHIELD)
+                    self.assertEqual((shield.level, shield.progress), expected)
+
     def test_forged_item_history_round_trips_and_defaults_for_old_saves(self):
         items = self.items
         catalog = {"character_records": load_mock_character_records(), "items": items, "skills": self.skills}

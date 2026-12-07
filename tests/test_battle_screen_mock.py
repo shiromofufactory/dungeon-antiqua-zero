@@ -2418,7 +2418,7 @@ class BattleScreenMockTest(unittest.TestCase):
             two_handed=False,
         )
 
-    def test_weapon_progression_records_the_two_handed_attack_bonus(self) -> None:
+    def test_weapon_progression_records_shield_use_and_two_handed_bonus(self) -> None:
         items = load_mock_items()
         cases = (
             ("KATANA", None, True),
@@ -2450,8 +2450,11 @@ class BattleScreenMockTest(unittest.TestCase):
                 scene.attack_presentation.elapsed_frame = scene.attack_presentation.hit_start_frame - 1
                 scene._update_attack_presentation()
 
+                trained_items = (items[weapon_key],)
+                if shield_key:
+                    trained_items += (items[shield_key],)
                 scene.progression.record_weapon_action.assert_called_once_with(
-                    member, (items[weapon_key],), (1,),
+                    member, trained_items, (1,),
                     defeated_enemy_keys=(), critical=False, two_handed=expected,
                 )
 

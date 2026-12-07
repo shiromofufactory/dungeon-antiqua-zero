@@ -169,7 +169,7 @@ def draw_proficiency_levels(
     }
     for index, kind in enumerate(kinds):
         proficiency = member.proficiency(kind)
-        level = "-" if kind is ProficiencyKind.SHIELD else str(proficiency.level)
+        level = str(proficiency.level)
         highlighted = (
             proficiency.aptitude is not ProficiencyAptitude.DISABLED
             if kind in SPELL_PROFICIENCY_KINDS else kind.name in equipped_subtypes

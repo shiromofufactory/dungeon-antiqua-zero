@@ -528,6 +528,11 @@ class EquipmentSet:
         return tuple(item for item in self.equipped_items() if item.is_armor)
 
     @property
+    def shield(self) -> Item | None:
+        item = self._items[EquipmentSlot.LEFT]
+        return item if item is not None and item.is_shield else None
+
+    @property
     def armor_power_hit_count(self) -> int:
         """Count equipment effects that apply to attacks with either hand."""
 
@@ -1846,6 +1851,24 @@ class Member:
 
         return self.weapon_proficiency(weapon).level
 
+    @property
+    def shield_evasion_bonus(self) -> int:
+        if self.equipment.shield is None:
+            return 0
+        shield = self.proficiency(ProficiencyKind.SHIELD)
+        return max(0, shield.level - 1) + int((shield.level, shield.progress) == (9, 99))
+
+    @property
+    def shield_bash_rate(self) -> int:
+        shield = self.equipment.shield
+        proficiency = self.proficiency(ProficiencyKind.SHIELD)
+        if shield is None or proficiency.aptitude is ProficiencyAptitude.DISABLED:
+            return 0
+        return (
+            max(0, proficiency.level - 1) * 5
+            + (40 if shield.special is ItemSpecial.SHIELD_BASH else 0)
+        )
+
     def weapon_proficiency(self, weapon: Item) -> Proficiency:
         """Return the proficiency for the weapon's own type."""
 
@@ -2090,7 +2113,7 @@ class Member:
         agility_bonus = max(0, (self.effective_agility - 20) * 2)
         evasion = max(
             0,
-            sum(item.evasion for item in armor) + agility_bonus,
+            sum(item.evasion for item in armor) + self.shield_evasion_bonus + agility_bonus,
         )
         spell_resistance = (
             sum(item.spell_resistance for item in armor)

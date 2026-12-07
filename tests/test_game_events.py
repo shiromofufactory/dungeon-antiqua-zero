@@ -1041,6 +1041,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.save_data.hideout_eligible_character_keys.update(keys)
         ragna, liza = (game.character_states[key] for key in ("Ragna", "Liza"))
         liza.proficiency(ProficiencyKind.KNIFE).level = 9
+        liza.proficiency(ProficiencyKind.SHIELD).level = 2
         mystic = liza.proficiency(ProficiencyKind.MYSTIC)
         mystic.aptitude = ProficiencyAptitude.FAVORED
         mystic.level = 9
@@ -1129,7 +1130,7 @@ class GameEventTriggerTest(unittest.TestCase):
                     strict=True,
                 ))
                 self.assertEqual(weapon_levels[ProficiencyKind.KNIFE], ("9", POSITIVE_COLOR))
-                self.assertEqual(weapon_levels[ProficiencyKind.SHIELD], ("-", DEFAULT_TEXT_COLOR))
+                self.assertEqual(weapon_levels[ProficiencyKind.SHIELD], ("2", DEFAULT_TEXT_COLOR))
                 weapon_icons = [args.args[:2] for args in blt.call_args_list[1:-3]]
                 spell_icons = [args.args[:2] for args in blt.call_args_list[-3:]]
                 self.assertEqual(weapon_icons[0][0], spell_icons[0][0])

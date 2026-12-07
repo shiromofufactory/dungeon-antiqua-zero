@@ -490,6 +490,24 @@ def counter_stun_succeeds(
     )
 
 
+def shield_bash_stuns(
+    *, guaranteed: bool, target_resistances: Collection[ResistanceType],
+    target_defending: bool, roll: int,
+) -> bool:
+    """Double the ordinary on-hit stun rate for a guaranteed hit."""
+
+    if guaranteed:
+        return True
+    normal = resolve_physical_additional_effect(
+        effect=AdditionalEffect.STUN, adjusted_hit=100, effect_roll=0,
+        target_is_member=False,
+        target_has_boss_resistance=ResistanceType.DEATH in target_resistances,
+        target_is_resistant=ResistanceType.STUN in target_resistances,
+        target_defending=target_defending,
+    )
+    return normal.activation_points > 0 and roll < normal.success_rate * 2
+
+
 def resolve_intimidation_stun(*, hit: int, target_is_robot: bool, roll: int) -> bool:
     """Resolve fear from the monster's hit stat, with robot immunity."""
 

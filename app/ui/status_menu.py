@@ -95,6 +95,7 @@ PROFICIENCY_POSITIONS = (
     (ProficiencyKind.HAMMER, "%HAMMER%", 20, 52),
     (ProficiencyKind.THROWING, "%THROWING%", 34, 52),
     (ProficiencyKind.ROD, "%ROD%", 48, 52),
+    (ProficiencyKind.SHIELD, "%SHIELD%", 6, 55),
     (ProficiencyKind.MYSTIC, "%MYSTIC%", 20, 55),
     (ProficiencyKind.SACRED, "%SACRED%", 34, 55),
     (ProficiencyKind.NETHER, "%NETHER%", 48, 55),
@@ -301,11 +302,6 @@ class StatusMenuOverlay:
             ),
         )
 
-        shield_disabled = (
-            self.member.proficiency(ProficiencyKind.SHIELD).aptitude
-            is ProficiencyAptitude.DISABLED
-        )
-        shield_marker = "×" if shield_disabled else "○"
         windows = self.window_factory_class(self.fonts.font_for(Language.JAPANESE))
         return windows.create(
             *STATUS_WINDOW_GRID,
@@ -382,10 +378,6 @@ class StatusMenuOverlay:
                         y,
                     )
                     for resistance, x, y in RESISTANCE_POSITIONS
-                ),
-                WindowText(
-                    f"%SHIELD%：{shield_marker}", 6, 55,
-                    color=DISABLED_COLOR if shield_disabled else DEFAULT_TEXT_COLOR,
                 ),
                 *(
                     WindowText(

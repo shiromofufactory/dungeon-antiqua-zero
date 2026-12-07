@@ -110,6 +110,22 @@ class BattleProgressionTest(unittest.TestCase):
         self.assertEqual(enemy.experience(0), 36)
         self.assertEqual(progression.rewards(), (43, 25))
 
+    def test_shield_shares_attack_facts_and_applies_the_proficiency_cap(self) -> None:
+        member = Member.from_record({**member_record("Fighter"), "eq_shield": 2})
+        shield = member.proficiency(ProficiencyKind.SHIELD)
+        sword = member.proficiency(ProficiencyKind.SWORD)
+        shield.level, shield.progress = 2, 90
+        sword.level, sword.progress = 1, 0
+        progression = BattleProgression((EnemyProgressionData(4, 0, 1, 0),))
+        progression.record_weapon_action(
+            member, (self.sword, self.items["AEGIS"]), (4,),
+            defeated_enemy_keys=("Target",), critical=True,
+        )
+        growth = progression.settle(SaveData(), (member,), proficiency_level_limit=2)
+
+        self.assertEqual(growth.after[0].proficiencies[ProficiencyKind.SHIELD].total, 299)
+        self.assertEqual(growth.after[0].proficiencies[ProficiencyKind.SWORD].total, 115)
+
     def test_reinforcement_keeps_earlier_enemy_reward_identity(self) -> None:
         first = EnemyProgressionData(4, 0, 1, 25)
         reinforcement = EnemyProgressionData(2, 0, 1, 10)

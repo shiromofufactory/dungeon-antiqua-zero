@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
-from app.item import Item
+from app.item import Item, ItemSpecial
 from app.localization import Localizer
 from app.member import (
     Ability,
@@ -237,6 +238,26 @@ class MemberTest(unittest.TestCase):
         self.assertFalse(fighter.can_equip(magical))
         self.assertTrue(mage.can_equip(magical))
         self.assertFalse(fighter.can_equip(consumable))
+
+    def test_equipped_shield_adds_evasion_and_bash_rate_by_proficiency(self) -> None:
+        fighter = self.build_member("Fighter", eq_shield=2)
+        shield = self.item("SHIELD", "LEFT", "SHIELD")
+        great_shield = replace(shield, special=ItemSpecial.SHIELD_BASH)
+        proficiency = fighter.proficiency(ProficiencyKind.SHIELD)
+        for level, progress, evasion, bash_rate in (
+            (0, 99, 0, 0), (1, 0, 0, 0), (2, 0, 1, 5),
+            (8, 99, 7, 35), (9, 98, 8, 40), (9, 99, 9, 40),
+        ):
+            with self.subTest(level=level, progress=progress):
+                proficiency.level, proficiency.progress = level, progress
+                for equipment, bonus, rate in (
+                    (shield, evasion, bash_rate),
+                    (great_shield, evasion, bash_rate + 40),
+                    (None, 0, 0),
+                ):
+                    fighter.equipment = fighter.equipment.replaced({EquipmentSlot.LEFT: equipment})
+                    self.assertEqual(fighter.battle_stats.evasion, bonus)
+                    self.assertEqual(fighter.shield_bash_rate, rate)
 
     def test_equipment_eligibility_applies_every_current_requirement(self) -> None:
         ragna = self.build_member("Ragna", eq_sword=2)

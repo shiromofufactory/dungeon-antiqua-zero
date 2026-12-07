@@ -204,9 +204,7 @@ class EquipmentMenuTest(unittest.TestCase):
                     + index * HEADER_EQUIPMENT_COLUMN_PIXEL_WIDTH
                     + HEADER_EQUIPMENT_LEVEL_RIGHT_OFFSET,
                     mock.main_window.pixel_y + HEADER_EQUIPMENT_LEVEL_PIXEL_Y,
-                    "-"
-                    if kind is ProficiencyKind.SHIELD
-                    else str(mock.member.proficiency(kind).level),
+                    str(mock.member.proficiency(kind).level),
                     POSITIVE_COLOR if kind in level_nine_kinds else DISABLED_COLOR,
                 )
                 for index, kind in enumerate(kinds)

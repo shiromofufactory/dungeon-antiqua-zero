@@ -73,6 +73,18 @@ def resolve_fire_breath(
     )
 
 
+def neutral_breath_damage(
+    *, attack: int | float, hp: int, max_hp: int, target_spell_defense: int,
+    random_factor: float,
+) -> int:
+    """Use full breath power without attribute modifiers."""
+
+    return _breath_damage(
+        attack=attack, hp=hp, max_hp=max_hp, target_spell_defense=target_spell_defense,
+        attack_multiplier=1, resisted=False, random_factor=random_factor,
+    )
+
+
 def _breath_damage(
     *, attack: int | float, hp: int, max_hp: int, target_spell_defense: int,
     attack_multiplier: float, resisted: bool, random_factor: float,

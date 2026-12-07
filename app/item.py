@@ -353,6 +353,10 @@ class Item:
         )
 
     @property
+    def is_shield(self) -> bool:
+        return self.equip_type is ItemEquipType.LEFT and self.subtype == "SHIELD"
+
+    @property
     def is_equipment(self) -> bool:
         """Return whether this item can occupy an equipment slot."""
 

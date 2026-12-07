@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -43,6 +43,7 @@ from battle_command_memory import BattleCommandMemory
 from battle_breath import (
     member_breath_attack,
     member_breath_hp_cost,
+    neutral_breath_damage,
     resolve_fire_breath,
     resolve_poison_breath,
 )
@@ -133,6 +134,7 @@ from battle_physical import (
     resolve_monster_attack_effects,
     resolve_physical_additional_effect,
     resolve_physical_attack,
+    shield_bash_stuns,
     weapon_attribute_revealed_on_confirm,
     weapon_can_drain,
     weapon_extra_resistance,
@@ -849,6 +851,7 @@ class BattlePhase(StrEnum):
     ACTION_TARGET = "action_target"
     ATTACK_PRESENTATION = "attack_presentation"
     COUNTER_STUN_PRESENTATION = "counter_stun_presentation"
+    SHIELD_BASH_PRESENTATION = "shield_bash_presentation"
     FOCUS_PRESENTATION = "focus_presentation"
     HIDE_PRESENTATION = "hide_presentation"
     IDENTIFY_PRESENTATION = "identify_presentation"
@@ -1777,6 +1780,23 @@ class BattleCounterStunPresentation:
     elapsed_frame: int = 0
 
 
+@dataclass(frozen=True)
+class BattleShieldBash:
+    party_index: int
+    target_index: int
+    target_is_monster: bool
+    guaranteed_stun: bool
+
+
+@dataclass
+class BattleShieldBashPresentation:
+    bash: BattleShieldBash
+    charge: BattleMonsterChargePresentation
+    resume: Callable[[], None]
+    previous_phase: BattlePhase
+    stunned: bool = False
+
+
 def _required_text(record: Mapping[str, object], field: str, label: str) -> str:
     value = record.get(field)
     if not isinstance(value, str) or not value:
@@ -2613,6 +2633,8 @@ class BattleScene:
         self.pending_party_counter_index: int | None = None
         self.monster_counter: BattleMonsterCounter | None = None
         self.counter_stun_presentation: BattleCounterStunPresentation | None = None
+        self.pending_shield_bashes: deque[BattleShieldBash] = deque()
+        self.shield_bash_presentation: BattleShieldBashPresentation | None = None
         self.counter_defeated_turn_actor = False
         self.monster_action: MonsterActionChoice | None = None
         self.monster_charge_presentation: BattleMonsterChargePresentation | None = None
@@ -3024,6 +3046,9 @@ class BattleScene:
         if self.phase is BattlePhase.COUNTER_STUN_PRESENTATION:
             self._update_counter_stun_presentation()
             return
+        if self.phase is BattlePhase.SHIELD_BASH_PRESENTATION:
+            self._update_shield_bash_presentation()
+            return
         if self.phase is BattlePhase.FOCUS_PRESENTATION:
             self._update_focus_presentation()
             return
@@ -3286,6 +3311,8 @@ class BattleScene:
         self.pending_party_counter_index = None
         self.monster_counter = None
         self.counter_stun_presentation = None
+        self.pending_shield_bashes.clear()
+        self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_action = None
         self.monster_charge_presentation = None
@@ -4153,6 +4180,8 @@ class BattleScene:
         self.pending_party_counter_index = None
         self.pending_monster_counters.clear()
         self.counter_stun_presentation = None
+        self.pending_shield_bashes.clear()
+        self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_previous_attack_popup = None
         self.monster_drain_presentation = None
@@ -5942,7 +5971,7 @@ class BattleScene:
         critical: bool = False,
         two_handed: bool = False,
     ) -> None:
-        """Record the physical command's equipped attacking hands."""
+        """Record the attacking hands and the shield held in the left hand."""
 
         if not hasattr(self, "progression") or not hasattr(self, "party"):
             return
@@ -5954,6 +5983,9 @@ class BattleScene:
             for slot in weapon_slots
             if (weapon := member.equipment.weapon_at(slot)) is not None
         )
+        shield = member.equipment.shield
+        if shield is not None:
+            weapons += (shield,)
         if weapons:
             self.progression.record_weapon_action(
                 member,
@@ -12151,7 +12183,7 @@ class BattleScene:
         self, attacker: int | BattleMonster, defender: Member | BattleMonster,
         *, attack_hit: bool = False,
     ) -> None:
-        """Resolve the actual defender's stun counter against a physical strike."""
+        """Resolve reactions from the actual defender of a physical strike."""
 
         if isinstance(defender, Member):
             has_counter_stun = defender.equipment.has_special(ItemSpecial.COUNTER_STUN)
@@ -12160,6 +12192,16 @@ class BattleScene:
                 defender.sleeping or defender.paralyzed or defender.confused
                 or defender.stunned or getattr(self, "surprise_active", False)
             )
+            if actionable and not attack_hit and defender.shield_bash_rate:
+                target_is_monster = isinstance(attacker, BattleMonster)
+                if target_is_monster or isinstance(attacker, int):
+                    target_index = self._monster_index(attacker) if target_is_monster else attacker
+                    if random.randint(0, 99) < defender.shield_bash_rate:
+                        self.pending_shield_bashes.append(BattleShieldBash(
+                            self.party.index(defender), target_index,
+                            target_is_monster, has_counter_stun,
+                        ))
+                        return
         elif isinstance(defender, BattleMonster):
             has_counter_stun = MonsterSpecialAction.COUNTER_STUN in defender.special_actions
             enhanced = False
@@ -12193,6 +12235,10 @@ class BattleScene:
             )
 
     def _begin_counter_stun_presentation(self, resume: Callable[[], None]) -> bool:
+        if self._begin_shield_bash_presentation(
+            lambda: self._begin_counter_stun_presentation(resume) or resume(),
+        ):
+            return True
         presentation = getattr(self, "counter_stun_presentation", None)
         if presentation is None:
             return False
@@ -12209,6 +12255,105 @@ class BattleScene:
                 align_left=presentation.defender_is_monster,
             )
         return True
+
+    def _begin_shield_bash_presentation(self, resume: Callable[[], None]) -> bool:
+        pending = getattr(self, "pending_shield_bashes", ())
+        while pending:
+            bash = pending.popleft()
+            member = self.party[bash.party_index]
+            if not member.is_alive:
+                continue
+            index = bash.target_index
+            if bash.target_is_monster:
+                target = self.monsters[index]
+                if not target.is_alive:
+                    continue
+                x, y = self._monster_draw_position(index)
+                destination = (x + target.width - 6, y + target.height // 2 - 16)
+                spell_defense = target.combat_stats.spell_resistance
+                defending = target.state.is_defending
+            else:
+                target = self.party[index]
+                if not target.is_alive:
+                    continue
+                destination = (self._party_sprite_x(index) - PARTY_SPRITE_WIDTH + 6, PARTY_SPRITE_Y[index])
+                spell_defense = target.battle_stats.spell_resistance
+                defending = index in self.defending_party_indexes
+
+            start = (self._party_sprite_x(bash.party_index), PARTY_SPRITE_Y[bash.party_index])
+            distance = hypot(destination[0] - start[0], destination[1] - start[1])
+            approach_frames = monster_charge_approach_frame_count(distance)
+            # Use the same approach and parabolic return as a monster charge.
+            reference_frames = monster_charge_approach_frame_count(SCREEN_WIDTH)
+            jump_height = MONSTER_CHARGE_MAX_JUMP_HEIGHT * approach_frames // reference_frames
+            stun = shield_bash_stuns(
+                guaranteed=bash.guaranteed_stun, target_resistances=target.resistances,
+                target_defending=defending,
+                roll=0 if bash.guaranteed_stun else random.randint(0, 99),
+            )
+            charge = BattleMonsterChargePresentation(
+                actor_index=bash.party_index, target_index=index,
+                damage=neutral_breath_damage(
+                    attack=member_breath_attack(member), hp=member.hp, max_hp=member.max_hp,
+                    target_spell_defense=max(0, min(100, spell_defense)),
+                    random_factor=random.random(),
+                ),
+                is_critical=False,
+                start_x=start[0], start_y=start[1],
+                target_x=destination[0], target_y=destination[1],
+                travel_distance=distance, approach_frame_count=approach_frames,
+                return_frame_count=max(1, ceil(distance / MONSTER_CHARGE_RETURN_SPEED)),
+                jump_height=max(1, min(MONSTER_CHARGE_MAX_JUMP_HEIGHT, jump_height)),
+                additional_effects=(AdditionalEffect.STUN,) if stun else (),
+            )
+            self.shield_bash_presentation = BattleShieldBashPresentation(bash, charge, resume, self.phase)
+            self.phase = BattlePhase.SHIELD_BASH_PRESENTATION
+            self._stop_inner_steel_palette()
+            self._show_battle_popup(
+                self.texts.text("battle.attack.shield_bash", self.localizer),
+                BATTLE_POPUP_FRAME_COUNT,
+            )
+            return True
+        return False
+
+    def _update_shield_bash_presentation(self) -> None:
+        presentation = self.shield_bash_presentation
+        assert presentation is not None
+        bash, charge = presentation.bash, presentation.charge
+        index = bash.target_index
+        charge.elapsed_frame += 1
+        if charge.impact_reached and not charge.damage_applied:
+            charge.damage_applied = True
+            if bash.target_is_monster:
+                monster = self.monsters[index]
+                monster.state.take_damage(charge.damage)
+                effects = self._apply_additional_effects_to_monster(index, charge.additional_effects)
+                x, y = self._monster_draw_position(index)
+                x += monster.width // 2
+                y += monster.height - 8
+            else:
+                self._apply_monster_attack_damage(index, charge.damage)
+                effects = self._apply_additional_effects_to_member(index, charge.additional_effects)
+                x, y = self._party_effect_position(index)
+            presentation.stunned = bool(effects)
+            self.spell_damage_popups.append(BattleSpellDamagePopup(x, y, charge.damage))
+            play_se(BATTLE_HIT_SE_ID)
+        if not charge.motion_complete or charge.result_elapsed_frame < MONSTER_DAMAGE_FRAME_COUNT:
+            return
+        self.shield_bash_presentation = None
+        self.phase = presentation.previous_phase
+        if bash.target_is_monster and not self.monsters[index].is_alive:
+            self.pending_shield_bashes.clear()
+            self.pending_party_counter_index = None
+            self.counter_stun_presentation = None
+            self.monster_counter = None
+            self.monster_previous_attack_popup = None
+            self.protected_party_index = None
+            self.covering_party_index = None
+            self._clear_monster_attack_result()
+            self._begin_monster_death(index, from_timeline_head=self.timeline[0] is self.monsters[index])
+        elif not self._begin_shield_bash_presentation(presentation.resume):
+            presentation.resume()
 
     def _update_counter_stun_presentation(self) -> None:
         presentation = self.counter_stun_presentation
@@ -12627,6 +12772,10 @@ class BattleScene:
             if is_normal_attack and AdditionalEffect.DEATH in applied_effects:
                 self._show_instant_death_message(actor_is_enemy=True)
         self._apply_monster_drain_healing()
+        if getattr(self, "pending_shield_bashes", ()):
+            self.monster_attack_damage_applied = True
+            if self._begin_shield_bash_presentation(self._finish_monster_attack):
+                return
         popup = getattr(self, "battle_popup", None)
         # The defeat message uses the same screen edge as the attack popup.
         if (
@@ -12662,14 +12811,7 @@ class BattleScene:
                     target_index, damage, self.monster_attack_critical,
                     position, self.monster_attack_animation_frame,
                 )
-        self.monster_attack_target_index = None
-        self.monster_attack_damage = None
-        self.monster_attack_hit_source = None
-        self.monster_attack_critical = False
-        self.monster_attack_additional_effects = ()
-        self.monster_attack_animation_frame = 0
-        self.monster_attack_damage_applied = False
-        self.monster_charge_presentation = None
+        self._clear_monster_attack_result()
         completion = (
             FormationAnimationCompletion.CONTINUE_MONSTER_ATTACK
             if double_attack_pending else FormationAnimationCompletion.START_TIMELINE
@@ -12716,6 +12858,16 @@ class BattleScene:
             self._begin_defeat_message()
             return
         self._continue_after_formation(completion)
+
+    def _clear_monster_attack_result(self) -> None:
+        self.monster_attack_target_index = None
+        self.monster_attack_damage = None
+        self.monster_attack_hit_source = None
+        self.monster_attack_critical = False
+        self.monster_attack_additional_effects = ()
+        self.monster_attack_animation_frame = 0
+        self.monster_attack_damage_applied = False
+        self.monster_charge_presentation = None
 
     def _apply_party_drain(self, index: int, damage: int) -> None:
         member = self.party[index]
@@ -13339,6 +13491,20 @@ class BattleScene:
     def _draw_additional_effect_markers(self) -> None:
         """Draw STUN or defense-down text over affected combatants."""
 
+        bash = getattr(self, "shield_bash_presentation", None)
+        if bash is not None and bash.stunned and (
+            bash.charge.result_elapsed_frame < ADDITIONAL_EFFECT_MARKER_FRAME_COUNT
+        ):
+            index = bash.bash.target_index
+            if bash.bash.target_is_monster:
+                x, y = self._monster_draw_position(index)
+                x += (self.monsters[index].width - ADDITIONAL_EFFECT_MARKER_WIDTH) // 2
+                y += 20
+            else:
+                x, y = self._party_effect_position(index)
+                y -= ADDITIONAL_EFFECT_MARKER_HEIGHT
+            self._draw_additional_effect_marker(AdditionalEffect.STUN, x, y)
+            return
         if getattr(self, "phase", None) is BattlePhase.COUNTER_STUN_PRESENTATION:
             presentation = self.counter_stun_presentation
             assert presentation is not None
@@ -13803,6 +13969,9 @@ class BattleScene:
             return None
         if index in getattr(self, "escaped_party_indexes", ()):
             return None
+        bash = getattr(self, "shield_bash_presentation", None)
+        if bash is not None and bash.bash.party_index == index:
+            return bash.charge.position()
         is_hide_motion = self.phase is BattlePhase.HIDE_PRESENTATION and index == getattr(
             self, "active_party_index", None
         )
@@ -13997,6 +14166,9 @@ class BattleScene:
             return DEAD_SPRITE_SOURCE_X
         if self._counter_stun_party_damage_frame(index) is not None:
             return MONSTER_DAMAGE_SPRITE_SOURCE_X
+        bash = getattr(self, "shield_bash_presentation", None)
+        if bash is not None and bash.bash.party_index == index:
+            return DEFEND_SPRITE_SOURCE_X
         if self.phase is BattlePhase.VICTORY_SUMMARY and index in getattr(
             self, "victory_returning_party_indexes", ()
         ):
@@ -14413,6 +14585,7 @@ class BattleScene:
 
     def _draw_monsters(self) -> None:
         action_presentation = getattr(self, "action_presentation", None)
+        shield_bash = getattr(self, "shield_bash_presentation", None)
         wave_strength = (
             action_presentation.background_tint_progress
             if self.phase is BattlePhase.ACTION_PRESENTATION
@@ -14449,12 +14622,17 @@ class BattleScene:
             is_escaping = self.phase is BattlePhase.MONSTER_ACTION and index == getattr(
                 self, "monster_escape_actor_index", None
             )
+            is_bash_target = (
+                shield_bash is not None
+                and shield_bash.bash.target_is_monster and index == shield_bash.bash.target_index
+            )
             if (
                 not monster.is_alive
                 and not is_dying
                 and not is_attack_target
                 and not is_spell_damage_target
                 and not is_escaping
+                and not is_bash_target
             ):
                 continue
             if (

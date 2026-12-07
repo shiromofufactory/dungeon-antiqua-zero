@@ -109,6 +109,8 @@ def _proficiency_display(total: int) -> str:
 
 
 def _weapon_kind(member: Member, slot: EquipmentSlot) -> ProficiencyKind | None:
+    if slot is EquipmentSlot.LEFT and member.equipment.shield is not None:
+        return ProficiencyKind.SHIELD
     weapon = member.equipment.weapon_at(slot)
     if weapon is None:
         return None
