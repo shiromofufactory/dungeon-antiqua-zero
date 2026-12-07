@@ -1470,12 +1470,6 @@
               "item_key": "WAND of DARK"
             },
             {
-              "command": "replace_npc_equipment",
-              "character_key": "Alphard",
-              "slot": "RIGHT",
-              "item_key": "MORNINGSTAR"
-            },
-            {
               "command": "join_party",
               "character_key": "Bartholome",
               "optional": false
@@ -2557,6 +2551,12 @@
                 {
                   "command": "set_flag",
                   "flag_id": "progress.fiora_awakened"
+                },
+                {
+                  "command": "give_item",
+                  "item_key": "DWARVEN SHIELD",
+                  "quantity": 1,
+                  "show_message": false
                 }
               ],
               "else": []
