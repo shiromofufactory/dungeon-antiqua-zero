@@ -1821,7 +1821,7 @@ class BattleScreenMockTest(unittest.TestCase):
         for subtypes, se_id in (
             (("SWORD", "KATANA", "KNIFE", "AXE", "SPEAR"), ATTACK_SLASH_SE_ID),
             (("HAMMER",), ATTACK_BLUNT_SE_ID),
-            (("WAND", "ROD"), ATTACK_LIGHT_SE_ID),
+            (("ROD",), ATTACK_LIGHT_SE_ID),
         ):
             for subtype in subtypes:
                 with self.subTest(subtype=subtype):

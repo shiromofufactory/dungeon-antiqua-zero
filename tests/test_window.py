@@ -179,7 +179,7 @@ class WindowTest(unittest.TestCase):
             0,
             8,
             6,
-            (WindowText("%WAND%X", 0, 0, font=font, baseline_offset=3),),
+            (WindowText("%ROD%X", 0, 0, font=font, baseline_offset=3),),
         )
 
         with (

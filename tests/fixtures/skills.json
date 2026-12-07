@@ -38,7 +38,7 @@
   },
   {
     "name_en": "Two-Handed", "name_ja": "りょうてもち", "command": "",
-    "description_ja": ["けん かたな どんき ロッド を りょうてもちし", "こうげきりょく 50％ アップ"], "description_en": []
+    "description_ja": ["けん かたな どんき つえ を りょうてもちし", "こうげきりょく 50％ アップ"], "description_en": []
   },
   {
     "name_en": "Dual-Wield", "name_ja": "にとうりゅう", "command": "",

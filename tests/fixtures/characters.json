@@ -4,9 +4,9 @@
     "battle_sprite": 0, "race": "FAIRY", "gender": "FEMALE", "skills": [], "lv_diff": 0, "equip_right": "DAGGER",
     "equip_left": "", "equip_head": "", "equip_body": "ROBE", "equip_arm": "", "base_hp": 44, "base_mp": 27,
     "base_str": 17, "base_agi": 25, "base_mag": 24, "eq_sword": 0, "eq_knife": 1, "eq_katana": 0, "eq_spear": 0,
-    "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 1, "eq_wand": 1, "eq_shield": 0, "sp_mystic": 1,
+    "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 1, "eq_shield": 0, "sp_mystic": 1,
     "sp_sacred": 0, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0,
-    "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0,
+    "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0,
     "ad_nether": 0
   },
   {
@@ -14,9 +14,9 @@
     "battle_sprite": 1, "race": "FAIRY", "gender": "MALE", "skills": ["Aim"], "lv_diff": 2,
     "equip_right": "BRONZE SPEAR", "equip_left": "", "equip_head": "", "equip_body": "ROBE", "equip_arm": "",
     "base_hp": 46, "base_mp": 30, "base_str": 18, "base_agi": 22, "base_mag": 21, "eq_sword": 0, "eq_knife": 1,
-    "eq_katana": 0, "eq_spear": 2, "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 1, "eq_wand": 0,
+    "eq_katana": 0, "eq_spear": 2, "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 1,
     "eq_shield": 0, "sp_mystic": 1, "sp_sacred": 2, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -24,9 +24,9 @@
     "battle_sprite": 2, "race": "FAIRY", "gender": "MALE", "skills": ["Focus"], "lv_diff": 17,
     "equip_right": "GREAT SWORD", "equip_left": "", "equip_head": "", "equip_body": "ROBE of EVASION", "equip_arm": "",
     "base_hp": 50, "base_mp": 23, "base_str": 23, "base_agi": 21, "base_mag": 19, "eq_sword": 2, "eq_knife": 1,
-    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 0, "eq_wand": 0,
+    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 0, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 0,
     "eq_shield": 0, "sp_mystic": 1, "sp_sacred": 1, "sp_nether": 0, "ad_sword": 1, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -35,9 +35,9 @@
     "equip_right": "ENHANCE SWORD", "equip_left": "", "equip_head": "", "equip_body": "STEEL ARMOR",
     "equip_arm": "GIANT GLOVES", "base_hp": 57, "base_mp": 0, "base_str": 25, "base_agi": 18, "base_mag": 15,
     "eq_sword": 2, "eq_knife": 1, "eq_katana": 1, "eq_spear": 1, "eq_hammer": 2, "eq_axe": 2, "eq_throwing": 0,
-    "eq_rod": 0, "eq_wand": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 2,
+    "eq_rod": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 2,
     "ad_knife": 0, "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
-    "ad_wand": 0, "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
+    "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
     "name_en": "Elika", "name_ja": "エリカ", "type": "NPC", "initial_departure_locked": 1, "face_x": 32, "face_y": 32, "icon_x": 64, "icon_y": 0,
@@ -45,8 +45,8 @@
     "equip_right": "ICING BLADE!", "equip_left": "FALCON DAGGER", "equip_head": "", "equip_body": "MASTER LEATHER",
     "equip_arm": "", "base_hp": 48, "base_mp": 20, "base_str": 20, "base_agi": 19, "base_mag": 18, "eq_sword": 1,
     "eq_knife": 1, "eq_katana": 2, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 1, "eq_rod": 0,
-    "eq_wand": 0, "eq_shield": 0, "sp_mystic": 1, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0, "ad_knife": 1,
-    "ad_katana": 1, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 0, "sp_mystic": 1, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0, "ad_knife": 1,
+    "ad_katana": 1, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 1, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -54,9 +54,9 @@
     "battle_sprite": 6, "race": "DRAGONEWT", "gender": "MALE", "skills": ["Two-Handed", "Cover"], "lv_diff": 7,
     "equip_right": "IRON AXE", "equip_left": "", "equip_head": "", "equip_body": "IRON ARMOR", "equip_arm": "",
     "base_hp": 58, "base_mp": 22, "base_str": 22, "base_agi": 15, "base_mag": 20, "eq_sword": 1, "eq_knife": 1,
-    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 2, "eq_throwing": 0, "eq_rod": 0, "eq_wand": 0,
+    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 2, "eq_throwing": 0, "eq_rod": 0,
     "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 1, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 1, "ad_nether": 0
   },
   {
@@ -65,8 +65,8 @@
     "equip_right": "ROD of DISCORD", "equip_left": "", "equip_head": "", "equip_body": "ROBE of EVASION",
     "equip_arm": "", "base_hp": 35, "base_mp": 26, "base_str": 12, "base_agi": 17, "base_mag": 25, "eq_sword": 0,
     "eq_knife": 1, "eq_katana": 0, "eq_spear": 0, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 0, "eq_rod": 2,
-    "eq_wand": 2, "eq_shield": 0, "sp_mystic": 2, "sp_sacred": 1, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
-    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 0, "sp_mystic": 2, "sp_sacred": 1, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
+    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 2, "ad_sacred": 1, "ad_nether": 1
   },
   {
@@ -74,9 +74,9 @@
     "battle_sprite": 5, "race": "DWARF", "gender": "MALE", "skills": ["Pray", "Regenerate"], "lv_diff": 4,
     "equip_right": "FLAIL", "equip_left": "IRON SHIELD", "equip_head": "", "equip_body": "IRON ARMOR", "equip_arm": "",
     "base_hp": 54, "base_mp": 29, "base_str": 19, "base_agi": 16, "base_mag": 23, "eq_sword": 0, "eq_knife": 0,
-    "eq_katana": 0, "eq_spear": 0, "eq_hammer": 2, "eq_axe": 1, "eq_throwing": 0, "eq_rod": 1, "eq_wand": 0,
+    "eq_katana": 0, "eq_spear": 0, "eq_hammer": 2, "eq_axe": 1, "eq_throwing": 0, "eq_rod": 1,
     "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 2, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 1, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 1, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 2, "ad_nether": 0
   },
   {
@@ -85,8 +85,8 @@
     "equip_right": "KATANA", "equip_left": "SILVER KNIFE", "equip_head": "HACHIMAKI", "equip_body": "CHAIN MAIL",
     "equip_arm": "", "base_hp": 51, "base_mp": 17, "base_str": 21, "base_agi": 19, "base_mag": 15, "eq_sword": 1,
     "eq_knife": 2, "eq_katana": 2, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 1, "eq_throwing": 1, "eq_rod": 0,
-    "eq_wand": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
-    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
+    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -95,8 +95,8 @@
     "equip_right": "IRON SWORD", "equip_left": "IRON SHIELD", "equip_head": "", "equip_body": "LEATHER ARMOR",
     "equip_arm": "", "base_hp": 47, "base_mp": 21, "base_str": 18, "base_agi": 21, "base_mag": 17, "eq_sword": 2,
     "eq_knife": 2, "eq_katana": 0, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 1, "eq_throwing": 1, "eq_rod": 0,
-    "eq_wand": 0, "eq_shield": 1, "sp_mystic": 1, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0,
-    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 1, "sp_mystic": 1, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0,
+    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -105,8 +105,8 @@
     "equip_right": "MACE of SNAKE", "equip_left": "MIRROR SHIELD", "equip_head": "", "equip_body": "STEEL ARMOR",
     "equip_arm": "", "base_hp": 45, "base_mp": 18, "base_str": 19, "base_agi": 20, "base_mag": 16, "eq_sword": 2,
     "eq_knife": 1, "eq_katana": 1, "eq_spear": 2, "eq_hammer": 1, "eq_axe": 1, "eq_throwing": 0, "eq_rod": 1,
-    "eq_wand": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 1, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0,
-    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 1, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 1, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0,
+    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 1, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -115,8 +115,8 @@
     "equip_right": "ROD of SILENCE", "equip_left": "", "equip_head": "", "equip_body": "ROBE of EVASION",
     "equip_arm": "", "base_hp": 36, "base_mp": 28, "base_str": 13, "base_agi": 17, "base_mag": 23, "eq_sword": 0,
     "eq_knife": 0, "eq_katana": 0, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 0, "eq_rod": 2,
-    "eq_wand": 0, "eq_shield": 0, "sp_mystic": 0, "sp_sacred": 2, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
-    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0,
+    "eq_shield": 0, "sp_mystic": 0, "sp_sacred": 2, "sp_nether": 1, "ad_sword": 0, "ad_knife": 0,
+    "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
     "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -125,18 +125,18 @@
     "equip_right": "IRON KUNAI", "equip_left": "", "equip_head": "HACHIMAKI", "equip_body": "CHAIN MAIL",
     "equip_arm": "IRON BANGLE", "base_hp": 40, "base_mp": 0, "base_str": 16, "base_agi": 24, "base_mag": 14,
     "eq_sword": 1, "eq_knife": 2, "eq_katana": 1, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 2,
-    "eq_rod": 0, "eq_wand": 0, "eq_shield": 0, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0,
+    "eq_rod": 0, "eq_shield": 0, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0,
     "ad_knife": 0, "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
-    "ad_wand": 0, "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
+    "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
     "name_en": "Sylpha", "name_ja": "シルファ", "type": "SUB", "face_x": 64, "face_y": 128, "icon_x": 0, "icon_y": 16,
     "battle_sprite": 7, "race": "ELF", "gender": "MALE", "skills": ["Hide"], "lv_diff": 1, "equip_right": "SILVER KNIFE",
     "equip_left": "", "equip_head": "LEATHER CAP", "equip_body": "LEATHER ARMOR", "equip_arm": "", "base_hp": 38,
     "base_mp": 24, "base_str": 14, "base_agi": 23, "base_mag": 22, "eq_sword": 1, "eq_knife": 1, "eq_katana": 0,
-    "eq_spear": 1, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 2, "eq_rod": 0, "eq_wand": 1, "eq_shield": 0,
+    "eq_spear": 1, "eq_hammer": 1, "eq_axe": 0, "eq_throwing": 2, "eq_rod": 0, "eq_shield": 0,
     "sp_mystic": 1, "sp_sacred": 0, "sp_nether": 2, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0, "ad_spear": 0,
-    "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0, "ad_mystic": 0,
+    "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0, "ad_mystic": 0,
     "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -145,18 +145,18 @@
     "equip_right": "FIRE SPEAR", "equip_left": "", "equip_head": "", "equip_body": "STEEL ARMOR",
     "equip_arm": "COPPER GLOVES", "base_hp": 55, "base_mp": 0, "base_str": 24, "base_agi": 13, "base_mag": 12,
     "eq_sword": 1, "eq_knife": 1, "eq_katana": 1, "eq_spear": 2, "eq_hammer": 1, "eq_axe": 2, "eq_throwing": 0,
-    "eq_rod": 0, "eq_wand": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0,
+    "eq_rod": 0, "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0,
     "ad_knife": 0, "ad_katana": 0, "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0,
-    "ad_wand": 0, "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
+    "ad_shield": 0, "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
     "name_en": "Grim", "name_ja": "グリム", "type": "SUB", "face_x": 32, "face_y": 128, "icon_x": 32, "icon_y": 16,
     "battle_sprite": 5, "race": "DWARF", "gender": "FEMALE", "skills": ["Regenerate"], "lv_diff": 2,
     "equip_right": "DWARVEN AXE", "equip_left": "", "equip_head": "", "equip_body": "DWARVEN VEST", "equip_arm": "",
     "base_hp": 60, "base_mp": 16, "base_str": 20, "base_agi": 18, "base_mag": 13, "eq_sword": 0, "eq_knife": 0,
-    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 2, "eq_axe": 2, "eq_throwing": 0, "eq_rod": 0, "eq_wand": 0,
+    "eq_katana": 0, "eq_spear": 1, "eq_hammer": 2, "eq_axe": 2, "eq_throwing": 0, "eq_rod": 0,
     "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 1, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   },
   {
@@ -164,9 +164,9 @@
     "battle_sprite": 0, "race": "ROBOT", "gender": "NONE", "skills": ["MP share", "Install"], "lv_diff": 0,
     "equip_right": "IRON MACE", "equip_left": "", "equip_head": "", "equip_body": "IRON ARMOR", "equip_arm": "",
     "base_hp": 53, "base_mp": 12, "base_str": 15, "base_agi": 12, "base_mag": 16, "eq_sword": 1, "eq_knife": 1,
-    "eq_katana": 1, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 1, "eq_throwing": 0, "eq_rod": 1, "eq_wand": 0,
+    "eq_katana": 1, "eq_spear": 1, "eq_hammer": 1, "eq_axe": 1, "eq_throwing": 0, "eq_rod": 1,
     "eq_shield": 1, "sp_mystic": 0, "sp_sacred": 0, "sp_nether": 0, "ad_sword": 0, "ad_knife": 0, "ad_katana": 0,
-    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_wand": 0, "ad_shield": 0,
+    "ad_spear": 0, "ad_hammer": 0, "ad_axe": 0, "ad_throwing": 0, "ad_rod": 0, "ad_shield": 0,
     "ad_mystic": 0, "ad_sacred": 0, "ad_nether": 0
   }
 ]

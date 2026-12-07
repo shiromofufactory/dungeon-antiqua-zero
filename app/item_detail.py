@@ -99,7 +99,6 @@ ITEM_SUBTYPE_TEXT_KEYS = {
         "AXE",
         "THROWING",
         "ROD",
-        "WAND",
         "SHIELD",
         "GENERAL",
         "HEAVY",

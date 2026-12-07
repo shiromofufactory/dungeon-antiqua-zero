@@ -131,7 +131,6 @@ EQUIPPABLE_ICON_ORDER = (
     ProficiencyKind.HAMMER,
     ProficiencyKind.THROWING,
     ProficiencyKind.ROD,
-    ProficiencyKind.WAND,
     ProficiencyKind.SHIELD,
 )
 

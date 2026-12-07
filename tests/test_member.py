@@ -973,13 +973,12 @@ class MemberTest(unittest.TestCase):
             eq_knife=1,
             eq_hammer=1,
             eq_rod=2,
-            eq_wand=2,
             sp_mystic=2,
             sp_sacred=1,
             sp_nether=1,
             ad_sword=3,
             ad_hammer=-3,
-            ad_wand=10,
+            ad_rod=10,
             ad_mystic=2,
             ad_sacred=1,
             ad_nether=-2,
@@ -990,8 +989,7 @@ class MemberTest(unittest.TestCase):
             (ProficiencyKind.SWORD, (0, 0)),
             (ProficiencyKind.KNIFE, (2, 20)),
             (ProficiencyKind.HAMMER, (0, 0)),
-            (ProficiencyKind.ROD, (3, 10)),
-            (ProficiencyKind.WAND, (9, 99)),
+            (ProficiencyKind.ROD, (9, 99)),
             (ProficiencyKind.MYSTIC, (5, 10)),
             (ProficiencyKind.SACRED, (3, 20)),
             (ProficiencyKind.NETHER, (0, 20)),
@@ -1192,7 +1190,7 @@ class MemberTest(unittest.TestCase):
             **PROFICIENCY_FIELDS,
             "eq_knife": 2,
             "eq_throwing": 1,
-            "eq_wand": 1,
+            "eq_rod": 1,
             "eq_shield": 2,
             "sp_mystic": 2,
         }
@@ -1203,7 +1201,7 @@ class MemberTest(unittest.TestCase):
         for kind, level in (
             (ProficiencyKind.KNIFE, 8),
             (ProficiencyKind.THROWING, 8),
-            (ProficiencyKind.WAND, 8),
+            (ProficiencyKind.ROD, 8),
             (ProficiencyKind.MYSTIC, 9),
         ):
             proficiency = member.proficiency(kind)

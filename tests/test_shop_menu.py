@@ -502,8 +502,9 @@ class ShopMenuTest(unittest.TestCase):
             ShopPartyPanel.marker_for(self.party[0], self.items["LEATHER CAP"]),
             ShopEquipmentMarker.UP,
         )
-        self.assertIsNone(
-            ShopPartyPanel.marker_for(self.party[1], self.items["WAND of POISON"])
+        self.assertIs(
+            ShopPartyPanel.marker_for(self.party[1], self.items["WAND of POISON"]),
+            ShopEquipmentMarker.DOWN,
         )
 
         self.screen.party_panel.draw = Mock()

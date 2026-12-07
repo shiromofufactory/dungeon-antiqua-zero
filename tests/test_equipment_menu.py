@@ -85,7 +85,7 @@ class EquipmentMenuTest(unittest.TestCase):
         self.assertFalse(
             any(text.y == HEADER_EQUIPMENT_TYPES_Y for text in mock.main_window.texts)
         )
-        self.assertEqual(len(EQUIPPABLE_ICON_ORDER), 10)
+        self.assertEqual(len(EQUIPPABLE_ICON_ORDER), 9)
         self.assertEqual(
             placed[(MAIN_TEXT_X, 14)].text,
             "%RIGHT%：%KNIFE%ダガー",
@@ -256,22 +256,22 @@ class EquipmentMenuTest(unittest.TestCase):
         assert_highlighted_kind(ProficiencyKind.KNIFE)
         mock.update(confirm)
         select_candidate("WAND of POISON")
-        assert_highlighted_kind(ProficiencyKind.WAND)
+        assert_highlighted_kind(ProficiencyKind.ROD)
         self.assertIs(
             mock.member.equipment.item_at(EquipmentSlot.RIGHT), mock.items["DAGGER"],
         )
         mock.update(confirm)
-        assert_highlighted_kind(ProficiencyKind.WAND)
+        assert_highlighted_kind(ProficiencyKind.ROD)
 
         mock.update(confirm)
         assert_highlighted_kind(None)
         select_candidate("DAGGER")
         assert_highlighted_kind(ProficiencyKind.KNIFE)
         select_candidate("IRON SWORD")
-        assert_highlighted_kind(ProficiencyKind.WAND)
+        assert_highlighted_kind(ProficiencyKind.ROD)
         select_candidate("DAGGER")
         mock.update(cancel)
-        assert_highlighted_kind(ProficiencyKind.WAND)
+        assert_highlighted_kind(ProficiencyKind.ROD)
 
         mock.update(confirm)
         mock.update(confirm)
@@ -552,7 +552,7 @@ class EquipmentMenuTest(unittest.TestCase):
         )
         self.assertEqual(
             name.text,
-            f"%WAND%{poison_wand.localized_name(mock.localizer)}",
+            f"%ROD%{poison_wand.localized_name(mock.localizer)}",
         )
 
     @patch("ui.equipment_menu.play_se")

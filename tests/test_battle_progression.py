@@ -505,6 +505,23 @@ class BattleProgressionTest(unittest.TestCase):
         proficiency = member.proficiency(ProficiencyKind.SWORD)
         self.assertEqual((proficiency.level, proficiency.progress), (2, 2))
 
+    def test_legacy_wand_and_rod_share_one_weapon_proficiency(self) -> None:
+        member = Member.from_record({**member_record("Fighter"), "eq_rod": 1})
+        progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
+        rod = self.items["ROD of SILENCE"]
+        legacy_wand = self.items["WAND of FIRE"]
+
+        progression.record_weapon_action(member, (rod,), (7,))
+        progression.record_weapon_action(
+            member, (legacy_wand,), (2,), defeated_enemy_keys=("Cobra",), critical=True,
+        )
+        progression.settle(SaveData(), (member,))
+
+        staff = member.proficiency(ProficiencyKind.ROD)
+        self.assertIs(member.weapon_proficiency(rod), staff)
+        self.assertIs(member.weapon_proficiency(legacy_wand), staff)
+        self.assertEqual((staff.level, staff.progress), (1, 24))
+
     def test_weapon_facts_are_separate_by_member_and_weapon_kind(self) -> None:
         member = Member.from_record({**member_record("Fighter"), "eq_axe": 1})
         other = Member.from_record(member_record("Other Fighter"))

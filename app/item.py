@@ -299,6 +299,9 @@ class Item:
         subtype = record.get("type2")
         if not isinstance(subtype, str) or not subtype:
             raise ItemDataError("item.type2 must be a non-empty string")
+        # Accept item records from before the Sheets cutover.
+        if subtype == "WAND" and equip_type in (ItemEquipType.RIGHT, ItemEquipType.TWO_HANDS):
+            subtype = "ROD"
         tolerance = record.get("tolerance")
         if not isinstance(tolerance, str):
             raise ItemDataError("item.tolerance must be a string")

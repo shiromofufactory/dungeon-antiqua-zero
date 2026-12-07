@@ -90,8 +90,8 @@ else:
     from .inventory import InventorySystem
 
 
-SAVE_FORMAT_VERSION = 6
-SUPPORTED_SAVE_FORMAT_VERSIONS = frozenset((1, 2, 3, 4, 5, SAVE_FORMAT_VERSION))
+SAVE_FORMAT_VERSION = 7
+SUPPORTED_SAVE_FORMAT_VERSIONS = frozenset((1, 2, 3, 4, 5, 6, SAVE_FORMAT_VERSION))
 AUTO_SAVE_SLOT = 0
 SAVE_SLOT_COUNT = 8
 SAVE_DIRECTORY = Path.home() / ".config" / ".pyxel" / "dungeon-antiqua-zero"
@@ -546,7 +546,10 @@ def _restore_member(
         "proficiencies",
         f"member {key}",
     )
-    if set(proficiency_document) != {kind.value for kind in ProficiencyKind}:
+    expected_proficiency_keys = {kind.value for kind in ProficiencyKind}
+    if format_version <= 6:
+        expected_proficiency_keys.add("eq_wand")
+    if set(proficiency_document) != expected_proficiency_keys:
         raise SaveSystemError(f"member {key} proficiencies are incomplete")
     proficiencies: dict[ProficiencyKind, Proficiency] = {}
     for kind in ProficiencyKind:

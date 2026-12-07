@@ -51,9 +51,9 @@ class ItemTest(unittest.TestCase):
     def test_preserves_raw_english_name_as_lookup_key(self) -> None:
         self.assertEqual(self.item.key, "DAYBRINGER")
 
-    def test_keeps_equipment_type_and_subtype(self) -> None:
+    def test_reads_legacy_wand_as_staff(self) -> None:
         self.assertEqual(self.item.equip_type, ItemEquipType.RIGHT)
-        self.assertEqual(self.item.subtype, "WAND")
+        self.assertEqual(self.item.subtype, "ROD")
 
     def test_keeps_battle_status_values(self) -> None:
         self.assertEqual(self.item.requirement, "LV9")

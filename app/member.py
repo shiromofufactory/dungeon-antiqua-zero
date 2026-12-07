@@ -108,7 +108,6 @@ class ProficiencyKind(StrEnum):
     AXE = "eq_axe"
     THROWING = "eq_throwing"
     ROD = "eq_rod"
-    WAND = "eq_wand"
     SHIELD = "eq_shield"
     MYSTIC = "sp_mystic"
     SACRED = "sp_sacred"
@@ -169,7 +168,6 @@ WEAPON_PROFICIENCY_KINDS = frozenset(
         ProficiencyKind.AXE,
         ProficiencyKind.THROWING,
         ProficiencyKind.ROD,
-        ProficiencyKind.WAND,
     )
 )
 SPELL_PROFICIENCY_KINDS = frozenset(

@@ -499,7 +499,7 @@
     "text_key": "item.detail.subtype.MAGICAL", "text_ja": "まほうぼうぐ", "text_en": "Magic gear", "text_zhcn": "魔法武具"
   },
   {
-    "text_key": "item.detail.subtype.ROD", "text_ja": "ロッド", "text_en": "", "text_zhcn": "法杖"
+    "text_key": "item.detail.subtype.ROD", "text_ja": "つえ", "text_en": "Staff", "text_zhcn": "法杖"
   },
   {
     "text_key": "item.detail.subtype.SPEAR", "text_ja": "やり", "text_en": "", "text_zhcn": "长枪"
@@ -509,9 +509,6 @@
   },
   {
     "text_key": "item.detail.subtype.THROWING", "text_ja": "とうてき", "text_en": "", "text_zhcn": "投掷武器"
-  },
-  {
-    "text_key": "item.detail.subtype.WAND", "text_ja": "ワンド", "text_en": "Wand", "text_zhcn": "魔杖"
   },
   {
     "text_key": "item.detail.type.ARM", "text_ja": "うで", "text_en": "Arm", "text_zhcn": "手臂"

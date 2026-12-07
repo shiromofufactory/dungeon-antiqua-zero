@@ -60,8 +60,7 @@ class TaggedTextTest(unittest.TestCase):
             "%AXE%": (136, 16),
             "%HAMMER%": (144, 16),
             "%THROWING%": (152, 16),
-            "%ROD%": (104, 24),
-            "%WAND%": (112, 24),
+            "%ROD%": (112, 24),
             "%SHIELD%": (120, 24),
             "%MYSTIC%": (128, 24),
             "%SACRED%": (136, 24),
@@ -225,7 +224,7 @@ class TaggedTextTest(unittest.TestCase):
             patch("app.ui.tagged_text.pyxel.text") as text,
             patch("app.ui.tagged_text.pyxel.blt") as blt,
         ):
-            draw_tagged_text(10, 20, "%WAND%X", 5, font, shadow_color=None)
+            draw_tagged_text(10, 20, "%ROD%X", 5, font, shadow_color=None)
 
         self.assertEqual(blt.call_args.args[0], 10)
         self.assertEqual(text.call_args.args, (18, 20, "X", 5, font))
@@ -240,7 +239,7 @@ class TaggedTextTest(unittest.TestCase):
             draw_tagged_text(
                 10,
                 20,
-                "%WAND%X",
+                "%ROD%X",
                 5,
                 font,
                 shadow_color=None,

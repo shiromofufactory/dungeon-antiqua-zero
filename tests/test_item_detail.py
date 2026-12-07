@@ -87,6 +87,7 @@ class ItemDetailTest(unittest.TestCase):
                 item = self.items[item_key]
                 spell = self.spells[item.use_spell_key]
                 lines = self.detail(item_key).lines
+                self.assertIn("%ROD%つえ", lines[1])
                 self.assertIn(use_line, lines)
                 self.assertFalse(
                     set(spell.localized_description(self.localizer)) & set(lines)

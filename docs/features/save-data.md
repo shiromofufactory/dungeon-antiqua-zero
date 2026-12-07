@@ -29,7 +29,7 @@
 
 ## 保存方針
 
-- `format_version` は整数 `6` とする。
+- `format_version` は整数 `7` とする。
 - 現在パーティと一時離脱中のキャラクターの状態を保存する。
 - 世界進行の入力としてイベントフラグと戦闘回数を保存する。
 - 魔力減衰率、敵強化段階、設備停止状態など、両者から導出できる結果は保存しない。
@@ -75,7 +75,7 @@ SaveSystemは再開情報の形を検証し、Gameは通しテストのロード
 
 ```json
 {
-  "format_version": 6,
+  "format_version": 7,
   "saved_at": "2026-09-04T12:34:56+09:00",
   "progress": {
     "gold": 100,
@@ -134,8 +134,7 @@ SaveSystemは再開情報の形を検証し、Gameは通しテストのロード
           "eq_hammer": {"level": 0, "progress": 0},
           "eq_axe": {"level": 0, "progress": 0},
           "eq_throwing": {"level": 1, "progress": 0},
-          "eq_rod": {"level": 0, "progress": 0},
-          "eq_wand": {"level": 1, "progress": 0},
+          "eq_rod": {"level": 1, "progress": 0},
           "eq_shield": {"level": 0, "progress": 0},
           "sp_mystic": {"level": 1, "progress": 0},
           "sp_sacred": {"level": 0, "progress": 0},
@@ -194,7 +193,7 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 
 | フィールド | 型 | 必須 | 内容 |
 |---|---|---|---|
-| `format_version` | integer | 必須 | セーブ形式のバージョン。現在は `6` |
+| `format_version` | integer | 必須 | セーブ形式のバージョン。現在は `7` |
 | `saved_at` | string | 必須 | ISO 8601形式の保存日時。ゲーム進行の判定には使わない |
 | `progress` | object | 必須 | パーティ共有の数値進行状態 |
 | `location` | object | 必須 | ロード後に再開するフィールド位置 |
@@ -331,7 +330,7 @@ v1・v2からの復元でも同じ検証と復元を行い、従来の全能力0
 アイテムキーは対応する品を装備中に固定し、`null` はその部位の初期装備の固定を解除する。
 キーは既存アイテムを参照し、部位に適合する必要がある。省略時は全ての部位で初期装備の規則を使う。
 
-`proficiencies` は `ProficiencyKind` の全13キーを必須とし、各値を次のオブジェクトとする。
+`proficiencies` は `ProficiencyKind` の全12キーを必須とし、各値を次のオブジェクトとする。
 
 ```json
 {
@@ -546,6 +545,9 @@ v5では `departure_level` を保存する。v1〜v4や `departure_level` が `n
 
 v6では同行中・離脱中を問わず `hp_applied_level` と `mp_applied_level` を必須とする。
 旧セーブを使うには両項目をファイルへ事前に追加する。ゲームは保存済みの適用LVを復元する。
+
+v7では武器種を「つえ」に統合する。旧セーブの全キャラクターの `eq_rod` はレベルと熟練度を
+そのまま復元し、`eq_wand` は破棄する。ロード時はメモリ上で移行し、次回の保存でv7を書き出す。
 
 v3では妖精の里の識別子を `fairy_village` に統一する。既存v1・v2は読み込み時に以下を移行し、
 次の通常保存で現行形式として書き出す。元のセーブファイルは読み込み時に変更しない。

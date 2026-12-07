@@ -93,10 +93,10 @@ class SaveSystemTest(unittest.TestCase):
         self.assertIs(fiora.proficiency(ProficiencyKind.SACRED).aptitude, ProficiencyAptitude.DISABLED)
 
     def test_debug_trial_checkpoints_are_optional_and_preserve_old_saves(self):
-        for version in (1, 2, 3, 4, 5, SAVE_FORMAT_VERSION):
+        for version in (1, 2, 3, 4, 5, 6, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 self.assertNotIn("debug_dungeon", document)
                 restored = restore_save_document(document, character_records=load_mock_character_records(),
                                                  items=self.items, skills=self.skills)
@@ -126,6 +126,15 @@ class SaveSystemTest(unittest.TestCase):
         cls.items = load_mock_items()
         cls.skills = load_mock_skills()
         cls.all_members = load_mock_party(cls.items, cls.skills)
+
+    @staticmethod
+    def set_save_version(document: dict, version: int) -> None:
+        document["format_version"] = version
+        for state in document["party"]["character_states"].values():
+            if version <= 6:
+                state["proficiencies"]["eq_wand"] = {"level": 0, "progress": 0}
+            else:
+                state["proficiencies"].pop("eq_wand", None)
 
     def save_document(
         self, memory=None, *, monster_level=7, sub_pc_limit=3, party_member_limit=6,
@@ -259,7 +268,7 @@ class SaveSystemTest(unittest.TestCase):
 
         document.pop("auto_battle")
         for version in (1, 2, 3, SAVE_FORMAT_VERSION):
-            document["format_version"] = version
+            self.set_save_version(document, version)
             self.assertEqual(
                 restore_save_document(document, **kwargs).save_data.auto_battle,
                 AutoBattleConfig(),
@@ -306,7 +315,7 @@ class SaveSystemTest(unittest.TestCase):
         for version in (1, 2, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 del document["battle_command_memory"]
                 if version == 1:
                     for state in document["party"]["character_states"].values():
@@ -379,12 +388,71 @@ class SaveSystemTest(unittest.TestCase):
                 )
                 self.assertEqual(restored.battle_command_memory.global_command, command)
 
+    def test_v6_slots_keep_rod_progress_and_legacy_wand_items(self) -> None:
+        document = self.save_document()
+        self.set_save_version(document, 6)
+        states = document["party"]["character_states"]
+        expected_staff = {"Fiora": (8, 99), "Cerion": (3, 15), "Alvan": (6, 42)}
+        for key, (level, progress) in expected_staff.items():
+            states[key]["proficiencies"]["eq_rod"] = {"level": level, "progress": progress}
+            states[key]["proficiencies"]["eq_wand"] = {"level": 9, "progress": 73}
+        states["Fiora"]["equipment"]["RIGHT"] = "WAND of POISON"
+        document["inventory"]["quantities"]["WAND of FIRE"] = 1
+        document["inventory"]["recorded_item_keys"].extend(("WAND of POISON", "WAND of FIRE"))
+        records = load_mock_character_records()
+        next(record for record in records if record["name_en"] == "Alvan")["eq_rod"] = 1
+        catalog = dict(character_records=records, items=self.items, skills=self.skills)
+        source = json.dumps(document)
+
+        with tempfile.TemporaryDirectory() as directory:
+            repository = SaveRepository(Path(directory))
+            for slot in (AUTO_SAVE_SLOT, 1):
+                with self.subTest(slot=slot):
+                    path = repository.slot_path(slot)
+                    path.write_text(source, encoding="utf-8")
+                    self.assertEqual(repository.summary(slot).party_character_keys, ("Fiora", "Cerion"))
+                    restored = restore_save_document(repository.load(slot), **catalog)
+                    for key, member in restored.character_states.items():
+                        staff = member.proficiency(ProficiencyKind.ROD)
+                        self.assertEqual((staff.level, staff.progress), expected_staff[key])
+                    weapon = restored.active_party[0].equipment.weapon_at(EquipmentSlot.RIGHT)
+                    self.assertEqual((weapon.key, weapon.subtype), ("WAND of POISON", "ROD"))
+                    self.assertEqual(restored.inventory.quantity("WAND of FIRE"), 1)
+                    self.assertEqual(path.read_text(encoding="utf-8"), source)
+
+                    resaved = create_save_document(
+                        save_data=restored.save_data, active_party=restored.active_party,
+                        character_states=restored.character_states, inventory=restored.inventory,
+                        map_id=restored.map_id, position=restored.position, facing=restored.facing,
+                    )
+                    self.assertEqual(resaved["format_version"], 7)
+                    for key, state in resaved["party"]["character_states"].items():
+                        self.assertNotIn("eq_wand", state["proficiencies"])
+                        level, progress = expected_staff[key]
+                        self.assertEqual(
+                            state["proficiencies"]["eq_rod"], {"level": level, "progress": progress},
+                        )
+                    repository.save(slot, resaved)
+                    self.assertEqual(repository.load(slot), resaved)
+                    restore_save_document(repository.load(slot), **catalog)
+
+    def test_current_save_rejects_legacy_wand_proficiency_key(self) -> None:
+        document = self.save_document()
+        document["party"]["character_states"]["Fiora"]["proficiencies"]["eq_wand"] = {
+            "level": 0, "progress": 0,
+        }
+        with self.assertRaisesRegex(SaveSystemError, "proficiencies"):
+            restore_save_document(
+                document, character_records=load_mock_character_records(),
+                items=self.items, skills=self.skills,
+            )
+
     def test_migrates_legacy_village_ids_without_changing_source_or_unknown_keys(self) -> None:
         for version in (1, 2):
             for include_corrected_ids in (False, True):
                 with self.subTest(version=version, include_corrected_ids=include_corrected_ids):
                     document = self.save_document()
-                    document["format_version"] = version
+                    self.set_save_version(document, version)
                     document["location"]["map_id"] = "faily_village"
                     document["event_flags"] = ["faily_village.event_1", "faily_village.event_2", "faily_village.unknown", "quest.unregistered"]
                     document["opened_treasures"] = [
@@ -432,7 +500,7 @@ class SaveSystemTest(unittest.TestCase):
             repository = SaveRepository(Path(directory))
             for version in (1, 2):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 document["location"]["map_id"] = "faily_village"
                 original = json.dumps(document)
                 repository.slot_path(1).write_text(original)
@@ -476,7 +544,7 @@ class SaveSystemTest(unittest.TestCase):
             set(fiora["equipment"]),
             {"RIGHT", "LEFT", "HEAD", "BODY", "ARM"},
         )
-        self.assertEqual(len(fiora["proficiencies"]), 13)
+        self.assertEqual(len(fiora["proficiencies"]), 12)
         self.assertEqual(
             fiora["ability_bonuses"],
             {"strength": 0, "agility": 0, "magic": 0},
@@ -545,7 +613,7 @@ class SaveSystemTest(unittest.TestCase):
             repository = SaveRepository(Path(directory))
             for version in (1, 2, SAVE_FORMAT_VERSION):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 for location in (
                     {"map_id": "forest_nector"},
                     None, {}, {"map_id": ""}, {"map_id": 123},
@@ -675,7 +743,7 @@ class SaveSystemTest(unittest.TestCase):
 
     def test_migrates_version_one_member_level_to_an_experience_offset(self) -> None:
         document = self.save_document()
-        document["format_version"] = 1
+        self.set_save_version(document, 1)
         for state in document["party"]["character_states"].values():
             del state["experience_offset"]
             del state["has_joined"]
@@ -702,7 +770,7 @@ class SaveSystemTest(unittest.TestCase):
 
     def test_migrates_legacy_fiora_offset_without_changing_member_experience(self) -> None:
         document = self.save_document()
-        document["format_version"] = 3
+        self.set_save_version(document, 3)
         states = document["party"]["character_states"]
         for state in states.values():
             del state["has_joined"]
@@ -776,7 +844,7 @@ class SaveSystemTest(unittest.TestCase):
         restored_sword = restored_party.active_party[-1].proficiency(ProficiencyKind.SWORD)
         self.assertEqual((restored_sword.level, restored_sword.progress), (3, 13))
 
-        document["format_version"] = 4
+        self.set_save_version(document, 4)
         for state in states.values():
             del state["departure_level"]
         legacy = restore_save_document(document, **kwargs)
@@ -813,7 +881,7 @@ class SaveSystemTest(unittest.TestCase):
             character_states=loaded.character_states, inventory=loaded.inventory,
             map_id=loaded.map_id, position=loaded.position, facing=loaded.facing,
         )
-        self.assertEqual(resaved["format_version"], 6)
+        self.assertEqual(resaved["format_version"], SAVE_FORMAT_VERSION)
         reloaded = restore_save_document(resaved, **kwargs).active_party[0]
         self.assertEqual((reloaded.hp_applied_level, reloaded.mp_applied_level), (8, 7))
         self.assertEqual((reloaded.hp, reloaded.max_hp, reloaded.mp, reloaded.max_mp), (1, 81, 2, 13))
@@ -822,7 +890,7 @@ class SaveSystemTest(unittest.TestCase):
         for version in (5, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 del document["party"]["character_states"]["Fiora"]["hp_applied_level"]
                 with self.assertRaisesRegex(SaveSystemError, "missing applied HP/MP levels"):
                     restore_save_document(
@@ -848,7 +916,7 @@ class SaveSystemTest(unittest.TestCase):
         for version in (1, 2, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 del document["progress"]["monster_level"]
                 if version == 1:
                     for state in document["party"]["character_states"].values():
@@ -996,7 +1064,7 @@ class SaveSystemTest(unittest.TestCase):
 
     def test_legacy_version_one_save_defaults_missing_encounter_count(self) -> None:
         document = self.save_document()
-        document["format_version"] = 1
+        self.set_save_version(document, 1)
         del document["progress"]["encounter_count"]
         del document["progress"]["encounter_half_point"]
 
@@ -1043,7 +1111,7 @@ class SaveSystemTest(unittest.TestCase):
         for version in (1, 2, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
-                document["format_version"] = version
+                self.set_save_version(document, version)
                 for current in document["party"]["character_states"].values():
                     current["ability_bonuses"] = {"strength": 1, "agility": 2, "magic": 3}
                 restored = restore_save_document(
