@@ -39,7 +39,7 @@ from ui.equipment_menu import (
 from tests.ui_test_support import EquipmentMenuHarness
 from input import Direction, InputButton, InputState
 from item import ItemEquipType
-from member import BattleStats, EquipmentSlot, HandHit, ProficiencyKind
+from member import BattleStats, EquipmentSlot, HandHit, ProficiencyAptitude, ProficiencyKind
 from state import Language, Settings
 from systems import InventorySystem
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
@@ -140,6 +140,7 @@ class EquipmentMenuTest(unittest.TestCase):
             placed[(STAT_VALUE_X["attack"], STAT_Y["attack"])].text,
             "　６６",
         )
+        self.assertEqual(placed[(STAT_VALUE_X["evasion"], STAT_Y["evasion"])].text, "　　０")
         self.assertEqual(
             placed[(STAT_LABEL_X, TOLERANCE_LABEL_Y)].text,
             "たいせい",
@@ -289,9 +290,9 @@ class EquipmentMenuTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            EquipmentMenuHarness._stat_displays(
+            self.build_mock()._stat_displays(
                 stats,
-                include_hit_bonus=False,
+                include_proficiency_bonuses=False,
             ),
             {
                 "attack": "　７２",
@@ -504,6 +505,33 @@ class EquipmentMenuTest(unittest.TestCase):
 
         mock.update(InputState(cancel=InputButton(triggered=True)))
         self.assertEqual(hit_text(), "１２３%COL_POSITIVE%（＋１８）")
+
+    def test_shield_removal_preview_compares_evasion_totals_and_restores_bonus(self) -> None:
+        mock = self.build_mock(member_index=4)
+        shield = mock.member.proficiency(ProficiencyKind.SHIELD)
+        shield.aptitude = ProficiencyAptitude.FAVORED
+        shield.level, shield.progress = 9, 99
+        mirror_shield = mock.items["MIRROR SHIELD"]
+        self.assertTrue(mock.inventory_system.equip(mock.member, EquipmentSlot.LEFT, mirror_shield))
+        mock.selected_main_key = EquipmentSlot.LEFT
+        mock._rebuild()
+
+        def evasion_text() -> str:
+            return next(
+                text.text for text in mock.main_window.texts
+                if (text.x, text.y) == (STAT_VALUE_X["evasion"], STAT_Y["evasion"])
+            )
+
+        self.assertEqual(evasion_text(), "　１９%COL_POSITIVE%（＋　９）")
+
+        mock.update(InputState(confirm=InputButton(triggered=True)))
+        mock.selected_item_index = mock.candidates.index(None)
+        mock._rebuild()
+        self.assertEqual(evasion_text(), "　１９→　　０")
+        self.assertIs(mock.member.equipment.shield, mirror_shield)
+
+        mock.update(InputState(cancel=InputButton(triggered=True)))
+        self.assertEqual(evasion_text(), "　１９%COL_POSITIVE%（＋　９）")
 
     def test_weapon_candidates_prepend_weapon_type_icons(self) -> None:
         mock = self.build_mock()

@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
 
-from app.member import BattleStats, HandHit
+from app.member import BattleStats, HandHit, ProficiencyAptitude
 from app.rendering import MONOCHROME_PALETTE
 from app.resistance import ResistanceType
 from ui import (
@@ -179,7 +179,7 @@ class StatusMenuTest(unittest.TestCase):
         self.assertEqual(placed[(46, 26)], "　８")
         self.assertEqual(placed[(44, 29)], "１０５（＋　０）")
         self.assertEqual(placed[(46, 32)], "　３")
-        self.assertEqual(placed[(46, 35)], "１０")
+        self.assertEqual(placed[(44, 35)], "　１０")
         self.assertEqual(
             placed[(46, 38)],
             pad(mock.member.battle_stats.spell_resistance, 2),
@@ -425,6 +425,42 @@ class StatusMenuTest(unittest.TestCase):
         drawn = [call.args[2:4] for call in pyxel.text.call_args_list]
         self.assertIn(("１２３", DEFAULT_TEXT_COLOR), drawn)
         self.assertIn(("（＋１８）", POSITIVE_COLOR), drawn)
+
+    @patch("ui.tagged_text.pyxel")
+    def test_evasion_uses_equipped_shield_bonus_and_mastery_color(self, pyxel: Mock) -> None:
+        fonts = Mock()
+        fonts.font_for.return_value = FixedWidthFont()
+        fonts.baseline_offset_for.return_value = 0
+        mock = StatusMenuHarness(fonts=fonts, faces=object())
+        mock.member_index = 4
+        member = mock.member
+        shield = member.proficiency(ProficiencyKind.SHIELD)
+        shield.aptitude = ProficiencyAptitude.FAVORED
+        mirror_shield = load_test_items()["MIRROR SHIELD"]
+
+        for equipped, level, progress, total, bonus, color in (
+            (mirror_shield, 1, 0, "　１０", "（＋　０）", DEFAULT_TEXT_COLOR),
+            (mirror_shield, 9, 98, "　１８", "（＋　８）", DEFAULT_TEXT_COLOR),
+            (mirror_shield, 9, 99, "　１９", "（＋　９）", POSITIVE_COLOR),
+            (None, 9, 99, "　　０", "", DEFAULT_TEXT_COLOR),
+        ):
+            with self.subTest(equipped=equipped, level=level, progress=progress):
+                member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: equipped})
+                shield.level, shield.progress = level, progress
+                mock._rebuild_window()
+                line = next(
+                    text for text in mock.status_window.texts if (text.x, text.y) == (44, 35)
+                )
+                tag = "%COL_POSITIVE%" if color == POSITIVE_COLOR else ""
+                self.assertEqual(line.text, total + tag + bonus)
+                pyxel.text.reset_mock()
+                mock.status_window._draw_texts()
+                drawn = [call.args[2:4] for call in pyxel.text.call_args_list]
+                if color == POSITIVE_COLOR:
+                    self.assertIn((total, DEFAULT_TEXT_COLOR), drawn)
+                    self.assertIn((bonus, color), drawn)
+                else:
+                    self.assertIn((total + bonus, color), drawn)
 
     def test_dual_wield_attack_is_eight_pixels_left_of_single_attack(self) -> None:
         with (

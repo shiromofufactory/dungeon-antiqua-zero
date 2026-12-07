@@ -255,7 +255,7 @@ def resolve_physical_attack(
             - hit_roll
             + hit_value_bonus
         )
-    if hit_roll >= PHYSICAL_HIT_ROLL_COUNT or hit_value < 0:
+    if hit_roll >= PHYSICAL_HIT_ROLL_COUNT or hit_value <= 0:
         return PhysicalAttackResult(
             hit=False,
             damage=0,
@@ -438,7 +438,7 @@ def resolve_monster_attack_effects(
         ):
             return (AdditionalEffect.STUN,)
         return ()
-    if not result.hit and not (target_defending and result.hit_value >= 0):
+    if not result.hit and not (target_defending and result.hit_value > 0):
         return ()
     candidates = tuple(effect for effect in effects if effect in PHYSICAL_STATUS_EFFECTS)
     if not candidates:

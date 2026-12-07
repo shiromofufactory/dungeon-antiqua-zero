@@ -245,8 +245,8 @@ class MemberTest(unittest.TestCase):
         great_shield = replace(shield, special=ItemSpecial.SHIELD_BASH)
         proficiency = fighter.proficiency(ProficiencyKind.SHIELD)
         for level, progress, evasion, bash_rate in (
-            (0, 99, 0, 0), (1, 0, 0, 0), (2, 0, 1, 5),
-            (8, 99, 7, 35), (9, 98, 8, 40), (9, 99, 9, 40),
+            (0, 99, 0, 0), (1, 0, 0, 0), (2, 0, 1, 7),
+            (8, 99, 7, 49), (9, 98, 8, 56), (9, 99, 9, 56),
         ):
             with self.subTest(level=level, progress=progress):
                 proficiency.level, proficiency.progress = level, progress

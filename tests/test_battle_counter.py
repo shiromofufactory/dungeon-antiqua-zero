@@ -18,6 +18,7 @@ from resources import ImageResources
 from resistance import ResistanceType
 from scenes.battle import (
     ACTION_MOVE_DISTANCE, ADDITIONAL_EFFECT_MARKER_FRAME_COUNT, BATTLE_POPUP_FRAME_COUNT,
+    ATTACK_BLUNT_SE_ID, ATTACK_EFFECT_CELL_SIZE, ATTACK_HIT_FRAME_COUNT,
     COUNTER_STUN_FLASH_FRAME_COUNT, MONSTER_BLINK_FRAME_COUNT, MONSTER_DAMAGE_SPRITE_SOURCE_X,
     BattleAttackPresentation, BattleAttackStrike, BattleCharacter, BattleCounterStunPresentation,
     BattleMonsterCounter, BattlePhase, BattleScene, BattleTimedPopup,
@@ -641,6 +642,7 @@ class CounterSceneTest(unittest.TestCase):
                 del scene._party_draw_position
                 scene.pending_shield_bashes = deque()
                 scene.counter_stun_presentation = None
+                scene.attack_effect_image = object()
                 scene._begin_monster_death = Mock()
                 attacker.resistances = frozenset({ResistanceType.STUN, ResistanceType.FIRE})
                 if lethal:
@@ -657,7 +659,8 @@ class CounterSceneTest(unittest.TestCase):
                     patch.object(scene, "_resolve_monster_attack", return_value=(0, miss)) as resolve,
                     patch("scenes.battle.random.randint", return_value=39),
                     patch("scenes.battle.random.random", return_value=0),
-                    patch("scenes.battle.play_se"),
+                    patch("scenes.battle.play_se") as play_sound,
+                    patch("scenes.battle.pyxel.blt") as blt,
                 ):
                     scene._begin_standard_monster_attack(attacker, target_indexes=(0,))
                     self.assertEqual(attacker.state.hp, before)
@@ -672,6 +675,9 @@ class CounterSceneTest(unittest.TestCase):
                         scene._update_shield_bash_presentation()
                     self.assertNotEqual(scene._party_draw_position(0), start)
                     self.assertEqual(attacker.state.hp, before)
+                    scene._draw_party_attack_effect()
+                    blt.assert_not_called()
+                    play_sound.assert_not_called()
                     scene._update_shield_bash_presentation()
                     self.assertEqual(scene._party_draw_position(0), (charge.target_x, charge.target_y))
                     self.assertEqual(attacker.state.hp, max(0, before - charge.damage))
@@ -679,9 +685,23 @@ class CounterSceneTest(unittest.TestCase):
                     self.assertEqual(member.hp, member_hp)
                     self.assertIs(scene._timeline_order, order)
                     scene._begin_monster_death.assert_not_called()
+                    x, y = scene._spell_effect_anchor("enemy", 0)
+                    cell = ATTACK_EFFECT_CELL_SIZE
+                    for frame in range(ATTACK_HIT_FRAME_COUNT):
+                        blt.reset_mock()
+                        scene._draw_party_attack_effect()
+                        blt.assert_called_once_with(
+                            x - cell // 2, y - cell // 2 + 8, scene.attack_effect_image,
+                            frame // 5 * cell, 3 * cell, cell, cell, 1,
+                        )
+                        scene._update_shield_bash_presentation()
+                    blt.reset_mock()
+                    scene._draw_party_attack_effect()
+                    blt.assert_not_called()
                     while scene.shield_bash_presentation is not None:
                         scene._update_shield_bash_presentation()
                     resolve.assert_called_once()
+                    play_sound.assert_called_once_with(ATTACK_BLUNT_SE_ID)
                 self.assertIsNone(scene.counter_stun_presentation)
                 self.assertEqual(scene._party_draw_position(0), start)
                 if lethal:

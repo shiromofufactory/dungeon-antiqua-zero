@@ -7,7 +7,7 @@ from enum import Enum
 
 import pyxel
 
-from ui.status_menu import RESISTANCE_POSITIONS, hit_display
+from ui.status_menu import RESISTANCE_POSITIONS, evasion_display, hit_display
 from input import InputState
 from item import Item, ItemEquipType
 from item_detail import item_detail_lines
@@ -431,11 +431,11 @@ class EquipmentMenuOverlay:
         previewing = self._equipment_preview is not None
         current_values = self._stat_displays(
             current_stats,
-            include_hit_bonus=not previewing,
+            include_proficiency_bonuses=not previewing,
         )
         preview_values = self._stat_displays(
             stats,
-            include_hit_bonus=not previewing,
+            include_proficiency_bonuses=not previewing,
         )
         for key, y in STAT_Y.items():
             texts.append(
@@ -508,11 +508,11 @@ class EquipmentMenuOverlay:
     def _equippable_proficiency_kinds(self) -> tuple[ProficiencyKind, ...]:
         return equippable_proficiency_kinds(self.member)
 
-    @staticmethod
     def _stat_displays(
+        self,
         stats: BattleStats,
         *,
-        include_hit_bonus: bool,
+        include_proficiency_bonuses: bool,
     ) -> dict[str, str]:
         return {
             "attack": pad(
@@ -520,9 +520,12 @@ class EquipmentMenuOverlay:
                 + (stats.attack_left if stats.attack_left is not None else 0),
                 3,
             ),
-            "hit": (hit_display(stats) if include_hit_bonus else pad(stats.hit, 3)),
+            "hit": hit_display(stats) if include_proficiency_bonuses else pad(stats.hit, 3),
             "defense": pad(stats.defense, 3),
-            "evasion": pad(stats.evasion, 3),
+            "evasion": evasion_display(
+                stats,
+                include_bonus=include_proficiency_bonuses and self.member.equipment.shield is not None,
+            ),
             "spell_resistance": pad(stats.spell_resistance, 3),
         }
 

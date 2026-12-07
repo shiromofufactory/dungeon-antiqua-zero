@@ -623,6 +623,8 @@ class BattleStats:
     defense: int
     evasion: int
     spell_resistance: int
+    evasion_bonus: int = 0
+    evasion_mastery_bonus: int = 0
 
     @property
     def hit(self) -> int:
@@ -1853,10 +1855,15 @@ class Member:
 
     @property
     def shield_evasion_bonus(self) -> int:
+        return sum(self._shield_evasion_bonuses())
+
+    def _shield_evasion_bonuses(self) -> tuple[int, int]:
+        """Return the equipped shield's level and mastery bonuses."""
+
         if self.equipment.shield is None:
-            return 0
+            return 0, 0
         shield = self.proficiency(ProficiencyKind.SHIELD)
-        return max(0, shield.level - 1) + int((shield.level, shield.progress) == (9, 99))
+        return max(0, shield.level - 1), int((shield.level, shield.progress) == (9, 99))
 
     @property
     def shield_bash_rate(self) -> int:
@@ -1865,7 +1872,7 @@ class Member:
         if shield is None or proficiency.aptitude is ProficiencyAptitude.DISABLED:
             return 0
         return (
-            max(0, proficiency.level - 1) * 5
+            max(0, proficiency.level - 1) * 7
             + (40 if shield.special is ItemSpecial.SHIELD_BASH else 0)
         )
 
@@ -2111,9 +2118,11 @@ class Member:
         defense = modified_defense(base_defense, self.protection_level)
         abilities = self.adjusted_abilities
         agility_bonus = max(0, (self.effective_agility - 20) * 2)
+        shield_level_bonus, shield_mastery_bonus = self._shield_evasion_bonuses()
+        evasion_bonus = shield_level_bonus + shield_mastery_bonus
         evasion = max(
             0,
-            sum(item.evasion for item in armor) + self.shield_evasion_bonus + agility_bonus,
+            sum(item.evasion for item in armor) + evasion_bonus + agility_bonus,
         )
         spell_resistance = (
             sum(item.spell_resistance for item in armor)
@@ -2127,6 +2136,8 @@ class Member:
             defense=defense,
             evasion=evasion,
             spell_resistance=spell_resistance,
+            evasion_bonus=evasion_bonus,
+            evasion_mastery_bonus=shield_mastery_bonus,
         )
 
     def status(

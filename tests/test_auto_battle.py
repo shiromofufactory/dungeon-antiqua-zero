@@ -576,7 +576,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                     weapons=(AutoWeapon(145, 100),),
                 )
                 enemy = self.enemy(
-                    hp=625, max_hp=700, attack=80, defense=20,
+                    hp=625, max_hp=700, attack=80, hit=105, defense=20,
                     special_actions=(breath,), resistances=frozenset((resistance,)),
                     known_fields=frozenset(("profile", resistance.value)),
                 )

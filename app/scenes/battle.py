@@ -10239,7 +10239,7 @@ class BattleScene:
         candidates = self._effect_candidates_for_member_attack(actor, weapon)
         if not candidates:
             return ()
-        hit_reached_guard = target_defending and result.hit_value >= 0
+        hit_reached_guard = target_defending and result.hit_value > 0
         if not result.hit and not hit_reached_guard:
             return ()
         effect_roll = random.randint(0, 99)
@@ -12337,7 +12337,7 @@ class BattleScene:
                 x, y = self._party_effect_position(index)
             presentation.stunned = bool(effects)
             self.spell_damage_popups.append(BattleSpellDamagePopup(x, y, charge.damage))
-            play_se(BATTLE_HIT_SE_ID)
+            play_se(ATTACK_BLUNT_SE_ID if bash.target_is_monster else BATTLE_HIT_SE_ID)
         if not charge.motion_complete or charge.result_elapsed_frame < MONSTER_DAMAGE_FRAME_COUNT:
             return
         self.shield_bash_presentation = None
@@ -14338,45 +14338,50 @@ class BattleScene:
             x += DAMAGE_NUMBER_SPRITE_SIZE
 
     def _draw_party_attack_effect(self) -> None:
-        """Draw active weapon-impact rows for the independently timed strikes."""
+        """Draw the party's weapon strikes or shield bash impact."""
 
+        phase = getattr(self, "phase", None)
+        if phase is BattlePhase.SHIELD_BASH_PRESENTATION:
+            presentation = self.shield_bash_presentation
+            if presentation.bash.target_is_monster and presentation.charge.damage_applied:
+                self._draw_attack_impact(
+                    "enemy", presentation.bash.target_index,
+                    ATTACK_EFFECT_ROW_BY_SUBTYPE["HAMMER"], presentation.charge.result_elapsed_frame,
+                )
+            return
         presentation = getattr(self, "attack_presentation", None)
-        if (
-            getattr(self, "phase", None) is not BattlePhase.ATTACK_PRESENTATION
-            or presentation is None
-        ):
+        if phase is not BattlePhase.ATTACK_PRESENTATION or presentation is None:
             return
         for strike in presentation.strikes:
-            anchor_x, anchor_y = self._spell_effect_anchor(
-                getattr(presentation, "target_side", "enemy"),
-                (
+            if strike.is_hit and strike.effect_row is not None:
+                target_index = (
                     presentation.target_index
                     if strike.target_index is None
                     else strike.target_index
-                ),
-            )
-            hit_elapsed_frame = strike.hit_elapsed_frame(presentation.elapsed_frame)
-            if (
-                not strike.is_hit
-                or strike.effect_row is None
-                or not 0 <= hit_elapsed_frame < ATTACK_HIT_FRAME_COUNT
-            ):
-                continue
-            pattern = hit_elapsed_frame // ATTACK_HIT_PATTERN_FRAME_COUNT
-            pyxel.blt(
-                anchor_x - ATTACK_EFFECT_CELL_SIZE // 2,
-                anchor_y - ATTACK_EFFECT_CELL_SIZE // 2 + 8,
-                self.attack_effect_image,
-                pattern * ATTACK_EFFECT_CELL_SIZE,
-                strike.effect_row * ATTACK_EFFECT_CELL_SIZE,
-                (
-                    -ATTACK_EFFECT_CELL_SIZE
-                    if strike.effect_flip_x
-                    else ATTACK_EFFECT_CELL_SIZE
-                ),
-                ATTACK_EFFECT_CELL_SIZE,
-                TRANSPARENT_INDEX,
-            )
+                )
+                self._draw_attack_impact(
+                    getattr(presentation, "target_side", "enemy"), target_index, strike.effect_row,
+                    strike.hit_elapsed_frame(presentation.elapsed_frame), flip_x=strike.effect_flip_x,
+                )
+
+    def _draw_attack_impact(
+        self, target_side: str, target_index: int, effect_row: int, elapsed_frame: int,
+        *, flip_x: bool = False,
+    ) -> None:
+        if not 0 <= elapsed_frame < ATTACK_HIT_FRAME_COUNT:
+            return
+        pattern = elapsed_frame // ATTACK_HIT_PATTERN_FRAME_COUNT
+        anchor_x, anchor_y = self._spell_effect_anchor(target_side, target_index)
+        pyxel.blt(
+            anchor_x - ATTACK_EFFECT_CELL_SIZE // 2,
+            anchor_y - ATTACK_EFFECT_CELL_SIZE // 2 + 8,
+            self.attack_effect_image,
+            pattern * ATTACK_EFFECT_CELL_SIZE,
+            effect_row * ATTACK_EFFECT_CELL_SIZE,
+            -ATTACK_EFFECT_CELL_SIZE if flip_x else ATTACK_EFFECT_CELL_SIZE,
+            ATTACK_EFFECT_CELL_SIZE,
+            TRANSPARENT_INDEX,
+        )
 
     def _draw_party_attack_projectile(self) -> None:
         """Draw a kunai or shuriken travelling from its wielder to the target."""
@@ -14444,27 +14449,11 @@ class BattleScene:
             impact_frame = presentation.target_result_frames.get(
                 (result.target_side, result.target_index), presentation.result_start_frame,
             )
-            effect_elapsed_frame = presentation.elapsed_frame - impact_frame
-            if (
-                not result.is_hit or result.effect_row is None
-                or not 0 <= effect_elapsed_frame < ATTACK_HIT_FRAME_COUNT
-            ):
-                continue
-            pattern = effect_elapsed_frame // ATTACK_HIT_PATTERN_FRAME_COUNT
-            anchor_x, anchor_y = self._spell_effect_anchor(
-                result.target_side,
-                result.target_index,
-            )
-            pyxel.blt(
-                anchor_x - ATTACK_EFFECT_CELL_SIZE // 2,
-                anchor_y - ATTACK_EFFECT_CELL_SIZE // 2 + 8,
-                self.attack_effect_image,
-                pattern * ATTACK_EFFECT_CELL_SIZE,
-                result.effect_row * ATTACK_EFFECT_CELL_SIZE,
-                ATTACK_EFFECT_CELL_SIZE,
-                ATTACK_EFFECT_CELL_SIZE,
-                TRANSPARENT_INDEX,
-            )
+            if result.is_hit and result.effect_row is not None:
+                self._draw_attack_impact(
+                    result.target_side, result.target_index, result.effect_row,
+                    presentation.elapsed_frame - impact_frame,
+                )
 
     def _draw_aim_reticle(self) -> None:
         """Draw the four converging corners and timed center marker for Aim."""

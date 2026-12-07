@@ -163,18 +163,32 @@ def attack_display(stats: BattleStats) -> str:
     return f"{pad(stats.attack_right, 3)}－{pad(stats.attack_left, 3)}"
 
 
+def _stat_with_bonus(value: int, bonus: int, *, mastered: bool) -> str:
+    sign = "＋" if bonus >= 0 else "－"
+    bonus_text = f"（{sign}{pad(abs(bonus), 2)}）"
+    if mastered:
+        bonus_text = "%COL_POSITIVE%" + bonus_text
+    return pad(value, 3) + bonus_text
+
+
 def hit_display(stats: BattleStats) -> str:
     """Format hit and highlight a bonus from equipped weapon mastery."""
 
-    bonus = stats.hit_bonus
-    sign = "＋" if bonus >= 0 else "－"
-    bonus_text = f"（{sign}{pad(abs(bonus), 2)}）"
-    if any(
+    mastered = any(
         hand is not None and hand.weapon_mastery_bonus
         for hand in (stats.hit_right, stats.hit_left)
-    ):
-        bonus_text = "%COL_POSITIVE%" + bonus_text
-    return pad(stats.hit, 3) + bonus_text
+    )
+    return _stat_with_bonus(stats.hit, stats.hit_bonus, mastered=mastered)
+
+
+def evasion_display(stats: BattleStats, *, include_bonus: bool) -> str:
+    """Format evasion with an optional shield proficiency bonus."""
+
+    if not include_bonus:
+        return pad(stats.evasion, 3)
+    return _stat_with_bonus(
+        stats.evasion, stats.evasion_bonus, mastered=bool(stats.evasion_mastery_bonus),
+    )
 
 
 def resistance_icon_tag(
@@ -363,7 +377,13 @@ class StatusMenuOverlay:
                 localized_texts.create(localized["label.defense"], 30, 32),
                 WindowText(pad(battle_stats.defense, 2), 46, 32),
                 localized_texts.create(localized["label.evasion"], 30, 35),
-                WindowText(pad(battle_stats.evasion, 2), 46, 35),
+                WindowText(
+                    evasion_display(
+                        battle_stats, include_bonus=self.member.equipment.shield is not None,
+                    ),
+                    44,
+                    35,
+                ),
                 localized_texts.create(localized["label.spell_resistance"], 30, 38),
                 WindowText(
                     pad(battle_stats.spell_resistance, 2),

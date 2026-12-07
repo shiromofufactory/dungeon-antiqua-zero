@@ -35,10 +35,11 @@ class MonsterPhysicalEffectsTest(unittest.TestCase):
     def test_instant_death_takes_priority_and_a_miss_skips_the_roll(self) -> None:
         effects = (AdditionalEffect.POISON, AdditionalEffect.DEATH, AdditionalEffect.STUN)
         roll = Mock(return_value=0)
-        self.assertEqual(resolve_monster_attack_effects(
-            effects, PhysicalAttackResult(False, 0, 100.0, -1.0), roll_effect=roll,
-            target_is_member=False, target_resistances=(),
-        ), ())
+        for hit_value in (-1.0, 0.0):
+            self.assertEqual(resolve_monster_attack_effects(
+                effects, PhysicalAttackResult(False, 0, 100.0, hit_value), roll_effect=roll,
+                target_is_member=False, target_resistances=(), target_defending=True,
+            ), ())
         roll.assert_not_called()
         self.assertEqual(resolve_monster_attack_effects(
             effects, PhysicalAttackResult(True, 1, 100.0, 100.0), roll_effect=roll,
@@ -133,19 +134,17 @@ class ResolvePhysicalAttackTest(unittest.TestCase):
         self.assertEqual(result.damage, 0)
         self.assertEqual(result.hit_value, -19.0)
 
-    def test_zero_hit_value_still_hits_like_da2(self) -> None:
-        result = resolve_physical_attack(
-            attack=20,
-            hit=100,
-            target_defense=0,
-            target_evasion=20,
-            hit_roll=80,
-        )
-
-        self.assertTrue(result.hit)
-        self.assertEqual(result.adjusted_hit, 100.0)
-        self.assertEqual(result.hit_value, 0.0)
-        self.assertEqual(result.damage, 16)
+    def test_displayed_evasion_matches_misses_at_one_hundred_accuracy(self) -> None:
+        for evasion in (0, 32, 100):
+            with self.subTest(evasion=evasion):
+                misses = [
+                    roll for roll in range(100)
+                    if not resolve_physical_attack(
+                        attack=20, hit=100, target_defense=0,
+                        target_evasion=evasion, hit_roll=roll,
+                    ).hit
+                ]
+                self.assertEqual(misses, list(range(100 - evasion, 100)))
 
     def test_hit_value_bonus_is_added_after_evasion_and_random_roll(self) -> None:
         result = resolve_physical_attack(

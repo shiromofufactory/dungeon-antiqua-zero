@@ -10045,6 +10045,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_confused_monster_attack_draws_rod_wand_impact(self) -> None:
         actor = _damage_test_monster()
+        actor.combat_stats = replace(actor.combat_stats, hit=100)
         target = _damage_test_monster()
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.monsters = (actor, target)
