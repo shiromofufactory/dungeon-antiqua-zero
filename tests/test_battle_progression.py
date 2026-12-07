@@ -462,6 +462,44 @@ class BattleProgressionTest(unittest.TestCase):
         proficiency = member.proficiency(ProficiencyKind.SWORD)
         self.assertEqual((proficiency.level, proficiency.progress), (1, 32))
 
+    def test_two_handed_attacks_add_at_most_one_weapon_usage_point(self) -> None:
+        cases = (
+            (False, False, 4, 15, 10),
+            (True, False, 4, 20, 10),
+            (True, True, 4, 40, 20),
+            (True, True, 30, 100, 100),
+        )
+        for two_handed, ring, enemy_level, weapon_gain, spell_gain in cases:
+            with self.subTest(two_handed=two_handed, ring=ring, enemy_level=enemy_level):
+                member = Member.from_record(member_record("Fighter"))
+                if ring:
+                    member.equipment = member.equipment.replaced(
+                        {EquipmentSlot.ARM: self.items["ORDEAL RING"]}
+                    )
+                progression = BattleProgression((EnemyProgressionData(enemy_level, 0, 1, 0),))
+                for _ in range(2):
+                    progression.record_weapon_action(
+                        member, (self.sword,), (enemy_level,), two_handed=two_handed,
+                    )
+                progression.record_weapon_action(
+                    member, (self.sword,), (enemy_level,),
+                    defeated_enemy_keys=("Coyote",), critical=True,
+                )
+                progression.record_spell_use(
+                    member, ProficiencyKind.MYSTIC, (enemy_level,), mp_spent=4,
+                )
+
+                growth = progression.settle(SaveData(), (member,))
+
+                for kind, expected in (
+                    (ProficiencyKind.SWORD, weapon_gain), (ProficiencyKind.MYSTIC, spell_gain),
+                ):
+                    self.assertEqual(
+                        growth.after[0].proficiencies[kind].total
+                        - growth.before[0].proficiencies[kind].total,
+                        expected,
+                    )
+
     def test_coyotes_and_cobras_award_nine_for_two_defeated_species(self) -> None:
         for simultaneous in (False, True):
             with self.subTest(simultaneous=simultaneous):

@@ -168,7 +168,7 @@
     "special": "", "break": 0, "source": "混沌の洞窟、アイゼンタール（金）"
   },
   {
-    "name_en": "ELIKA", "name_ja": "エリカ", "type1": "RIGHT", "type2": "SWORD", "requirements": "ONLY_RAGNA", "price": 0,
+    "name_en": "ELIKA", "name_ja": "エリカ", "type1": "RIGHT", "type2": "SWORD", "requirements": "", "price": 0,
     "tolerance": "死", "race": "GIANT", "weapon_img": "SWORD-1", "atk": 56, "hit": 130, "reach": 1, "extra": "死",
     "dfc": 0, "rst": 0, "eva": 0, "attr": "", "str": 0, "agi": 2, "mag": 0, "healing": 0, "use": "", "special": "",
     "break": 0, "source": "イベント：孤児院襲撃"

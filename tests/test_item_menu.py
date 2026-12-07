@@ -173,7 +173,7 @@ class ItemMenuTest(unittest.TestCase):
         mock.scroll_offset = mock.selected_item_index
         mock._build_item_windows()
 
-    def test_displays_type_requirement_stats_and_ability_modifiers(self) -> None:
+    def test_displays_type_stats_and_ability_modifiers_without_requirement(self) -> None:
         mock = ItemMenuHarness()
 
         self.select_item(mock, "ELIKA")
@@ -183,7 +183,6 @@ class ItemMenuTest(unittest.TestCase):
             [
                 "エリカ",
                 "かたてぶき　／　%SWORD%けん",
-                "ラグナ　せんよう",
                 "こうげき　　：５６",
                 "めいちゅう　：１３０",
                 "ついかこうか：%DEATH%そくし",
@@ -197,13 +196,12 @@ class ItemMenuTest(unittest.TestCase):
             [
                 ITEM_INFO_Y,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT,
-                ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 2,
+                ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 3,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 4,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 5,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 6,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 7,
                 ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 8,
-                ITEM_INFO_Y + ITEM_INFO_ROW_HEIGHT * 9,
             ],
         )
 
@@ -330,7 +328,6 @@ class ItemMenuTest(unittest.TestCase):
             "DAYBRINGER": "ようせい　せんよう",
             "GOLD HAIRPIN": "おんな　せんよう",
             "TYRFING": "おとこ　せんよう",
-            "ELIKA": "ラグナ　せんよう",
             "MANA STUNGUN": "ロボット　せんよう",
         }
         for item_key, requirement_line in expected.items():
@@ -543,7 +540,7 @@ class ItemMenuTest(unittest.TestCase):
 
         self.assertEqual(mock.dimmed_member_indexes, frozenset())
         self.select_item(mock, "ELIKA")
-        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1, 2, 3, 5)))
+        self.assertEqual(mock.dimmed_member_indexes, frozenset((0, 1)))
 
         with patch("ui.party_status.pyxel.blt") as blt:
             mock.party_panel.draw_faces(mock.dimmed_member_indexes)
@@ -551,7 +548,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(blt.call_count, len(mock.party_panel.visible_party))
         self.assertEqual(
             palette_shifter.shifted.call_args_list,
-            [call(DIMMED_PALETTE)] * 4,
+            [call(DIMMED_PALETTE)] * 2,
         )
 
         self.select_item(mock, "POTION")

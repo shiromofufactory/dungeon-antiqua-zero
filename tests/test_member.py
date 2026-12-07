@@ -262,8 +262,6 @@ class MemberTest(unittest.TestCase):
                 requirements=requirement,
             )
 
-        self.assertTrue(ragna.can_equip(sword("ONLY_RAGNA")))
-        self.assertFalse(woman.can_equip(sword("ONLY_RAGNA")))
         self.assertTrue(fairy.can_equip(sword("ONLY_FAIRYS")))
         self.assertFalse(ragna.can_equip(sword("ONLY_FAIRYS")))
         self.assertFalse(fairy.can_equip(sword("NO_FAIRYS")))

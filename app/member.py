@@ -1951,8 +1951,6 @@ class Member:
                     f"LV9 requires a proficiency subtype: {item.subtype}"
                 )
             return self.proficiency(proficiency_kind).level >= 9
-        if requirement == "ONLY_RAGNA":
-            return self.definition.key == "Ragna"
         if requirement == "NO_FAIRYS":
             return self.definition.race is not Race.FAIRY
         if requirement == "ONLY_FAIRYS":

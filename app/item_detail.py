@@ -105,10 +105,6 @@ ITEM_SUBTYPE_TEXT_KEYS = {
         "MAGICAL",
     )
 }
-ITEM_REQUIREMENT_TEXT_KEYS = {
-    "LV9": "item.detail.requirement.LV9",
-    "ONLY_RAGNA": "item.detail.requirement.ONLY_RAGNA",
-}
 ITEM_REQUIREMENT_FORMAT_KEYS = {
     "NO_DRAGONS": ("item.detail.requirement.excludes", "race.DRAGONEWT"),
     "NO_FAIRYS": ("item.detail.requirement.excludes", "race.FAIRY"),
@@ -269,9 +265,8 @@ def _item_requirement_line(
 ) -> str:
     if not item.requirement:
         return ""
-    text_key = ITEM_REQUIREMENT_TEXT_KEYS.get(item.requirement)
-    if text_key is not None:
-        return _required_catalog_text(texts, text_key, localizer)
+    if item.requirement == "LV9":
+        return _required_catalog_text(texts, "item.detail.requirement.LV9", localizer)
     format_keys = ITEM_REQUIREMENT_FORMAT_KEYS.get(item.requirement)
     if format_keys is not None:
         template_key, term_key = format_keys

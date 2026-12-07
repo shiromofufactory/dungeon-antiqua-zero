@@ -412,9 +412,6 @@
     "text_key": "item.detail.requirement.LV9", "text_ja": "ぶきレベル 9", "text_en": "", "text_zhcn": "武器等级9"
   },
   {
-    "text_key": "item.detail.requirement.ONLY_RAGNA", "text_ja": "ラグナ せんよう", "text_en": "", "text_zhcn": "拉格纳专用"
-  },
-  {
     "text_key": "item.detail.requirement.excludes", "text_ja": "$TARGET$をのぞく", "text_en": "Except $TARGET$",
     "text_zhcn": "$TARGET$除外"
   },

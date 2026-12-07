@@ -1534,6 +1534,7 @@ class BattleAttackPresentation:
     progression_recorded: bool = False
     sound_played: bool = False
     is_counter: bool = False
+    is_two_handed: bool = False
 
     def __post_init__(self) -> None:
         if not self.strikes:
@@ -5939,6 +5940,7 @@ class BattleScene:
         weapon_slots: tuple[EquipmentSlot, ...],
         defeated_enemy_keys: tuple[str, ...] = (),
         critical: bool = False,
+        two_handed: bool = False,
     ) -> None:
         """Record the physical command's equipped attacking hands."""
 
@@ -5959,6 +5961,7 @@ class BattleScene:
                 enemy_levels,
                 defeated_enemy_keys=defeated_enemy_keys,
                 critical=critical,
+                two_handed=two_handed,
             )
 
     def _begin_action_presentation(
@@ -8210,6 +8213,10 @@ class BattleScene:
         )
         if not equipped_attacks:
             return False
+        is_two_handed = any(
+            slot is EquipmentSlot.RIGHT and member.uses_two_handed_weapon(weapon)
+            for slot, weapon in equipped_attacks
+        )
         is_aimed = not is_counter and self.selected_command == BattleCommand.AIM
         is_focused = not is_counter and self.selected_command == BattleCommand.FOCUS
         attacker_hidden = party_index in getattr(
@@ -8291,9 +8298,7 @@ class BattleScene:
                 weapon_has_power_hit=weapon_has_power_hit,
                 armor_power_hit_count=armor_power_hit_count,
                 weapon_effective=weapon_effective,
-                critical_rate_scale=(
-                    1.5 if member.uses_two_handed_weapon(weapon) else 1.0
-                ),
+                critical_rate_scale=1.5 if is_two_handed else 1.0,
                 critical_roll=(
                     random.randint(0, 99)
                     if (
@@ -8356,6 +8361,7 @@ class BattleScene:
             is_aimed=is_aimed,
             is_focused=is_focused,
             is_counter=is_counter,
+            is_two_handed=is_two_handed,
         )
         if records is not None:
             records.reveal_profile(monster.key)
@@ -8396,6 +8402,7 @@ class BattleScene:
             return False
         weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
         stats = member.battle_stats
+        is_two_handed = member.uses_two_handed_weapon(weapon)
         attack = self._member_weapon_attack(member, weapon, iai_attack_power(stats.attack_right))
         hidden = party_index in getattr(self, "hidden_party_indexes", set())
         power_hit = member.has_skill("Power Hit")
@@ -8431,9 +8438,7 @@ class BattleScene:
                 weapon_has_power_hit=weapon_power_hit,
                 armor_power_hit_count=armor_power_hit_count,
                 weapon_effective=effective,
-                critical_rate_scale=(
-                    1.5 if member.uses_two_handed_weapon(weapon) else 1.0
-                ),
+                critical_rate_scale=1.5 if is_two_handed else 1.0,
                 critical_roll=(
                     random.randint(0, 99)
                     if (
@@ -8489,6 +8494,7 @@ class BattleScene:
             target_index=targets[0],
             strikes=tuple(strikes),
             is_iai=True,
+            is_two_handed=is_two_handed,
         )
         self._record_hp_growth_participation(member)
         self.phase = BattlePhase.ATTACK_PRESENTATION
@@ -8756,6 +8762,7 @@ class BattleScene:
                         if not self.monsters[index].is_alive
                     ),
                     critical=any(strike.is_critical for strike in presentation.strikes),
+                    two_handed=presentation.is_two_handed,
                 )
             presentation.progression_recorded = True
         return_wait_frames = (

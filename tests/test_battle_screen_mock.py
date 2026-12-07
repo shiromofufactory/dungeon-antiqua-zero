@@ -2336,6 +2336,7 @@ class BattleScreenMockTest(unittest.TestCase):
             weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=("monster",),
             critical=False,
+            two_handed=False,
         )
 
         # The actor is cleared well before the damage popup finishes. The
@@ -2376,6 +2377,7 @@ class BattleScreenMockTest(unittest.TestCase):
             weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=("damage-monster-0",),
             critical=True,
+            two_handed=False,
         )
 
     def test_missed_attack_still_records_weapon_proficiency(self) -> None:
@@ -2413,7 +2415,45 @@ class BattleScreenMockTest(unittest.TestCase):
             weapon_slots=(EquipmentSlot.RIGHT,),
             defeated_enemy_keys=(),
             critical=False,
+            two_handed=False,
         )
+
+    def test_weapon_progression_records_the_two_handed_attack_bonus(self) -> None:
+        items = load_mock_items()
+        cases = (
+            ("KATANA", None, True),
+            ("KATANA", "MIRROR SHIELD", False),
+            ("BRONZE SPEAR", None, False),
+        )
+        for weapon_key, shield_key, expected in cases:
+            with self.subTest(weapon=weapon_key, shield=shield_key):
+                member, = load_mock_party(items, load_mock_skills(), character_keys=("Kagetora",))
+                member.equipment = member.equipment.replaced({
+                    EquipmentSlot.RIGHT: items[weapon_key],
+                    EquipmentSlot.LEFT: items[shield_key] if shield_key else None,
+                    EquipmentSlot.ARM: items["GIANT GLOVES"],
+                })
+                scene = BattleScreenMock.__new__(BattleScreenMock)
+                scene.party = (member,)
+                scene.action_party_index = 0
+                scene.monsters = (_damage_test_monster(),)
+                scene.selected_command = BattleCommand.ATTACK
+                scene.target_cursor = Mock()
+                scene.command_window = Mock()
+                scene._refresh_monster_name_colors = Mock()
+                scene.progression = Mock()
+
+                with patch("scenes.battle.resolve_physical_attack", return_value=SimpleNamespace(
+                    hit=False, damage=0, critical=False,
+                )):
+                    self.assertTrue(scene._start_member_attack(0, 0))
+                scene.attack_presentation.elapsed_frame = scene.attack_presentation.hit_start_frame - 1
+                scene._update_attack_presentation()
+
+                scene.progression.record_weapon_action.assert_called_once_with(
+                    member, (items[weapon_key],), (1,),
+                    defeated_enemy_keys=(), critical=False, two_handed=expected,
+                )
 
     def test_weapon_progression_records_species_for_iai_and_dual_wield(
         self,
@@ -2464,6 +2504,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     ),
                     defeated_enemy_keys=tuple(f"damage-monster-{index}" for index in defeated),
                     critical=True,
+                    two_handed=False,
                 )
 
     def test_cancelled_spell_caster_walks_back_to_the_original_position(self) -> None:

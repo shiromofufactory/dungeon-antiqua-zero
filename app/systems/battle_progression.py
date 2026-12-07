@@ -165,6 +165,7 @@ class _WeaponUse:
     maximum_enemy_level: int = 0
     defeated_enemy_keys: set[str] = field(default_factory=set)
     critical: bool = False
+    two_handed: bool = False
 
 
 @dataclass
@@ -283,8 +284,9 @@ class BattleProgression:
         *,
         defeated_enemy_keys: Iterable[str] = (),
         critical: bool = False,
+        two_handed: bool = False,
     ) -> None:
-        """Keep battle-wide target levels, defeated species, and critical facts."""
+        """Keep battle-wide target levels, defeated species, and attack bonuses."""
 
         if isinstance(defeated_enemy_keys, str):
             raise TypeError("defeated_enemy_keys must contain monster keys")
@@ -303,6 +305,7 @@ class BattleProgression:
             usage.maximum_enemy_level = max(usage.maximum_enemy_level, max(levels))
             usage.defeated_enemy_keys.update(defeated_keys)
             usage.critical = usage.critical or critical
+            usage.two_handed = usage.two_handed or two_handed
 
     def used_spell_kinds(self, character_key: str) -> frozenset[ProficiencyKind]:
         """Expose school usage for auto tie-breaking without mutable records."""
@@ -458,7 +461,9 @@ class BattleProgression:
             multiplier = member.proficiency_gain_multiplier
             for kind, usage in self._weapon_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
-                usage_points = 1 + len(usage.defeated_enemy_keys) + int(usage.critical)
+                usage_points = (
+                    1 + len(usage.defeated_enemy_keys) + int(usage.critical) + int(usage.two_handed)
+                )
                 level_factor = (
                     usage.maximum_enemy_level
                     + 1

@@ -550,7 +550,7 @@ class ShopMenuTest(unittest.TestCase):
                 self.assertEqual(ShopPartyPanel.marker_for(member, sword), expected)
 
         member.proficiencies[ProficiencyKind.SWORD] = Proficiency(ProficiencyAptitude.FAVORED, level=7)
-        self.assertIsNone(ShopPartyPanel.marker_for(member, replace(sword, requirement="ONLY_RAGNA")))
+        self.assertIsNone(ShopPartyPanel.marker_for(member, replace(sword, requirement="ONLY_ROBO")))
         self.assertIs(ShopPartyPanel.marker_for(member, replace(sword, requirement="")), ShopEquipmentMarker.UP)
 
         with (
