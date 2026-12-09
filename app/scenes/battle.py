@@ -4339,7 +4339,7 @@ class BattleScene:
         self,
         completion: FormationAnimationCompletion,
     ) -> bool:
-        """Drop unavailable members and restore rows when none remain pending."""
+        """Restore rows once every available member has turned around."""
 
         if not getattr(self, "surprise_active", False):
             return False
@@ -9402,6 +9402,14 @@ class BattleScene:
             return
         if self._begin_pending_monster_counter() or self._begin_monster_followup():
             return
+        if (
+            getattr(self, "surprise_active", False)
+            and not self._party_is_defeated()
+            and self._prune_surprise_pending_party(
+                FormationAnimationCompletion.COMPLETE_CURRENT_TURN,
+            )
+        ):
+            return
         self._clear_turn_state()
         timeline = getattr(self, "timeline", ())
         head = timeline[0] if timeline else None
@@ -12847,15 +12855,15 @@ class BattleScene:
                 else:
                     self._begin_defeat_message()
                 return
-            if self._prune_surprise_pending_party(
-                completion
-            ) or self._begin_front_promotion_if_needed(completion):
-                # The new rows already apply to targeting. They can animate during the second hit.
-                if double_attack_pending and self.phase is BattlePhase.FORMATION:
-                    self._continue_after_formation(completion)
-                return
         elif self._party_is_defeated():
             self._begin_defeat_message()
+            return
+        if self._prune_surprise_pending_party(completion) or (
+            target_defeated and self._begin_front_promotion_if_needed(completion)
+        ):
+            # The new rows already apply to targeting. They can animate during the second hit.
+            if double_attack_pending and self.phase is BattlePhase.FORMATION:
+                self._continue_after_formation(completion)
             return
         self._continue_after_formation(completion)
 
@@ -12960,7 +12968,15 @@ class BattleScene:
                 target_index,
                 None,
             )
-        return previous_hp - member.hp
+        damage_dealt = previous_hp - member.hp
+        if (
+            damage_dealt
+            and getattr(self, "surprise_active", False)
+            and not self._member_is_dead(member)
+        ):
+            self.surprise_turned_party_indexes.add(target_index)
+            self.surprise_pending_party_indexes.discard(target_index)
+        return damage_dealt
 
     def _apply_additional_effects_to_member(
         self,

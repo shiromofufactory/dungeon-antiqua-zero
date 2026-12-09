@@ -415,6 +415,23 @@ class BgmPlayerTest(unittest.TestCase):
         self.assertEqual(player.current_id, "da3-field")
         self.assertEqual(self.pyxel.play_calls[-1][2:], (12.5, True))
 
+    def test_restarting_a_jingle_keeps_the_interrupted_loop_position(self) -> None:
+        player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
+        player.play("da3-field")
+        self.pyxel.play_position = (0, 12.5)
+
+        player.play_once_then("da3-welcome", "da3-field")
+        self.pyxel.play_position = (0, 0.5)
+        self.assertTrue(player.play_once_then("da3-welcome", "da3-field", restart=True))
+        self.assertEqual(len(self.pyxel.play_calls), 3)
+        self.assertEqual(self.pyxel.play_calls[-1][2:], (0.0, False))
+
+        self.pyxel.play_position = None
+        player.update()
+
+        self.assertEqual(player.current_id, "da3-field")
+        self.assertEqual(self.pyxel.play_calls[-1][2:], (12.5, True))
+
     def test_battle_jingles_resume_the_saved_field_position(self) -> None:
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
         player.play("da3-field")

@@ -115,6 +115,7 @@ if __package__:
     )
     from .resistance import ResistanceType
     from .spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
+    from .systems.monster_records import MONSTER_IDENTIFY_FIELD_KEYS
 else:
     from battle_breath import (
         member_breath_hp_cost, neutral_breath_damage, resolve_fire_breath, resolve_poison_breath,
@@ -226,6 +227,7 @@ else:
     )
     from resistance import ResistanceType
     from spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
+    from systems.monster_records import MONSTER_IDENTIFY_FIELD_KEYS
 
 
 # Kept deliberately separate because monster casters support fewer actions.
@@ -518,7 +520,8 @@ class BattleForecast:
                 species = actor.spec.species_key or actor.spec.key
                 self.known.setdefault(species, set()).update(actor.spec.known_fields)
         self.hp_shown = {n for n, a in self.actors.items() if a.spec.hp_displayed}
-        self.surprise = set(snapshot.surprise_pending)
+        self.surprise_pending = set(snapshot.surprise_pending)
+        self.surprise_active = bool(self.surprise_pending)
         self.surprise_deferred = set(snapshot.surprise_deferred)
         self.original_rows = dict(snapshot.surprise_original_rows)
         self.monster_area_attack_cooldown = MonsterAreaAttackCooldown(
@@ -541,6 +544,14 @@ class BattleForecast:
 
     def enemies(self) -> tuple[ForecastActor, ...]:
         return tuple(a for a in self.enemy_actors if a.is_alive)
+
+    def apply_enemy_damage(self, target: ForecastActor, amount: int) -> int:
+        """Apply a hit and account for a surviving ally turning toward the enemy."""
+
+        damage = target.damage(amount)
+        if damage and not target.spec.enemy and target.is_alive:
+            self.surprise_pending.discard(target.spec.number)
+        return damage
 
     @property
     def ended(self) -> bool:
@@ -705,9 +716,10 @@ class BattleForecast:
             elif command is BattleCommand.BREATH:
                 actions.append(AutoAction(command, tuple(a.spec.number for a in self.enemies())))
             elif command is BattleCommand.IDENTIFY:
-                actions.extend(
-                    AutoAction(command, (a.spec.number,)) for a in self.enemies()
-                )
+                targets = tuple(a for a in self.enemies() if self.identify_has_effect(a))
+                if not targets:
+                    reject(command.value, "no_change")
+                actions.extend(AutoAction(command, (a.spec.number,)) for a in targets)
             elif command is BattleCommand.PRAY:
                 if actor.mp < actor.spec.max_mp:
                     actions.append(AutoAction(command, (number,)))
@@ -845,6 +857,8 @@ class BattleForecast:
                     and self.curable(self.actors[n])
                 )
             )
+        elif spell.action is SpellAction.IDENTIFY:
+            targets = tuple(n for n in targets if self.identify_has_effect(self.actors[n]))
         if not targets:
             reject(spell.key, "no_change")
             return ()
@@ -1291,7 +1305,7 @@ class BattleForecast:
     ) -> None:
         if not attacker.is_alive:
             return
-        actionable = defender.actionable and (defender.spec.enemy or not self.surprise)
+        actionable = defender.actionable and (defender.spec.enemy or not self.surprise_active)
         has_counter_stun = (
             MonsterSpecialAction.COUNTER_STUN in defender.spec.special_actions
             if defender.spec.enemy
@@ -1661,12 +1675,22 @@ class BattleForecast:
             )
             known.add(field)
 
+    def identify_can_show_hp(self, target: ForecastActor) -> bool:
+        return not target.spec.is_boss and target.spec.number not in self.hp_shown
+
+    def identify_has_effect(self, target: ForecastActor) -> bool:
+        known = self.known[target.spec.species_key or target.spec.key]
+        return (
+            not MONSTER_IDENTIFY_FIELD_KEYS.issubset(known)
+            or self.identify_can_show_hp(target)
+        )
+
     def identify(self, target):
         self.reveal(target, "profile")
         for resistance in ResistanceType:
             self.reveal(target, resistance.value)
         self.reveal(target, "treasure_identified")
-        if not target.spec.is_boss and target.spec.number not in self.hp_shown:
+        if self.identify_can_show_hp(target):
             self.hp_shown.add(target.spec.number)
             self.info += 2
 
@@ -1953,7 +1977,7 @@ class BattleForecast:
                     target_defending=target.defending,
                 ).success
                 was_actionable = target.actionable
-                target.damage(result.damage)
+                self.apply_enemy_damage(target, result.damage)
                 if stun and target.is_alive:
                     self.apply_extra(actor, target, AdditionalEffect.STUN)
                 target.interrupt_focus()
@@ -2018,7 +2042,7 @@ class BattleForecast:
                             ResistanceType.FIRE,
                         ),
                     )
-                target.damage(result.damage)
+                self.apply_enemy_damage(target, result.damage)
                 if result.poisoned and target.is_alive:
                     target.poisoned = True
                 if result.damage > 0:
@@ -2088,7 +2112,7 @@ class BattleForecast:
                         if target is actor:
                             reflected_damage += result.damage
                             continue
-                        drained = target.damage(result.damage)
+                        drained = self.apply_enemy_damage(target, result.damage)
                         if spell.action is SpellAction.BLOOD_SUCK:
                             actor.drain(drained)
                         target.interrupt_focus()
@@ -2154,7 +2178,7 @@ class BattleForecast:
             countering_member = self.enemy_attack(
                 actor, available if charged else attack_targets, charged=charged,
                 constricting=action is MonsterAction.CONSTRICTION,
-                allow_counter=normal_attack and not self.surprise,
+                allow_counter=normal_attack and not self.surprise_active,
             )
             if (
                 actor.is_alive and normal_attack
@@ -2345,7 +2369,7 @@ class BattleForecast:
             actor.drain(result.damage)
         was_actionable = target.actionable
         could_counter_before_hit = was_actionable and target.focus is None
-        target.damage(result.damage)
+        self.apply_enemy_damage(target, result.damage)
         counter = (
             allow_counter and could_counter_before_hit and target.actionable
             and target.has_skill("Retaliate")
@@ -2521,7 +2545,7 @@ class BattleForecast:
             actor.cover = None
             if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):
                 actor.sleeping = actor.confused = actor.silenced = 0
-            if not self.surprise:
+            if not self.surprise_active:
                 self.restore_surprise_rows((actor,), after_confusion_tick=True)
         delta = self._turn_start_hp_delta(actor)
         if delta < 0:
@@ -2539,16 +2563,11 @@ class BattleForecast:
         elif actor.sleeping:
             actor.sleeping -= 1
             skipped = True
-        if not actor.spec.enemy and self.surprise:
+        if not actor.spec.enemy and self.surprise_active:
             # While anyone still owes a surprise skip, repeated fast turns skip too.
             if skipped or actor.confused:
                 self.surprise_deferred.add(actor.spec.number)
-            self.surprise.discard(actor.spec.number)
-            if not self.surprise:
-                self.restore_surprise_rows(
-                    a for a in self.allies()
-                    if a.spec.number not in self.surprise_deferred
-                )
+            self.surprise_pending.discard(actor.spec.number)
             skipped = True
         if skipped and not actor.spec.enemy:
             actor.focus = None
@@ -2583,9 +2602,9 @@ class BattleForecast:
                 self.died.add(n)
         allies = self.allies()
         self.defeated |= not allies or all(a.paralyzed for a in allies)
-        surprise_was_active = bool(self.surprise)
-        self.surprise.intersection_update(a.spec.number for a in allies)
-        if surprise_was_active and not self.surprise:
+        self.surprise_pending.intersection_update(a.spec.number for a in allies)
+        if self.surprise_active and not self.surprise_pending:
+            self.surprise_active = False
             self.restore_surprise_rows(
                 a for a in allies if a.spec.number not in self.surprise_deferred
             )

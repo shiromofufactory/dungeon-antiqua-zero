@@ -45,6 +45,7 @@ class BlacksmithOverlay:
         faces: object,
         palette_shifter: PaletteShifter,
         on_invalid_action: Callable[[], None],
+        on_forged: Callable[[], None],
     ) -> None:
         self.blacksmith = blacksmith
         self.spells = spells
@@ -52,6 +53,7 @@ class BlacksmithOverlay:
         self.texts = texts
         self.fonts = fonts
         self.on_invalid_action = on_invalid_action
+        self.on_forged = on_forged
         self.localizer = Localizer(self.settings.language)
         self.text_factory = LocalizedWindowTextFactory.from_language(
             fonts, self.settings.language,
@@ -151,6 +153,7 @@ class BlacksmithOverlay:
                     "blacksmith.forged", self.localizer,
                 ))
                 self.result = MessageOverlay(lines=lines, settings=self.settings, fonts=self.fonts)
+                self.on_forged()
             else:
                 self.on_invalid_action()
             return False

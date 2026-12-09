@@ -3565,22 +3565,22 @@ class GameTest(unittest.TestCase):
             teleport_targets=(),
             on_field_teleport=mock._start_field_teleport,
             on_invalid_action=mock.alert.start,
-            on_spell_level_up=mock._play_field_spell_level_up_jingle,
+            on_spell_level_up=mock._play_field_level_up_jingle,
             proficiency_level_limit=None,
         )
         self.assertIs(mock.spell_screen, spell_screen_class.return_value)
         self.assertIsNone(mock.pending_screen_change)
         mock.command_window.update.assert_not_called()
 
-    def test_field_spell_level_up_jingle_resumes_current_map_bgm(self) -> None:
+    def test_field_level_up_jingle_resumes_current_map_bgm(self) -> None:
         mock = Game.__new__(Game)
         mock.bgm = Mock()
         mock.current_map = Mock(bgm_id="field-theme")
 
-        mock._play_field_spell_level_up_jingle()
+        mock._play_field_level_up_jingle()
 
         mock.bgm.play_once_then.assert_called_once_with(
-            "da3-lvup", "field-theme"
+            "da3-lvup", "field-theme", restart=False,
         )
 
     @patch("game.SpellMenuOverlay")

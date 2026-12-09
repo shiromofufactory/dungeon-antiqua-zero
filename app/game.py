@@ -2836,12 +2836,12 @@ class Game:
             fonts=self.fonts,
             faces=self.faces,
             palette_shifter=self.palette_shifter,
-            on_spell_level_up=self._play_field_spell_level_up_jingle,
+            on_spell_level_up=self._play_field_level_up_jingle,
             proficiency_level_limit=self.launch_mode.proficiency_level_limit,
         )
 
-    def _play_field_spell_level_up_jingle(self) -> None:
-        self.bgm.play_once_then("da3-lvup", self._exploration_bgm_id())
+    def _play_field_level_up_jingle(self, *, restart: bool = False) -> None:
+        self.bgm.play_once_then("da3-lvup", self._exploration_bgm_id(), restart=restart)
 
     def _finish_auto_recovery(self) -> None:
         self.auto_recovery_screen = None
@@ -3159,7 +3159,7 @@ class Game:
             teleport_targets=self._teleport_targets() if getattr(self, "debug_dungeon_scene", None) is None else (),
             on_field_teleport=self._start_field_teleport if getattr(self, "debug_dungeon_scene", None) is None else None,
             on_invalid_action=self.alert.start,
-            on_spell_level_up=self._play_field_spell_level_up_jingle,
+            on_spell_level_up=self._play_field_level_up_jingle,
             proficiency_level_limit=self.launch_mode.proficiency_level_limit,
         )
         if member_index is None:
@@ -3871,6 +3871,7 @@ class Game:
                     faces=self.faces,
                     palette_shifter=self.palette_shifter,
                     on_invalid_action=self.alert.start,
+                    on_forged=lambda: self._play_field_level_up_jingle(restart=True),
                 )
                 return
             if isinstance(effect, OpenShopEffect):

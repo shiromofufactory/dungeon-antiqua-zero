@@ -282,6 +282,7 @@ class BgmPlayer:
         *,
         loop: bool = True,
         start_sec: float = 0.0,
+        restart: bool = False,
     ) -> bool:
         if not isinstance(loop, bool):
             raise TypeError("loop must be a bool")
@@ -292,7 +293,7 @@ class BgmPlayer:
             raise TypeError("start_sec must be a number")
         if start_sec < 0:
             raise ValueError("start_sec must not be negative")
-        if self._current_id == bgm_id and self._loop == loop and start_sec == 0:
+        if not restart and self._current_id == bgm_id and self._loop == loop and start_sec == 0:
             self._cancel_stop_fade()
             self._queued_id = None
             self._queued_start_sec = 0.0
@@ -333,6 +334,7 @@ class BgmPlayer:
         next_bgm_id: str,
         *,
         next_start_sec: float = 0.0,
+        restart: bool = False,
     ) -> bool:
         """Play one track once and start a looping track immediately afterward."""
 
@@ -348,7 +350,7 @@ class BgmPlayer:
             resume_sec = self.playback_position_sec or 0.0
         elif self._queued_id == next_bgm_id:
             resume_sec = self._queued_start_sec
-        changed = self.play(bgm_id, loop=False)
+        changed = self.play(bgm_id, loop=False, restart=restart)
         self._queued_id = next_bgm_id
         self._queued_start_sec = resume_sec
         return changed

@@ -31,6 +31,7 @@ from localization import Localizer
 from item import ItemSpecial
 from member import EquipmentSlot, FormationRow
 from battle_layout import MONSTER_AREA_BOTTOM, monster_front_rows, monster_layout
+from monster_ai import MonsterAction
 from resistance import ResistanceType
 from resources import FontResources
 from rendering import (
@@ -754,6 +755,56 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         self.assertEqual(member.sleeping, 1)
         self.assertFalse(scene.surprise_active)
         scene._start_timeline_animation.assert_called_once_with()
+
+    def test_monster_damage_to_last_unturned_member_restores_formation(self) -> None:
+        scene = self._scene(
+            self._member(10, FormationRow.FRONT),
+            self._member(10, FormationRow.FRONT),
+            self._member(10, FormationRow.BACK),
+        )
+        scene.party[2].hp = 10
+        scene.party_visuals = tuple(
+            BattleCharacter(member, 0, 0, index)
+            for index, member in enumerate(scene.party)
+        )
+        scene.defending_party_indexes = set()
+        scene.command_cursor = Mock()
+        scene.command_window = Mock()
+        scene._refresh_party_hp_text = Mock()
+        scene._refresh_party_text_colors = Mock()
+        scene._start_timeline_animation = Mock()
+        scene._first_monster_action = None
+        with patch("scenes.battle.pyxel.rndi", return_value=0):
+            scene._prepare_surprise()
+
+        first, second, third = scene.party_visuals
+        scene.timeline = (first, second, third)
+        scene._activate_timeline_head()
+        scene.timeline = (second, third, first)
+        scene._activate_timeline_head()
+        scene.timeline = (SimpleNamespace(special_actions=()), third, first, second)
+
+        scene.monster_action = MonsterAction.ATTACK
+        scene.monster_attack_target_index = 2
+        scene.monster_attack_damage = 0
+        scene._finish_monster_attack()
+        self.assertEqual(scene.surprise_pending_party_indexes, {2})
+        self.assertEqual(scene._party_sprite_width(2, is_escaping=False), -16)
+        self.assertTrue(scene._party_member_is_front_row(2))
+
+        scene.monster_action = MonsterAction.ATTACK
+        scene.monster_attack_target_index = 2
+        scene.monster_attack_damage = 3
+        scene._finish_monster_attack()
+        self.assertEqual(scene.party[2].hp, 7)
+        self.assertFalse(scene.surprise_active)
+        self.assertEqual(scene._party_sprite_width(2, is_escaping=False), 16)
+        self.assertFalse(scene._party_member_is_front_row(2))
+        self.assertIs(scene.phase, BattlePhase.FORMATION)
+        self.assertEqual(scene._start_timeline_animation.call_count, 3)
+        for _ in range(FORMATION_MOVE_FRAME_COUNT):
+            scene._update_formation_animation()
+        self.assertEqual(scene._start_timeline_animation.call_count, 4)
 
     def test_restore_keeps_survivors_front_when_original_front_died(self) -> None:
         defeated_front = self._member(10, FormationRow.FRONT, alive=False)

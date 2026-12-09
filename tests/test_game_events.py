@@ -11,7 +11,7 @@ from tools._bootstrap import APP_ROOT as _APP_ROOT
 from event_flags import REVIVE2_UNSEALED
 from game import (
     EVENT_ITEM_RECEIVED_TEXT_KEY, EVENT_SUB_PC_LIMIT_TEXT_KEY,
-    FIRST_DEFEAT_RESTART_HINT_ID, TELEPORT_SE_ID, Game, GameScreenChange,
+    FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange,
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
@@ -606,6 +606,7 @@ class GameEventTriggerTest(unittest.TestCase):
     def test_simple_blacksmith_skips_without_stock_and_opens_after_forging(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.bgm = Mock()
         game.selected_member_index = 0
         game._refresh_playthrough_menu = Mock()
         game.alert = Mock()
@@ -649,6 +650,7 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNone(game.event_runner)
         self.assertIn("sample.done", game.save_data.event_flags)
         game._begin_screen_change.assert_not_called()
+        game.bgm.play_once_then.assert_not_called()
         game.save_data.event_flags.clear()
 
         self.assertTrue(game.inventory_system.add(ore, 3))
@@ -707,13 +709,21 @@ class GameEventTriggerTest(unittest.TestCase):
             tuple(row.text for row in overlay.item_info_window.texts),
             tuple(filter(None, ring_lines)),
         )
+        game.bgm.play_once_then.assert_not_called()
         game._update_event(confirm)
+        self.assertIsNotNone(overlay.result)
+        jingle = call("da3-lvup", PLAYTHROUGH_BGM_ID, restart=True)
+        self.assertEqual(game.bgm.play_once_then.call_args_list, [jingle])
         self.assertEqual(game.inventory_system.quantity(ore), 2)
         self.assertEqual(game.inventory_system.quantity(ring), 1)
         game._begin_screen_change.assert_not_called()
         for _ in range(60):
             game._update_event(InputState())
+        self.assertEqual(
+            [row.text for row in overlay.result.window.texts], ["炎の指輪", "できあがった"],
+        )
         game._update_event(confirm)
+        self.assertEqual(game.bgm.play_once_then.call_args_list, [jingle])
 
         game._update_event(confirm)
         self.assertEqual(
@@ -722,6 +732,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game._update_event(confirm)
         self.assertEqual(game.inventory_system.quantity(ore), 1)
         self.assertEqual(game.inventory_system.quantity(spear), 1)
+        self.assertEqual(game.bgm.play_once_then.call_args_list, [jingle, jingle])
         for _ in range(60):
             game._update_event(InputState())
         game._update_event(confirm)

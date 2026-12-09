@@ -52,6 +52,7 @@ from monster_ai import MonsterAction, MonsterSpellAction
 from resistance import ResistanceType
 from spell import SpellAction, SpellType
 from state import AUTO_BATTLE_ITEM_KEYS, AUTO_BATTLE_SPELL_KINDS, AutoBattleConfig
+from systems.monster_records import MONSTER_IDENTIFY_FIELD_KEYS
 
 
 
@@ -1741,17 +1742,50 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.continuation(1, {5: 1}).command, BattleCommand.ATTACK)
 
     def test_same_species_information_is_counted_once_but_hp_per_individual(self):
+        actor = replace(self.specs[0], skills=frozenset(("Identify",)))
         enemy = self.enemy(
             species_key="spider", known_fields=frozenset(), hp_displayed=False
         )
         other = replace(enemy, number=6, key="enemy:6")
-        forecast = BattleForecast(self.snapshot(self.specs[0], enemy, other), 0)
+        forecast = BattleForecast(self.snapshot(actor, enemy, other), 0)
         forecast.identify(forecast.actors[5])
         first = forecast.info
+        self.assertEqual(
+            tuple(a.targets for a in forecast.candidates(0) if a.command is BattleCommand.IDENTIFY),
+            ((6,),),
+        )
         forecast.identify(forecast.actors[6])
         self.assertEqual(forecast.info, first + 2)
         forecast.identify(forecast.actors[6])
         self.assertEqual(forecast.info, first + 2)
+
+    def test_auto_excludes_identify_skill_and_item_once_boss_information_is_complete(self):
+        ring = replace(self.items["MIRACLE RING"], use_spell_key="IDENTIFY")
+        actor = replace(
+            self.specs[0],
+            skills=frozenset(("Identify",)),
+            equipment=self.specs[0].equipment.replaced({EquipmentSlot.ARM: ring}),
+        )
+        boss = self.enemy(
+            is_boss=True, hp_displayed=False,
+            known_fields=MONSTER_IDENTIFY_FIELD_KEYS - {"treasure_identified"},
+        )
+        skill_action = AutoAction(BattleCommand.IDENTIFY, (5,))
+        item_action = AutoAction(BattleCommand.ITEM, (5,), "IDENTIFY", EquipmentSlot.ARM.value)
+        forecast = BattleForecast(self.snapshot(actor, boss), 0)
+        self.assertIn(skill_action, forecast.candidates(0))
+        self.assertIn(item_action, forecast.candidates(0))
+
+        forecast.identify(forecast.actors[5])
+        self.assertNotIn(skill_action, forecast.candidates(0))
+        self.assertNotIn(item_action, forecast.candidates(0))
+
+        identified_boss = replace(boss, known_fields=MONSTER_IDENTIFY_FIELD_KEYS)
+        decision = decide_auto_battle(self.snapshot(actor, identified_boss))
+        self.assertIn(BattleCommand.DEFEND, [e.action.command for e in decision.evaluations])
+        self.assertTrue(all(
+            e.action not in (skill_action, item_action) for e in decision.evaluations
+        ))
 
     def test_identify_does_not_award_current_hp_points_for_bosses(self):
         enemy = self.enemy(hp_displayed=False)
@@ -2110,6 +2144,30 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertTrue(forecast.actors[1].front)
         self.assertFalse(forecast.prepare_turn(forecast.actors[1]))
         self.assertFalse(forecast.actors[1].front)
+
+    def test_surprise_forecast_restores_rows_after_enemy_hits_last_pending_ally(self):
+        snapshot = replace(
+            self.snapshot(
+                replace(self.specs[0], front=False),
+                replace(self.specs[1], front=False),
+                replace(self.specs[2], front=True, hp=100, max_hp=100, defense=0, evasion=0),
+                self.enemy(attack=10),
+            ),
+            surprise_pending=frozenset((0, 1, 2)),
+            surprise_original_rows=((0, True), (1, True), (2, False)),
+        )
+        forecast = BattleForecast(snapshot, 0)
+        first, second, third, enemy = (forecast.actors[n] for n in (0, 1, 2, 5))
+        self.assertTrue(forecast.prepare_turn(first))
+        self.assertTrue(forecast.prepare_turn(second))
+        with patch.object(forecast, "roll", return_value=0.0):
+            forecast.enemy_turn(enemy)
+
+        self.assertLess(third.hp, 100)
+        self.assertTrue(third.is_alive)
+        self.assertFalse(forecast.surprise_active)
+        self.assertEqual((first.front, second.front, third.front), (True, True, False))
+        self.assertFalse(forecast.prepare_turn(third))
 
     def test_enemy_turn_healing_matches_poison_net_change_and_caps_hp(self):
         for healing, poisoned, weak, is_boss, hp, expected in (
