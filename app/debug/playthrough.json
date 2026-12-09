@@ -1192,6 +1192,10 @@
           "shop_key": "LOREWICK_WEAPONS"
         },
         {
+          "command": "open_shop",
+          "shop_key": "LOREWICK_ITEMS"
+        },
+        {
           "command": "branch",
           "condition": {
             "type": "flag_set",
@@ -1201,13 +1205,13 @@
             {
               "command": "open_shop",
               "shop_key": "LOREWICK_ARMORS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_MACHINIST"
             }
           ],
           "else": []
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "LOREWICK_ITEMS"
         },
         {
           "command": "change_bgm",
@@ -2008,9 +2012,12 @@
             {
               "command": "message",
               "text_ja": [
+                "孤児院の結果を強化するために",
                 "クレス・バルトロメ・アルファードが離脱",
-                "エリカ・イリスが加入しました",
-                "悪魔に占領されたリンデンの地に向かいます"
+                "一方でエリカ・イリスが悪魔と戦うため",
+                "パーティに加入しました",
+                "悪魔に占領されたリンデンで孤軍奮闘する",
+                "ラグナの噂を聞き、向かうことにします"
               ]
             }
           ],

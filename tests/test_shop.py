@@ -34,6 +34,7 @@ class ShopTest(unittest.TestCase):
                 "shop_key": "TEST_SHOP",
                 "items": ["DAGGER", "POTION"],
                 "note": "test",
+                "personality": 2,
             },
             {potion.key: potion, dagger.key: dagger},
         )
@@ -41,17 +42,31 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(shop.key, "TEST_SHOP")
         self.assertEqual([item.key for item in shop.items], ["DAGGER", "POTION"])
         self.assertEqual(shop.note, "test")
+        self.assertEqual(shop.personality, 2)
+
+    def test_personality_requires_positive_integer_ids(self) -> None:
+        record = {"shop_key": "TEST", "items": []}
+        with self.assertRaisesRegex(ShopDataError, "shop.personality"):
+            Shop.from_record(record, {})
+        for personality in (1, 2, 3, 37):
+            with self.subTest(personality=personality):
+                shop = Shop.from_record({**record, "personality": personality}, {})
+                self.assertEqual(shop.personality, personality)
+        for personality in (0, -1, False, "2", 1.5, None):
+            with self.subTest(personality=personality):
+                with self.assertRaisesRegex(ShopDataError, "shop.personality"):
+                    Shop.from_record({**record, "personality": personality}, {})
 
     def test_rejects_unknown_and_duplicate_products(self) -> None:
         potion = make_item("POTION")
         with self.assertRaises(ShopDataError):
             Shop.from_record(
-                {"shop_key": "TEST", "items": ["UNKNOWN"]},
+                {"shop_key": "TEST", "items": ["UNKNOWN"], "personality": 1},
                 {potion.key: potion},
             )
         with self.assertRaises(ShopDataError):
             Shop.from_record(
-                {"shop_key": "TEST", "items": ["POTION", "POTION"]},
+                {"shop_key": "TEST", "items": ["POTION", "POTION"], "personality": 1},
                 {potion.key: potion},
             )
 

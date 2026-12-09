@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import cast
 
 if __package__ == "":
     from item import Item
+    from localization import Localizer
 else:
     from .item import Item
+    from .localization import Localizer
 
 
 BLACKSMITH_SHOP_KEY = "EISENTAL_BLACKSMITH"
@@ -25,6 +28,14 @@ class Shop:
     key: str
     items: tuple[Item, ...]
     note: str = ""
+    name_ja: str = ""
+    name_en: str = ""
+    personality: int = field(kw_only=True)
+
+    def name_for(self, localizer: Localizer) -> str:
+        """Return the raw localized name for insertion into a text template."""
+        names = {"name_ja": self.name_ja, "name_en": self.name_en}
+        return cast(str, localizer.value(names, "name", ""))
 
     def buyable_items(self, forged_item_keys: Collection[str]) -> tuple[Item, ...]:
         if self.key == BLACKSMITH_SHOP_KEY:
@@ -64,7 +75,20 @@ class Shop:
         note = record.get("note", "")
         if not isinstance(note, str):
             raise ShopDataError("shop.note must be a string")
-        return cls(key=key, items=products, note=note)
+        personality = record.get("personality")
+        if (
+            isinstance(personality, bool)
+            or not isinstance(personality, int)
+            or personality < 1
+        ):
+            raise ShopDataError("shop.personality must be a positive integer")
+        names: dict[str, str] = {}
+        for field in ("name_ja", "name_en"):
+            value = record.get(field, "")
+            if not isinstance(value, str):
+                raise ShopDataError(f"shop.{field} must be a string")
+            names[field] = value
+        return cls(key=key, items=products, note=note, personality=personality, **names)
 
 
 __all__ = ["BLACKSMITH_SHOP_KEY", "Shop", "ShopDataError"]

@@ -39,7 +39,7 @@ class ShopSystemTest(unittest.TestCase):
             item.key: item
             for item in (self.potion, self.dagger, self.rare, self.protected)
         }
-        self.shop = Shop("TEST", (self.potion, self.dagger))
+        self.shop = Shop("TEST", (self.potion, self.dagger), personality=1)
         self.party = (member(),)
         self.inventory = InventorySystem(
             self.items,
@@ -70,7 +70,7 @@ class ShopSystemTest(unittest.TestCase):
         ring = make_item("FLAME RING", price=100, equip_type="ARM")
         items = {item.key: item for item in (ore, spear, ring)}
         inventory = InventorySystem(items, {ore.key: 3, spear.key: 1})
-        shop = Shop(BLACKSMITH_SHOP_KEY, (spear,))
+        shop = Shop(BLACKSMITH_SHOP_KEY, (spear,), personality=2)
         system = ShopSystem(
             shops=(shop,), inventory=inventory, party=self.party, save_data=self.save_data,
         )

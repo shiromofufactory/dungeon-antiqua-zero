@@ -64,12 +64,14 @@ from ui.shop import (
     ShopMode,
     ShopOverlay,
     ShopPhase,
+    ShopUiDataError,
 )
 from input import Direction, InputButton, InputState
 from item import ItemEquipType
 from member import EquipmentSlot, Proficiency, ProficiencyAptitude, ProficiencyKind
 from resources import FontResources
-from state import SaveData, Settings
+from shop import Shop
+from state import Language, SaveData, Settings
 from systems import MAX_GOLD, InventorySystem, ShopSystem
 from text_catalog import TextCatalog
 
@@ -88,15 +90,26 @@ class ShopMenuTest(unittest.TestCase):
             save_data=self.save_data,
         )
         self.invalid_action = Mock()
-        self.screen = ShopOverlay(
-            shop=self.shops[0],
+        self.screen = self._build_screen(self.shops[0])
+
+    def _build_screen(
+        self,
+        shop: Shop,
+        language: Language = Language.JAPANESE,
+        *,
+        texts: TextCatalog | None = None,
+    ) -> ShopOverlay:
+        if texts is None:
+            texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
+        return ShopOverlay(
+            shop=shop,
             shop_system=self.system,
             party=self.party,
             inventory_system=self.inventory,
             save_data=self.save_data,
             spells=load_test_spells(),
-            settings=Settings(),
-            texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
+            settings=Settings(language=language),
+            texts=texts,
             fonts=FontResources(),
             on_invalid_action=self.invalid_action,
         )
@@ -140,7 +153,7 @@ class ShopMenuTest(unittest.TestCase):
         self.assertIs(self.screen.windows[-1], self.screen.greeting_window)
         self.assertEqual(
             [text.text for text in self.screen.greeting_window.texts],
-            ["「いらっしゃい！", "　きょうは　どんな　ようかしら？"],
+            ["「いらっしゃい！", "　ここは　こもれびどうぐやだよ"],
         )
         self.assertEqual(
             [text.y for text in self.screen.greeting_window.texts],
@@ -169,6 +182,77 @@ class ShopMenuTest(unittest.TestCase):
             shop_record["items"],
         )
         self.assertFalse(hasattr(self.screen, "shopkeeper_face"))
+
+    def test_greeting_uses_english_name_for_english_and_simplified_chinese(self) -> None:
+        for language, expected in (
+            (Language.ENGLISH, "Ｔｈｉｓ　ｉｓ　ｔｈｅ　Ｓｕｎｂｅａｍ　Ｓｈｏｐ．"),
+            (Language.SIMPLIFIED_CHINESE, "这里是　Ｓｕｎｂｅａｍ　Ｓｈｏｐ。"),
+        ):
+            with self.subTest(language=language):
+                screen = self._build_screen(self.shops[0], language)
+                greeting = screen.greeting_window.texts[1]
+                self.assertEqual(greeting.text, expected)
+                self.assertIs(greeting.font, screen.fonts.font_for(language))
+
+    def test_greeting_uses_personality_for_shop_without_names(self) -> None:
+        screen = self._build_screen(self.shops[1])
+
+        self.assertEqual(
+            [text.text for text in screen.greeting_window.texts],
+            ["「いらっしゃい！", "　きょうは　どんな　ようかしら？"],
+        )
+
+    def test_personality_selects_dialogue_for_each_shop_message(self) -> None:
+        overrides = [
+            {"text_key": "shop.greeting.2", "text_ja": ["店番二の挨拶", "$SHOP_NAME$"]},
+            {"text_key": "shop.sale.start.2", "text_ja": "店番二の査定"},
+            {"text_key": "shop.purchase.complete.2", "text_ja": "店番二の販売"},
+            {"text_key": "shop.sale.complete.2", "text_ja": "店番二の買取"},
+        ]
+        overridden_keys = {record["text_key"] for record in overrides}
+        records = [
+            record for record in load_fixture_records("texts.json")
+            if record["text_key"] not in overridden_keys
+        ]
+        texts = TextCatalog.from_records([*records, *overrides])
+        screen = self._build_screen(self.shops[0], texts=texts)
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        self.assertEqual(
+            [text.text for text in screen.windows[-1].texts],
+            ["店番二の挨拶", "こもれびどうぐや"],
+        )
+        for _ in range(3):
+            screen.update(confirm)
+        self.assertEqual(screen.windows[-1].texts[0].text, "店番二の販売")
+
+        screen.update(cancel)
+        screen.update(InputState(navigation=Direction.RIGHT))
+        screen.update(confirm)
+        self.assertIn(screen.sale_start_window, screen.windows)
+        self.assertEqual(screen.sale_start_window.texts[0].text, "店番二の査定")
+        screen.update(confirm)
+        screen.update(confirm)
+        self.assertEqual(screen.windows[-1].texts[0].text, "店番二の買取")
+
+    def test_missing_or_blank_personality_dialogue_reports_the_required_key(self) -> None:
+        key = "shop.purchase.complete.2"
+        records = [
+            record for record in load_fixture_records("texts.json")
+            if record["text_key"] != key
+        ]
+        records.append({"text_key": "shop.purchase.complete", "text_ja": "共通の購入完了"})
+        blank_dialogue = {"text_key": key, "text_ja": ["", " "]}
+        for case, catalog_records in (
+            ("missing", records),
+            ("blank", [*records, blank_dialogue]),
+        ):
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ShopUiDataError, r"shop\.purchase\.complete\.2"):
+                    self._build_screen(
+                        self.shops[0], texts=TextCatalog.from_records(catalog_records)
+                    )
 
     def test_buy_uses_item_then_quantity_then_confirmation_flow(self) -> None:
         before_gold = self.save_data.gold

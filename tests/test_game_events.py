@@ -635,7 +635,7 @@ class GameEventTriggerTest(unittest.TestCase):
             items=items, skills=skills, active_party=game.party,
         )
         game.character_states = game.party_system.character_states
-        shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring))
+        shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring), personality=2)
         game.shops = (shop,)
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{

@@ -227,11 +227,13 @@ class ShopOverlay:
             self.settings.language,
         )
         self._window_factory = WindowFactory(self.fonts.font_for(Language.JAPANESE))
-        self.greeting_window = self._build_shopkeeper_message_window(
-            "shop.greeting"
+        self.greeting_window = self._build_shopkeeper_message_window("shop.greeting")
+        self.sale_start_window = self._build_shopkeeper_message_window("shop.sale.start")
+        self.purchase_complete_window = self._build_shopkeeper_message_window(
+            "shop.purchase.complete"
         )
-        self.sale_start_window = self._build_shopkeeper_message_window(
-            "shop.sale.start"
+        self.sale_complete_window = self._build_shopkeeper_message_window(
+            "shop.sale.complete"
         )
         self.party_panel = ShopPartyPanel(
             party=self.party,
@@ -244,9 +246,12 @@ class ShopOverlay:
         self._build_trade_windows()
 
     def _build_shopkeeper_message_window(self, text_key: str) -> Window:
-        lines = self.texts.lines(text_key, self.localizer)
-        if not lines:
-            raise ShopUiDataError(f"{text_key}が見つかりません")
+        key = f"{text_key}.{self.shop.personality}"
+        lines = self.texts.formatted_lines(
+            key, self.localizer, {"SHOP_NAME": self.shop.name_for(self.localizer)}
+        )
+        if not any(line.strip() for line in lines):
+            raise ShopUiDataError(f"店主のセリフが見つかりません: {key}")
         return self._window_factory.create(
             *SHOP_MESSAGE_WINDOW_GRID,
             tuple(
@@ -646,13 +651,10 @@ class ShopOverlay:
             self.phase = ShopPhase.ITEM
         else:
             self.phase = ShopPhase.ITEM
-            completion_key = (
-                "shop.purchase.complete"
-                if self.mode is ShopMode.BUY
-                else "shop.sale.complete"
-            )
             self.completion_message_window = (
-                self._build_shopkeeper_message_window(completion_key)
+                self.purchase_complete_window
+                if self.mode is ShopMode.BUY
+                else self.sale_complete_window
             )
         self.quantity_window = None
         self.quantity_value_text = None

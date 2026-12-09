@@ -785,8 +785,12 @@
     "text_key": "shop.gold_display", "text_ja": "$GOLD$Ｇ", "text_en": "$GOLD$Ｇ", "text_zhcn": "$GOLD$Ｇ"
   },
   {
-    "text_key": "shop.greeting", "text_ja": ["「いらっしゃい！", " きょうは どんな ようかしら？"],
+    "text_key": "shop.greeting.1", "text_ja": ["「いらっしゃい！", " きょうは どんな ようかしら？"],
     "text_en": ["Welcome! So then, what brings", "you in today, my dear?"], "text_zhcn": ["欢迎光临！", "今天有什么需要的吗？"]
+  },
+  {
+    "text_key": "shop.greeting.2", "text_ja": ["「いらっしゃい！", " ここは $SHOP_NAME$だよ"],
+    "text_en": ["Welcome!", "This is the $SHOP_NAME$."], "text_zhcn": ["欢迎光临！", "这里是 $SHOP_NAME$。"]
   },
   {
     "text_key": "shop.owned_display", "text_ja": "$COUNT$こ もっています", "text_en": "You have $COUNT$",
@@ -796,7 +800,11 @@
     "text_key": "shop.price_display", "text_ja": "$PRICE$　Ｇｏｌｄ", "text_en": "$PRICE$　Ｇｏｌｄ", "text_zhcn": "$PRICE$　Ｇｏｌｄ"
   },
   {
-    "text_key": "shop.purchase.complete", "text_ja": "「ありがとね！ ほかにもどう？",
+    "text_key": "shop.purchase.complete.1", "text_ja": "「ありがとね！ ほかにもどう？",
+    "text_en": ["Thank you, dear! Now then—", "anything else you'd like?"], "text_zhcn": ["感谢购买！", "还需要点别的吗？"]
+  },
+  {
+    "text_key": "shop.purchase.complete.2", "text_ja": "「ありがとね！ ほかにもどう？",
     "text_en": ["Thank you, dear! Now then—", "anything else you'd like?"], "text_zhcn": ["感谢购买！", "还需要点别的吗？"]
   },
   {
@@ -807,11 +815,19 @@
     "text_en": "%CONFIRM%:Confirm　%CANCEL%:Cancel", "text_zhcn": "%CONFIRM%：确定　%CANCEL%：取消"
   },
   {
-    "text_key": "shop.sale.complete", "text_ja": "「オッケー！ ほかにも うりたいものはある？",
+    "text_key": "shop.sale.complete.1", "text_ja": "「オッケー！ ほかにも うりたいものはある？",
     "text_en": ["Thanks dear-", "Can you sell me something else?"], "text_zhcn": ["好的！", "还有其他想卖的东西吗？"]
   },
   {
-    "text_key": "shop.sale.start", "text_ja": "「なにを かいとればいいかな？",
+    "text_key": "shop.sale.complete.2", "text_ja": "「オッケー！ ほかにも うりたいものはある？",
+    "text_en": ["Thanks dear-", "Can you sell me something else?"], "text_zhcn": ["好的！", "还有其他想卖的东西吗？"]
+  },
+  {
+    "text_key": "shop.sale.start.1", "text_ja": "「なにを かいとればいいかな？",
+    "text_en": ["Now then... what should I buy", "from you, I wonder?"], "text_zhcn": "该从你这里买点什么呢？"
+  },
+  {
+    "text_key": "shop.sale.start.2", "text_ja": "「なにを かいとればいいかな？",
     "text_en": ["Now then... what should I buy", "from you, I wonder?"], "text_zhcn": "该从你这里买点什么呢？"
   },
   {

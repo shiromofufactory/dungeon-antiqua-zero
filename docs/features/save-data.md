@@ -481,7 +481,7 @@ Sceneのカーソル座標・選択中の未確定行動を保存せず、確認
 
 ```json
 {
-  "text_key": "shop.greeting",
+  "text_key": "shop.sale.start.2",
   "arguments": {}
 }
 ```
