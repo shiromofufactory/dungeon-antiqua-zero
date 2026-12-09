@@ -23,6 +23,38 @@ def event_flags_path(content_root: Path) -> Path:
     return content_root / "events" / "flags.json"
 
 
+def rename_flag_references(document: object, renames: Mapping[str, str]) -> bool:
+    """Rewrite flag references in an authoring document, excluding declarations."""
+    changed = False
+    pending = [document]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            flag_id = value.get("flag_id")
+            if isinstance(flag_id, str) and flag_id in renames:
+                value["flag_id"] = renames[flag_id]
+                changed = True
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return changed
+
+
+def validate_flag_renames(
+    renames: object, original_ids: set[str], current_ids: set[str],
+) -> dict[str, str]:
+    if not isinstance(renames, dict) or any(
+        not isinstance(old, str) or not isinstance(new, str)
+        or old not in original_ids or new not in current_ids
+        or old in RESERVED_EVENT_FLAGS or new in RESERVED_EVENT_FLAGS
+        for old, new in renames.items()
+    ):
+        raise ValueError("フラグIDの変更履歴が現在のフラグ一覧と一致しません。")
+    if len(set(renames.values())) != len(renames):
+        raise ValueError("複数のフラグを同じIDに変更できません。")
+    return renames
+
+
 def load_event_flags(content_root: Path) -> list[dict[str, object]]:
     path = event_flags_path(content_root)
     if not path.is_file():

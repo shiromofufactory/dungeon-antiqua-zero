@@ -2,12 +2,14 @@
 
 import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from threading import Lock
 
 from app.debug_dungeon import parse_dungeons
 from app.resources.playthrough import parse_playthrough, read_playthrough_source, validate_menu_dungeons
-from scripts.event_pipeline import load_event_battles, event_battle_ids, load_event_flags
+from scripts.event_pipeline import load_event_battles, event_battle_ids
+from scripts.event_pipeline.events import save_event_source
+from scripts.event_pipeline.flags import event_flags_path
+from tools.event_editor.server import VALIDATION_FAILURES, read_authoring_json
 
 
 class DebugDungeonEditorApplication:
@@ -27,17 +29,22 @@ class DebugDungeonEditorApplication:
         result["bgm_ids"] = sorted(path.stem for path in (self.app_root / "audio").glob("*.ogg"))
         result["battles"] = load_event_battles(self.content_root)
         result["battle_ids"] = sorted(event_battle_ids(result["battles"]))
-        result["flags"] = load_event_flags(self.content_root)
+        flags = read_authoring_json(event_flags_path(self.content_root), [])
+        result["flags"] = [
+            flag for flag in flags if isinstance(flag, dict) and isinstance(flag.get("flag_id"), str)
+        ] if isinstance(flags, list) else []
         source = read_playthrough_source(self.source_path.with_name("playthrough.json"))
+        events = source.get("events") if isinstance(source, dict) else None
         result["simple_events"] = [
-            {"id": event["id"], "name": event["name"]}
-            for event in source["events"]
+            {"id": event["id"], "name": event.get("name") or event["id"]}
+            for event in (events if isinstance(events, list) else [])
+            if isinstance(event, dict) and isinstance(event.get("id"), str)
         ]
         return result
 
     def validate(self, data):
-        catalogs = self.catalogs()
         try:
+            catalogs = self.catalogs()
             dungeons = parse_dungeons(
                 data, item_keys={item["key"] for item in catalogs["items"]},
                 monster_keys={monster["key"] for monster in catalogs["monsters"]},
@@ -48,7 +55,7 @@ class DebugDungeonEditorApplication:
             )
             playthrough = parse_playthrough(read_playthrough_source(self.source_path.with_name("playthrough.json")))
             validate_menu_dungeons(playthrough, {dungeon.id for dungeon in dungeons})
-        except ValueError as error:
+        except VALIDATION_FAILURES as error:
             return [{"severity": "error", "message": str(error)}]
         return []
 
@@ -59,18 +66,5 @@ class DebugDungeonEditorApplication:
 
     def save(self, data):
         with self.lock:
-            diagnostics = self.validate(data)
-            if diagnostics:
-                return {"saved": False, "diagnostics": diagnostics}
-            self.source_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = None
-            try:
-                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.source_path.parent,
-                                        prefix=".dungeons-", suffix=".tmp", delete=False) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-                temporary.replace(self.source_path)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-            return {"saved": True, "diagnostics": []}
+            save_event_source(self.source_path, data)
+            return {"saved": True, "diagnostics": self.validate(data)}

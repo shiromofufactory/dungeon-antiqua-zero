@@ -13,12 +13,13 @@ import sys
 from urllib.parse import parse_qs, urlencode, urlparse
 import webbrowser
 
-from app.resources.playthrough import read_playthrough_source
+from app.resources.playthrough import normalize_playthrough_source
 from scripts.event_pipeline import (
     load_event_battles,
     save_event_battles,
     event_battle_ids,
     load_missions,
+    mission_message_records,
     save_missions,
     validate_missions,
     FACE_SIZE,
@@ -30,9 +31,6 @@ from scripts.event_pipeline import (
     event_flags_path,
     event_message_ids,
     event_messages_path,
-    load_event_flags,
-    load_event_messages,
-    load_event_source,
     reference_catalogs,
     registered_event_flag_ids,
     reserved_event_flag_options,
@@ -46,6 +44,8 @@ from scripts.event_pipeline import (
 )
 from scripts.event_pipeline.playthrough import validate_playthrough_sources
 from scripts.event_pipeline.events import normalize_event_source
+from scripts.event_pipeline.flags import event_flag_ids, rename_flag_references, validate_flag_renames
+from scripts.map_pipeline import compile_map, load_tileset, resolve_source_image, save_compiled_map
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +60,16 @@ MIME_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".png": "image/png",
 }
+UNSET = object()
+VALIDATION_FAILURES = (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError)
+
+
+def read_authoring_json(path: Path, default: object) -> object:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else default
+
+
+def error_diagnostic(code: str, path: str, message: str) -> dict[str, str]:
+    return {"severity": "error", "code": code, "path": path, "message": message}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -82,12 +92,16 @@ class EventEditorApplication:
         *,
         token: str | None = None,
         app_root: Path | None = None,
+        map_runtime_root: Path | None = None,
+        palette_path: Path | None = None,
     ) -> None:
         self.content_root = content_root.resolve()
         self.runtime_path = runtime_path.resolve()
         self.runtime_messages_path = self.runtime_path.with_name("messages.json")
         self.token = token or secrets.token_urlsafe(24)
         self.app_root = (app_root or PROJECT_ROOT / "app").resolve()
+        self.map_runtime_root = (map_runtime_root or self.app_root / "maps").resolve()
+        self.palette_path = (palette_path or self.app_root / "assets.pyxpal").resolve()
         self.source_path = self.content_root / "events" / "events.json"
 
     @property
@@ -114,24 +128,30 @@ class EventEditorApplication:
             and not isinstance(record["face_y"], bool)
         ]
 
-    def load_source(self) -> tuple[dict[str, object], bool]:
+    def load_source(self) -> tuple[object, bool]:
         if self.source_path.is_file():
-            return load_event_source(self.source_path), False
+            data = read_authoring_json(self.source_path, {})
+            return normalize_event_source(data) if isinstance(data, dict) else data, False
         return {"format_version": 1, "events": []}, True
+
+    def load_flags(self) -> object:
+        return read_authoring_json(event_flags_path(self.content_root), [])
+
+    def load_messages(self) -> object:
+        return read_authoring_json(event_messages_path(self.content_root), [])
 
     def sources_with(self, data: object) -> dict[str, dict[str, object]]:
         return {"events": normalize_event_source(data)} if isinstance(data, dict) else {}
 
     def catalogs(
         self,
-        flags: object | None = None,
-        messages: object | None = None,
+        flags: object,
+        messages: object,
     ) -> dict[str, set[str] | dict[str, set[str]]]:
-        catalogs = reference_catalogs(self.content_root, app_root=self.app_root)
-        if flags is not None:
-            catalogs["flag_ids"] = registered_event_flag_ids(flags)
-        if messages is not None:
-            catalogs["message_ids"] = event_message_ids(messages)
+        catalogs = reference_catalogs(
+            self.content_root, app_root=self.app_root,
+            flag_ids=registered_event_flag_ids(flags), message_ids=event_message_ids(messages),
+        )
         maps_root = self.content_root / "maps" / "sources"
         actor_ids: set[str] = set()
         for path in sorted(maps_root.glob("*.json")) if maps_root.is_dir() else ():
@@ -154,18 +174,57 @@ class EventEditorApplication:
         data: object,
         flags: object,
         messages: object,
-        missions: object | None = None,
-        battles: object | None = None,
+        missions: object = UNSET,
+        battles: object = UNSET,
+        *,
+        flag_renames: object = None,
     ) -> list[dict[str, str]]:
-        if not isinstance(data, dict):
-            return [{
-                "severity": "error",
-                "code": "invalid_root",
-                "path": "events",
-                "message": "イベントJSONのルートはobjectである必要があります。",
-            }]
-        missions = load_missions(self.content_root) if missions is None else missions
-        battles = load_event_battles(self.content_root) if battles is None else battles
+        updates, diagnostics = self._plan_flag_updates(flags, flag_renames)
+        try:
+            missions = load_missions(self.content_root) if missions is UNSET else missions
+            battles = load_event_battles(self.content_root) if battles is UNSET else battles
+        except (OSError, ValueError) as error:
+            return [*diagnostics, error_diagnostic("validation_failed", "events", str(error))]
+        return [*diagnostics, *self._validate_documents(data, flags, messages, missions, battles, updates)]
+
+    def _plan_flag_updates(self, flags: object, flag_renames: object) -> tuple[dict[Path, object], list[dict[str, str]]]:
+        if flag_renames is None or flag_renames == {}:
+            return {}, []
+        try:
+            renames = validate_flag_renames(
+                flag_renames, event_flag_ids(self.load_flags()), event_flag_ids(flags),
+            )
+        except VALIDATION_FAILURES as error:
+            return {}, [error_diagnostic("invalid_flag_renames", "flags", str(error))]
+        debug_root = self.app_root / "debug"
+        maps_root = self.content_root / "maps" / "sources"
+        paths = [debug_root / "dungeons.json", debug_root / "playthrough.json", *sorted(maps_root.glob("*.json"))]
+        updates = {}
+        diagnostics = []
+        for path in paths:
+            try:
+                document = read_authoring_json(path, {})
+                if rename_flag_references(document, renames):
+                    updates[path] = document
+            except VALIDATION_FAILURES as error:
+                diagnostics.append(error_diagnostic("flag_reference_update_failed", self._display_path(path), str(error)))
+        return updates, diagnostics
+
+    def _validate_documents(self, data, flags, messages, missions, battles, updates) -> list[dict[str, str]]:
+        try:
+            return self._collect_diagnostics(data, flags, messages, missions, battles, updates)
+        except VALIDATION_FAILURES as error:
+            return [error_diagnostic("validation_failed", "events", str(error))]
+
+    def _collect_diagnostics(
+        self,
+        data: object,
+        flags: object,
+        messages: object,
+        missions: object,
+        battles: object,
+        updates: dict[Path, object],
+    ) -> list[dict[str, str]]:
         catalogs = self.catalogs(flags, messages)
         diagnostics = [
             item.as_dict()
@@ -177,7 +236,7 @@ class EventEditorApplication:
                     character_keys=catalogs["character_keys"],
                 ),
                 *validate_event_sources(
-                    self.sources_with(data),
+                    self.sources_with(data) if isinstance(data, dict) else {"events": data},
                     battles=battles,
                     **{
                         key: value
@@ -187,11 +246,13 @@ class EventEditorApplication:
                 ),
             )
         ]
+        if battles is None:
+            diagnostics.append(error_diagnostic("invalid_battles", "battles", "イベントバトルは配列で指定してください。"))
         debug_path = self.app_root / "debug" / "dungeons.json"
         registered = event_battle_ids(battles)
         dungeons = []
         if debug_path.is_file():
-            debug_data = json.loads(debug_path.read_text(encoding="utf-8"))
+            debug_data = updates[debug_path] if debug_path in updates else json.loads(debug_path.read_text(encoding="utf-8"))
             dungeons = debug_data.get("dungeons", [])
             for dungeon in dungeons:
                 for step in dungeon.get("steps", []):
@@ -208,22 +269,22 @@ class EventEditorApplication:
                                 "message": f"簡易ダンジョンのワープが未登録のフラグを参照しています: {flag_id}"})
         playthrough_path = debug_path.with_name("playthrough.json")
         if playthrough_path.is_file():
+            playthrough = updates[playthrough_path] if playthrough_path in updates else json.loads(playthrough_path.read_text(encoding="utf-8"))
             diagnostics.extend(item.as_dict() for item in validate_playthrough_sources(
-                read_playthrough_source(playthrough_path), dungeons,
+                normalize_playthrough_source(playthrough), dungeons,
                 catalogs=catalogs, battle_ids=registered,
             ) if item.severity == "error")
         return diagnostics
 
     def document_payload(self) -> dict[str, object]:
         data, is_new = self.load_source()
-        flags = load_event_flags(self.content_root)
-        messages = load_event_messages(self.content_root)
+        flags = self.load_flags()
+        messages = self.load_messages()
         catalogs = self.catalogs(flags, messages)
-        sources = self.sources_with(data)
+        events = data.get("events") if isinstance(data, dict) else None
         event_ids = sorted(
             event["id"]
-            for source in sources.values()
-            for event in source.get("events", [])
+            for event in (events if isinstance(events, list) else [])
             if isinstance(event, dict) and isinstance(event.get("id"), str)
         )
         return {
@@ -263,43 +324,82 @@ class EventEditorApplication:
         data: object,
         flags: object,
         messages: object,
-        missions: object | None = None,
-        battles: object | None = None,
+        missions: object = UNSET,
+        battles: object = UNSET,
+        *,
+        flag_renames: object = None,
     ) -> dict[str, object]:
-        missions = load_missions(self.content_root) if missions is None else missions
-        battles = load_event_battles(self.content_root) if battles is None else battles
-        diagnostics = self.validate(data, flags, messages, missions, battles)
-        if (
-            any(item["severity"] == "error" for item in diagnostics)
-            or not isinstance(data, dict)
-        ):
-            return {"saved": False, "diagnostics": diagnostics}
-        sources = self.sources_with(data)
+        missions = load_missions(self.content_root) if missions is UNSET else missions
+        battles = load_event_battles(self.content_root) if battles is UNSET else battles
+        updates, diagnostics = self._plan_flag_updates(flags, flag_renames)
+        data = normalize_event_source(data) if isinstance(data, dict) else data
+        save_event_source(self.source_path, data)
+        save_event_flags(event_flags_path(self.content_root), flags)
+        save_event_messages(event_messages_path(self.content_root), messages)
+        save_missions(self.content_root / "events" / "missions.json", missions)
+        save_event_battles(self.content_root / "events" / "battles.json", battles)
+
+        for path, document in updates.items():
+            try:
+                save_event_source(path, document)
+            except OSError as error:
+                diagnostics.append(error_diagnostic("flag_reference_update_failed", self._display_path(path), str(error)))
+                continue
+            if path.parent == self.content_root / "maps" / "sources":
+                try:
+                    self._generate_map(path, document)
+                except VALIDATION_FAILURES as error:
+                    diagnostics.append(error_diagnostic("generation_failed", self._display_path(path), str(error)))
+
+        diagnostics.extend(self._validate_documents(data, flags, messages, missions, battles, {}))
+        result = {"saved": True, "generated": False, "diagnostics": diagnostics}
+        if any(item["severity"] == "error" for item in diagnostics):
+            return result
+        try:
+            source_sha256 = self._generate_events(data, flags, messages, missions, battles)
+        except VALIDATION_FAILURES as error:
+            diagnostics.append(error_diagnostic("generation_failed", "events", str(error)))
+            return result
+        return {**result, "generated": True, "source_sha256": source_sha256}
+
+    def _generate_map(self, path: Path, document: dict) -> None:
+        tileset = load_tileset(path.parent.parent / "tilesets" / f"{document['tileset_id']}.json")
+        image = resolve_source_image(self.content_root, tileset["source_image_id"])
+        compiled = compile_map(document, tileset, image, self.palette_path)
+        save_compiled_map(self.map_runtime_root / path.name, compiled)
+
+    def _generate_events(self, data, flags, messages, missions, battles) -> str:
         catalogs = self.catalogs(flags, messages)
         compiled_flags = compile_event_flags(flags)
         catalogs["flag_ids"] = set(compiled_flags)
         compiled = compile_event_sources(
-            sources,
+            {"events": data},
             missions=missions,
             battles=battles,
             **{key: value for key, value in catalogs.items() if key != "actor_ids"},
         )
         compiled_messages = compile_event_messages(
-            messages,
+            [*messages, *mission_message_records(missions)],
             character_keys=catalogs["character_keys"],
         )
-        save_missions(self.content_root / "events" / "missions.json", missions)
-        save_event_battles(self.content_root / "events" / "battles.json", battles)
-        save_event_source(self.source_path, sources["events"])
-        save_event_flags(event_flags_path(self.content_root), flags)
-        save_event_messages(event_messages_path(self.content_root), messages)
         save_compiled_events(self.runtime_path, compiled)
         save_event_messages(self.runtime_messages_path, compiled_messages)
-        return {
-            "saved": True,
-            "diagnostics": diagnostics,
-            "source_sha256": compiled["source_sha256"],
-        }
+        return compiled["source_sha256"]
+
+    def editor_response(self, path: str, payload: object) -> dict[str, object]:
+        if not isinstance(payload, dict) or "data" not in payload:
+            raise ValueError("保存・検証する編集データを指定してください。")
+        data = payload["data"]
+        flags = payload["flags"] if "flags" in payload else self.load_flags()
+        messages = payload["messages"] if "messages" in payload else self.load_messages()
+        missions = payload.get("missions", UNSET)
+        battles = payload.get("battles", UNSET)
+        flag_renames = payload.get("flag_renames")
+        if path == "/api/save":
+            return self.save(data, flags, messages, missions, battles, flag_renames=flag_renames)
+        return {"saved": False, "diagnostics": self.validate(
+            data, flags, messages, missions, battles, flag_renames=flag_renames,
+        )}
 
     @staticmethod
     def _display_path(path: Path) -> str:
@@ -411,37 +511,8 @@ def make_handler(application: EventEditorApplication) -> type[BaseHTTPRequestHan
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self._error(HTTPStatus.BAD_REQUEST, "JSONを読み込めません。")
                 return
-            missions = payload.get("missions") if isinstance(payload, dict) else None
-            battles = payload.get("battles") if isinstance(payload, dict) else None
-            data = payload.get("data") if isinstance(payload, dict) else None
-            flags = payload.get("flags") if isinstance(payload, dict) else None
-            messages = (
-                payload.get("messages") if isinstance(payload, dict) else None
-            )
-            if flags is None:
-                try:
-                    flags = load_event_flags(application.content_root)
-                except (OSError, ValueError) as error:
-                    self._error(HTTPStatus.BAD_REQUEST, str(error))
-                    return
-            if messages is None:
-                try:
-                    messages = load_event_messages(application.content_root)
-                except (OSError, ValueError) as error:
-                    self._error(HTTPStatus.BAD_REQUEST, str(error))
-                    return
             try:
-                response = (
-                    application.save(data, flags, messages, missions, battles)
-                    if parsed.path == "/api/save"
-                    else {
-                        "saved": False,
-                        "diagnostics": application.validate(
-                            data, flags, messages, missions, battles
-                        ),
-                    }
-                )
-                self._send_json(response)
+                self._send_json(application.editor_response(parsed.path, payload))
             except (OSError, ValueError) as error:
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(error))
 

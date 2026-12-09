@@ -53,6 +53,8 @@ def reference_catalogs(
     content_root: Path,
     *,
     app_root: Path,
+    flag_ids: set[str] | None = None,
+    message_ids: set[str] | None = None,
 ) -> dict[str, set[str] | dict[str, set[str]]]:
     """Return every stable ID list shared by validation and authoring tools."""
 
@@ -86,11 +88,10 @@ def reference_catalogs(
         "monster_keys": _record_keys(
             content_root / "data" / "monsters.json", "name_en"
         ),
-        "flag_ids": registered_event_flag_ids(load_event_flags(content_root)),
+        "flag_ids": flag_ids if flag_ids is not None else registered_event_flag_ids(load_event_flags(content_root)),
         "message_ids": (
-            _record_keys(message_path, "message_id")
-            if message_path.is_file()
-            else set()
+            message_ids if message_ids is not None else
+            (_record_keys(message_path, "message_id") if message_path.is_file() else set())
         ),
         "bgm_ids": {
             path.relative_to(audio_dir).with_suffix("").as_posix()

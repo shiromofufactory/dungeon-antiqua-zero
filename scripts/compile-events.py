@@ -20,7 +20,7 @@ from event_pipeline import (
     compile_event_messages,
     event_source_paths,
     load_missions,
-    validate_missions,
+    mission_message_records,
     load_event_flags,
     load_event_source,
     load_event_messages,
@@ -62,7 +62,7 @@ def main() -> int:
             **catalogs,
         )
         compiled_messages = compile_event_messages(
-            messages,
+            [*messages, *mission_message_records(missions)],
             character_keys=catalogs["character_keys"],
         )
         save_compiled_events(args.output.resolve(), compiled)

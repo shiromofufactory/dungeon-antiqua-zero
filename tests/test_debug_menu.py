@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
@@ -539,7 +539,10 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.alert.start.assert_called_once_with()
         self.assertIs(self.screen.phase, DebugMenuPhase.ENCOUNTER)
 
-    def test_item_warehouse_acquires_one_without_consuming_its_catalog(self) -> None:
+    @patch("ui.debug_menu.play_se")
+    def test_item_warehouse_acquires_one_without_consuming_its_catalog(
+        self, play_se: Mock,
+    ) -> None:
         item = self.inventory.catalog_items[0]
         self.screen.main_cursor.select_key("items")
 
@@ -547,6 +550,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
 
         self.assertIs(self.screen.phase, DebugMenuPhase.ITEMS)
         self.assertIs(self.screen.item_pane, DebugItemPane.WAREHOUSE)
+        play_se.assert_not_called()
         self.assertEqual(self.screen.item_cursor.selected_key, item.key)
         self.assertEqual(
             len(self.screen.item_cursor.targets),
@@ -576,6 +580,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.screen.update(self.confirm())
 
         self.assertEqual(self.inventory.quantity(item), 1)
+        play_se.assert_called_once_with("equip_complete")
         self.assertEqual(self.inventory.catalog_items[0], item)
         self.assertIn(item, self.inventory.items)
         self.assertEqual(self.screen.item_cursor.selected_key, item.key)
@@ -588,7 +593,10 @@ class DebugMenuOverlayTest(unittest.TestCase):
         )
         self.alert.start.assert_not_called()
 
-    def test_item_inventory_column_is_read_only_and_can_return_to_main(self) -> None:
+    @patch("ui.debug_menu.play_se")
+    def test_item_inventory_column_is_read_only_and_can_return_to_main(
+        self, play_se: Mock,
+    ) -> None:
         item = self.inventory.catalog_items[0]
         self.inventory.add(item)
         self.screen.main_cursor.select_key("items")
@@ -606,12 +614,16 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.screen.update(self.confirm())
         self.assertEqual(self.inventory.quantity(item), 1)
         self.alert.start.assert_called_once_with()
+        play_se.assert_not_called()
 
         self.screen.update(self.cancel())
         self.assertIs(self.screen.phase, DebugMenuPhase.MAIN)
         self.assertEqual(self.screen.main_cursor.selected_key, "items")
 
-    def test_item_warehouse_scrolls_and_rejects_the_shared_stack_limit(self) -> None:
+    @patch("ui.debug_menu.play_se")
+    def test_item_warehouse_scrolls_and_rejects_the_shared_stack_limit(
+        self, play_se: Mock,
+    ) -> None:
         first_item = self.inventory.catalog_items[0]
         for _index in range(self.inventory.stack_limit(first_item)):
             self.assertTrue(self.inventory.add(first_item))
@@ -625,6 +637,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             self.inventory.stack_limit(first_item),
         )
         self.alert.start.assert_called_once_with()
+        play_se.assert_not_called()
 
         for _index in range(13):
             self.screen.update(

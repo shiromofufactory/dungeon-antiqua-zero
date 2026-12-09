@@ -4,7 +4,7 @@ const byId = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 let token = new URL(location.href).searchParams.get("token") || "";
 let history, catalogs, battlesById, saving = false, navigationUrl = null, pendingEdit = false;
-let validationRevision = 0, validationTimer;
+let validationRevision = 0, validationTimer, issueCount = 0;
 let listDrag = null;
 const state = () => history.value;
 const dungeon = () => state().data.dungeons.find((entry) => entry.id === state().dungeonId);
@@ -122,15 +122,20 @@ function renderDropZone(index) {
   return `<div class="list-drop-zone" data-drop-index="${index}"></div>`;
 }
 
-function render(rebuild = true) {
-  if (!history) return;
+function updateSaveStatus() {
   const dirty = history.dirty || pendingEdit;
   const saveState = byId("save-state");
-  saveState.textContent = saving ? "保存中…" : dirty ? "未保存" : "保存済み";
-  saveState.className = saving ? "pill" : dirty ? "pill dirty" : "pill saved";
+  const status = dirty ? "未保存" : "保存済み";
+  saveState.textContent = saving ? "保存中…" : issueCount ? `${status}（エラーあり）` : status;
+  saveState.className = saving ? "pill" : issueCount ? "pill error" : dirty ? "pill dirty" : "pill saved";
+  byId("save").disabled = !dirty || saving;
+}
+
+function render(rebuild = true) {
+  if (!history) return;
+  updateSaveStatus();
   byId("undo").disabled = !history.past.length || saving;
   byId("redo").disabled = !history.future.length || saving;
-  byId("save").disabled = !dirty || saving;
   byId("add-dungeon").disabled = saving;
   const d = dungeon();
   const ranges = d ? stepRanges(d) : [];
@@ -181,7 +186,9 @@ function render(rebuild = true) {
 }
 
 function showIssues(issues) {
-  byId("issue-count").textContent = String(issues.length);
+  issueCount = issues.length;
+  if (history) updateSaveStatus();
+  byId("issue-count").textContent = String(issueCount);
   byId("issues").replaceChildren(...issues.map((issue) => {
     const item = document.createElement("div");
     item.className = "issue error";
@@ -205,10 +212,12 @@ function changed(edit, rebuild = true) {
 async function save() {
   if (!history || saving) return false;
   const submitted = clone(state().data);
+  const revision = ++validationRevision;
+  clearTimeout(validationTimer);
   saving = true; render();
   try {
     const result = await api("save", submitted);
-    showIssues(result.diagnostics);
+    if (revision === validationRevision) showIssues(result.diagnostics);
     if (result.saved) history.markSaved(submitted);
     return result.saved;
   } catch (error) { showIssues([{message:error.message}]); return false; }
@@ -378,6 +387,6 @@ async function initialize() {
     history = new History(payload.data);
     showIssues(payload.diagnostics);
     render();
-  } catch (error) { byId("save-state").textContent = "読み込み失敗"; showIssues([{message:error.message}]); }
+  } catch (error) { showIssues([{message:error.message}]); byId("save-state").textContent = "読み込み失敗"; }
 }
 void initialize();

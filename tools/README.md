@@ -259,8 +259,8 @@ npm run tools:map-editor -- --map field_01 --tileset dungeon --profile dungeon
 「ミッション」タブでは条件と多言語本文を編集し、一覧のドラッグでゲーム内の表示順を変更できる。
 
 保存時に `content/events/events.json`、`content/events/flags.json`、
-`content/events/messages.json`、`content/events/missions.json`、`content/events/battles.json` を検証し、成功した
-場合だけ原子的に保存して、Git管理外の `app/events/events.json` と
+`content/events/messages.json`、`content/events/missions.json`、`content/events/battles.json` に編集内容を書き出す。
+検証エラーは問題一覧に表示する。検証エラーが0件の場合に Git管理外の `app/events/events.json` と
 `app/events/messages.json` を再生成する。キャラクター、アイテム、イベントメッセージ、BGM、
 SE、宣言済みグローバルフラグは一覧から選択できる。JSONを手編集する場合も
 `python3 -B scripts/validate-events.py` と `npm run events-build` が同じ検証処理を使用する。

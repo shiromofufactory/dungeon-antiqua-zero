@@ -37,7 +37,7 @@ from .messages import (
     validate_event_messages,
 )
 
-from .missions import load_missions, save_missions, validate_missions
+from .missions import load_missions, mission_message_records, save_missions, validate_missions
 
 __all__ = (
     "load_event_battles",
@@ -45,6 +45,7 @@ __all__ = (
     "validate_event_battles",
     "event_battle_ids",
     "load_missions",
+    "mission_message_records",
     "save_missions",
     "validate_missions",
     "EVENT_RUNTIME_FORMAT_VERSION",

@@ -17,7 +17,7 @@ const names = [
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
-  'currentMenuEntry', 'menuTargets', 'menuConditions', 'renderMenuEditor', 'renderEventEditor',
+  'currentMenuEntry', 'menuTargets', 'topLevelConditions', 'renderTopLevelConditions', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -358,7 +358,7 @@ test('simple field adds and removes top-level conditions under an implicit all',
   state.flags.push({flag_id: 'story.closed'});
   state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
   const click = (action, index) => handlers.get('click')({
-    target: {closest: () => ({dataset: {action, index}})},
+    target: {closest: () => ({dataset: {action, commandPath: 'menu', index}})},
   });
   const changeCondition = (index, condField, value) => handlers.get('change')({
     target: {dataset: {condCommand: 'menu', condPath: `condition/conditions/${index}`, condField}, value},
@@ -367,8 +367,8 @@ test('simple field adds and removes top-level conditions under an implicit all',
 
   context.renderMenuEditor();
   assert.match(editorNode.innerHTML, /常に表示します/);
-  click('add-menu-condition');
-  click('add-menu-condition');
+  click('add-top-level-condition');
+  click('add-top-level-condition');
   changeCondition(0, 'flag_id', 'story.done');
   changeCondition(1, 'flag_id', 'story.closed');
   changeCondition(1, 'type', 'flag_not_set');
@@ -384,9 +384,9 @@ test('simple field adds and removes top-level conditions under an implicit all',
   assert.match(editorNode.innerHTML, /data-cond-path="condition\/conditions\/1"/);
   assert.doesNotMatch(editorNode.innerHTML, /data-cond-path="condition"|子条件を追加/);
 
-  click('delete-menu-condition', '0');
+  click('delete-top-level-condition', '0');
   assert.deepEqual(savedCondition(), {type: 'all', conditions: [both.conditions[1]]});
-  click('delete-menu-condition', '0');
+  click('delete-top-level-condition', '0');
   assert.equal(savedCondition(), undefined);
   context.undo();
   context.undo();
@@ -404,7 +404,7 @@ test('simple field keeps a legacy any group together when another condition is a
   state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run', condition: existing});
   context.renderMenuEditor();
   assert.match(editorNode.innerHTML, /value="any" selected/);
-  handlers.get('click')({target: {closest: () => ({dataset: {action: 'add-menu-condition'}})}});
+  handlers.get('click')({target: {closest: () => ({dataset: {action: 'add-top-level-condition', commandPath: 'menu'}})}});
   assert.deepEqual(JSON.parse(context.requestBody()).data.menu[0].condition, {
     type: 'all', conditions: [existing, {type: 'flag_set', flag_id: 'story.done'}],
   });

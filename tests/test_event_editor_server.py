@@ -5,12 +5,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PIL import Image
 
 from app.event_flags import FIORA_AWAKENED, RESERVED_EVENT_FLAGS
+from scripts.map_pipeline import initial_map_source, initial_worldmap_tileset, save_map_source, save_tileset
 from tools.event_editor.server import EventEditorApplication, create_server
 
 
@@ -31,7 +33,8 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(json.loads(runtime_before)["events"]["sample.exit"]["commands"], [command])
         command["arrival_id"] = "gate"
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_arrival"})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -44,7 +47,8 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(self.get_json("/api/document?token=test-token")["data"], data)
         command["frames"] = 6
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_field"})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -60,7 +64,8 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(self.get_json("/api/document?token=test-token")["data"], data)
         branch["condition"]["flag_id"] = "story.done"
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_field"})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -71,7 +76,7 @@ class EventEditorServerTest(unittest.TestCase):
         runtime_before = self.application.runtime_path.read_bytes()
         self.assertEqual(json.loads(runtime_before)["events"]["sample.stop"]["commands"], [command])
         command["frames"] = 6
-        self.assertFalse(self.post_json("/api/save", data)["saved"])
+        self.assertFalse(self.post_json("/api/save", data)["generated"])
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
     def test_screen_effects_save_and_invalid_values_preserve_generated_runtime(self) -> None:
@@ -83,7 +88,8 @@ class EventEditorServerTest(unittest.TestCase):
         commands[0]["percent"] = 30
         commands[1]["frames"] = 7
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"invalid_brightness_percent", "invalid_shake_screen_frames"})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -98,7 +104,8 @@ class EventEditorServerTest(unittest.TestCase):
         runtime_before = self.application.runtime_path.read_bytes()
         command["show_message"] = "on"
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("invalid_show_message", {item["code"] for item in result["diagnostics"]})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -138,7 +145,8 @@ class EventEditorServerTest(unittest.TestCase):
             with self.subTest(changes=changes):
                 event["commands"] = [{**command, **changes}]
                 result = self.post_json("/api/save", data)
-                self.assertFalse(result["saved"])
+                self.assertTrue(result["saved"])
+                self.assertFalse(result["generated"])
                 self.assertEqual({issue["code"] for issue in result["diagnostics"]}, {code})
                 self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -152,7 +160,8 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(json.loads(runtime_before)["events"]["sample.pause"]["commands"], [command])
         command["frames"] = 7
         result = self.post_json("/api/save", data)
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("invalid_wait_frames", {item["code"] for item in result["diagnostics"]})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
 
@@ -228,12 +237,13 @@ class EventEditorServerTest(unittest.TestCase):
         for target in ("sample.deleted", "sample.opening", "lost"):
             with self.subTest(target=target):
                 result = self.post_json("/api/save", data, battles=[{**battle, "defeat_event_id": target}])
-                self.assertFalse(result["saved"])
+                self.assertTrue(result["saved"])
+                self.assertFalse(result["generated"])
                 self.assertEqual(result["diagnostics"][0]["path"], "battles[0].defeat_event_id")
                 self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
         self.assertFalse(self.post_json(
             "/api/save", {**data, "events": data["events"][1:]}, battles=[battle],
-        )["saved"])
+        )["generated"])
 
         del battle["defeat_event_id"]
         self.assertTrue(self.post_json("/api/save", data, battles=[battle])["saved"])
@@ -335,6 +345,7 @@ class EventEditorServerTest(unittest.TestCase):
         namespace: str | None = None,
         missions: object | None = None,
         battles: object | None = None,
+        flag_renames: object | None = None,
     ) -> dict:
         payload = {"data": data}
         if flags is not None:
@@ -345,6 +356,8 @@ class EventEditorServerTest(unittest.TestCase):
             payload["missions"] = missions
         if battles is not None:
             payload["battles"] = battles
+        if flag_renames is not None:
+            payload["flag_renames"] = flag_renames
         if namespace is not None:
             payload["namespace"] = namespace
         request = Request(
@@ -359,33 +372,108 @@ class EventEditorServerTest(unittest.TestCase):
         with urlopen(request, timeout=2) as response:
             return json.loads(response.read())
 
-    def test_mission_http_save_includes_conditions_and_message_reference(self) -> None:
+    def test_mission_http_save_includes_inline_message(self) -> None:
         payload = self.get_json("/api/document?token=test-token")
-        missions = [{"id": "hello", "message_id": "sample.hello"}]
+        missions = [{"id": "hello", "message": {"text_ja": ["こんにちは"], "text_en": [], "text_zhcn": []}}]
         result = self.post_json("/api/save", payload["data"], flags=payload["flags"], messages=payload["messages"], missions=missions)
         self.assertTrue(result["saved"])
         self.assertEqual(self.get_json("/api/document?token=test-token")["missions"], missions)
 
-    def test_saves_missions_and_rejects_referenced_flag_or_message_deletion(self) -> None:
+    def test_flag_rename_updates_playthrough_dungeon_and_map_sources_on_save(self) -> None:
+        old_id, new_id = "story.done", "story.renamed"
+        renames = {old_id: new_id}
+        flags = [{"flag_id": new_id, "note": old_id}]
+        debug_root = self.application.app_root / "debug"
+        debug_root.mkdir()
+        playthrough_path = debug_root / "playthrough.json"
+        playthrough = {
+            "format_version": 1,
+            "menu": [{"id": "test", "type": "simple_event", "target_id": "sample.check",
+                      "condition": {"type": "flag_set", "flag_id": old_id}}],
+            "events": [{"id": "sample.check", "name": old_id,
+                        "commands": [{"command": "set_flag", "flag_id": old_id}]}],
+        }
+        playthrough_path.write_text(json.dumps(playthrough), encoding="utf-8")
+        dungeon_path = debug_root / "dungeons.json"
+        dungeon_path.write_text(json.dumps({
+            "dungeons": [{"id": "trial", "steps": [{"id": "warp", "type": "warp", "flag_id": old_id}]}],
+        }), encoding="utf-8")
+        maps_root = self.content_root / "maps"
+        image = self.content_root / "images" / "mapchips" / "worldmap.png"
+        image.parent.mkdir()
+        Image.new("RGBA", (64, 96), (0, 0, 0, 255)).save(image)
+        self.application.palette_path.write_text("000000\nFF0080\n", encoding="utf-8")
+        tileset = initial_worldmap_tileset()
+        tileset["objects"] = [{"id": "rock", "size": [1, 1], "default_draw_group": "object",
+                               "cells": [{"offset": [0, 0], "collision": "blocked", "tile": [0, 0]}]}]
+        save_tileset(maps_root / "tilesets" / "worldmap.json", tileset)
+        map_source = initial_map_source("test_world", tileset, "world", 16, 15)
+        map_source["objects"] = [{"id": "rock_1", "definition_id": "rock", "origin": [2, 2], "order": 0,
+                                  "visibility_condition": {"flag_id": old_id, "value": False}}]
+        map_path = maps_root / "sources" / "test_world.json"
+        save_map_source(map_path, map_source)
+
+        data = {"format_version": 1, "events": [
+            {"id": "sample.check", "commands": [{"command": "clear_flag", "flag_id": new_id}]},
+        ]}
+        sources = [playthrough_path, dungeon_path, map_path]
+        before = [path.read_bytes() for path in sources]
+        result = self.post_json("/api/validate", data, flags=flags, flag_renames=renames)
+        self.assertEqual(result["diagnostics"], [])
+        self.assertEqual([path.read_bytes() for path in sources], before)
+        invalid = self.post_json("/api/save", data, flags=[{"flag_id": old_id}], flag_renames={"missing": old_id})
+        self.assertTrue(invalid["saved"])
+        self.assertFalse(invalid["generated"])
+        self.assertIn("invalid_flag_renames", {item["code"] for item in invalid["diagnostics"]})
+        self.assertEqual([path.read_bytes() for path in sources], before)
+
+        result = self.post_json("/api/save", data, flags=flags, flag_renames=renames)
+        self.assertTrue(result["saved"], result["diagnostics"])
+        self.assertEqual(self.get_json("/api/document?token=test-token")["diagnostics"], [])
+        saved_playthrough = json.loads(playthrough_path.read_bytes())
+        self.assertEqual(saved_playthrough["menu"][0]["condition"]["flag_id"], new_id)
+        self.assertEqual(saved_playthrough["events"][0]["commands"][0]["flag_id"], new_id)
+        self.assertEqual(saved_playthrough["events"][0]["name"], old_id)
+        self.assertEqual(json.loads(dungeon_path.read_bytes())["dungeons"][0]["steps"][0]["flag_id"], new_id)
+        self.assertEqual(json.loads(map_path.read_bytes())["objects"][0]["visibility_condition"]["flag_id"], new_id)
+        runtime_map = self.application.map_runtime_root / "test_world.json"
+        self.assertEqual(json.loads(runtime_map.read_bytes())["object_conditions"]["rock_1"]["flag_id"], new_id)
+
+    def test_saves_missions_with_validation_errors_without_generating(self) -> None:
         from scripts.event_pipeline import load_event_sources
         from app.resources.events import EventCatalog
 
         payload = self.application.document_payload()
-        missions = [{"id": "find_elder", "note": "制作メモ", "condition": {"type": "not", "condition": {"type": "flag_set", "flag_id": "story.done"}}, "message_id": "sample.hello"}]
+        message = {"text_ja": ["長老を訪ねる", "", "里の北西"], "text_en": ["Visit the elder"], "text_zhcn": ["拜访长老"]}
+        missions = [{
+            "id": "find_elder",
+            "condition": {"type": "not", "condition": {"type": "flag_set", "flag_id": "story.done"}},
+            "message": message,
+        }]
         result = self.application.save(payload["data"], payload["flags"], payload["messages"], missions)
         self.assertTrue(result["saved"])
-        self.assertEqual(self.application.document_payload()["missions"], missions)
+        saved = self.application.document_payload()
+        self.assertEqual(saved["missions"], missions)
+        self.assertEqual(saved["messages"], payload["messages"])
         self.assertNotIn("missions", load_event_sources(self.content_root))
         runtime_before = self.application.runtime_path.read_bytes()
         catalog = EventCatalog.from_json(self.application.runtime_path)
-        self.assertEqual(catalog.missions[0].id, "find_elder")
-        for flags, messages in (([], payload["messages"]), (payload["flags"], [])):
-            result = self.application.save(payload["data"], flags, messages, missions)
-            self.assertFalse(result["saved"])
+        self.assertEqual(catalog.missions[0].message_id, "mission.find_elder")
+        runtime_messages_before = self.application.runtime_messages_path.read_bytes()
+        self.assertIn({"message_id": catalog.missions[0].message_id, **message}, json.loads(runtime_messages_before))
+        for flags, definitions in (([], missions), (payload["flags"], [{"id": "find_elder"}])):
+            result = self.application.save(payload["data"], flags, payload["messages"], definitions)
+            self.assertTrue(result["saved"])
+            self.assertFalse(result["generated"])
             self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
-        # Old clients omitting missions retain the existing ordered definitions.
+            self.assertEqual(self.application.runtime_messages_path.read_bytes(), runtime_messages_before)
+        # Requests that omit missions retain the last saved draft.
         self.assertTrue(self.application.save(payload["data"], payload["flags"], payload["messages"])["saved"])
-        self.assertEqual(self.application.document_payload()["missions"], missions)
+        self.assertEqual(self.application.document_payload()["missions"], [{"id": "find_elder"}])
+        self.assertTrue(self.application.save(payload["data"], payload["flags"], payload["messages"], [])["saved"])
+        self.assertEqual(
+            json.loads(self.application.runtime_messages_path.read_bytes()), payload["messages"],
+        )
 
     def test_serves_new_structured_document_and_requires_token(self) -> None:
         payload = self.get_json("/api/document?token=test-token")
@@ -541,7 +629,7 @@ class EventEditorServerTest(unittest.TestCase):
             sorted({"quest.alvan_joined", *RESERVED_EVENT_FLAGS}),
         )
 
-    def test_reserved_flag_is_referenceable_but_cannot_be_saved_as_editable(self) -> None:
+    def test_reserved_flag_declaration_is_saved_with_a_diagnostic(self) -> None:
         data = {
             "format_version": 1,
             "events": [{
@@ -556,10 +644,11 @@ class EventEditorServerTest(unittest.TestCase):
 
         result = self.post_json("/api/save", data, flags=[{"flag_id": FIORA_AWAKENED}])
 
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("reserved_flag_id", {item["code"] for item in result["diagnostics"]})
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
-        self.assertEqual(json.loads(flags_path.read_text(encoding="utf-8")), [])
+        self.assertEqual(json.loads(flags_path.read_text(encoding="utf-8")), [{"flag_id": FIORA_AWAKENED}])
 
     def test_saves_new_message_and_its_event_reference_together(self) -> None:
         messages = [
@@ -669,7 +758,7 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.application.source_path.parent.glob("*.json")),
                          ["battles.json", "events.json", "flags.json", "messages.json", "missions.json"])
 
-    def test_does_not_write_invalid_reference(self) -> None:
+    def test_saves_invalid_reference_on_first_save_and_reloads_it(self) -> None:
         data = {
             "format_version": 1,
             "events": [
@@ -684,12 +773,44 @@ class EventEditorServerTest(unittest.TestCase):
 
         result = self.post_json("/api/save", data)
 
-        self.assertFalse(result["saved"])
-        self.assertFalse(self.application.source_path.exists())
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertEqual(self.get_json("/api/document?token=test-token")["data"], data)
+        self.assertFalse(self.application.runtime_path.exists())
         self.assertIn(
             "unknown_character",
             {item["code"] for item in result["diagnostics"]},
         )
+
+    def test_invalid_source_and_catalog_shapes_round_trip_until_fixed(self) -> None:
+        fields = {"flags": {}, "messages": {}, "missions": {}, "battles": {}}
+        result = self.post_json("/api/save", [], **fields)
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertEqual({issue["code"] for issue in result["diagnostics"]}, {
+            "invalid_root", "invalid_flags", "invalid_messages", "invalid_missions", "invalid_battles",
+        })
+        reopened = self.get_json("/api/document?token=test-token")
+        self.assertEqual(reopened["data"], [])
+        self.assertEqual({field: reopened[field] for field in fields}, fields)
+        self.assertEqual(reopened["diagnostics"], result["diagnostics"])
+
+        data = {"format_version": 1, "events": [{"id": "sample.fixed", "commands": [{"command": "end_event"}]}]}
+        result = self.post_json("/api/save", data, **dict.fromkeys(fields, []))
+        self.assertTrue(result["generated"])
+        self.assertEqual(result["diagnostics"], [])
+        self.assertIn("sample.fixed", json.loads(self.application.runtime_path.read_bytes())["events"])
+
+    def test_generation_failure_reports_saved_source_and_allows_retry(self) -> None:
+        data = {"format_version": 1, "events": [{"id": "sample.retry", "commands": [{"command": "end_event"}]}]}
+        with patch("tools.event_editor.server.compile_event_sources", side_effect=ValueError("生成失敗")):
+            result = self.post_json("/api/save", data)
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertEqual(result["diagnostics"][0]["code"], "generation_failed")
+        self.assertEqual(self.get_json("/api/document?token=test-token")["data"], data)
+        self.assertFalse(self.application.runtime_path.exists())
+        self.assertTrue(self.post_json("/api/save", data)["generated"])
 
 
 if __name__ == "__main__":

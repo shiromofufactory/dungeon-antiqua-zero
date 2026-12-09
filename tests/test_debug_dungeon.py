@@ -1065,7 +1065,7 @@ class DebugDungeonGameTest(unittest.TestCase):
 
 
 class DebugDungeonEditorTest(unittest.TestCase):
-    def test_save_validates_references_and_keeps_previous_file_on_error(self):
+    def test_save_persists_dungeon_drafts_and_reports_reference_errors(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             data_root = root / "content" / "data"
@@ -1090,17 +1090,20 @@ class DebugDungeonEditorTest(unittest.TestCase):
             warp = warp_source()
             self.assertTrue(app.save(warp)["saved"])
             self.assertEqual(app.document_payload()["data"], warp)
-            before = app.source_path.read_bytes()
             warp["dungeons"][0]["steps"].pop()
-            self.assertFalse(app.save(warp)["saved"])
-            self.assertEqual(app.source_path.read_bytes(), before)
+            result = app.save(warp)
+            self.assertTrue(result["saved"])
+            self.assertTrue(result["diagnostics"])
+            self.assertEqual(app.document_payload()["data"], warp)
             flagged["dungeons"][0]["steps"][2]["flag_id"] = "missing.flag"
-            self.assertFalse(app.save(flagged)["saved"])
-            self.assertEqual(app.source_path.read_bytes(), before)
+            result = app.save(flagged)
+            self.assertTrue(result["saved"])
+            self.assertTrue(result["diagnostics"])
+            self.assertEqual(app.document_payload()["data"], flagged)
             bad = source()
             bad["dungeons"][0]["steps"][2]["battle_id"] = "unknown"
             result = app.save(bad)
-            self.assertFalse(result["saved"])
+            self.assertTrue(result["saved"])
             self.assertTrue(result["diagnostics"])
-            self.assertEqual(app.source_path.read_bytes(), before)
+            self.assertEqual(app.document_payload()["data"], bad)
             self.assertFalse(list(app.source_path.parent.glob("*.tmp")))

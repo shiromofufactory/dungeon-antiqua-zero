@@ -102,7 +102,7 @@ class EventBattleTest(unittest.TestCase):
         issues = validate_event_sources(source, battles=battles, monster_keys={"SLIME"}, shop_keys={"store"})
         self.assertEqual([issue.code for issue in issues], ["transition_during_defeat"] * 2)
 
-    def test_trial_reference_prevents_deleting_a_used_registration(self):
+    def test_trial_reference_flags_a_draft_deletion_without_generation(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             data = root / "content" / "data"
@@ -120,5 +120,7 @@ class EventBattleTest(unittest.TestCase):
             app = EventEditorApplication(root / "content", root / "app" / "events" / "events.json", app_root=root / "app")
             issues = app.validate({"format_version":1,"events":[]}, [], [], [], [])
             self.assertIn("referenced_debug_battle", {issue["code"] for issue in issues})
-            self.assertFalse(app.save({"format_version":1,"events":[]}, [], [], [], [])["saved"])
-            self.assertFalse(app.source_path.exists())
+            result = app.save({"format_version":1,"events":[]}, [], [], [], [])
+            self.assertTrue(result["saved"])
+            self.assertFalse(result["generated"])
+            self.assertTrue(app.source_path.exists())

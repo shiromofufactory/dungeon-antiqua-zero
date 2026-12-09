@@ -58,6 +58,7 @@ let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
   flags: [],
+  flagOrigins: {},
   reservedFlags: [],
   messages: [],
   missions: [],
@@ -75,6 +76,7 @@ const state = {
   selectedMessage: 0,
   mode: isPlaythrough ? "menu" : "event",
   dirty: false,
+  saving: false,
   history: [],
   future: [],
   timer: null,
@@ -305,6 +307,7 @@ function snapshot() {
   return JSON.stringify({
     data: state.data,
     flags: state.flags,
+    flagOrigins: state.flagOrigins,
     messages: state.messages,
     missions: state.missions,
     battles: state.battles,
@@ -339,6 +342,7 @@ function restore(value) {
   const restored = JSON.parse(value);
   state.data = restored.data;
   state.flags = restored.flags;
+  state.flagOrigins = restored.flagOrigins || {};
   state.messages = restored.messages;
   state.missions = restored.missions || [];
   state.battles = restored.battles || [];
@@ -358,18 +362,21 @@ function restore(value) {
 }
 
 function undo() {
-  if (!state.history.length) return;
+  if (state.saving || !state.history.length) return;
   state.future.push(snapshot());
   restore(state.history.pop());
 }
 
 function redo() {
-  if (!state.future.length) return;
+  if (state.saving || !state.future.length) return;
   state.history.push(snapshot());
   restore(state.future.pop());
 }
 
 function normalize() {
+  if (!state.data || typeof state.data !== "object" || Array.isArray(state.data)) {
+    state.data = {format_version: 1, events: []};
+  }
   if (!Array.isArray(state.battles)) state.battles = [];
   state.selectedBattle = Math.max(0, Math.min(state.selectedBattle || 0, state.battles.length - 1));
   if (!Array.isArray(state.missions)) state.missions = [];
@@ -377,7 +384,10 @@ function normalize() {
   if (!Array.isArray(state.flags)) state.flags = [];
   state.selectedFlag = Math.max(0, Math.min(state.selectedFlag || 0, state.flags.length - 1));
   if (!Array.isArray(state.data.events)) state.data.events = [];
-  if (isPlaythrough) state.selectedMenu = Math.max(0, Math.min(state.selectedMenu, state.data.menu.length - 1));
+  if (isPlaythrough) {
+    if (!Array.isArray(state.data.menu)) state.data.menu = [];
+    state.selectedMenu = Math.max(0, Math.min(state.selectedMenu, state.data.menu.length - 1));
+  }
   if (!Array.isArray(state.messages)) state.messages = [];
   if (!LIST_TABS.includes(state.mode)) state.mode = isPlaythrough ? "menu" : "event";
   state.selectedEvent = Math.max(
@@ -413,6 +423,36 @@ function currentFlag() {
   return state.flags[state.selectedFlag] || null;
 }
 
+function changeFlagId(input) {
+  const flag = currentFlag();
+  const oldId = flag.flag_id;
+  const newId = input.value.trim();
+  if (oldId === newId) {
+    input.value = oldId;
+    return;
+  }
+  if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(newId)
+    || fullFlags([...state.flags, ...state.reservedFlags]).includes(newId)) {
+    input.value = oldId;
+    toast("未使用の有効なフラグIDを入力してください。");
+    return;
+  }
+  commit(() => {
+    if (Object.hasOwn(state.flagOrigins, oldId)) {
+      state.flagOrigins[newId] = state.flagOrigins[oldId];
+      delete state.flagOrigins[oldId];
+    }
+    flag.flag_id = newId;
+    const pending = [state.data, state.missions];
+    while (pending.length) {
+      const value = pending.pop();
+      if (!value || typeof value !== "object") continue;
+      if (value.flag_id === oldId) value.flag_id = newId;
+      for (const child of Object.values(value)) pending.push(child);
+    }
+  });
+}
+
 function currentEvent() {
   return state.data.events[state.selectedEvent] || null;
 }
@@ -422,11 +462,11 @@ function currentMission() {
 }
 
 function currentMessage() {
-  if (state.mode === "mission") return state.messages.find((message) => message.message_id === currentMission()?.message_id) || null;
   return state.messages[state.selectedMessage] || null;
 }
 
 function fullFlags(records = state.flags) {
+  if (!Array.isArray(records)) return [];
   return records
     .filter((item) => item && typeof item.flag_id === "string")
     .map((item) => item.flag_id)
@@ -568,17 +608,18 @@ function eventIdPrefix() {
 }
 
 function canSave() {
-  return Boolean(state.data) && (state.dirty || state.diagnostics.some((item) => item.severity === "error"));
+  return !state.saving && Boolean(state.data) && (state.dirty || state.diagnostics.some((item) => item.severity === "error"));
 }
 
 function updateStatus() {
   const errors = state.diagnostics.some((item) => item.severity === "error");
   const node = $("save-state");
   node.className = `pill ${errors ? "error" : state.dirty ? "dirty" : "saved"}`;
-  node.textContent = errors ? "要修正" : state.dirty ? "未保存" : "保存済み";
+  const status = state.dirty ? "未保存" : "保存済み";
+  node.textContent = state.saving ? "保存中" : errors ? `${status}（エラーあり）` : status;
   $("save").disabled = !canSave();
-  $("undo").disabled = !state.history.length;
-  $("redo").disabled = !state.future.length;
+  $("undo").disabled = state.saving || !state.history.length;
+  $("redo").disabled = state.saving || !state.future.length;
 }
 
 function listForKind(kind) {
@@ -703,13 +744,17 @@ function renderLists() {
 
   if ($("missions")) {
     $("missions").className = "list";
-    $("missions").innerHTML = missions.map(({item: mission, index}) => `
+    $("missions").innerHTML = missions.map(({item: mission, index}) => {
+      const lines = mission.message?.text_ja;
+      const summary = Array.isArray(lines) ? lines.join(" ").trim() : "";
+      return `
       ${renderListDropZone("mission", index)}
       <div class="list-item reorderable-list-item ${state.mode === "mission" && index === state.selectedMission ? "active" : ""}" data-list-item-kind="mission">
         <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(mission.id)}を移動" title="ドラッグして表示順を変更" data-list-item-drag data-list-kind="mission" data-index="${index}">⠿</span>
-        <button type="button" class="list-item-select" data-action="select-mission" data-index="${index}"><strong>${index + 1}. ${esc(mission.id)}</strong><small>${esc(mission.note || mission.message_id)}</small></button>
+        <button type="button" class="list-item-select" data-action="select-mission" data-index="${index}"><strong>${index + 1}. ${esc(mission.id)}</strong><small>${esc(summary || "日本語未入力")}</small></button>
       </div>
-    `).join("") + listEnd("mission", missions, "ミッションはありません。");
+    `;
+    }).join("") + listEnd("mission", missions, "ミッションはありません。");
   }
 
   if ($("battles")) {
@@ -981,10 +1026,24 @@ function renderEventEditor() {
   `;
 }
 
-function menuConditions(entry) {
-  const condition = entry.condition;
+function topLevelConditions(record) {
+  const condition = record.condition;
   if (condition?.type === "all") return condition.conditions || [];
   return condition ? [condition] : [];
+}
+
+function renderTopLevelConditions(record, owner, label) {
+  const rows = topLevelConditions(record).map((condition, index) => {
+    const path = record.condition.type === "all" ? `condition/conditions/${index}` : "condition";
+    return `<div class="condition-child">
+      ${renderCondition(condition, owner, path)}
+      <button class="danger icon" data-action="delete-top-level-condition" data-command-path="${owner}" data-index="${index}">条件を削除</button>
+    </div>`;
+  }).join("");
+  return `
+    <div class="heading"><h2>${label}（すべて満たす）</h2><button data-action="add-top-level-condition" data-command-path="${owner}">条件を追加</button></div>
+    ${rows ? `<div class="top-level-conditions">${rows}</div>` : '<p class="compact">常に表示します。</p>'}
+  `;
 }
 
 function renderMenuEditor() {
@@ -996,22 +1055,13 @@ function renderMenuEditor() {
   }
   const targets = menuTargets(entry.type);
   const targetNames = new Map(targets.map(({id, name}) => [id, name]));
-  const conditions = menuConditions(entry);
-  const rows = conditions.map((condition, index) => {
-    const path = entry.condition.type === "all" ? `condition/conditions/${index}` : "condition";
-    return `<div class="condition-child">
-      ${renderCondition(condition, "menu", path)}
-      <button class="danger icon" data-action="delete-menu-condition" data-index="${index}">条件を削除</button>
-    </div>`;
-  }).join("");
   $("event-editor").innerHTML = `
     <div class="event-meta">
     ${field("項目ID", `<input data-menu-field="id" value="${esc(entry.id)}">`)}
     ${field("種類", `<select data-menu-field="type">${options(["simple_event", "dungeon"], entry.type, "種類を選択", (type) => type === "dungeon" ? "簡易ダンジョン" : "簡易イベント")}</select>`)}
     <button class="danger" data-action="delete-menu">項目を削除</button></div>
     <div class="event-meta">${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}</div>
-    <div class="heading"><h2>選択条件（すべて満たす）</h2><button data-action="add-menu-condition">条件を追加</button></div>
-    ${rows ? `<div class="menu-conditions">${rows}</div>` : '<p class="compact">常に表示します。</p>'}
+    ${renderTopLevelConditions(entry, "menu", "選択条件")}
   `;
 }
 
@@ -1042,23 +1092,14 @@ function renderMissionEditor() {
     $("event-editor").innerHTML = "ミッションを追加・選択してください。";
     return;
   }
-  const message = currentMessage();
   $("event-editor").innerHTML = `
-    <div class="event-meta">${field("ミッションID", `<input data-mission-field="id" value="${esc(mission.id)}">`)}${field("制作メモ", `<input data-mission-field="note" value="${esc(mission.note || "")}">`)}<button class="danger" data-action="delete-mission">ミッションを削除</button></div>
-    <div class="heading"><h2>表示条件</h2><button data-action="toggle-mission-condition">${mission.condition ? "条件を外す（常に表示）" : "条件を設定"}</button></div>
-    ${mission.condition ? renderCondition(mission.condition, "mission", "condition") : '<p class="compact">常に表示します。</p>'}
-    <div class="heading compact"><h2>メッセージ</h2><button data-action="new-mission-message">専用メッセージを新規作成</button></div>
-    ${field("メッセージID（イベントと共通）", `<select data-mission-field="message_id">${options(messageIds(), mission.message_id)}</select>`, true)}
-    ${message ? `<div class="message-form compact">${[
+    <div class="event-meta mission-meta">${field("ミッションID", `<input data-mission-field="id" value="${esc(mission.id)}">`)}<button class="danger" data-action="delete-mission">ミッションを削除</button></div>
+    ${renderTopLevelConditions(mission, "mission", "表示条件")}
+    <div class="heading compact"><h2>メッセージ</h2></div>
+    <div class="message-form compact">${[
       ["text_ja", "日本語"], ["text_en", "英語（未翻訳なら空欄）"], ["text_zhcn", "簡体字中国語（未翻訳なら空欄）"],
-    ].map(([key, label]) => field(label + "（1行ごとにゲーム内の1行）", `<textarea rows="5" data-message-field="${key}">${esc((message[key] || []).join("\n"))}</textarea>`, true)).join("")}</div>` : ""}
+    ].map(([key, label]) => field(label + "（1行ごとにゲーム内の1行）", `<textarea rows="5" data-mission-message-field="${key}">${esc((mission.message?.[key] || []).join("\n"))}</textarea>`, true)).join("")}</div>
   `;
-}
-
-function newMissionMessage(mission) {
-  const message = {message_id: uniqueId(`mission.${mission.id}`, state.messages, "message_id"), text_ja: ["ミッションの内容"], text_en: [], text_zhcn: []};
-  state.messages.push(message);
-  mission.message_id = message.message_id;
 }
 
 function renderFlagEditor() {
@@ -1239,9 +1280,13 @@ function linesFromTextarea(value) {
 
 function requestBody() {
   if (isPlaythrough) return JSON.stringify({data: state.data});
+  const flagRenames = Object.fromEntries(Object.entries(state.flagOrigins || {})
+    .filter(([id, originalId]) => id !== originalId)
+    .map(([id, originalId]) => [originalId, id]));
   return JSON.stringify({
     data: state.data,
     flags: state.flags,
+    flag_renames: flagRenames,
     messages: state.messages,
     missions: state.missions,
     battles: state.battles,
@@ -1265,25 +1310,45 @@ function schedule(delay = 100) {
 
 async function save() {
   if (!canSave()) return false;
+  const workspace = document.querySelector("main");
+  state.saving = true;
+  workspace.inert = true;
+  clearTimeout(state.timer);
+  state.revision += 1;
+  updateStatus();
   try {
     const result = await api("/api/save", {method: "POST", body: requestBody()});
     state.diagnostics = result.diagnostics;
     if (result.saved) {
-      const linkedActor = await savePendingActorEventLink();
+      state.flagOrigins = Object.fromEntries(fullFlags().map((id) => [id, id]));
       state.dirty = false;
       state.history = [];
       state.future = [];
-      toast(linkedActor
-        ? `イベントを保存し、${linkedActor.mapId}のactor ${linkedActor.actorId}へ紐づけました。`
-        : isPlaythrough ? "通しテストの制作データを保存しました。" : "イベント・ミッション・メッセージを保存し、ゲーム用データを生成しました。");
+      if (result.generated) {
+        try {
+          const linkedActor = await savePendingActorEventLink();
+          toast(linkedActor
+            ? `イベントを保存し、${linkedActor.mapId}のactor ${linkedActor.actorId}へ紐づけました。`
+            : "編集データを保存し、ゲーム用データを生成しました。");
+        } catch (error) {
+          toast(`イベントは保存済みです。${error.message}`);
+        }
+      } else {
+        toast(isPlaythrough ? "通しテストの編集データを保存しました。"
+          : "編集データを保存しました。ゲーム用データの生成結果は問題一覧を確認してください。");
+      }
     } else {
-      toast("エラーを修正してください。");
+      toast("編集データを保存できませんでした。");
     }
     render();
     return Boolean(result.saved);
   } catch (error) {
     toast(error.message);
     return false;
+  } finally {
+    state.saving = false;
+    workspace.inert = false;
+    updateStatus();
   }
 }
 
@@ -1292,6 +1357,7 @@ function applyDocument(payload, selectedEventId = null, selectedListTab = null) 
   state.revision += 1;
   state.data = payload.data;
   state.flags = payload.flags;
+  state.flagOrigins = Object.fromEntries(fullFlags().map((id) => [id, id]));
   state.reservedFlags = payload.reserved_flags || [];
   state.messages = payload.messages;
   state.missions = payload.missions || [];
@@ -1302,9 +1368,9 @@ function applyDocument(payload, selectedEventId = null, selectedListTab = null) 
   state.catalogs = payload.catalogs;
   state.faceSheet = payload.face_sheet;
   state.diagnostics = payload.diagnostics;
-  const requestedEventIndex = selectedEventId === null
+  const requestedEventIndex = selectedEventId === null || !Array.isArray(state.data?.events)
     ? -1
-    : state.data.events.findIndex((event) => event.id === selectedEventId);
+    : state.data.events.findIndex((event) => event?.id === selectedEventId);
   state.selectedEvent = requestedEventIndex >= 0 ? requestedEventIndex : 0;
   state.selectedMessage = 0;
   state.selectedFlag = 0;
@@ -1342,18 +1408,18 @@ document.body.addEventListener("click", (event) => {
     render();
   } else if (action === "delete-menu") {
     commit(() => state.data.menu.splice(state.selectedMenu, 1));
-  } else if (action === "add-menu-condition") {
+  } else if (action === "add-top-level-condition") {
     commit(() => {
-      const entry = currentMenuEntry();
-      entry.condition = {type: "all", conditions: [...menuConditions(entry), defaultCondition()]};
+      const record = commandAt(target.dataset.commandPath);
+      record.condition = {type: "all", conditions: [...topLevelConditions(record), defaultCondition()]};
     });
-  } else if (action === "delete-menu-condition") {
+  } else if (action === "delete-top-level-condition") {
     commit(() => {
-      const entry = currentMenuEntry();
+      const record = commandAt(target.dataset.commandPath);
       const index = Number(target.dataset.index);
-      const conditions = menuConditions(entry).filter((_, currentIndex) => currentIndex !== index);
-      if (conditions.length) entry.condition = {type: "all", conditions};
-      else delete entry.condition;
+      const conditions = topLevelConditions(record).filter((_, currentIndex) => currentIndex !== index);
+      if (conditions.length) record.condition = {type: "all", conditions};
+      else delete record.condition;
     });
   } else if (action === "add-flag") {
     commit(() => {
@@ -1371,12 +1437,16 @@ document.body.addEventListener("click", (event) => {
     state.mode = "flag";
     render();
   } else if (action === "delete-flag" && !state.selectedReservedFlag) {
-    commit(() => state.flags.splice(state.selectedFlag, 1));
+    commit(() => {
+      const [flag] = state.flags.splice(state.selectedFlag, 1);
+      delete state.flagOrigins[flag.flag_id];
+    });
   } else if (action === "add-mission") {
     commit(() => {
-      const mission = {id: uniqueId("mission", state.missions), note: "", condition: defaultCondition(), message_id: ""};
-      newMissionMessage(mission);
-      insertListItem("mission", mission);
+      insertListItem("mission", {
+        id: uniqueId("mission", state.missions),
+        message: {text_ja: ["ミッションの内容"], text_en: [], text_zhcn: []},
+      });
       state.mode = "mission";
     });
   } else if (action === "select-mission") {
@@ -1385,14 +1455,6 @@ document.body.addEventListener("click", (event) => {
     render();
   } else if (action === "delete-mission") {
     commit(() => state.missions.splice(state.selectedMission, 1));
-  } else if (action === "toggle-mission-condition") {
-    commit(() => {
-      const mission = currentMission();
-      if (mission.condition) delete mission.condition;
-      else mission.condition = defaultCondition();
-    });
-  } else if (action === "new-mission-message") {
-    commit(() => newMissionMessage(currentMission()));
   } else if (action === "add-event") {
     addEvent();
   } else if (action === "select-event") {
@@ -1479,7 +1541,8 @@ $("event-editor").addEventListener("change", (event) => {
   } else if (target.dataset.registeredMonsterIndex !== undefined) {
     commit(() => { currentBattle().monster_keys[Number(target.dataset.registeredMonsterIndex)] = target.value; });
   } else if (target.dataset.flagField && !state.selectedReservedFlag) {
-    commit(() => { currentFlag()[target.dataset.flagField] = target.value; });
+    if (target.dataset.flagField === "flag_id") changeFlagId(target);
+    else commit(() => { currentFlag().note = target.value; });
   } else if (target.dataset.menuField) {
     commit(() => {
       const entry = currentMenuEntry();
@@ -1489,6 +1552,12 @@ $("event-editor").addEventListener("change", (event) => {
     });
   } else if (target.dataset.missionField) {
     commit(() => { currentMission()[target.dataset.missionField] = target.value; });
+  } else if (target.dataset.missionMessageField) {
+    commit(() => {
+      const mission = currentMission();
+      mission.message ??= {text_ja: [], text_en: [], text_zhcn: []};
+      mission.message[target.dataset.missionMessageField] = linesFromTextarea(target.value);
+    });
   } else if (target.dataset.eventField) {
     commit(() => {
       const eventRecord = currentEvent();
@@ -1543,7 +1612,7 @@ $("event-editor").addEventListener("change", (event) => {
         if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
           replacement.flag_id = condition.flag_id;
         }
-        if (condCommand === "menu" && condPath === "condition" && replacement.type === "all") {
+        if ((condCommand === "menu" || condCommand === "mission") && condPath === "condition" && replacement.type === "all") {
           command.condition = {type: "all", conditions: [replacement]};
         } else {
           Object.keys(condition).forEach((key) => delete condition[key]);
@@ -1678,6 +1747,7 @@ $("unsaved-navigation-dialog").addEventListener("close", () => {
 window.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
     event.preventDefault();
+    if (document.activeElement?.matches("input, textarea, select")) document.activeElement.blur();
     save();
   } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
     event.preventDefault();

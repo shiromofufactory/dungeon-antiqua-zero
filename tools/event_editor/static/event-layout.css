@@ -7,6 +7,12 @@
   min-height: 0;
 }
 
+@media (min-width: 721px) {
+  .mission-meta {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
 .event-workspace > .sidebar {
   display: flex;
   flex-direction: column;
@@ -297,13 +303,13 @@
   padding-left: 5px;
 }
 
-.menu-conditions {
+.top-level-conditions {
   display: grid;
   gap: 4px;
 }
 
 .condition-children .condition,
-.menu-conditions .condition {
+.top-level-conditions .condition {
   margin: 0;
 }
 

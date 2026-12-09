@@ -559,7 +559,7 @@ def compile_event_sources(
     map_arrival_ids: Mapping[str, Iterable[str]] | None = None,
     **catalogs: Iterable[str],
 ) -> dict[str, object]:
-    from .missions import validate_missions
+    from .missions import mission_message_id, validate_missions
 
     mission_values = [] if missions is None else missions
     diagnostics = [
@@ -594,7 +594,11 @@ def compile_event_sources(
         "source_sha256": hashlib.sha256(canonical).hexdigest(),
         "flags": flag_ids,
         "missions": [
-            {key: value for key, value in mission.items() if key != "note"}
+            {
+                "id": mission["id"],
+                **({"condition": mission["condition"]} if "condition" in mission else {}),
+                "message_id": mission_message_id(mission["id"]),
+            }
             for mission in mission_values
         ],
         "events": {key: events[key] for key in sorted(events)},
@@ -625,7 +629,7 @@ def _atomic_write(path: Path, content: bytes) -> None:
         raise
 
 
-def save_event_source(path: Path, data: Mapping[str, object]) -> None:
+def save_event_source(path: Path, data: object) -> None:
     _atomic_write(path, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 

@@ -1,4 +1,4 @@
-"""Ordered mission sources sharing event conditions and message references."""
+"""Ordered mission sources with event conditions and one localized message each."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .events import (
     _known_fields,
     _validate_condition,
 )
+from .messages import LOCALIZED_FIELDS, validate_localized_message_text
 
 
 def load_missions(content_root: Path) -> object:
@@ -25,6 +26,19 @@ def load_missions(content_root: Path) -> object:
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise EventSourceError(f"ミッションJSONを読み込めません: {path}: {error}") from error
+
+
+def mission_message_id(mission_id: str) -> str:
+    return f"mission.{mission_id}"
+
+
+def mission_message_records(missions: object) -> list[dict[str, object]]:
+    """Build runtime message records from validated missions."""
+    assert isinstance(missions, list)
+    return [
+        {"message_id": mission_message_id(mission["id"]), **mission["message"]}
+        for mission in missions
+    ]
 
 
 def validate_missions(
@@ -50,7 +64,7 @@ def validate_missions(
         if not isinstance(mission, Mapping):
             _diagnostic(diagnostics, "error", "invalid_mission", path, "ミッションはobjectで指定してください。")
             continue
-        _known_fields(mission, {"id", "note", "condition", "message_id"}, diagnostics, path)
+        _known_fields(mission, {"id", "condition", "message"}, diagnostics, path)
         mission_id = mission.get("id")
         if not isinstance(mission_id, str) or not LOCAL_ID_PATTERN.fullmatch(mission_id):
             _diagnostic(diagnostics, "error", "invalid_mission_id", f"{path}.id", "ミッションIDはlower_snake_caseで指定してください。")
@@ -58,16 +72,21 @@ def validate_missions(
             _diagnostic(diagnostics, "error", "duplicate_mission_id", f"{path}.id", f"ミッションIDが重複しています: {mission_id}")
         else:
             seen.add(mission_id)
-        if "note" in mission and not isinstance(mission["note"], str):
-            _diagnostic(diagnostics, "error", "invalid_note", f"{path}.note", "noteは文字列で指定してください。")
+            generated_id = mission_message_id(mission_id)
+            if generated_id in messages:
+                _diagnostic(diagnostics, "error", "duplicate_message_id", f"{path}.id", f"イベントメッセージIDと重複しています: {generated_id}")
         if "condition" in mission:
             _validate_condition(
                 mission["condition"], diagnostics, f"{path}.condition",
                 flag_ids=flags, character_keys=characters, item_keys=items,
             )
-        message_id = mission.get("message_id")
-        if not isinstance(message_id, str) or message_id not in messages:
-            _diagnostic(diagnostics, "error", "unknown_message", f"{path}.message_id", f"存在しないイベントメッセージです: {message_id}")
+        message = mission.get("message")
+        message_path = f"{path}.message"
+        if not isinstance(message, Mapping):
+            _diagnostic(diagnostics, "error", "invalid_message", message_path, "ミッションのメッセージは1件のobjectで指定してください。")
+            continue
+        _known_fields(message, set(LOCALIZED_FIELDS), diagnostics, message_path)
+        diagnostics.extend(validate_localized_message_text(message, message_path))
     return diagnostics
 
 

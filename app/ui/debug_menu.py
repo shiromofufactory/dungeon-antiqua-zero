@@ -17,7 +17,7 @@ from member import (
     Member,
     ProficiencyKind,
 )
-from resources import FontResources
+from resources import FontResources, play_se
 from state import Language, SaveData, Settings
 from systems import DebugPartyEditor, DebugPartyError, EncounterSystem, InventorySystem
 
@@ -1036,6 +1036,7 @@ class DebugMenuOverlay:
         ):
             self.alert.start()
             return
+        play_se("equip_complete")
         self._build_item_window()
 
     def _update_items(self, input_state: InputState) -> None:

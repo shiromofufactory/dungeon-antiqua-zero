@@ -249,7 +249,7 @@
           },
           {
             "type": "flag_set",
-            "flag_id": "snowfield.event_1"
+            "flag_id": "eisental.event_1"
           },
           {
             "type": "flag_not_set",
@@ -656,15 +656,15 @@
           "bgm_id": "da3-town"
         },
         {
+          "command": "recover_party"
+        },
+        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
             "flag_id": "fairy_village.event_1"
           },
           "then": [
-            {
-              "command": "recover_party"
-            },
             {
               "command": "set_flag",
               "flag_id": "fairy_village.event_1"
@@ -673,13 +673,13 @@
               "command": "give_item",
               "item_key": "POTION",
               "quantity": 3,
-              "show_message": false
+              "show_message": true
             },
             {
               "command": "message",
               "text_ja": [
-                "傷薬を3つもらった",
-                "ネクターの森に行きましょう"
+                "長老にネクターの森からネクターを",
+                "取ってくるよう依頼されました"
               ]
             }
           ],
@@ -705,7 +705,9 @@
               "command": "message",
               "text_ja": [
                 "長老にネクターを届けました",
-                "次はヒュドラの洞窟です"
+                "悪魔が襲ってきたので",
+                "ヒュドラの洞窟を向けてエルフに",
+                "救援要請するよう指示されました"
               ]
             },
             {
@@ -743,22 +745,35 @@
           "else": []
         },
         {
-          "command": "join_party",
-          "character_key": "Alvan"
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "アルヴァンが加入しました"
-          ]
-        },
-        {
-          "command": "set_flag",
-          "flag_id": "forest_nector.event_5"
-        },
-        {
-          "command": "set_flag",
-          "flag_id": "moutain_pass.test_1"
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "forest_nector.event_5"
+          },
+          "then": [
+            {
+              "command": "give_item",
+              "item_key": "NECTOR",
+              "quantity": 3,
+              "show_message": false
+            },
+            {
+              "command": "join_party",
+              "character_key": "Alvan"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "アルヴァンが追いつきました",
+                "大樹が襲ってきました"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "forest_nector.event_5"
+            }
+          ],
+          "else": []
         },
         {
           "command": "start_battle",
@@ -796,15 +811,16 @@
             {
               "command": "message",
               "text_ja": [
+                "ヒュドラと遭遇！",
                 "アルヴァンがパーティから離脱しました"
               ]
             },
             {
-              "command": "force_field_move"
-            },
-            {
               "command": "clear_flag",
               "flag_id": "moutain_pass.test_1"
+            },
+            {
+              "command": "force_field_move"
             }
           ],
           "else": []
@@ -1120,16 +1136,34 @@
               "optional": false
             },
             {
-              "command": "leave_party",
-              "character_key": "Sylpha"
-            },
-            {
               "command": "message",
               "text_ja": [
+                "大学図書館で冥術の研究をしている",
                 "バルトロメが加入しました",
-                "シルファがいる場合、離脱しました",
-                "大雪原に行けるようになります"
+                "大雪原の向こうにドワーフの居住地が",
+                "あるそうです"
               ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Sylpha"
+              },
+              "then": [
+                {
+                  "command": "leave_party",
+                  "character_key": "Sylpha"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "シルファはシルヴァリアに",
+                    "帰っていきました"
+                  ]
+                }
+              ],
+              "else": []
             },
             {
               "command": "set_flag",
@@ -1187,6 +1221,29 @@
       "commands": [
         {
           "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "halwell.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "漆黒の森を抜けたところに",
+                "イザヨイという風変わりな村があり",
+                "忍者や侍と呼ばれる人々が住んでいると",
+                "噂を聞きました"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "halwell.event_1"
+            }
+          ],
+          "else": []
         },
         {
           "command": "branch",
@@ -1260,7 +1317,7 @@
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
-            "flag_id": "eisental.event_1"
+            "flag_id": "frostheim.event_1"
           },
           "then": [
             {
@@ -1568,11 +1625,8 @@
             {
               "command": "branch",
               "condition": {
-                "type": "not",
-                "condition": {
-                  "type": "flag_set",
-                  "flag_id": "forest_black.event_1"
-                }
+                "type": "flag_not_set",
+                "flag_id": "forest_black.event_1"
               },
               "then": [
                 {
@@ -1658,9 +1712,13 @@
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
-            "flag_id": "forest_black.event_1"
+            "flag_id": "izayoi.event_2"
           },
           "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "izayoi.event_2"
+            },
             {
               "command": "message",
               "text_ja": [
@@ -1715,6 +1773,29 @@
       "commands": [
         {
           "command": "recover_party"
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "eisental.event_1"
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "eisental.event_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "鉱山の話を聞きました",
+                "優れた鉱石が眠っているが、",
+                "強力な魔物に守られており",
+                "近づけないそうです"
+              ]
+            }
+          ],
+          "else": []
         },
         {
           "command": "open_blacksmith"
@@ -1781,42 +1862,54 @@
         {
           "command": "branch",
           "condition": {
-            "type": "all",
-            "conditions": [
-              {
-                "type": "flag_not_set",
-                "flag_id": "eisental.event_1"
-              },
-              {
-                "type": "flag_set",
-                "flag_id": "riannor.event_1"
-              }
-            ]
+            "type": "flag_not_set",
+            "flag_id": "frostheim.event_1"
           },
           "then": [
             {
-              "command": "set_sub_pc_limit",
-              "delta": -1
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Cerion"
-            },
-            {
-              "command": "join_party",
-              "character_key": "Alphard",
-              "optional": false
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "eisental.event_1"
-            },
-            {
               "command": "message",
               "text_ja": [
-                "セリオンが抜け、アルファードが加入しました",
-                "賢者の祠へ行きましょう"
+                "魔力炉の出力が低下して救済の寺院の",
+                "アルファードが苦悩しています"
               ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "riannor.event_1"
+              },
+              "then": [
+                {
+                  "command": "set_sub_pc_limit",
+                  "delta": -1
+                },
+                {
+                  "command": "leave_party",
+                  "character_key": "Cerion"
+                },
+                {
+                  "command": "join_party",
+                  "character_key": "Alphard",
+                  "optional": false
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "frostheim.event_1"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "リアンノルでフィオラたちが悪魔を",
+                    "撃退した噂が耳に届いているようです",
+                    "クレスの名前を出すと会わせてくれとの",
+                    "こと　アルファードを連れていきます",
+                    "セリオンは　シルヴァリアのエランの",
+                    "もとに一度戻ると告げ去っていきました"
+                  ]
+                }
+              ],
+              "else": []
             }
           ],
           "else": []

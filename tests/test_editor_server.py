@@ -179,9 +179,9 @@ class EditorServerTest(unittest.TestCase):
                 persisted = json.loads(source_path.read_text(encoding="utf-8"))["events"][0]["commands"][0]
                 self.assertEqual(persisted, normalized)
                 command["character_key"] = "Alvan"
-                rejected = save()
-                self.assertFalse(rejected["saved"])
-                self.assertIn("invalid_skill_character", {item["code"] for item in rejected["diagnostics"]})
+                saved = save()
+                self.assertTrue(saved["saved"])
+                self.assertIn("invalid_skill_character", {item["code"] for item in saved["diagnostics"]})
 
     def test_playthrough_editor_saves_separate_data_and_validates_dungeon_references(self):
         self.assertIn('data-list-tab="menu"', self.get_text("/playthrough/"))
@@ -218,11 +218,14 @@ class EditorServerTest(unittest.TestCase):
 
         dungeon["steps"].append({"id": "intro", "type": "simple_event", "event_id": "trial.intro"})
         self.assertTrue(self.post_json("/dungeon/api/save", {"data": dungeon_data}, "X-Dungeon-Editor-Token")["saved"])
-        self.assertFalse(self.post_json("/dungeon/api/save", {
+        deleted = self.post_json("/dungeon/api/save", {
             "data": {"format_version": 1, "dungeons": []},
-        }, "X-Dungeon-Editor-Token")["saved"])
+        }, "X-Dungeon-Editor-Token")
+        self.assertTrue(deleted["saved"])
+        self.assertTrue(deleted["diagnostics"])
+        self.assertTrue(self.post_json("/dungeon/api/save", {"data": dungeon_data}, "X-Dungeon-Editor-Token")["saved"])
         absent_event = self.post_json(save, {"data": {**playthrough, "events": []}}, headers)
-        self.assertFalse(absent_event["saved"])
+        self.assertTrue(absent_event["saved"])
         self.assertTrue(any(item["code"] == "referenced_simple_event" for item in absent_event["diagnostics"]))
         commands = playthrough["events"][0]["commands"]
         commands.append({
@@ -231,7 +234,7 @@ class EditorServerTest(unittest.TestCase):
         })
         commands[1]["level"] = 10
         invalid_commands = self.post_json(save, {"data": playthrough}, headers)
-        self.assertFalse(invalid_commands["saved"])
+        self.assertTrue(invalid_commands["saved"])
         self.assertTrue({"unavailable_simple_command", "invalid_monster_level"} <= {
             item["code"] for item in invalid_commands["diagnostics"]
         })
@@ -262,7 +265,10 @@ class EditorServerTest(unittest.TestCase):
         }])
         for name in (" ", "あ" * 25, "案内\n"):
             loaded["events"][0]["name"] = name
-            self.assertFalse(self.post_json("/playthrough/api/save", {"data": loaded}, "X-Event-Editor-Token")["saved"])
+            saved = self.post_json("/playthrough/api/save", {"data": loaded}, "X-Event-Editor-Token")
+            self.assertTrue(saved["saved"])
+            self.assertTrue(saved["diagnostics"])
+            self.assertEqual(json.loads(source.read_bytes()), loaded)
         self.assertTrue(self.post_json("/playthrough/api/save", {"data": legacy}, "X-Event-Editor-Token")["saved"])
         self.assertEqual(json.loads(source.read_text(encoding="utf-8")), {
             "format_version": 1, "events": expected_events, "menu": loaded["menu"],
@@ -543,19 +549,16 @@ class EditorServerTest(unittest.TestCase):
         payload = self.get_json("/event/api/document?namespace=sample&token=shared-token")
         body = {
             "data": payload["data"], "flags": payload["flags"],
-            "messages": [*payload["messages"], {
-                "message_id": "sample.hello", "text_ja": ["こんにちは"],
-                "text_en": [], "text_zhcn": [],
-            }],
-            "missions": [{"id": "hello", "message_id": "sample.hello"}],
+            "messages": payload["messages"],
+            "missions": [{"id": "hello", "message": {"text_ja": ["こんにちは"], "text_en": [], "text_zhcn": []}}],
         }
         result = self.post_json("/event/api/save", body, "X-Event-Editor-Token")
         self.assertTrue(result["saved"])
         saved = self.get_json("/event/api/document?namespace=sample&token=shared-token")
         self.assertEqual(saved["missions"], body["missions"])
-        body["missions"][0]["message_id"] = "sample.missing"
+        body["missions"][0]["message"] = []
         result = self.post_json("/event/api/validate", body, "X-Event-Editor-Token")
-        self.assertIn("unknown_message", {item["code"] for item in result["diagnostics"]})
+        self.assertIn("invalid_message", {item["code"] for item in result["diagnostics"]})
 
     def test_routes_tileset_save_requests(self) -> None:
         payload = self.get_json(
@@ -642,10 +645,12 @@ class EditorServerTest(unittest.TestCase):
         compiled = self.event_application.runtime_path.read_bytes()
         self.assertEqual(json.loads(compiled)["battles"]["shared_guard"], ["SLIME","SLIME"])
         result = self.post_json("/event/api/save",{**payload,"battles":battles * 2},"X-Event-Editor-Token")
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("duplicate_battle_id", {issue["code"] for issue in result["diagnostics"]})
         result = self.post_json("/event/api/save",{**payload,"battles":[]},"X-Event-Editor-Token")
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("referenced_debug_battle", {issue["code"] for issue in result["diagnostics"]})
         self.assertEqual(self.event_application.runtime_path.read_bytes(), compiled)
 
@@ -667,13 +672,14 @@ class EditorServerTest(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
         data["dungeons"][0]["steps"][0]["contents"]["amount"] = 0
         result = self.post_json("/dungeon/api/save", {"data": data}, "X-Dungeon-Editor-Token")
-        self.assertFalse(result["saved"])
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["dungeons"][0]["steps"][0]["contents"]["amount"], 100)
+        self.assertTrue(result["saved"])
+        self.assertTrue(result["diagnostics"])
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["dungeons"][0]["steps"][0]["contents"]["amount"], 0)
         self.assertIn('type="module"', self.get_text("/dungeon/"))
         session = self.get_json("/dungeon/api/session-token", {"X-Dungeon-Editor-Client":"dungeon-editor-ui"})
         self.assertEqual(session["token"], "shared-token")
 
-    def test_cannot_remove_flag_referenced_by_a_dungeon_warp(self) -> None:
+    def test_dungeon_warp_reports_flag_deletion_and_follows_flag_rename(self) -> None:
         data = {"format_version": 1, "events": []}
         flags = [{"flag_id": "trial.shortcut", "note": "開通"}]
         event_payload = {"data": data, "flags": flags, "messages": [], "missions": [], "battles": []}
@@ -686,8 +692,20 @@ class EditorServerTest(unittest.TestCase):
         }]}
         self.assertTrue(self.post_json("/dungeon/api/save", {"data": trial}, "X-Dungeon-Editor-Token")["saved"])
         result = self.post_json("/event/api/save", {**event_payload, "flags": []}, "X-Event-Editor-Token")
-        self.assertFalse(result["saved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
         self.assertIn("referenced_debug_warp_flag", {issue["code"] for issue in result["diagnostics"]})
+        self.assertTrue(self.post_json("/event/api/save", event_payload, "X-Event-Editor-Token")["generated"])
+        rename = {
+            **event_payload,
+            "flags": [{"flag_id": "trial.basement", "note": "開通"}],
+            "flag_renames": {"trial.shortcut": "trial.basement"},
+        }
+        result = self.post_json("/event/api/save", rename, "X-Event-Editor-Token")
+        self.assertTrue(result["saved"], result["diagnostics"])
+        dungeon_path = self.event_application.app_root / "debug" / "dungeons.json"
+        saved = json.loads(dungeon_path.read_bytes())
+        self.assertEqual(saved["dungeons"][0]["steps"][0]["flag_id"], "trial.basement")
 
     def test_rejects_applications_with_different_tokens(self) -> None:
         self.event_application.token = "different-token"

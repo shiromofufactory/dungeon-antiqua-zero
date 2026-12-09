@@ -15,25 +15,27 @@ CATALOGS = {
     "flag_ids": {"quest.started", "quest.done"},
     "character_keys": {"Fiora"},
     "item_keys": {"POTION"},
-    "message_ids": {"mission.first", "mission.second"},
+    "message_ids": {"event.greeting"},
 }
 
 
 def missions() -> list[dict[str, object]]:
     return [
-        {"id": "z_first", "note": "制作メモ", "condition": {"type": "all", "conditions": [
+        {"id": "z_first", "condition": {"type": "all", "conditions": [
             {"type": "flag_set", "flag_id": "quest.started"},
             {"type": "not", "condition": {"type": "flag_set", "flag_id": "quest.done"}},
-        ]}, "message_id": "mission.first"},
-        {"id": "a_second", "message_id": "mission.second"},
+        ]}, "message": {"text_ja": ["最初"], "text_en": ["First"], "text_zhcn": []}},
+        {"id": "a_second", "message": {"text_ja": ["次"], "text_en": [], "text_zhcn": []}},
     ]
 
 
 class MissionTest(unittest.TestCase):
-    def test_compilation_retains_order_and_conditions_and_removes_notes(self) -> None:
+    def test_compilation_retains_order_and_conditions_and_generates_message_ids(self) -> None:
         compiled = compile_event_sources({}, missions=missions(), **CATALOGS)
         self.assertEqual([value["id"] for value in compiled["missions"]], ["z_first", "a_second"])
-        self.assertNotIn("note", compiled["missions"][0])
+        self.assertEqual(compiled["missions"][0], {
+            "id": "z_first", "condition": missions()[0]["condition"], "message_id": "mission.z_first",
+        })
         catalog = EventCatalog.from_document(compiled)
         self.assertEqual([mission.id for mission in catalog.missions], ["z_first", "a_second"])
         with self.assertRaises(TypeError):
@@ -50,7 +52,11 @@ class MissionTest(unittest.TestCase):
             ({"condition": {"type": "any", "conditions": []}}, "empty_condition_group"),
             ({"condition": {"type": "item_at_least", "item_key": "POTION", "quantity": 0}}, "invalid_quantity"),
             ({"condition": {"type": "unknown"}}, "unknown_condition"),
-            ({"message_id": "mission.missing"}, "unknown_message"),
+            ({"message": None}, "invalid_message"),
+            ({"message": [missions()[0]["message"], missions()[1]["message"]]}, "invalid_message"),
+            ({"message": {"text_ja": [], "text_en": [], "text_zhcn": []}}, "invalid_message_text"),
+            ({"message_id": "event.greeting"}, "unknown_field"),
+            ({"note": "制作メモ"}, "unknown_field"),
             ({"commands": []}, "unknown_field"),
         )
         for changes, code in cases:
@@ -59,6 +65,10 @@ class MissionTest(unittest.TestCase):
             self.assertIn(code, {error.code for error in validate_missions(values, **CATALOGS)})
             with self.assertRaises(ValueError):
                 compile_event_sources({}, missions=values, **CATALOGS)
+
+    def test_generated_message_id_cannot_collide_with_an_event_message(self) -> None:
+        catalogs = {**CATALOGS, "message_ids": {"mission.z_first"}}
+        self.assertEqual([issue.code for issue in validate_missions(missions(), **catalogs)], ["duplicate_message_id"])
 
     def test_condition_depth_is_bounded_in_source_and_runtime(self) -> None:
         condition = {"type": "flag_set", "flag_id": "quest.started"}
@@ -96,7 +106,7 @@ class MissionTest(unittest.TestCase):
         game.save_data = SaveData()
         for name in ("command_cursor", "monsters", "items", "settings", "texts", "event_messages", "fonts", "images", "alert", "party_system", "inventory_system"):
             setattr(game, name, Mock())
-        for flags, expected in ((set(), ("mission.second",)), ({"quest.started"}, ("mission.first", "mission.second")), ({"quest.started", "quest.done"}, ("mission.second",))):
+        for flags, expected in ((set(), ("mission.a_second",)), ({"quest.started"}, ("mission.z_first", "mission.a_second")), ({"quest.started", "quest.done"}, ("mission.a_second",))):
             game.save_data.event_flags = flags
             game._start_information()
             self.assertEqual(overlay.call_args.kwargs["mission_message_ids"], expected)

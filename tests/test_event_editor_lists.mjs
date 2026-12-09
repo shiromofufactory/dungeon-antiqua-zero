@@ -8,7 +8,7 @@ const names = ['filteredList', 'listEnd', 'setIdFilter', 'listForKind', 'insertL
   'renderLists', 'renderListDropZone', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
   'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
-  'renderFlagEditor', 'field', 'options'];
+  'renderFlagEditor', 'field', 'options', 'changeFlagId', 'fullFlags'];
 const declarations = names.map((name) => {
   const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
   assert.notEqual(start, -1);
@@ -23,8 +23,9 @@ function editor() {
     battles: [{battle_id:'common_battle_a', monster_keys:['SLIME']}, {battle_id:'forest_battle_b', monster_keys:['SLIME']}, {battle_id:'common_battle_c', monster_keys:['SLIME']}, {battle_id:'forest_battle_d', monster_keys:['SLIME']}], selectedBattle: 2,
     data: { format_version: 1, events: ids.map((id) => ({ id, commands: [], note: 'common note' })) },
     flags: ids.map((id) => ({ flag_id: id, note: 'common note' })),
+    flagOrigins: Object.fromEntries(ids.map(id => [id, id])),
     reservedFlags: [],
-    missions: ids.map((id) => ({ id: id.replace('.', '_'), message_id: id })),
+    missions: ids.map((id) => ({ id: id.replace('.', '_'), message: { text_ja: [`日本語 ${id}`, '本文の2行目'] } })),
     messages: ids.map((id) => ({ message_id: id, text_ja: ['common body'] })),
     selectedFlag: 2, selectedEvent: 2, selectedMission: 2, selectedMessage: 2,
     filterText: '', mode: 'event', dirty: false, history: [], future: [],
@@ -39,7 +40,7 @@ function editor() {
     document: { querySelectorAll: () => [] }, $: node, render() {}, schedule() {}, clearListItemDrag() {},
     esc: (value) => String(value ?? ''), noteSummary: (value) => value,
     pendingActorEventDraft: null, pendingActorEventDraftId: null, actorEventReturnMapId: null,
-    sessionStorage: { removeItem() {} },
+    sessionStorage: { removeItem() {} }, toast() {},
   });
   vm.runInContext(declarations, context);
   return { state, context, node };
@@ -59,6 +60,54 @@ test('reserved flag can be searched and inspected without appearing in editable 
   assert.match(node('event-editor').innerHTML, /readonly value="progress.fiora_awakened"/);
   assert.doesNotMatch(node('event-editor').innerHTML, /delete-flag|data-flag-field/);
   assert.ok(!JSON.parse(context.requestBody()).flags.some((flag) => flag.flag_id === flagId));
+});
+
+test('renaming a flag updates nested references and preserves its original ID through undo and redo', () => {
+  const { state, context } = editor();
+  const oldId = 'common.last';
+  state.data.events[0].commands = [{
+    command: 'branch', condition: { type: 'not', condition: { type: 'flag_set', flag_id: oldId } },
+    then: [{ command: 'clear_flag', flag_id: oldId }], else: [{ command: 'set_flag', flag_id: 'common.first' }],
+  }];
+  state.missions[0].condition = { type: 'all', conditions: [{ type: 'flag_not_set', flag_id: oldId }] };
+  state.reservedFlags = [{ flag_id: 'progress.fiora_awakened' }];
+  for (const invalidId of ['common.first', 'progress.fiora_awakened', 'Invalid ID']) {
+    const input = { value: invalidId };
+    context.changeFlagId(input);
+    assert.equal(input.value, oldId);
+    assert.equal(state.history.length, 0);
+  }
+  const check = (id, renames) => {
+    const payload = JSON.parse(context.requestBody());
+    const branch = payload.data.events[0].commands[0];
+    assert.equal(payload.flags[2].flag_id, id);
+    assert.equal(branch.condition.condition.flag_id, id);
+    assert.equal(branch.then[0].flag_id, id);
+    assert.equal(branch.else[0].flag_id, 'common.first');
+    assert.equal(payload.missions[0].condition.conditions[0].flag_id, id);
+    assert.deepEqual(payload.flag_renames, renames);
+  };
+  context.changeFlagId({ value: 'quest.intermediate' });
+  context.changeFlagId({ value: 'quest.renamed' });
+  check('quest.renamed', { [oldId]: 'quest.renamed' });
+  context.undo();
+  check('quest.intermediate', { [oldId]: 'quest.intermediate' });
+  context.redo();
+  check('quest.renamed', { [oldId]: 'quest.renamed' });
+  context.changeFlagId({ value: oldId });
+  check(oldId, {});
+});
+
+test('the mission list joins all Japanese lines and reflects edits to later lines', () => {
+  const { state, context, node } = editor();
+  state.mode = 'mission';
+  context.renderLists();
+  assert.match(node('missions').innerHTML, /<small>日本語 common\.first 本文の2行目<\/small>/);
+  assert.doesNotMatch(node('missions').innerHTML, /common body/);
+  context.currentMission().message.text_ja[1] = '変更後の2行目';
+  context.currentMission().message.text_ja.push('続く3行目');
+  context.renderLists();
+  assert.match(node('missions').innerHTML, /<small>日本語 common\.last 変更後の2行目 続く3行目<\/small>/);
 });
 
 for (const [kind, idField, listNode] of [

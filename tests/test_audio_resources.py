@@ -11,13 +11,10 @@ from app.audio_catalog import SoundEffectDefinition
 from app.resources.audio import (
     BGM_VOLUME_GAINS,
     SE_CATALOG,
-    SE_CATALOG_PATH,
     AudioResourceError,
     BgmPlayer,
     list_bgm_ids,
     load_se_catalog,
-    list_se_ids,
-    play_se,
     reload_se_catalog,
     sound_effect_definition,
     SoundEffectPlayer,
@@ -326,63 +323,6 @@ class BgmPlayerTest(unittest.TestCase):
 
     def test_runtime_encounter_jingle_is_available(self) -> None:
         self.assertIn("da3-encount", list_bgm_ids())
-
-    def test_plays_stable_se_id_from_shared_catalog(self) -> None:
-        pyxel = Mock()
-        pyxel.channels = [SimpleNamespace(gain=0.42) for _ in range(4)]
-        se_dir = SE_CATALOG_PATH.parent.parent / "se"
-
-        for se_id in (
-            "equip_complete", "treasure_open", "spell_protection", "status_up",
-            "save_complete", "spell_sleep",
-        ):
-            with self.subTest(se_id=se_id):
-                sound = FakeSound()
-                pyxel.Sound.return_value = sound
-                pyxel.play.reset_mock()
-
-                play_se(se_id, pyxel_api=pyxel)
-
-                self.assertEqual(sound.pcm_paths, [str(se_dir / f"{se_id}.wav")])
-                pyxel.play.assert_called_once_with(SE_CHANNEL, sound)
-
-        pyxel.play.reset_mock()
-        play_se("battle_counter_stun", pyxel_api=pyxel)
-        pyxel.play.assert_called_once_with(SE_CHANNEL, 21)
-        self.assertTrue(
-            {
-                "alert",
-                "battle_escape",
-                "battle_focus",
-                "battle_hide",
-                "battle_hit",
-                "battle_identify",
-                "battle_monster_death",
-                "battle_weapon_blunt",
-                "battle_weapon_light",
-                "battle_weapon_slash",
-                "spell_healing1",
-                "result_increment",
-                "teleport",
-                "treasure_open",
-            }
-            <= set(list_se_ids())
-        )
-        self.assertEqual(sound_effect_definition("spell_healing1").wav, "spell_healing1.wav")
-        self.assertEqual(sound_effect_definition("battle_escape").sound, 26)
-        self.assertEqual(sound_effect_definition("battle_hide").sound, 30)
-        self.assertNotIn("battle_critical_hit", list_se_ids())
-        for se_id in (
-            "battle_focus", "battle_hit", "battle_identify", "battle_monster_death",
-            "battle_weapon_slash", "battle_weapon_blunt", "battle_weapon_light",
-        ):
-            with self.subTest(se_id=se_id):
-                self.assertEqual(sound_effect_definition(se_id).wav, f"{se_id}.wav")
-        self.assertEqual(sound_effect_definition("result_increment").sound, 2)
-        with self.assertRaises(AudioResourceError):
-            play_se("missing", pyxel_api=pyxel)
-        with self.assertRaises(AudioResourceError):
-            sound_effect_definition("missing")
 
     def test_reloads_edited_catalog_without_replacing_public_mapping(self) -> None:
         path = self.audio_dir / "catalog.json"

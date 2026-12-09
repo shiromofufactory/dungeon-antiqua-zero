@@ -512,6 +512,16 @@ class SaveSystemTest(unittest.TestCase):
                     self.assertEqual(resaved["logs"][0]["message_id"], "fairy_village.opening_1")
                     self.assertNotIn("faily_village.event_1", resaved["event_flags"])
 
+    def test_restores_eisental_and_frostheim_flags_independently(self) -> None:
+        for flags in ([], ["eisental.event_1"], ["frostheim.event_1"], ["eisental.event_1", "frostheim.event_1"]):
+            with self.subTest(flags=flags):
+                document = self.save_document()
+                document["event_flags"] = [*flags, "eisental.unrelated"]
+                loaded = restore_save_document(
+                    document, character_records=load_mock_character_records(), items=self.items, skills=self.skills,
+                )
+                self.assertEqual(loaded.save_data.event_flags, {*flags, "eisental.unrelated"})
+
     def test_legacy_village_slot_preview_uses_corrected_map_without_rewriting(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repository = SaveRepository(Path(directory))

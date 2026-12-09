@@ -13,7 +13,6 @@ import sys
 from urllib.parse import parse_qs, urlencode, urlparse
 import webbrowser
 
-from scripts.event_pipeline import load_event_flags, load_event_messages
 from tools.event_editor.server import EventEditorApplication
 from tools.event_editor.playthrough import PlaythroughEditorApplication
 from tools.debug_dungeon_editor.server import DebugDungeonEditorApplication
@@ -361,27 +360,6 @@ def make_handler(
                 self._error(HTTPStatus.BAD_REQUEST, "JSONを読み込めません。")
                 return False, None
 
-        def _event_response(self, path: str, payload: object) -> object:
-            missions = payload.get("missions") if isinstance(payload, dict) else None
-            battles = payload.get("battles") if isinstance(payload, dict) else None
-            data = payload.get("data") if isinstance(payload, dict) else None
-            flags = payload.get("flags") if isinstance(payload, dict) else None
-            messages = payload.get("messages") if isinstance(payload, dict) else None
-            if flags is None:
-                flags = load_event_flags(event_application.content_root)
-            if messages is None:
-                messages = load_event_messages(event_application.content_root)
-            if path == "/api/save":
-                return event_application.save(
-                    data, flags, messages, missions, battles
-                )
-            return {
-                "saved": False,
-                "diagnostics": event_application.validate(
-                    data, flags, messages, missions, battles
-                ),
-            }
-
         def _map_response(self, path: str, payload: object) -> object:
             if path == "/api/create":
                 if not isinstance(payload, dict):
@@ -490,7 +468,9 @@ def make_handler(
                 return
             try:
                 if editor in ("dungeon", "playthrough"):
-                    data = payload.get("data") if isinstance(payload, dict) else None
+                    if not isinstance(payload, dict) or "data" not in payload:
+                        raise ValueError("保存・検証する編集データを指定してください。")
+                    data = payload["data"]
                     application = applications[editor]
                     response = (application.save(data) if path == "/api/save" else
                                 {"saved": False, "diagnostics": application.validate(data)})
@@ -500,9 +480,9 @@ def make_handler(
                     response = self._metadata_response(path, payload)
                 elif path == "/api/save":
                     with applications["dungeon"].lock:
-                        response = self._event_response(path, payload)
+                        response = event_application.editor_response(path, payload)
                 else:
-                    response = self._event_response(path, payload)
+                    response = event_application.editor_response(path, payload)
                 self._send_json(response)
             except (OSError, ValueError) as error:
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(error))
@@ -545,6 +525,8 @@ def main(argv: list[str] | None = None) -> int:
             args.event_runtime,
             token=token,
             app_root=args.app_root,
+            map_runtime_root=args.map_runtime_root,
+            palette_path=args.palette,
         )
         map_data, _is_new = map_application.load_source()
         current_tileset_id = map_data.get("tileset_id")
