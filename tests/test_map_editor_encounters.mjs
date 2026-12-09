@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../tools/map_editor/static/app.js", import.
 const detailIds = [
   "encounter-monster-level", "encounter-danger", "encounter-polarity",
   "encounter-allow-demons", "encounter-allow-humans", "encounter-allow-giants",
-  "encounter-allow-large-animals",
+  "encounter-allow-large-animals", "encounter-escape-disabled",
 ];
 
 function editor() {
@@ -60,6 +60,7 @@ test("legacy floor settings open with encounters enabled and their existing form
   assert.equal(byId("encounter-enabled").value, "true");
   assert.equal(byId("encounter-monster-level").value, "7");
   assert.equal(byId("encounter-allow-demons").checked, true);
+  assert.equal(byId("encounter-escape-disabled").checked, false);
   for (const id of detailIds) assert.equal(byId(id).disabled, false);
   assert.deepEqual(settings(), original);
   assert.equal(state.dirty, false);
@@ -68,16 +69,18 @@ test("legacy floor settings open with encounters enabled and their existing form
 test("no encounters disables formation controls and applies without losing their values", () => {
   const { context, state, byId, original, selectEnabled, submit, settings } = editor();
   context.openRandomEncounterDialog();
+  byId("encounter-escape-disabled").checked = true;
   selectEnabled(false);
   for (const id of detailIds) assert.equal(byId(id).disabled, true);
   assert.deepEqual(settings(), original);
   submit();
-  assert.deepEqual(settings(), { enabled: false, ...original });
+  assert.deepEqual(settings(), { enabled: false, ...original, escape_disabled: true });
   assert.equal(byId("random-encounter-dialog").open, false);
   assert.equal(state.dirty, true);
   assert.equal(state.history.length, 1);
   context.openRandomEncounterDialog();
   assert.equal(byId("encounter-enabled").value, "false");
+  assert.equal(byId("encounter-escape-disabled").checked, true);
   for (const id of detailIds) assert.equal(byId(id).disabled, true);
 });
 
@@ -90,7 +93,7 @@ test("re-enabling encounters restores the retained formation and editable contro
   selectEnabled(true);
   for (const id of detailIds) assert.equal(byId(id).disabled, false);
   submit();
-  assert.deepEqual(settings(), { enabled: true, ...original });
+  assert.deepEqual(settings(), { enabled: true, ...original, escape_disabled: false });
 });
 
 test("cancel discards encounter changes and reopening reads the saved floor settings", () => {
@@ -111,14 +114,15 @@ test("cancel discards encounter changes and reopening reads the saved floor sett
 });
 
 test("undo and redo restore all encounter settings in one change", () => {
-  const { context, state, original, selectEnabled, submit, settings } = editor();
+  const { context, state, byId, original, selectEnabled, submit, settings } = editor();
   context.openRandomEncounterDialog();
+  byId("encounter-escape-disabled").checked = true;
   selectEnabled(false);
   submit();
   context.undo();
   assert.deepEqual(settings(), original);
   assert.equal(state.history.length, 0);
   context.redo();
-  assert.deepEqual(settings(), { enabled: false, ...original });
+  assert.deepEqual(settings(), { enabled: false, ...original, escape_disabled: true });
   assert.equal(state.history.length, 1);
 });

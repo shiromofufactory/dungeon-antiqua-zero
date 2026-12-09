@@ -66,6 +66,20 @@ def chaos_source(level=7, count=3):
 
 
 class DebugDungeonDataTest(unittest.TestCase):
+    def test_random_battle_escape_option_defaults_off_and_requires_a_boolean(self):
+        for document in (source(), chaos_source()):
+            step = document["dungeons"][0]["steps"][0]
+            settings = step.get("encounter", step)
+            self.assertFalse(parse_dungeons(document)[0].steps[0].encounter.escape_disabled)
+            for value in (False, True, None, 1, "true"):
+                with self.subTest(kind=step["type"], value=value):
+                    settings["escape_disabled"] = value
+                    if type(value) is bool:
+                        self.assertIs(parse_dungeons(document)[0].steps[0].encounter.escape_disabled, value)
+                    else:
+                        with self.assertRaisesRegex(DebugDungeonDataError, "escape_disabled"):
+                            parse_dungeons(document)
+
     def test_chaos_cave_checks_ranges_and_resumes_with_fixed_encounter_settings(self):
         for level in (7, 8, 9):
             dungeon = parse_dungeons(chaos_source(level))[0]
@@ -1004,15 +1018,25 @@ class DebugDungeonGameTest(unittest.TestCase):
     def test_chaos_cave_passes_the_configured_level_and_stages_npc_battles_without_an_event_id(self):
         game = self.game()
         game._begin_random_encounter = Mock()
-        game._create_random_battle_encounter = Mock(return_value=BattleEncounter(("Giant Spider",), surprise_enabled=True))
+        game.encounter_system.generate_formation.return_value.monster_keys = ("Giant Spider",)
+        game.debug_screen = None
+        game.monsters = (Mock(),)
+        game.party = (Mock(is_alive=True),)
         game.save_data.monster_level = 3
-        step = parse_dungeons(chaos_source(level=8))[0].steps[0]
-        self.assertTrue(game._start_debug_dungeon_battle(step))
-        game._create_random_battle_encounter.assert_called_once_with(step.encounter)
+        document = chaos_source(level=8)
+        for escape_disabled in (False, True):
+            with self.subTest(escape_disabled=escape_disabled):
+                document["dungeons"][0]["steps"][0]["escape_disabled"] = escape_disabled
+                step = parse_dungeons(document)[0].steps[0]
+                self.assertTrue(game._start_debug_dungeon_battle(step))
+                game.encounter_system.generate_formation.assert_called_with(
+                    game.monsters, step.encounter, monster_level=8, living_member_count=1,
+                )
+                self.assertEqual(game.pending_debug_battle_encounter.escape_command_enabled, not escape_disabled)
+                self.assertTrue(game.pending_debug_battle_encounter.surprise_enabled)
         game.event_catalog.battle_monster_keys.assert_not_called()
         self.assertEqual(game.save_data.monster_level, 3)
         self.assertIsNone(game.event_battle_id)
-        self.assertTrue(game.pending_debug_battle_encounter.surprise_enabled)
 
         monsters = ADVENTURERS[:4]
         self.assertTrue(game._start_debug_dungeon_npc_battle(monsters))

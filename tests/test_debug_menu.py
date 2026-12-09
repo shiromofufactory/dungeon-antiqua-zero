@@ -509,6 +509,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             ("danger", "high"), ("polarity", "yin"),
             ("allow_demons", True), ("allow_humans", True),
             ("allow_giants", True), ("allow_large_animals", False),
+            ("escape_disabled", True),
         ):
             menu.cursor.select_key(key)
             menu.update(self.confirm())

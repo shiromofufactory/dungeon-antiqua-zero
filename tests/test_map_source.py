@@ -458,6 +458,7 @@ class MapSourceTest(unittest.TestCase):
                 "allow_humans": False,
                 "allow_giants": False,
                 "allow_large_animals": False,
+                "escape_disabled": False,
             },
         )
         self.assertEqual(
@@ -491,6 +492,7 @@ class MapSourceTest(unittest.TestCase):
         )
 
         source["random_encounter"]["enabled"] = False
+        source["random_encounter"]["escape_disabled"] = True
         compiled = compile_map(
             source, dungeon_tileset, self.image_path, self.palette_path,
         )
@@ -498,6 +500,7 @@ class MapSourceTest(unittest.TestCase):
             compiled.runtime["random_encounter"], source["random_encounter"],
         )
         self.assertFalse(resolve_map(source, dungeon_tileset)["random_encounter"]["enabled"])
+        self.assertTrue(resolve_map(source, dungeon_tileset)["random_encounter"]["escape_disabled"])
         for enabled in (0, "false", None):
             with self.subTest(enabled=enabled):
                 source["random_encounter"]["enabled"] = enabled
@@ -514,12 +517,14 @@ class MapSourceTest(unittest.TestCase):
             "allow_humans": True,
             "allow_giants": True,
             "allow_large_animals": True,
+            "escape_disabled": "true",
         }
         codes = {item.code for item in validate_map_source(source, dungeon_tileset)}
         self.assertIn("invalid_encounter_monster_level", codes)
         self.assertIn("invalid_encounter_danger", codes)
         self.assertIn("invalid_encounter_polarity", codes)
         self.assertIn("invalid_encounter_monster_filter", codes)
+        self.assertIn("invalid_encounter_escape_disabled", codes)
 
         world = initial_map_source("test_world", self.tileset, "world", 16, 15)
         world["random_encounter"] = {"monster_level": 1, "danger": "low"}

@@ -27,6 +27,7 @@ DEFAULT_ENCOUNTER = {
     "allow_demons": False, "allow_humans": False,
     "allow_giants": False, "allow_large_animals": True,
 }
+ESCAPE_DISABLED_FIELDS = frozenset({"escape_disabled"})
 
 
 class DebugDungeonDataError(ValueError):
@@ -100,9 +101,11 @@ def _require(condition: bool, path: str, message: str) -> None:
         raise DebugDungeonDataError(f"{path}: {message}")
 
 
-def _fields(value: object, expected: set[str], path: str) -> dict:
+def _fields(
+    value: object, expected: set[str], path: str, *, optional: frozenset[str] = frozenset(),
+) -> dict:
     _require(isinstance(value, dict), path, "objectが必要です")
-    _require(set(value) == expected, path, f"必要な項目: {', '.join(sorted(expected))}")
+    _require(set(value) - optional == expected, path, f"必要な項目: {', '.join(sorted(expected))}")
     return value
 
 
@@ -161,13 +164,16 @@ def parse_dungeons(
                 fields = fields | {"flag_id"}
             if kind == "warp" and "target_battle" in step:
                 fields = fields | {"target_battle"}
-            _fields(step, {"id", "type"} | fields, current)
+            _fields(step, {"id", "type"} | fields, current,
+                    optional=ESCAPE_DISABLED_FIELDS if kind == "chaos_cave" else frozenset())
             step_id = _id(step["id"], current)
             _require(step_id not in step_ids, current, "ステップIDが重複しています")
             step_ids.add(step_id)
             if kind == "random_encounter":
                 count = _integer(step["count"], 1, 9999, current)
-                settings = _fields(step["encounter"], set(DEFAULT_ENCOUNTER), current)
+                encounter_path = f"{current}.encounter"
+                settings = _fields(step["encounter"], set(DEFAULT_ENCOUNTER), encounter_path,
+                                   optional=ESCAPE_DISABLED_FIELDS)
                 level = settings["monster_level"]
                 _require(level == "dynamic" or (type(level) is int and 1 <= level <= 9),
                          current, "モンスターレベルは1〜9またはdynamicです")
@@ -175,16 +181,21 @@ def parse_dungeons(
                 _require(settings["polarity"] in ("yang", "neutral", "yin"), current, "傾向が不正です")
                 for key in ("allow_demons", "allow_humans", "allow_giants", "allow_large_animals"):
                     _require(type(settings[key]) is bool, current, f"{key}にはbooleanが必要です")
+                _require(type(settings.get("escape_disabled", False)) is bool,
+                         f"{encounter_path}.escape_disabled", "booleanが必要です")
                 steps.append(DungeonStep(step_id, kind, count=count, encounter=MapRandomEncounter(**settings)))
             elif kind == "chaos_cave":
                 count = _integer(step["count"], 1, 9999, f"{current}.count")
                 level = _integer(step["monster_level"], 7, 9, f"{current}.monster_level")
+                escape_disabled = step.get("escape_disabled", False)
+                _require(type(escape_disabled) is bool, f"{current}.escape_disabled", "booleanが必要です")
                 for required, available in ((treasure_item_keys(level) | {MANTLE_KEY}, item_keys),
                                             (set(ADVENTURERS), monster_keys)):
                     if available is not None:
                         missing = required.difference(available)
                         _require(not missing, current, f"混沌の洞窟の未登録データ: {', '.join(sorted(missing))}")
-                steps.append(DungeonStep(step_id, kind, count=count, encounter=encounter_settings(level)))
+                settings = encounter_settings(level, escape_disabled=escape_disabled)
+                steps.append(DungeonStep(step_id, kind, count=count, encounter=settings))
             elif kind == "treasure":
                 contents = step["contents"]
                 _require(isinstance(contents, dict), current, "contentsにはobjectが必要です")

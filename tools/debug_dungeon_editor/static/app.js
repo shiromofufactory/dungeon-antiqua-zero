@@ -71,9 +71,11 @@ function detail(entry, steps, ranges) {
     for (const [key,label] of [["allow_demons","悪魔出現"],["allow_humans","人間出現"],["allow_giants","巨人出現"],["allow_large_animals","大型動物出現"]]) {
       html += selectField(key, label, [[false,"なし"],[true,"あり"]], e[key]);
     }
+    html += selectField("escape_disabled", "逃走不可", [[false, "OFF"], [true, "ON"]], e.escape_disabled ?? false);
   } else if (entry.type === "chaos_cave") {
     html = numberField("count", "繰り返し回数", entry.count, 1, 9999)
-      + selectField("monster_level", "モンスターレベル", [[7, 7], [8, 8], [9, 9]], entry.monster_level);
+      + selectField("monster_level", "モンスターレベル", [[7, 7], [8, 8], [9, 9]], entry.monster_level)
+      + selectField("escape_disabled", "逃走不可", [[false, "OFF"], [true, "ON"]], entry.escape_disabled ?? false);
   } else if (entry.type === "treasure") {
     html = selectField("contents_type", "中身", [["gold","Gold"],["item","アイテム"]], entry.contents.type);
     html += entry.contents.type === "gold" ? numberField("amount", "金額", entry.contents.amount, 1, 999999)
@@ -326,7 +328,10 @@ document.addEventListener("change", (event) => {
     else if (field === "contents_type") s.contents = value === "gold" ? {type:"gold",amount:100} : {type:"item",item_key:catalogs.items[0]?.key || ""};
     else if (field === "count") s.count = Number(value);
     else if (field === "monster_level" && s.type === "chaos_cave") s.monster_level = Number(value);
-    else if (field === "amount") s.contents.amount = Number(value);
+    else if (field === "escape_disabled") {
+      const encounter = s.type === "chaos_cave" ? s : s.encounter;
+      encounter.escape_disabled = value === "true";
+    } else if (field === "amount") s.contents.amount = Number(value);
     else if (field === "item_key") s.contents.item_key = value;
     else if (field === "battle_id" || field === "event_id") s[field] = value;
     else if (field === "flag_id" && s.type === "event_battle") setBattleFlag(s, value);

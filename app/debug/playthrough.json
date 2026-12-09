@@ -989,6 +989,22 @@
             },
             {
               "command": "leave_party",
+              "character_key": "Alphard"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Bartholome"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Cress"
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Dain"
+            },
+            {
+              "command": "leave_party",
               "character_key": "Elika"
             },
             {
@@ -1032,11 +1048,13 @@
                 "クレスの要望により、",
                 "クレス・アルファード・バルトロメ・",
                 "エリカ・ダインが残ることになりました",
-                "代わりにラグナが再加入しました",
+                "訓練装置が作られました",
+                "ラグナが再加入しました",
                 "リンデンに乗り込むことにします",
                 "",
                 "イザヨイの村でいけにえを求める",
-                "怪物の噂を耳にしました"
+                "怪物の噂を耳にしました",
+                "究極の呪文を解放できるようになりました"
               ]
             }
           ],
@@ -2049,6 +2067,15 @@
           },
           "then": [
             {
+              "command": "message",
+              "text_ja": [
+                "一人で悪魔と戦っているラグナを",
+                "見つけました",
+                "悪魔の軍勢はこちらを見つけて",
+                "襲いかかってきました"
+              ]
+            },
+            {
               "command": "start_battle",
               "battle_id": "battle_13"
             },
@@ -2080,8 +2107,8 @@
             {
               "command": "message",
               "text_ja": [
-                "ラグナが加入しました",
-                "",
+                "ラグナと現状を共有し、",
+                "ラグナが加入することになりました",
                 "ヴァレンスに渡るため、海域を荒らす魔物",
                 "クラーケンを倒しましょう"
               ]
@@ -2196,6 +2223,12 @@
               "item_key": "MURASAME!"
             },
             {
+              "command": "give_item",
+              "item_key": "ICING BLADE!",
+              "quantity": 1,
+              "show_message": false
+            },
+            {
               "command": "set_flag",
               "flag_id": "valens.event_2"
             },
@@ -2242,7 +2275,7 @@
             {
               "command": "message",
               "text_ja": [
-                "ダインに再開し、再加入しました",
+                "ダインに再会し、ダインが再加入しました",
                 "",
                 "ドラゴンの試練の存在を聞きましたが、",
                 "塔は封印されて入れないようです",

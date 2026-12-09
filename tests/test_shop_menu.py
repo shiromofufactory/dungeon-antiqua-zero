@@ -706,6 +706,21 @@ class ShopMenuTest(unittest.TestCase):
         )
         self.assertIsNone(ShopPartyPanel.marker_for(npc, self.items["POTION"]))
 
+    def test_fixed_two_handed_weapon_suppresses_shield_comparison(self) -> None:
+        dain = next(member for member in self.party if member.definition.key == "Dain")
+        shield = self.items["IRON SHIELD"]
+        self.assertIsNone(ShopPartyPanel.marker_for(dain, shield))
+
+        dain.equipment = dain.equipment.replaced(
+            {EquipmentSlot.RIGHT: self.items["DWARVEN AXE"]}
+        )
+        self.assertIs(ShopPartyPanel.marker_for(dain, shield), ShopEquipmentMarker.UP)
+
+        dagger = self.items["DAGGER"]
+        dain.equipment = dain.equipment.replaced({EquipmentSlot.RIGHT: dagger})
+        dain.event_equipment_overrides[EquipmentSlot.RIGHT] = dagger.key
+        self.assertIs(ShopPartyPanel.marker_for(dain, shield), ShopEquipmentMarker.UP)
+
     def test_fixed_marker_draws_fullwidth_hyphen_without_arrow(self) -> None:
         with (
             patch("ui.shop_party.pyxel.blt") as draw_image,

@@ -387,6 +387,36 @@ class BattleResultOverlayTest(unittest.TestCase):
         weapon_line = next(text for text in window.texts if text.y == RESULT_WEAPON_GRID_Y)
         self.assertEqual(weapon_line.text, "%KNIFE%　　＋３")
 
+    def test_right_hand_sword_precedes_shield_in_both_proficiency_views(self) -> None:
+        items = load_mock_items()
+        party = create_fixture_party(items, load_mock_skills(), character_keys=("Iris",))
+        member = party[0]
+        sword = items["IRON SWORD"]
+        shield = items["MIRROR SHIELD"]
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.RIGHT: sword,
+            EquipmentSlot.LEFT: shield,
+        })
+        progression = BattleProgression((EnemyProgressionData(9, 0, 1, 0),))
+        progression.record_weapon_action(member, (sword, shield), (9,))
+        overlay = BattleResultOverlay(
+            party=party, growth=progression.settle_escape(SaveData(), party),
+            settings=Settings(), fonts=FontResources(), character_sprites=object(),
+            palette_shifter=self.palette_shifter,
+        )
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT):
+            overlay.update(InputState())
+
+        def weapon_line() -> str:
+            return next(
+                text.text for text in overlay.windows[0].texts if text.y == RESULT_WEAPON_GRID_Y
+            )
+
+        self.assertRegex(weapon_line(), r"%SWORD%.*　.*%SHIELD%")
+        overlay.update(InputState(cancel=InputButton(triggered=True)))
+        self.assertTrue(overlay.show_proficiency_gains)
+        self.assertRegex(weapon_line(), r"%SWORD%.*　%SHIELD%")
+
     def test_three_spell_schools_use_both_rows_in_both_proficiency_views(self) -> None:
         party = create_fixture_party(load_mock_items(), load_mock_skills(), character_keys=("Cress",))
         member = party[0]

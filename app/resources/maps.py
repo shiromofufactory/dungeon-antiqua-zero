@@ -171,6 +171,7 @@ class MapRandomEncounter:
     allow_giants: bool
     allow_large_animals: bool
     enabled: bool = True
+    escape_disabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -654,6 +655,11 @@ class MapResources:
             raise MapResourceError(
                 "マップJSONのrandom_encounter.enabledはbooleanである必要があります。"
             )
+        escape_disabled = value.get("escape_disabled", False)
+        if not isinstance(escape_disabled, bool):
+            raise MapResourceError(
+                "マップJSONのrandom_encounter.escape_disabledはbooleanである必要があります。"
+            )
         monster_level = value.get("monster_level")
         if monster_level != "dynamic" and not (
             isinstance(monster_level, int)
@@ -688,6 +694,7 @@ class MapResources:
             filters[field] = enabled
         return MapRandomEncounter(
             enabled=encounter_enabled,
+            escape_disabled=escape_disabled,
             monster_level=monster_level,
             danger=danger,
             polarity=polarity,

@@ -1149,6 +1149,7 @@ class Game:
         return BattleEncounter(
             formation.monster_keys,
             surprise_enabled=settings.danger == "high",
+            escape_command_enabled=not settings.escape_disabled,
         )
 
     def _begin_event_battle(self, effect: StartBattleEffect) -> None:

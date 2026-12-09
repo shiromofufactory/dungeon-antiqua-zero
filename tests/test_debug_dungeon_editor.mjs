@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { History, addStep, moveListItem, defaultEncounter, stepRanges, stepLabel, setBattleFlag } from "../tools/debug_dungeon_editor/static/model.js";
 
 const catalogs = { battle_ids: ["shared_guard"], monsters: [{key:"Giant Spider"}], items: [{key:"POTION"}] };
@@ -56,8 +58,9 @@ test("Cave of Chaos levels and repeat counts are retained through editor history
   const h = new History({format_version: 1, dungeons: [dungeon()]});
   const current = () => h.value.data.dungeons[0];
   h.change(() => addStep(current(), "chaos_cave", catalogs));
-  assert.deepEqual(Object.keys(current().steps[0]).sort(), ["count", "id", "monster_level", "type"]);
+  assert.deepEqual(Object.keys(current().steps[0]).sort(), ["count", "escape_disabled", "id", "monster_level", "type"]);
   assert.equal(current().steps[0].monster_level, 7);
+  assert.equal(current().steps[0].escape_disabled, false);
   assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜5"]);
   h.change(() => Object.assign(current().steps[0], {count: 2, monster_level: 9}));
   h.change(() => addStep(current(), "treasure", catalogs));
@@ -69,6 +72,38 @@ test("Cave of Chaos levels and repeat counts are retained through editor history
   h.redo();
   assert.equal(current().steps[0].monster_level, 9);
   assert.deepEqual(stepRanges(current()).map(stepLabel), ["1〜2"]);
+});
+
+test("escape option in both encounter types edits a boolean and supports undo and redo", () => {
+  const app = readFileSync(new URL("../tools/debug_dungeon_editor/static/app.js", import.meta.url), "utf8");
+  const start = app.indexOf('document.addEventListener("change"');
+  const end = app.indexOf('document.addEventListener("input"', start);
+  const d = dungeon();
+  for (const type of ["random_encounter", "chaos_cave"]) {
+    const entry = addStep(d, type, catalogs);
+    delete (entry.encounter ?? entry).escape_disabled;
+  }
+  const history = new History({ format_version: 1, dungeons: [d] });
+  const selected = () => history.value.data.dungeons[0].steps.find((entry) => entry.id === history.value.stepId);
+  let change;
+  vm.runInNewContext(app.slice(start, end), {
+    document: { addEventListener: (_type, listener) => { change = listener; } },
+    history, saving: false, changed: (edit) => history.change(edit), step: selected,
+    dungeon: () => history.value.data.dungeons[0],
+  });
+
+  for (const entry of d.steps) {
+    history.value.stepId = entry.id;
+    const settings = () => selected().encounter ?? selected();
+    change({ target: { dataset: { field: "escape_disabled" }, value: "true" } });
+    assert.equal(settings().escape_disabled, true);
+    history.undo();
+    assert.equal(settings().escape_disabled, undefined);
+    history.redo();
+    assert.equal(settings().escape_disabled, true);
+    change({ target: { dataset: { field: "escape_disabled" }, value: "false" } });
+    assert.equal(settings().escape_disabled, false);
+  }
 });
 
 test("healing springs insert, reorder and undo as single steps without editable event data", () => {

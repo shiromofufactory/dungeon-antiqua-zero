@@ -34,6 +34,7 @@ from battle_layout import MONSTER_AREA_BOTTOM, monster_front_rows, monster_layou
 from monster_ai import MonsterAction
 from resistance import ResistanceType
 from resources import FontResources
+from resources.maps import MapRandomEncounter
 from rendering import (
     DEFAULT_FADE_FRAME_COUNT,
     DIMMED_PALETTE,
@@ -646,7 +647,7 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         game.debug_screen = None
         game.party = (Mock(is_alive=True),) * 3
         game.current_map = SimpleNamespace(
-            random_encounter=SimpleNamespace(monster_level=1, danger="low")
+            random_encounter=MapRandomEncounter(1, "low", "neutral", False, False, False, False)
         )
         game.monsters = (object(),)
         game.encounter_system = Mock()
@@ -1930,7 +1931,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         game.debug_screen = None
         game.party = (Mock(is_alive=True),) * 3
         game.current_map = SimpleNamespace(
-            random_encounter=SimpleNamespace(monster_level="dynamic", danger="high")
+            random_encounter=MapRandomEncounter("dynamic", "high", "neutral", False, False, False, False)
         )
         game.save_data = SaveData(battle_count=20)
         game.monsters = (object(),)

@@ -3723,6 +3723,7 @@ class GameTest(unittest.TestCase):
                 mock.current_map = SimpleNamespace(
                     random_encounter=MapRandomEncounter(
                         1, map_danger, "neutral", False, False, False, True,
+                        escape_disabled=map_danger == "high",
                     ),
                 )
                 mock.monsters = (Mock(),)
@@ -3734,6 +3735,7 @@ class GameTest(unittest.TestCase):
                 mock.encounter_system.generate_formation.return_value.monster_keys = ("SLIME",)
                 settings = MapRandomEncounter(
                     "dynamic", danger, "yin", True, False, True, False,
+                    escape_disabled=danger == "high",
                 )
 
                 result = mock._create_random_battle_encounter(settings)
@@ -3744,6 +3746,11 @@ class GameTest(unittest.TestCase):
                 )
                 self.assertEqual(result.monster_keys, ("SLIME",))
                 self.assertEqual(result.surprise_enabled, danger == "high")
+                self.assertEqual(result.escape_command_enabled, danger != "high")
+                self.assertEqual(
+                    mock._create_random_battle_encounter().escape_command_enabled,
+                    map_danger != "high",
+                )
 
     def test_random_encounter_counts_only_living_non_reserve_members(self) -> None:
         settings = MapRandomEncounter(3, "high", "neutral", True, True, True, True)

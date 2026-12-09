@@ -109,8 +109,6 @@ def _proficiency_display(total: int) -> str:
 
 
 def _weapon_kind(member: Member, slot: EquipmentSlot) -> ProficiencyKind | None:
-    if slot is EquipmentSlot.LEFT and member.equipment.shield is not None:
-        return ProficiencyKind.SHIELD
     weapon = member.equipment.weapon_at(slot)
     if weapon is None:
         return None
@@ -121,11 +119,14 @@ def _weapon_kind(member: Member, slot: EquipmentSlot) -> ProficiencyKind | None:
 
 
 def _equipped_weapon_kinds(member: Member) -> tuple[ProficiencyKind, ...]:
-    return tuple(
+    kinds = tuple(
         kind
         for slot in WEAPON_HAND_ORDER
         if (kind := _weapon_kind(member, slot)) is not None
     )
+    if member.equipment.shield is not None:
+        return (*kinds, ProficiencyKind.SHIELD)
+    return kinds
 
 
 def _available_spell_kinds(member: Member) -> tuple[ProficiencyKind, ...]:

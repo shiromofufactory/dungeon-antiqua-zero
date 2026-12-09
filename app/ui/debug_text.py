@@ -103,6 +103,7 @@ class DebugText:
     allow_humans: str = "人間出現"
     allow_giants: str = "巨人出現"
     allow_large_animals: str = "大型動物出現"
+    escape_disabled: str = "逃走不可"
     encounter_start: str = "バトル開始"
     encounter_change_guide: str = "←→／決定：設定変更"
     event_flags: str = "イベントフラグ"

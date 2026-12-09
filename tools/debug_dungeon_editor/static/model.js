@@ -1,6 +1,7 @@
 export const defaultEncounter = Object.freeze({
   monster_level: 1, danger: "low", polarity: "neutral", allow_demons: false,
   allow_humans: false, allow_giants: false, allow_large_animals: true,
+  escape_disabled: false,
 });
 export const clone = (value) => JSON.parse(JSON.stringify(value));
 export const newId = (prefix) => `${prefix}_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -27,6 +28,7 @@ export function addStep(dungeon, type, catalogs, at = dungeon.steps.length) {
   } else if (type === "chaos_cave") {
     step.count = 5;
     step.monster_level = 7;
+    step.escape_disabled = false;
   } else if (type === "treasure") {
     step.contents = { type: "gold", amount: 100 };
   } else if (type === "simple_event") {

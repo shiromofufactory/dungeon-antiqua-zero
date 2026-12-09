@@ -2728,6 +2728,7 @@ function openRandomEncounterDialog() {
   byId("encounter-allow-humans").checked = settings.allow_humans;
   byId("encounter-allow-giants").checked = settings.allow_giants;
   byId("encounter-allow-large-animals").checked = settings.allow_large_animals;
+  byId("encounter-escape-disabled").checked = settings.escape_disabled === true;
   updateRandomEncounterControls();
   byId("random-encounter-dialog").showModal();
 }
@@ -2737,7 +2738,7 @@ function updateRandomEncounterControls() {
   for (const id of [
     "encounter-monster-level", "encounter-danger", "encounter-polarity",
     "encounter-allow-demons", "encounter-allow-humans", "encounter-allow-giants",
-    "encounter-allow-large-animals",
+    "encounter-allow-large-animals", "encounter-escape-disabled",
   ]) byId(id).disabled = disabled;
 }
 
@@ -3183,6 +3184,7 @@ byId("random-encounter-form").addEventListener("submit", (event) => {
     allow_humans: byId("encounter-allow-humans").checked,
     allow_giants: byId("encounter-allow-giants").checked,
     allow_large_animals: byId("encounter-allow-large-animals").checked,
+    escape_disabled: byId("encounter-escape-disabled").checked,
   };
   byId("random-encounter-dialog").close();
   commit(() => { state.data.random_encounter = nextSettings; });

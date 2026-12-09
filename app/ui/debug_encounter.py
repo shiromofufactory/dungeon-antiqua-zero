@@ -26,6 +26,7 @@ ENCOUNTER_OPTIONS = {
     "allow_humans": (False, True),
     "allow_giants": (False, True),
     "allow_large_animals": (False, True),
+    "escape_disabled": (False, True),
 }
 
 

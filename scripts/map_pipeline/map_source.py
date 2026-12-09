@@ -55,6 +55,7 @@ DEFAULT_RANDOM_ENCOUNTER = {
     "allow_humans": False,
     "allow_giants": False,
     "allow_large_animals": False,
+    "escape_disabled": False,
 }
 RANDOM_ENCOUNTER_DANGERS = frozenset(("low", "high"))
 RANDOM_ENCOUNTER_POLARITIES = frozenset(("yang", "neutral", "yin"))
@@ -267,6 +268,14 @@ def validate_map_source(
                     "invalid_encounter_enabled",
                     "random_encounter.enabled",
                     "エンカウントの有無はbooleanで指定してください。",
+                )
+            if not isinstance(random_encounter.get("escape_disabled", False), bool):
+                _diagnostic(
+                    diagnostics,
+                    "error",
+                    "invalid_encounter_escape_disabled",
+                    "random_encounter.escape_disabled",
+                    "逃走不可はbooleanで指定してください。",
                 )
             monster_level = random_encounter.get("monster_level")
             if monster_level != "dynamic" and not (

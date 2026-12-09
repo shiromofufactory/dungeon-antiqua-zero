@@ -88,13 +88,12 @@ class ShopPartyPanel:
         }[item.equip_type]
         if member.is_equipment_fixed(slot):
             return ShopEquipmentMarker.FIXED
+        if InventorySystem.displaces_fixed_equipment(member, slot, item):
+            return None
         if not member.can_equip(item):
             if item.is_weapon and item.requirement == "LV9":
                 proficiency = member.weapon_proficiency(item)
-                if (
-                    proficiency.max_level >= 9
-                    and not InventorySystem.displaces_fixed_equipment(member, slot, item)
-                ):
+                if proficiency.max_level >= 9:
                     return WeaponLevelMarker(item.subtype, proficiency.level)
             return None
         equipped = member.equipment.item_at(slot)

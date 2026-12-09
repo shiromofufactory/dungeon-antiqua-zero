@@ -361,6 +361,7 @@ class MapResourcesTest(unittest.TestCase):
         self.assertEqual(loaded.random_encounter.polarity, "neutral")
         self.assertTrue(loaded.random_encounter.allow_demons)
         self.assertTrue(loaded.random_encounter.enabled)
+        self.assertFalse(loaded.random_encounter.escape_disabled)
 
         self.runtime["random_encounter"]["enabled"] = False
         self._write_runtime()
@@ -374,6 +375,7 @@ class MapResourcesTest(unittest.TestCase):
                 with self.assertRaisesRegex(MapResourceError, "random_encounter.enabled"):
                     MapResources(self.maps_dir, pyxel_api=self.pyxel).map("test_map")
         self.runtime["random_encounter"]["enabled"] = True
+        self.runtime["random_encounter"]["escape_disabled"] = True
 
         self.runtime["random_encounter"].update(
             {"monster_level": 9, "danger": "high", "polarity": "yin"}
@@ -385,6 +387,15 @@ class MapResourcesTest(unittest.TestCase):
         self.assertEqual(loaded.random_encounter.danger, "high")
         self.assertEqual(loaded.random_encounter.polarity, "yin")
         self.assertFalse(loaded.random_encounter.allow_humans)
+        self.assertTrue(loaded.random_encounter.escape_disabled)
+
+        for escape_disabled in (0, "true", None):
+            with self.subTest(escape_disabled=escape_disabled):
+                self.runtime["random_encounter"]["escape_disabled"] = escape_disabled
+                self._write_runtime()
+                with self.assertRaisesRegex(MapResourceError, "random_encounter.escape_disabled"):
+                    MapResources(self.maps_dir, pyxel_api=self.pyxel).map("test_map")
+        self.runtime["random_encounter"]["escape_disabled"] = False
 
         self.runtime["random_encounter"]["monster_level"] = 10
         self._write_runtime()

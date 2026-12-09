@@ -45,10 +45,11 @@ def roll_outcome(random_source: Random) -> ChaosCaveOutcome:
     return ChaosCaveOutcome.NPC
 
 
-def encounter_settings(level: int) -> MapRandomEncounter:
+def encounter_settings(level: int, *, escape_disabled: bool = False) -> MapRandomEncounter:
     return MapRandomEncounter(
         monster_level=level, danger="high", polarity="neutral",
         allow_demons=True, allow_humans=True, allow_giants=True, allow_large_animals=True,
+        escape_disabled=escape_disabled,
     )
 
 
