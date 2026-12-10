@@ -563,22 +563,33 @@ class EquipmentMenuOverlay:
         targets: list[CursorTarget] = []
         for row, item in enumerate(visible):
             y = ITEM_FIRST_Y + row * ITEM_ROW_HEIGHT
+            name_texts = self.localized_texts
             if item is None:
                 name = self.labels["remove"]
                 key = REMOVE_KEY
             else:
-                icon = f"%{item.subtype}%"
-                if not item.is_weapon or icon not in TEXT_ICONS:
-                    icon = ""
-                name = icon + str(item.localized_name(self.localizer))
+                name = (
+                    equipment_item_text(item, self.localizer)
+                    if item.is_weapon or item.is_shield
+                    else str(item.localized_name(self.localizer))
+                )
                 key = item.key
+                if (
+                    item.is_shield
+                    and self.settings.language is Language.SIMPLIFIED_CHINESE
+                    and not item.names.get("name_zhcn")
+                    and item.names.get("name_en")
+                ):
+                    name_texts = LocalizedWindowTextFactory.from_language(
+                        self.fonts, Language.ENGLISH,
+                    )
             color = (
                 DEFAULT_TEXT_COLOR
                 if self._candidate_uses_normal_color(slot, item)
                 else DISABLED_COLOR
             )
             list_texts.append(
-                self.localized_texts.create(
+                name_texts.create(
                     name,
                     ITEM_TEXT_X,
                     y,

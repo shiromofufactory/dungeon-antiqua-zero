@@ -29,7 +29,7 @@ from text_catalog import TextCatalog
 from tests import test_battle_poison_breath as poison_tests
 from tests.test_auto_battle import AutoBattleFixtures
 from auto_battle_simulation import BattleForecast
-from auto_battle_model import AutoAction, AutoCombatant
+from auto_battle_model import AutoAction, AutoCombatant, AutoWeapon
 from battle_commands import BattleCommand
 from member import EquipmentSlot, FormationRow, Proficiency, ProficiencyAptitude, ProficiencyKind
 from ui.window import Window
@@ -228,6 +228,32 @@ class CounterSceneTest(unittest.TestCase):
                 self.assertEqual(getattr(actor.state, condition), 0)
                 roll.assert_not_called()
                 self.assertEqual(scene.pending_monster_counters, [])
+
+    def test_left_hand_hit_does_not_restore_cancelled_monster_counter(self):
+        for effect, condition in ((AdditionalEffect.SLEEP, "sleeping"),
+                                  (AdditionalEffect.CONFUSE, "confused")):
+            with self.subTest(condition=condition):
+                scene, actor = self.scene()
+                before_hp = actor.state.hp
+                scene.action_party_index = 0
+                scene._action_forward_jump_in_progress = Mock(return_value=False)
+                scene._record_equipped_weapon_action = Mock()
+                scene.attack_presentation = BattleAttackPresentation(0, (
+                    BattleAttackStrike(1, (), None, 0, 1, additional_effects=(effect,)),
+                    BattleAttackStrike(1, (), None, 1, 2, weapon_slot=EquipmentSlot.LEFT),
+                ))
+
+                with (
+                    patch("scenes.battle.random.randint", side_effect=lambda low, _high: low),
+                    patch("scenes.battle.play_se"),
+                ):
+                    scene._update_attack_presentation()
+                    self.assertGreater(getattr(actor.state, condition), 0)
+                    scene._update_attack_presentation()
+
+                self.assertEqual(actor.state.hp, before_hp - 2)
+                self.assertEqual(getattr(actor.state, condition), 0)
+                self.assertFalse(scene._begin_pending_monster_counter())
 
     def party_counter_scene(self, *, learned_retaliate=True):
         scene, actor = self.scene()
@@ -448,6 +474,110 @@ class CounterSceneTest(unittest.TestCase):
         self.assertIsNone(scene.pending_party_counter_index)
         scene._start_timeline_animation.assert_called_once_with()
         scene._show_battle_popup.assert_not_called()
+
+    def test_shield_bash_takes_priority_over_party_counter(self):
+        hit = PhysicalAttackResult(hit=True, damage=1, adjusted_hit=100, hit_value=100)
+        miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=100, hit_value=-1)
+        for double_attack in (False, True):
+            for bash_succeeds in (False, True):
+                with self.subTest(double_attack=double_attack, bash_succeeds=bash_succeeds):
+                    scene, attacker = self.party_counter_scene()
+                    scene.phase = BattlePhase.MONSTER_ACTION
+                    scene.pending_shield_bashes = deque()
+                    defender = scene.party[0]
+                    shield = replace(load_mock_items()["MIRROR SHIELD"], special=ItemSpecial.SHIELD_BASH)
+                    defender.equipment = defender.equipment.replaced({EquipmentSlot.LEFT: shield})
+                    defender.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.NORMAL, 1)
+                    if double_attack:
+                        attacker.special_actions = (MonsterSpecialAction.DOUBLE_ATTACK,)
+                    strikes = ((0, hit), (0, miss)) if double_attack else ((0, miss),)
+                    bash_rolls = iter((39 if bash_succeeds else 40, 99))
+
+                    with (
+                        patch.object(scene, "_resolve_monster_attack", side_effect=strikes),
+                        patch("scenes.battle.random.randint",
+                              side_effect=lambda _low, high: 0 if high == 19 else next(bash_rolls, 0)),
+                        patch("scenes.battle.random.random", return_value=0),
+                        patch("scenes.battle.play_se"),
+                    ):
+                        scene._begin_standard_monster_attack(attacker, target_indexes=(0,))
+                        if double_attack:
+                            scene._finish_monster_attack()
+                            self.assertEqual(scene.pending_party_counter_index, 0)
+                        scene._finish_monster_attack()
+                        if bash_succeeds:
+                            self.assertIs(scene.phase, BattlePhase.SHIELD_BASH_PRESENTATION)
+                            self.assertIsNone(scene.pending_party_counter_index)
+                            while scene.shield_bash_presentation is not None:
+                                scene._update_shield_bash_presentation()
+                            scene._start_timeline_animation.assert_called_once_with()
+                            self.assertFalse(attacker.state.stunned)
+                        else:
+                            self.assertIs(scene.phase, BattlePhase.ATTACK_PRESENTATION)
+                            self.assertTrue(scene.attack_presentation.is_counter)
+
+    def test_second_strike_does_not_restore_cancelled_party_counter(self):
+        hit = PhysicalAttackResult(hit=True, damage=1, adjusted_hit=100, hit_value=100)
+        for effect, condition in ((AdditionalEffect.SLEEP, "sleeping"),
+                                  (AdditionalEffect.CONFUSE, "confused")):
+            with self.subTest(condition=condition):
+                scene, attacker = self.party_counter_scene()
+                attacker.special_actions = (MonsterSpecialAction.DOUBLE_ATTACK,)
+                defender = scene.party[0]
+                before_hp = defender.hp
+
+                with (
+                    patch.object(scene, "_resolve_monster_attack", side_effect=((0, hit), (0, hit))),
+                    patch.object(scene, "_resolve_monster_attack_additional_effects",
+                                 side_effect=((effect,), ())),
+                    patch("scenes.battle.random.randint", side_effect=lambda low, _high: low),
+                    patch("scenes.battle.play_se"),
+                ):
+                    scene._begin_standard_monster_attack(attacker, target_indexes=(0,))
+                    scene._finish_monster_attack()
+                    self.assertGreater(getattr(defender, condition), 0)
+                    scene._finish_monster_attack()
+
+                self.assertEqual(defender.hp, before_hp - 2)
+                self.assertEqual(getattr(defender, condition), 0)
+                scene._show_battle_popup.assert_not_called()
+                scene._start_timeline_animation.assert_called_once_with()
+
+    def test_double_attack_allows_one_bash_per_defender(self):
+        miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=100, hit_value=-1)
+        for second_target, first_roll, expected_bashers in ((0, 0, [0]), (1, 0, [0, 1]), (0, 40, [0])):
+            with self.subTest(second_target=second_target, first_roll=first_roll):
+                scene, attacker = self.party_counter_scene(learned_retaliate=False)
+                scene.phase = BattlePhase.MONSTER_ACTION
+                scene.pending_shield_bashes = deque()
+                attacker.special_actions = (MonsterSpecialAction.DOUBLE_ATTACK,)
+                attacker.state = replace(attacker.state, hp=1000, max_hp=1000)
+                shield = replace(load_mock_items()["MIRROR SHIELD"], special=ItemSpecial.SHIELD_BASH)
+                for defender in scene.party:
+                    defender.formation_row = FormationRow.FRONT
+                    defender.equipment = defender.equipment.replaced({
+                        EquipmentSlot.RIGHT: None, EquipmentSlot.LEFT: shield,
+                    })
+                    defender.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.NORMAL, 1)
+                rolls = [first_roll, 99, 0, 99] if first_roll == 0 else [first_roll, 0, 99]
+                bashers = []
+                with (
+                    patch.object(scene, "_resolve_monster_attack", side_effect=((0, miss), (second_target, miss))),
+                    patch("scenes.battle.random.randint", side_effect=rolls) as roll,
+                    patch("scenes.battle.random.random", return_value=0),
+                    patch("scenes.battle.play_se"),
+                ):
+                    scene._begin_standard_monster_attack(attacker, target_indexes=(0, 1))
+                    for _ in range(2):
+                        scene._finish_monster_attack()
+                        if scene.phase is BattlePhase.SHIELD_BASH_PRESENTATION:
+                            bashers.append(scene.shield_bash_presentation.bash.party_index)
+                            while scene.shield_bash_presentation is not None:
+                                scene._update_shield_bash_presentation()
+
+                self.assertEqual(bashers, expected_bashers)
+                self.assertEqual(roll.call_count, len(expected_bashers) * 2 + int(first_roll == 40))
+                scene._start_timeline_animation.assert_called_once_with()
 
     def test_shield_reacts_after_the_player_returns_from_a_left_hand_miss(self):
         for condition in ("ready", "sleeping", "confused", "stunned", "dead"):
@@ -796,6 +926,61 @@ class CounterSceneTest(unittest.TestCase):
 
 
 class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_double_attack_allows_one_bash_per_defender(self):
+        defenders = tuple(
+            replace(spec, skills=(), front=True, hp=500, max_hp=500, evasion=0,
+                    shield_bash_rate=40, breath_attack=100)
+            for spec in self.specs[:2]
+        )
+        attacker = self.enemy(
+            hp=1000, max_hp=1000, hit=80, special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,),
+        )
+        for second_target, first_roll, expected_bashers in ((0, 0, [0]), (1, 0, [0, 1]), (0, 0.40, [0])):
+            with self.subTest(second_target=second_target, first_roll=first_roll):
+                forecast = BattleForecast(self.snapshot(attacker, *defenders, active=5), 0)
+                rolls = {2: 0.99, 7: 0.99, 21: first_roll, 22: 0.99, 27: 0.99}
+                forecast.roll = Mock(side_effect=lambda _actor, _target, purpose, *_args: rolls.get(purpose, 0.0))
+                with (
+                    patch.object(forecast, "preferred_monster_party_targets",
+                                 side_effect=((0,), (second_target,))),
+                    patch.object(forecast, "apply_shield_bash", wraps=forecast.apply_shield_bash) as bash,
+                ):
+                    forecast.enemy_turn(forecast.actors[5])
+
+                self.assertEqual([call.args[1].spec.number for call in bash.call_args_list], expected_bashers)
+                self.assertEqual(
+                    any(call.args[2] == 26 for call in forecast.roll.call_args_list),
+                    second_target != 0 or first_roll == 0.40,
+                )
+
+    def test_forecast_shield_bash_takes_priority_over_retaliate(self):
+        defender = replace(
+            self.specs[0], skills=("Retaliate",), retaliate_rate_multiplier=1,
+            hp=500, max_hp=500, evasion=0, shield_bash_rate=40, breath_attack=100,
+        )
+        for double_attack in (False, True):
+            for bash_succeeds in (False, True):
+                with self.subTest(double_attack=double_attack, bash_succeeds=bash_succeeds):
+                    attacker = self.enemy(
+                        hp=1000, max_hp=1000, hit=80,
+                        special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,) if double_attack else (),
+                    )
+                    forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+                    offset = 5 if double_attack else 0
+                    rolls = {2 + offset: 0.99, 21 + offset: 0.39 if bash_succeeds else 0.40,
+                             22 + offset: 0.99}
+                    forecast.roll = lambda _actor, _target, purpose, *_args: rolls.get(purpose, 0.0)
+
+                    with (
+                        patch.object(forecast, "_physical_target", wraps=forecast._physical_target) as retaliate,
+                        patch.object(forecast, "apply_shield_bash", wraps=forecast.apply_shield_bash) as bash,
+                    ):
+                        forecast.enemy_turn(forecast.actors[5])
+
+                    self.assertEqual(bash.call_count, int(bash_succeeds))
+                    self.assertEqual(retaliate.call_count, int(not bash_succeeds))
+                    self.assertFalse(forecast.actors[5].stunned)
+
     def test_forecast_applies_aegis_bash_and_counter_stun_fallback(self):
         ally = self.specs[0]
         defender = replace(
@@ -887,6 +1072,25 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertEqual(getattr(forecast.actors[5], condition), 0)
                 self.assertEqual(forecast.actors[0].hp, 100)
 
+    def test_forecast_left_hand_hit_does_not_restore_cancelled_monster_counter(self):
+        enemy = self.enemy(hp=1000, max_hp=1000, special_actions=(MonsterSpecialAction.COUNTER,))
+        for effect, condition in ((AdditionalEffect.SLEEP, "sleeping"),
+                                  (AdditionalEffect.CONFUSE, "confused")):
+            with self.subTest(condition=condition):
+                ally = replace(
+                    self.specs[0], hp=500, max_hp=500, skills=("Dual-Wield",),
+                    weapons=(AutoWeapon(100, 100, effect=effect), AutoWeapon(100, 100)),
+                )
+                forecast = BattleForecast(self.snapshot(ally, enemy), 0)
+                forecast.roll = Mock(return_value=0.0)
+
+                with patch.object(forecast, "apply_extra", wraps=forecast.apply_extra) as extra:
+                    forecast.physical(forecast.actors[0], AutoAction(BattleCommand.ATTACK, (5,)))
+
+                extra.assert_called_once_with(forecast.actors[0], forecast.actors[5], effect, roll_target=5)
+                self.assertEqual(getattr(forecast.actors[5], condition), 0)
+                self.assertEqual(forecast.actors[0].hp, ally.hp)
+
     def test_rear_defender_promoted_by_previous_iai_target_can_counter(self):
         ally = replace(self.specs[0], hp=100, max_hp=100)
         front = self.enemy(hp=1, max_hp=1)
@@ -905,7 +1109,7 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
             with self.subTest(condition=condition):
                 defender = replace(
                     self.specs[0], hp=500, max_hp=500, skills=("Retaliate",),
-                    **{condition: 2},
+                    retaliate_rate_multiplier=1, **{condition: 2},
                 )
                 forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
                 forecast.roll = lambda *_args: 0.0
@@ -915,6 +1119,28 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertLess(forecast.actors[0].hp, 500)
                 self.assertEqual(getattr(forecast.actors[0], condition), 0)
                 self.assertEqual(forecast.actors[5].hp, 1)
+
+    def test_forecast_second_strike_does_not_restore_cancelled_party_counter(self):
+        defender = replace(
+            self.specs[0], hp=500, max_hp=500, skills=("Retaliate",), retaliate_rate_multiplier=1,
+        )
+        for effect, condition in ((AdditionalEffect.SLEEP, "sleeping"),
+                                  (AdditionalEffect.CONFUSE, "confused")):
+            with self.subTest(condition=condition):
+                attacker = self.enemy(
+                    hp=1000, max_hp=1000, attack=60, hit=100, additional_effects=(effect,),
+                    special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,),
+                )
+                forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+                # The second strike lands without a critical hit or additional effect.
+                forecast.roll = lambda _actor, _target, slot, *_args: 0.99 if slot in (8, 9) else 0.0
+
+                with patch.object(forecast, "apply_extra", wraps=forecast.apply_extra) as extra:
+                    forecast.enemy_turn(forecast.actors[5])
+
+                extra.assert_called_once_with(forecast.actors[5], forecast.actors[0], effect)
+                self.assertEqual(getattr(forecast.actors[0], condition), 0)
+                self.assertEqual(forecast.actors[5].hp, attacker.hp)
 
     def test_party_counter_forecast_skips_hit_while_focusing(self):
         attacker = self.enemy(hp=1, max_hp=1, attack=30)

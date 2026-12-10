@@ -20,7 +20,6 @@ from monster import MonsterTribe
 from resistance import ResistanceType
 from scenes.battle import (
     ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT,
-    RESIST_ICON_SOURCE_Y,
     BattleMonster,
     BattlePhase,
     BattleScene,
@@ -201,38 +200,37 @@ class BattleTribeTest(unittest.TestCase):
             if len(damages) == 2:
                 self.assertEqual(damages[0], damages[1])
 
-    def test_sleep_blade_reveals_sleep_resistance_on_hit(self):
-        scene = self.scene(self.items["SLEEP BLADE"])
-        target = scene.monsters[0]
-        target.resistances = frozenset({ResistanceType.SLEEP})
-        scene.monster_record_system = MonsterRecordSystem(SaveData())
-        scene.phase = BattlePhase.TARGET
-        self.assertIs(scene._target_affinity(0), SpellAffinity.NORMAL)
+    def test_weapon_status_resistance_is_revealed_without_a_resist_marker(self):
+        for effect, resistance in (
+            (AdditionalEffect.SLEEP, ResistanceType.SLEEP),
+            (AdditionalEffect.DEATH, ResistanceType.DEATH),
+        ):
+            with self.subTest(effect=effect):
+                weapon = replace(self.items["SLEEP BLADE"], additional_effect=effect)
+                scene = self.scene(weapon)
+                target = scene.monsters[0]
+                target.resistances = frozenset({resistance})
+                records = scene.monster_record_system = MonsterRecordSystem(SaveData())
+                scene.phase = BattlePhase.TARGET
+                self.assertIs(scene._target_affinity(0), SpellAffinity.NORMAL)
 
-        with patch("scenes.battle.random.randint", return_value=0), patch("scenes.battle.play_se"):
-            self.assertTrue(scene._begin_attack_presentation())
-            strike, = scene.attack_presentation.strikes
-            self.assertEqual(strike.additional_effects, ())
-            self.assertFalse(scene.monster_record_system.affinity_is_revealed(
-                target.key, ResistanceType.SLEEP,
-            ))
-            scene.attack_presentation.elapsed_frame = (
-                strike.hit_start_frame + ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT - 1
-            )
-            scene._update_attack_presentation()
+                with patch("scenes.battle.random.randint", return_value=0), patch("scenes.battle.play_se"):
+                    self.assertTrue(scene._begin_attack_presentation())
+                    strike, = scene.attack_presentation.strikes
+                    self.assertGreater(strike.damage, 0)
+                    self.assertEqual(strike.additional_effects, ())
+                    self.assertFalse(records.affinity_is_revealed(target.key, resistance))
+                    scene.attack_presentation.elapsed_frame = (
+                        strike.hit_start_frame + ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT - 1
+                    )
+                    scene._update_attack_presentation()
 
-        self.assertEqual(target.state.sleeping, 0)
-        self.assertTrue(scene.monster_record_system.affinity_is_revealed(
-            target.key, ResistanceType.SLEEP,
-        ))
-        with patch("scenes.battle.pyxel.blt") as blt:
-            scene._draw_affinity_popups()
-            blt.assert_called_once()
-            self.assertEqual(blt.call_args.args[4], RESIST_ICON_SOURCE_Y)
-        scene.phase = BattlePhase.TARGET
-        with patch("scenes.battle.pyxel.frame_count", 0), patch("scenes.battle.pyxel.blt") as blt:
-            scene._draw_target_affinity_indicators()
-            blt.assert_not_called()
+                self.assertEqual(target.state.sleeping, 0)
+                self.assertEqual(target.state.hp, target.state.max_hp - strike.damage)
+                self.assertTrue(records.affinity_is_revealed(target.key, resistance))
+                self.assertEqual(scene.affinity_popups, [])
+                scene.phase = BattlePhase.TARGET
+                self.assertIs(scene._target_affinity(0), SpellAffinity.NORMAL)
 
     def test_missed_chizakura_attack_does_not_discover_dark_resistance(self):
         scene = self.scene(self.items["CHIZAKURA!"])

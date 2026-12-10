@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from app.event_flags import GOLD_ORE_FORGED
 from app.item import Item
 from app.member import EquipmentSlot
 from app.shop import BLACKSMITH_SHOP_KEY, Shop
@@ -93,23 +94,32 @@ class ShopSystemTest(unittest.TestCase):
         self.assertEqual(blacksmith.available_ores(), ())
         self.assertEqual(inventory.quantity(spear), 2)
         self.assertEqual(self.save_data.forged_item_keys, {ring.key, spear.key})
+        self.assertNotIn(GOLD_ORE_FORGED, self.save_data.event_flags)
         self.assertTrue(inventory.remove(spear, 2))
         self.assertEqual(system.buyable_items(shop), (spear,))
         self.assertTrue(system.buy(shop, spear, 1))
 
-    def test_forging_at_the_equipped_ownership_limit_keeps_the_ore(self) -> None:
-        ore = make_item("RED ORE", price=0)
-        spear = make_item("FIRE SPEAR", price=150, equip_type="RIGHT")
+    def test_gold_ore_sets_progress_flag_only_after_successful_forging(self) -> None:
+        ore = make_item("GOLD ORE", price=0)
+        sword = make_item("EXCALIBUR", price=150, equip_type="RIGHT")
         inventory = InventorySystem(
-            {ore.key: ore, spear.key: spear}, {ore.key: 1, spear.key: 8},
+            {ore.key: ore, sword.key: sword}, {ore.key: 2, sword.key: 8},
         )
-        equipped = member(initial={EquipmentSlot.RIGHT: spear})
+        equipped = member(initial={EquipmentSlot.RIGHT: sword})
         blacksmith = BlacksmithSystem(inventory, self.save_data, (equipped,))
 
-        self.assertFalse(blacksmith.forge(ore.key, spear.key))
-        self.assertEqual(inventory.quantity(ore), 1)
-        self.assertEqual(inventory.quantity(spear), 8)
+        self.assertFalse(blacksmith.forge(ore.key, sword.key))
+        self.assertEqual(inventory.quantity(ore), 2)
+        self.assertEqual(inventory.quantity(sword), 8)
         self.assertEqual(self.save_data.forged_item_keys, set())
+        self.assertNotIn(GOLD_ORE_FORGED, self.save_data.event_flags)
+
+        self.assertTrue(inventory.remove(sword))
+        self.assertTrue(blacksmith.forge(ore.key, sword.key))
+        self.assertEqual(inventory.quantity(ore), 1)
+        self.assertEqual(inventory.quantity(sword), 8)
+        self.assertEqual(self.save_data.forged_item_keys, {sword.key})
+        self.assertIn(GOLD_ORE_FORGED, self.save_data.event_flags)
 
     def test_equipped_item_reduces_purchase_capacity(self) -> None:
         equipped_party = (member(initial={EquipmentSlot.RIGHT: self.dagger}),)

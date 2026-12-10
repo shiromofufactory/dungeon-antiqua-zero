@@ -1449,7 +1449,8 @@ class BattleAttackStrike:
 
     @property
     def affinity(self) -> SpellAffinity:
-        if self.resisted_extra is not None:
+        # Other blocked weapon effects still reveal the resistance in the bestiary.
+        if self.resisted_extra is ResistanceType.DARK:
             return SpellAffinity.RESIST
         return SpellAffinity.WEAK if self.is_weak else SpellAffinity.NORMAL
 
@@ -2633,6 +2634,7 @@ class BattleScene:
         self.monster_counter: BattleMonsterCounter | None = None
         self.counter_stun_presentation: BattleCounterStunPresentation | None = None
         self.pending_shield_bashes: deque[BattleShieldBash] = deque()
+        self.first_strike_shield_bash_index: int | None = None
         self.shield_bash_presentation: BattleShieldBashPresentation | None = None
         self.counter_defeated_turn_actor = False
         self.monster_action: MonsterActionChoice | None = None
@@ -3311,6 +3313,7 @@ class BattleScene:
         self.monster_counter = None
         self.counter_stun_presentation = None
         self.pending_shield_bashes.clear()
+        self.first_strike_shield_bash_index = None
         self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_action = None
@@ -4180,6 +4183,7 @@ class BattleScene:
         self.pending_monster_counters.clear()
         self.counter_stun_presentation = None
         self.pending_shield_bashes.clear()
+        self.first_strike_shield_bash_index = None
         self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_previous_attack_popup = None
@@ -8712,6 +8716,12 @@ class BattleScene:
                             strike_target_index,
                             strike.additional_effects,
                         )
+                        pending_counters = getattr(self, "pending_monster_counters", None)
+                        if pending_counters and not self._monster_can_counter(monster):
+                            pending_counters[:] = [
+                                counter for counter in pending_counters
+                                if counter.actor_index != strike_target_index
+                            ]
                         promote_rear_monsters_if_front_empty(self.monsters)
                     elif member is not None and not self._member_is_dead(member):
                         can_react = isinstance(member, Member) and not (member.sleeping or member.confused)
@@ -12188,7 +12198,7 @@ class BattleScene:
 
     def _apply_counter_stun(
         self, attacker: int | BattleMonster, defender: Member | BattleMonster,
-        *, attack_hit: bool = False,
+        *, attack_hit: bool = False, allow_shield_bash: bool = True,
     ) -> None:
         """Resolve reactions from the actual defender of a physical strike."""
 
@@ -12199,7 +12209,7 @@ class BattleScene:
                 defender.sleeping or defender.paralyzed or defender.confused
                 or defender.stunned or getattr(self, "surprise_active", False)
             )
-            if actionable and not attack_hit and defender.shield_bash_rate:
+            if allow_shield_bash and actionable and not attack_hit and defender.shield_bash_rate:
                 target_is_monster = isinstance(attacker, BattleMonster)
                 if target_is_monster or isinstance(attacker, int):
                     target_index = self._monster_index(attacker) if target_is_monster else attacker
@@ -12501,6 +12511,8 @@ class BattleScene:
         self, actor: BattleMonster, *, target_indexes: tuple[int, ...] | None = None,
         constricting: bool = False, second_strike: bool = False,
     ) -> None:
+        first_bash_index = getattr(self, "first_strike_shield_bash_index", None)
+        self.first_strike_shield_bash_index = None
         target_index, result = self._resolve_monster_attack(
             actor,
             self._monster_attack_target_indexes(actor) if target_indexes is None else target_indexes,
@@ -12527,7 +12539,10 @@ class BattleScene:
         self.monster_attack_damage_applied = False
         tribe_resisted = getattr(result, "tribe_resisted", False)
         if not result.hit:
-            self._apply_counter_stun(actor, self.party[target_index])
+            self._apply_counter_stun(
+                actor, self.party[target_index],
+                allow_shield_bash=not second_strike or target_index != first_bash_index,
+            )
         if tribe_resisted:
             self._show_monster_tribe_resist(target_index)
         if result.hit and result.damage > 0:
@@ -12766,12 +12781,17 @@ class BattleScene:
                 and target_index not in getattr(self, "focused_target_by_party_index", {})
             )
             self._apply_monster_attack_damage(target_index, damage)
-            if can_provoke_counter:
+            if can_provoke_counter and not getattr(self, "pending_shield_bashes", ()):
                 self._queue_party_counter(target_index)
             applied_effects = self._apply_additional_effects_to_member(
                 target_index,
                 getattr(self, "monster_attack_additional_effects", ()),
             )
+            if (
+                getattr(self, "pending_party_counter_index", None) == target_index
+                and not self._member_can_counter(member)
+            ):
+                self.pending_party_counter_index = None
             self.monster_attack_additional_effects = applied_effects
             attacker = getattr(self, "monster_attack_hit_source", None)
             if attacker is not None and can_react:
@@ -12782,6 +12802,9 @@ class BattleScene:
         if getattr(self, "pending_shield_bashes", ()):
             self.monster_attack_damage_applied = True
             if self._begin_shield_bash_presentation(self._finish_monster_attack):
+                self.pending_party_counter_index = None
+                if double_attack_pending:
+                    self.first_strike_shield_bash_index = target_index
                 return
         popup = getattr(self, "battle_popup", None)
         # The defeat message uses the same screen edge as the attack popup.

@@ -1296,15 +1296,19 @@ class BattleForecast:
                     self.reveal(target, resistance.value)
                 if resolution.success and target.is_alive:
                     self.apply_extra(actor, target, effect, roll_target=roll_target)
+            counter = counter and target.actionable
         return counter
 
     def apply_counter_stun(
         self, attacker: ForecastActor, defender: ForecastActor, *, attack_hit: bool = False,
         strike_offset: int = 0,
         pending_bashes: list[tuple[ForecastActor, bool, int]] | None = None,
-    ) -> None:
+        allow_shield_bash: bool = True,
+    ) -> bool:
+        """Resolve the shield reaction and report whether a shield bash triggered."""
+
         if not attacker.is_alive:
-            return
+            return False
         actionable = defender.actionable and (defender.spec.enemy or not self.surprise_active)
         has_counter_stun = (
             MonsterSpecialAction.COUNTER_STUN in defender.spec.special_actions
@@ -1312,14 +1316,14 @@ class BattleForecast:
             else defender.spec.equipment.has_special(ItemSpecial.COUNTER_STUN)
         )
         bash_rate = defender.spec.shield_bash_rate
-        if actionable and not attack_hit and bash_rate and (
+        if allow_shield_bash and actionable and not attack_hit and bash_rate and (
             self.roll(attacker, defender.spec.number, 21 + strike_offset) * 100 < bash_rate
         ):
             if pending_bashes is None:
                 self.apply_shield_bash(attacker, defender, has_counter_stun, strike_offset)
             else:
                 pending_bashes.append((defender, has_counter_stun, strike_offset))
-            return
+            return True
         if counter_stun_succeeds(
             attack_hit=attack_hit,
             defender_has_counter_stun=has_counter_stun,
@@ -1330,6 +1334,7 @@ class BattleForecast:
             attacker_resistances=attacker.spec.resistances,
         ):
             self.apply_extra(defender, attacker, AdditionalEffect.STUN)
+        return False
 
     def apply_shield_bash(
         self, attacker: ForecastActor, defender: ForecastActor, guaranteed_stun: bool,
@@ -2175,15 +2180,17 @@ class BattleForecast:
         elif action in (MonsterAction.ATTACK, MonsterAction.CHARGE, MonsterAction.CONSTRICTION):
             charged = action is MonsterAction.CHARGE
             normal_attack = action is MonsterAction.ATTACK
+            double_attack = normal_attack and MonsterSpecialAction.DOUBLE_ATTACK in actor.spec.special_actions
+            pending_bashes = []
             countering_member = self.enemy_attack(
                 actor, available if charged else attack_targets, charged=charged,
                 constricting=action is MonsterAction.CONSTRICTION,
                 allow_counter=normal_attack and not self.surprise_active,
+                pending_bashes=pending_bashes if double_attack else None,
             )
-            if (
-                actor.is_alive and normal_attack
-                and MonsterSpecialAction.DOUBLE_ATTACK in actor.spec.special_actions
-            ):
+            for bash in pending_bashes:
+                self.apply_shield_bash(actor, *bash)
+            if actor.is_alive and double_attack:
                 front_line_defeated = any(ally.front for ally in allies) and not any(
                     ally.front and ally.is_alive for ally in allies
                 )
@@ -2191,7 +2198,11 @@ class BattleForecast:
                     self.normalize()
                     targets = self._enemy_attack_targets(actor, self.allies())
                     if targets and not self.party_defeated:
-                        self.enemy_attack(actor, targets, roll_offset=5)
+                        first_bash_count = len(pending_bashes)
+                        self.enemy_attack(actor, targets, roll_offset=5, pending_bashes=pending_bashes)
+                        for bash in pending_bashes[first_bash_count:]:
+                            self.apply_shield_bash(actor, *bash)
+                            countering_member = None
             if actor.is_alive and countering_member is not None and countering_member.actionable:
                 self._physical_target(
                     countering_member, actor,
@@ -2307,6 +2318,7 @@ class BattleForecast:
 
     def enemy_attack(
         self, actor, targets, *, charged=False, constricting=False, roll_offset=0, allow_counter=False,
+        pending_bashes=None,
     ):
         indexes = self.preferred_monster_party_targets(
             actor, tuple(target.spec.number for target in targets),
@@ -2318,7 +2330,7 @@ class BattleForecast:
             target.hidden = False
         if self.enemy_physical(
             actor, target, charged=charged, constricting=constricting,
-            roll_offset=roll_offset, allow_counter=allow_counter,
+            roll_offset=roll_offset, allow_counter=allow_counter, pending_bashes=pending_bashes,
         ):
             return target
         return None
@@ -2370,7 +2382,19 @@ class BattleForecast:
         was_actionable = target.actionable
         could_counter_before_hit = was_actionable and target.focus is None
         self.apply_enemy_damage(target, result.damage)
-        counter = (
+        if target.is_alive:
+            for effect in effects:
+                self.apply_extra(actor, target, effect)
+        target.interrupt_focus()
+        if was_actionable and self.apply_counter_stun(
+            actor, target, attack_hit=result.hit,
+            strike_offset=roll_offset, pending_bashes=pending_bashes,
+            allow_shield_bash=not pending_bashes or all(
+                defender is not target for defender, _, _ in pending_bashes
+            ),
+        ):
+            return False
+        return (
             allow_counter and could_counter_before_hit and target.actionable
             and target.has_skill("Retaliate")
             and member_can_attack(target)
@@ -2382,16 +2406,6 @@ class BattleForecast:
                 rate_multiplier=target.spec.retaliate_rate_multiplier,
             )
         )
-        if target.is_alive:
-            for effect in effects:
-                self.apply_extra(actor, target, effect)
-        target.interrupt_focus()
-        if was_actionable:
-            self.apply_counter_stun(
-                actor, target, attack_hit=result.hit,
-                strike_offset=roll_offset, pending_bashes=pending_bashes,
-            )
-        return counter
 
     def confused_turn(self, actor: ForecastActor) -> None:
         """Forecast DA2's forced same-side basic attack for one confused actor."""

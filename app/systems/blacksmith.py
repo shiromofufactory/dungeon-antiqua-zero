@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 if __package__ == "systems":
+    from event_flags import GOLD_ORE_FORGED
     from item import Item
     from member import Member
     from state import SaveData
 else:
+    from ..event_flags import GOLD_ORE_FORGED
     from ..item import Item
     from ..member import Member
     from ..state import SaveData
@@ -16,11 +18,12 @@ else:
 from .inventory import InventorySystem
 
 
+_GOLD_ORE_KEY = "GOLD ORE"
 _RECIPES = {
     "RED ORE": ("FIRE SPEAR", "FLAME RING"),
     "WHITE ORE": ("ICE SPEAR", "FROSTY CHAIN"),
     "BLACK ORE": ("SOUL SLAYER", "CHIZAKURA!"),
-    "GOLD ORE": (
+    _GOLD_ORE_KEY: (
         "EXCALIBUR", "MISTILTEINN", "MURASAME!", "RHONGOMYNIAD", "MJOLNIR",
         "LABRYS", "SHURIKENS", "ASCLEPIUS", "WAND of WIZARD",
     ),
@@ -63,4 +66,6 @@ class BlacksmithSystem:
             return False
         self.inventory.remove(ore_key)
         self.save_data.forged_item_keys.add(product_key)
+        if ore_key == _GOLD_ORE_KEY:
+            self.save_data.event_flags.add(GOLD_ORE_FORGED)
         return True

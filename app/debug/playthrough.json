@@ -2784,14 +2784,14 @@
                   "battle_id": "battle_22"
                 },
                 {
-                  "command": "set_flag",
-                  "flag_id": "progress.mystic_ultimate_unsealed"
-                },
-                {
                   "command": "message",
                   "text_ja": [
                     "理術の究極魔法を解放した！"
                   ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.mystic_ultimate_unsealed"
                 }
               ],
               "else": [
@@ -2848,14 +2848,14 @@
                   "battle_id": "battle_24"
                 },
                 {
-                  "command": "set_flag",
-                  "flag_id": "progress.revive2_unsealed"
-                },
-                {
                   "command": "message",
                   "text_ja": [
                     "聖術の究極魔法を解放した！"
                   ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.revive2_unsealed"
                 }
               ],
               "else": [
@@ -2912,14 +2912,14 @@
                   "battle_id": "battle_23"
                 },
                 {
-                  "command": "set_flag",
-                  "flag_id": "progress.abyss_nova_unsealed"
-                },
-                {
                   "command": "message",
                   "text_ja": [
                     "冥術の究極魔法を解放した！"
                   ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.abyss_nova_unsealed"
                 }
               ],
               "else": [
@@ -3069,7 +3069,7 @@
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
-            "flag_id": "eisental_mine.boss_3"
+            "flag_id": "progress.gold_ore_forged"
           },
           "then": [
             {

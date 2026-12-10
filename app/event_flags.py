@@ -10,6 +10,7 @@ REVIVE2_UNSEALED = "progress.revive2_unsealed"
 ABYSS_NOVA_UNSEALED = "progress.abyss_nova_unsealed"
 HIDEOUT_ENABLED = "progress.hideout_enabled"
 PARTY_MAGIC_BOOSTED = "progress.party_magic_boosted"
+GOLD_ORE_FORGED = "progress.gold_ore_forged"
 
 RESERVED_EVENT_FLAGS = MappingProxyType({
     FIORA_AWAKENED: "孤児院襲撃後にフィオラが覚醒し、通常適性が得意になる",
@@ -18,6 +19,7 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
     ABYSS_NOVA_UNSEALED: "漆黒の森で冥術の封印を解き、アビスノヴァを解放",
     HIDEOUT_ENABLED: "アジト有効。加入枠を超えた仲間はシルヴァリアで待機する",
     PARTY_MAGIC_BOOSTED: "パーティ魔力増強。ドラゴンの試練突破後、味方が唱える呪文と戦闘で使う呪文書のダメージ・回復量が1.5倍になる",
+    GOLD_ORE_FORGED: "アイゼンタールの鍛冶屋できんのこうせきからアイテムを1つ製造した",
 })
 PERMANENT_EVENT_FLAGS = frozenset({FIORA_AWAKENED})
 

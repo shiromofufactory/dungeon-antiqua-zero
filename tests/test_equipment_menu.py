@@ -40,9 +40,10 @@ from tests.ui_test_support import EquipmentMenuHarness
 from input import Direction, InputButton, InputState
 from item import ItemEquipType
 from member import BattleStats, EquipmentSlot, HandHit, ProficiencyAptitude, ProficiencyKind
+from resources import FontResources
 from state import Language, Settings
 from systems import InventorySystem
-from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR
+from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, tagged_text_width
 
 
 class EquipmentMenuTest(unittest.TestCase):
@@ -579,6 +580,45 @@ class EquipmentMenuTest(unittest.TestCase):
         self.assertEqual(
             name.text,
             f"%ROD%{poison_wand.localized_name(mock.localizer)}",
+        )
+
+    def test_left_hand_candidates_prepend_shield_icons(self) -> None:
+        mock = self.build_mock()
+        mock.update(InputState(navigation=Direction.DOWN))
+        mock.update(InputState(confirm=InputButton(triggered=True)))
+
+        self.assertEqual(mock.selected_slot, EquipmentSlot.LEFT)
+        self.assertEqual(mock.phase, EquipmentSelectionPhase.ITEM)
+        mirror_shield_row = next(
+            target.y for target in mock.item_cursor.targets
+            if target.key == "MIRROR SHIELD"
+        )
+        row_texts = {
+            text.x: text.text for text in mock.item_list_window.texts
+            if text.y == mirror_shield_row
+        }
+        self.assertEqual(row_texts[ITEM_TEXT_X], "%SHIELD%ミラーシールド")
+        self.assertEqual(row_texts[ITEM_COUNT_X], "１")
+
+    def test_shield_english_fallback_fits_before_quantity_in_chinese(self) -> None:
+        mock = self.build_mock()
+        mock.fonts = FontResources()
+        mock.settings = Settings(language=Language.SIMPLIFIED_CHINESE)
+        mock.update(InputState(navigation=Direction.DOWN))
+
+        window = mock.item_list_window
+        shield_row = next(
+            target.y for target in mock.item_cursor.targets
+            if target.key == "BLESSED SHIELD"
+        )
+        row_texts = {text.x: text for text in window.texts if text.y == shield_row}
+        name = row_texts[ITEM_TEXT_X]
+        quantity = row_texts[ITEM_COUNT_X]
+        self.assertEqual(name.text, "%SHIELD%ＢＬＥＳＳＥＤ　ＳＨＩＥＬＤ")
+        self.assertLessEqual(
+            window.text_position(name)[0]
+            + tagged_text_width(name.text, name.font, font_spans=name.font_spans),
+            window.text_position(quantity)[0],
         )
 
     @patch("ui.equipment_menu.play_se")

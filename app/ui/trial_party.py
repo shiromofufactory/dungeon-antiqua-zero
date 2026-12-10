@@ -230,7 +230,7 @@ class TrialPartyOverlay:
                 color = POSITIVE_COLOR if member.is_equipment_fixed(slot) else DEFAULT_TEXT_COLOR
                 window.add_text(equipment_item_text(item, self._localizer), SLOT_ITEM_X, y, color=color)
 
-    def _open_actions(self, member: Member) -> None:
+    def _open_actions(self, member: Member, *, keep_key: str | None = None) -> None:
         window = self.action_window
         window.clear_texts()
         key = member.definition.key
@@ -253,6 +253,8 @@ class TrialPartyOverlay:
             window.add_text(self._text(label), 4, y, color=DEFAULT_TEXT_COLOR if enabled else DISABLED_COLOR)
             targets.append(CursorTarget(2, y, key=action, selectable=enabled))
         self._action_cursor = window.set_cursor(targets)
+        if keep_key is not None:
+            self._action_cursor.select_key(keep_key)
         self.cursor.active = False
 
     def _back_to_roster(self) -> None:
@@ -283,7 +285,8 @@ class TrialPartyOverlay:
                 else:
                     self._removal_keys.add(key)
                 play_se(EQUIP_SE_ID)
-                self._back_to_roster()
+                self._refresh_detail()
+                self._open_actions(self._member, keep_key=action)
             elif action == "inspect":
                 self.preview = MemberPreviewOverlay(
                     member=self._member, spells=self._spells, event_spell_keys=self._event_spell_keys,

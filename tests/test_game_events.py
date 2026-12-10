@@ -1156,22 +1156,23 @@ class GameEventTriggerTest(unittest.TestCase):
             game._update_event(confirm)
             play_se.assert_called_once_with(EQUIP_SE_ID)
             self.assertEqual(overlay.cursor.selected_key, "Liza")
-            self.assertTrue(overlay.cursor.active)
+            self.assertFalse(overlay.cursor.active)
+            self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
+            self.assertEqual(overlay.action_window.texts[1].text, "そうびをもどす")
             self.assertEqual(overlay.detail_window.texts, liza_empty_details)
             self.assertEqual(liza.equipment, liza_equipment)
 
             if not commit:
                 game._update_event(confirm)
-                self.assertEqual(overlay.action_window.texts[1].text, "そうびをもどす")
-                play_se.assert_called_once_with(EQUIP_SE_ID)
-                game._update_event(confirm)
                 self.assertEqual(play_se.call_args_list, [call(EQUIP_SE_ID), call(EQUIP_SE_ID)])
+                self.assertFalse(overlay.cursor.active)
+                self.assertEqual(overlay.cursor.selected_key, "Liza")
+                self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
+                self.assertEqual(overlay.action_window.texts[1].text, "そうびをはずす")
                 self.assertEqual(overlay.detail_window.texts, liza_details)
-                game._update_event(confirm)
                 game._update_event(confirm)
                 self.assertEqual(overlay.detail_window.texts, liza_empty_details)
 
-                game._update_event(confirm)
                 game._update_event(InputState(navigation=Direction.DOWN))
                 game._update_event(confirm)
                 status = overlay.preview.view
@@ -1191,6 +1192,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertEqual(overlay.detail_window.texts, liza_empty_details)
                 self.assertEqual(liza.equipment, liza_equipment)
                 game._update_event(back)
+                self.assertTrue(overlay.cursor.active)
 
                 overlay.cursor.select_key("Cerion")
                 game._update_event(confirm)
@@ -1200,9 +1202,8 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertIn("%LEFT%：", {text.text for text in overlay.detail_window.texts})
                 self.assertFalse(any(text.x == SLOT_ITEM_X for text in overlay.detail_window.texts))
                 game._update_event(confirm)
-                overlay.action_window.cursor.select_key("remove")
-                game._update_event(confirm)
                 self.assertNotIn("%LEFT%：", {text.text for text in overlay.detail_window.texts})
+            game._update_event(back)
 
             overlay.cursor.select_key("Ragna")
             game._update_event(confirm)
@@ -1216,7 +1217,8 @@ class GameEventTriggerTest(unittest.TestCase):
             game._update_event(InputState(navigation=Direction.DOWN))
             game._update_event(confirm)
             self.assertEqual(overlay.detail_window.texts, ragna_fixed_details)
-            game._update_event(confirm)
+            self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
+            game._update_event(InputState(navigation=Direction.UP))
             game._update_event(confirm)
             self.assertEqual(overlay.cursor.selected_key, "Ragna")
             texts = overlay.candidate_window.texts
