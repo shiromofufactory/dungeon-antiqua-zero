@@ -232,8 +232,7 @@ class BattleTribeTest(unittest.TestCase):
         scene.phase = BattlePhase.TARGET
         with patch("scenes.battle.pyxel.frame_count", 0), patch("scenes.battle.pyxel.blt") as blt:
             scene._draw_target_affinity_indicators()
-            blt.assert_called_once()
-            self.assertEqual(blt.call_args.args[4], RESIST_ICON_SOURCE_Y)
+            blt.assert_not_called()
 
     def test_missed_chizakura_attack_does_not_discover_dark_resistance(self):
         scene = self.scene(self.items["CHIZAKURA!"])

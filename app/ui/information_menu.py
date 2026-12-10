@@ -596,8 +596,6 @@ class InformationMenuOverlay:
         for message_id in self.mission_message_ids:
             lines = self.event_messages.formatted_lines(message_id, self.localizer, {})
             if any(lines):
-                if rows:
-                    rows.append("")
                 rows.extend(lines)
         return tuple(rows)
 

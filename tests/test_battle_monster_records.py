@@ -8,7 +8,7 @@ from tools._bootstrap import APP_ROOT  # noqa: F401 - adds app/ to sys.path
 
 from battle_magic import SpellAffinity
 from battle_commands import BattleCommand
-from item import AttackAttribute
+from item import AdditionalEffect, AttackAttribute
 from member import EquipmentSlot
 from resistance import ResistanceType
 from spell import SpellAction
@@ -237,6 +237,7 @@ class BattleMonsterRecordTest(unittest.TestCase):
             EquipmentSlot.RIGHT: _weapon(AttackAttribute.FIRE),
             EquipmentSlot.LEFT: _weapon(AttackAttribute.FREEZE),
         }
+        weapons[EquipmentSlot.LEFT].additional_effect = AdditionalEffect.DEATH
         scene.phase = BattlePhase.TARGET
         scene.selected_command = BattleCommand.ATTACK
         scene.active_party_index = 0
@@ -250,11 +251,11 @@ class BattleMonsterRecordTest(unittest.TestCase):
             _monster(
                 "Mixed Affinity",
                 weaknesses=frozenset((ResistanceType.FIRE,)),
-                resistances=frozenset((ResistanceType.FREEZE,)),
+                resistances=frozenset((ResistanceType.FREEZE, ResistanceType.DEATH)),
             ),
             scene.monsters[1],
         )
-        for attribute in (ResistanceType.FIRE, ResistanceType.FREEZE):
+        for attribute in (ResistanceType.FIRE, ResistanceType.FREEZE, ResistanceType.DEATH):
             scene.monster_record_system.reveal_affinity(
                 "Mixed Affinity",
                 attribute,

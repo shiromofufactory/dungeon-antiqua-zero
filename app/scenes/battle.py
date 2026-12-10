@@ -137,7 +137,6 @@ from battle_physical import (
     shield_bash_stuns,
     weapon_attribute_revealed_on_confirm,
     weapon_can_drain,
-    weapon_extra_resistance,
 )
 from battle_timeline import (
     GAUGE_READY_VALUE,
@@ -5849,7 +5848,7 @@ class BattleScene:
             return ()
 
         attributes: tuple[ResistanceType, ...] = ()
-        extra_resistances: set[ResistanceType] = set()
+        has_drain_weapon = False
         flying_effective = False
         reduces_hp_to_one = False
         is_breath = self.phase is BattlePhase.TARGET and self.selected_command is BattleCommand.BREATH
@@ -5885,9 +5884,8 @@ class BattleScene:
                 attribute = WEAPON_ATTRIBUTE_RESISTANCE.get(weapon.attack_attribute)
                 if attribute is not None and attribute not in selected_attributes:
                     selected_attributes.append(attribute)
-                extra_resistance = weapon_extra_resistance(weapon.additional_effect)
-                if extra_resistance is not None:
-                    extra_resistances.add(extra_resistance)
+                if weapon.additional_effect is AdditionalEffect.DRAIN:
+                    has_drain_weapon = True
             attributes = tuple(selected_attributes)
         elif self.phase is BattlePhase.ACTION_TARGET and self.action_targets_enemy:
             spell = self.pending_spell
@@ -5928,9 +5926,10 @@ class BattleScene:
                 affinity = SpellAffinity.WEAK
             if affinity is not SpellAffinity.NORMAL and affinity not in affinities:
                 affinities.append(affinity)
-        if any(
-            records.affinity_is_revealed(monster.key, resistance)
-            for resistance in extra_resistances.intersection(resistances)
+        if (
+            has_drain_weapon
+            and resists_hp_drain(resistances)
+            and records.affinity_is_revealed(monster.key, ResistanceType.DARK)
         ):
             affinities.append(SpellAffinity.RESIST)
         return tuple(affinities)

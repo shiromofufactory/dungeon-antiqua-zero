@@ -146,10 +146,21 @@ class InformationMenuOverlayTest(unittest.TestCase):
             {"message_id": "mission.second", "text_ja": ["二番", "本文"], "text_en": ["Second"], "text_zhcn": []},
             {"message_id": "mission.first", "text_ja": ["一番"], "text_en": ["First"], "text_zhcn": []},
         ])
-        for language, expected in ((Language.JAPANESE, ["一番", "", "二番", "本文"]), (Language.ENGLISH, ["Ｆｉｒｓｔ", "", "Ｓｅｃｏｎｄ"])):
-            overlay = self.create_overlay(category="mission", language=language, event_messages=messages, mission_message_ids=("mission.first", "mission.missing", "mission.second"))
-            self.assertEqual([text.text for text in overlay.main_window.texts], expected)
-            self.assertEqual(overlay.logs, ())
+        for language, expected, expected_y in (
+            (Language.JAPANESE, ["一番", "二番", "本文"], [2, 6, 10]),
+            (Language.ENGLISH, ["Ｆｉｒｓｔ", "Ｓｅｃｏｎｄ"], [2, 5]),
+        ):
+            with self.subTest(language=language):
+                overlay = self.create_overlay(
+                    category="mission",
+                    language=language,
+                    event_messages=messages,
+                    mission_message_ids=("mission.first", "mission.missing", "mission.second"),
+                )
+                displayed = overlay.main_window.texts
+                self.assertEqual([text.text for text in displayed], expected)
+                self.assertEqual([text.y for text in displayed], expected_y)
+                self.assertEqual(overlay.logs, ())
 
     def test_long_missions_scroll_and_cancel_back_to_category(self) -> None:
         lines = [f"行{index}" for index in range(30)]
