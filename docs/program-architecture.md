@@ -1488,7 +1488,7 @@ BattleProgressionが `Member.has_joined` を使って [勝利時の経験値配�
 精算前に適性上限に達していた種別の加算を能力ごとにまとめる。`Member` は
 `AbilityPoints` を所有し、100点に達した際は共通の `increase_ability()` で永続上昇を適用する。
 `SaveSystem` は能力ポイントをキャラクター別に保存する。`BattleProgression` は実際の加算対象になった
-武器・盾・呪文の種別を戦闘結果に含め、リザルトは対象の熟練度を点滅させる。
+武器・盾・呪文の種別を戦闘結果に含める。能力ポイントの加算だけでもリザルトを開き、対象の熟練度を点滅させる。
 能力値が上がった場合は永続上昇量の差も表示する。
 `ItemMenuOverlay` は既存のアイテム使用先の効果種別を `Ability` へ対応させ、対象選択・
 `InventorySystem` による消費・結果通知を調停する。`systems/save.py` は上昇量を既存の

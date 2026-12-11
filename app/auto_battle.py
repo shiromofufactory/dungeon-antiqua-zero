@@ -156,7 +156,9 @@ class AutoBattlePlanner:
         if chosen_breath_hp and any(
             hp < chosen_breath_hp.get(key, hp)
             for evaluation in evaluations
-            if evaluation.exclusion in ("", "less_wounded_target") and evaluation is not best
+            if evaluation.exclusion in ("", "less_wounded_target")
+            and not evaluation.fallback_only
+            and evaluation is not best
             for key, hp in breath_hp[evaluation.action].items()
         ):
             adjusted, _ = yield from self._evaluate(
@@ -246,6 +248,7 @@ class AutoBattlePlanner:
 
     def _rank(self, evaluations, current):
         snapshot = self.snapshot
+        evaluations = self._prefer_wounded_targets(evaluations, current)
         eligible = [e for e in evaluations if not e.exclusion]
         if not eligible:
             raise RuntimeError("auto battle must have a legal defensive fallback")
@@ -261,23 +264,20 @@ class AutoBattlePlanner:
             ],
             key=lambda e: e.selection_key(snapshot),
         )
-        safety = baseline.selection_key(snapshot)[:2]
-        evaluations = [
-            replace(e, exclusion=f"{e.action.command.value}_no_safety_improvement")
-            if not e.exclusion
-            and e is not baseline
-            and e.action.command in defensive_commands
-            and e.selection_key(snapshot)[:2] >= safety
-            else e
-            for e in evaluations
-        ]
-        evaluations = self._prefer_wounded_targets(evaluations, current)
+        ranked = []
+        for evaluation in evaluations:
+            if not evaluation.exclusion and evaluation.safety_key >= baseline.safety_key:
+                if evaluation.action.command is BattleCommand.HIDE:
+                    evaluation = replace(evaluation, exclusion="hide_no_safety_improvement")
+                elif evaluation.action.command is BattleCommand.DEFEND and evaluation is not baseline:
+                    evaluation = replace(evaluation, fallback_only=True)
+            ranked.append(evaluation)
 
         best = min(
-            (e for e in evaluations if not e.exclusion),
+            (e for e in ranked if not e.exclusion),
             key=lambda e: e.selection_key(snapshot),
         )
-        return best, tuple(evaluations)
+        return best, tuple(ranked)
 
     def _prefer_wounded_targets(self, evaluations, current):
         groups = {}
@@ -295,8 +295,7 @@ class AutoBattlePlanner:
                     or spell.action not in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK)
                 ):
                     continue
-            safety = evaluation.selection_key(self.snapshot)[:2]
-            group = (replace(action, targets=()), target.focus_group(), safety)
+            group = (replace(action, targets=()), target.focus_group(), evaluation.safety_key)
             groups.setdefault(group, []).append(evaluation)
 
         suppressed = set()

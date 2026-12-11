@@ -195,6 +195,25 @@ class BattleProgressionTest(unittest.TestCase):
             result = progression.settle_escape(SaveData(), (member,))
             self.assertEqual(result.ability_point_kinds, expected)
 
+    def test_ability_points_alone_open_the_result_on_victory_and_escape(self) -> None:
+        for escaped in (False, True):
+            with self.subTest(escaped=escaped):
+                member = Member.from_record(member_record("Fighter"))
+                sword = member.proficiency(ProficiencyKind.SWORD)
+                sword.level, sword.progress = 8, 99
+                progression = BattleProgression((EnemyProgressionData(7, 7, 1, 0),))
+                progression.record_weapon_action(member, (self.sword,), (7,))
+                if not escaped:
+                    progression.record_enemy_defeat(0)
+                settle = progression.settle_escape if escaped else progression.settle
+
+                growth = settle(SaveData(), (member,))
+
+                self.assertEqual(member.ability_points, AbilityPoints(strength=1))
+                self.assertEqual(growth.before, growth.after)
+                self.assertTrue(growth.has_result_growth)
+                self.assertFalse(growth.has_level_up_growth)
+
     def test_ability_cap_discards_points_from_battle_or_item_growth(self) -> None:
         for battle in (False, True):
             with self.subTest(battle=battle):

@@ -100,7 +100,7 @@ if __package__:
         ready_timeline_head,
     )
     from .item import AdditionalEffect, ItemEquipType, ItemSpecial
-    from .member import EquipmentSlot, Gender, member_is_collapsed_in_battle, member_is_dying
+    from .member import EquipmentSlot, Gender, ProficiencyKind, member_is_collapsed_in_battle, member_is_dying
     from .monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from .monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
@@ -212,7 +212,7 @@ else:
         ready_timeline_head,
     )
     from item import AdditionalEffect, ItemEquipType, ItemSpecial
-    from member import EquipmentSlot, Gender, member_is_collapsed_in_battle, member_is_dying
+    from member import EquipmentSlot, Gender, ProficiencyKind, member_is_collapsed_in_battle, member_is_dying
     from monster import MonsterSpecialAction, promote_rear_monsters_if_front_empty
     from monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
@@ -545,11 +545,13 @@ class BattleForecast:
     def enemies(self) -> tuple[ForecastActor, ...]:
         return tuple(a for a in self.enemy_actors if a.is_alive)
 
-    def apply_enemy_damage(self, target: ForecastActor, amount: int) -> int:
-        """Apply a hit and account for a surviving ally turning toward the enemy."""
+    def apply_enemy_damage(
+        self, target: ForecastActor, amount: int, *, is_miss: bool = False,
+    ) -> int:
+        """Apply attack damage and account for a surviving ally turning around."""
 
         damage = target.damage(amount)
-        if damage and not target.spec.enemy and target.is_alive:
+        if (damage or is_miss) and not target.spec.enemy and target.is_alive:
             self.surprise_pending.discard(target.spec.number)
         return damage
 
@@ -821,6 +823,7 @@ class BattleForecast:
             reject(spell.key, "no_change")
             return ()
         if spell.action in (
+            SpellAction.BLOOD_SUCK,
             SpellAction.CURSE,
             SpellAction.SLEEP,
             SpellAction.CONFUSE,
@@ -828,10 +831,13 @@ class BattleForecast:
             SpellAction.BREAK,
             SpellAction.SILENCE,
         ):
+            resistance = (
+                ResistanceType.DARK if spell.action is SpellAction.BLOOD_SUCK else spell.attribute
+            )
             effective = tuple(
                 n
                 for n in targets
-                if spell.attribute not in self.actors[n].spell_resistances
+                if resistance not in self.actors[n].spell_resistances
             )
             if spell.to_all:
                 # Mixed groups still use the full manual target set; only an
@@ -1335,7 +1341,6 @@ class BattleForecast:
         self, attacker: ForecastActor, defender: ForecastActor, *, attack_hit: bool = False,
         strike_offset: int = 0,
         pending_bashes: list[tuple[ForecastActor, bool, int]] | None = None,
-        allow_shield_bash: bool = True,
     ) -> bool:
         """Resolve the shield reaction and report whether a shield bash triggered."""
 
@@ -1348,7 +1353,7 @@ class BattleForecast:
             else defender.spec.equipment.has_special(ItemSpecial.COUNTER_STUN)
         )
         bash_rate = defender.spec.shield_bash_rate
-        if allow_shield_bash and actionable and not attack_hit and bash_rate and (
+        if actionable and not attack_hit and bash_rate and (
             self.roll(attacker, defender.spec.number, 21 + strike_offset) * 100 < bash_rate
         ):
             if pending_bashes is None:
@@ -1371,9 +1376,9 @@ class BattleForecast:
     def apply_shield_bash(
         self, attacker: ForecastActor, defender: ForecastActor, guaranteed_stun: bool,
         strike_offset: int,
-    ) -> None:
-        if not attacker.is_alive or not defender.is_alive:
-            return
+    ) -> bool:
+        if not attacker.is_alive or not defender.actionable:
+            return False
         stun = shield_bash_stuns(
             guaranteed=guaranteed_stun, target_resistances=attacker.spec.resistances,
             target_defending=attacker.is_defending,
@@ -1387,6 +1392,7 @@ class BattleForecast:
         if stun:
             self.apply_extra(defender, attacker, AdditionalEffect.STUN)
         attacker.interrupt_focus()
+        return True
 
     def apply_extra(self, actor, target, effect, *, roll_target=None):
         if roll_target is None:
@@ -1465,15 +1471,21 @@ class BattleForecast:
                 has_reflect=MonsterSpecialAction.MIRROR in target.spec.special_actions,
             )
         else:
+            shield = target.equipment.shield
             chance = spell_reflection_chance(
                 defending=target.is_defending,
                 has_reflect=target.has_skill("Reflect"),
                 equipment_reflects=target.equipment.has_special(ItemSpecial.REFLECT),
                 equipment_enhanced=target.equipment.has_special(ItemSpecial.ENHANCE),
+                reflecting_shield_level=(
+                    target.proficiency(ProficiencyKind.SHIELD).level
+                    if shield is not None and shield.special is ItemSpecial.REFLECT
+                    else None
+                ),
             )
         if chance == SPELL_REFLECTION_ROLL_COUNT or (
             chance > 0
-            and self.roll(actor, target.spec.number, 17) * SPELL_REFLECTION_ROLL_COUNT < chance
+            and self.roll(actor, target.spec.number, 17) < chance / SPELL_REFLECTION_ROLL_COUNT
         ):
             return actor
         return target
@@ -2003,6 +2015,7 @@ class BattleForecast:
                     target_floating=floating,
                 )
                 if not result.hit:
+                    self.apply_enemy_damage(target, 0, is_miss=True)
                     self.apply_counter_stun(actor, target, pending_bashes=pending_bashes)
                     continue
                 stun = resolve_physical_additional_effect(
@@ -2118,6 +2131,9 @@ class BattleForecast:
                         (n, self.spell_recipient(actor, self.actors[n])) for n in targets
                         if not (spell.action is SpellAction.PURGE and self.actors[n].blocks_purge)
                     )
+                    self.surprise_pending.difference_update(
+                        n for n, recipient in recipients if recipient is actor
+                    )
                     attribute = spell.attribute
                     if intelligence == 4 and attribute is not None:
                         actor.tested_party_affinities |= frozenset(
@@ -2144,12 +2160,15 @@ class BattleForecast:
                             roll_damage=lambda: self.roll(actor, n, 5),
                             roll_status=lambda: int(self.roll(actor, n, 10) * 20),
                         )
+                        if target is actor:
+                            if not result.is_miss:
+                                reflected_damage += result.damage
+                            continue
+                        drained = self.apply_enemy_damage(
+                            target, 0 if result.is_miss else result.damage, is_miss=result.is_miss,
+                        )
                         if result.is_miss:
                             continue
-                        if target is actor:
-                            reflected_damage += result.damage
-                            continue
-                        drained = self.apply_enemy_damage(target, result.damage)
                         if spell.action is SpellAction.BLOOD_SUCK:
                             actor.drain(drained)
                         target.interrupt_focus()
@@ -2220,8 +2239,6 @@ class BattleForecast:
                 allow_counter=normal_attack and not self.surprise_active,
                 pending_bashes=pending_bashes if double_attack else None,
             )
-            for bash in pending_bashes:
-                self.apply_shield_bash(actor, *bash)
             if actor.is_alive and double_attack:
                 front_line_defeated = any(ally.front for ally in allies) and not any(
                     ally.front and ally.is_alive for ally in allies
@@ -2230,11 +2247,10 @@ class BattleForecast:
                     self.normalize()
                     targets = self._enemy_attack_targets(actor, self.allies())
                     if targets and not self.party_defeated:
-                        first_bash_count = len(pending_bashes)
                         self.enemy_attack(actor, targets, roll_offset=5, pending_bashes=pending_bashes)
-                        for bash in pending_bashes[first_bash_count:]:
-                            self.apply_shield_bash(actor, *bash)
-                            countering_member = None
+            for bash in pending_bashes:
+                if self.apply_shield_bash(actor, *bash):
+                    countering_member = None
             if actor.is_alive and countering_member is not None and countering_member.actionable:
                 self._physical_target(
                     countering_member, actor,
@@ -2413,17 +2429,15 @@ class BattleForecast:
             actor.drain(result.damage)
         was_actionable = target.actionable
         could_counter_before_hit = was_actionable and target.focus is None
-        self.apply_enemy_damage(target, result.damage)
+        self.apply_enemy_damage(target, result.damage, is_miss=not result.hit)
         if target.is_alive:
             for effect in effects:
                 self.apply_extra(actor, target, effect)
         target.interrupt_focus()
-        if was_actionable and self.apply_counter_stun(
+        bash_pending = pending_bashes and any(defender is target for defender, _, _ in pending_bashes)
+        if was_actionable and not bash_pending and self.apply_counter_stun(
             actor, target, attack_hit=result.hit,
             strike_offset=roll_offset, pending_bashes=pending_bashes,
-            allow_shield_bash=not pending_bashes or all(
-                defender is not target for defender, _, _ in pending_bashes
-            ),
         ):
             return False
         return (

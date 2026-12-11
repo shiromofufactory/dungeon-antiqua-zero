@@ -348,13 +348,18 @@ class AutoActionEvaluation:
     first_spell_types: int
     exclusion: str = ""
     stops_next_enemy_turn: bool = False
+    fallback_only: bool = False
+
+    @property
+    def safety_key(self) -> tuple[int, int]:
+        return floor(16 * self.defeat_fraction), floor(4 * self.new_deaths)
 
     def selection_key(self, snapshot: AutoBattleSnapshot) -> tuple:
-        """Safety buckets first; exact risk and expenditure break score ties."""
+        """Rank fallback actions last, then compare safety and score."""
 
         return (
-            floor(16 * self.defeat_fraction),
-            floor(4 * self.new_deaths),
+            self.fallback_only,
+            *self.safety_key,
             -self.rounded_score,
             self.defeat_fraction,
             self.new_deaths,

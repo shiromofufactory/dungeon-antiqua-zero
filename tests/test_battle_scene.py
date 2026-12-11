@@ -19,6 +19,7 @@ from tests.game_data_fixtures import (
 
 from field import FieldPosition
 from battle_commands import selectable_attack_target_indexes
+from battle_physical import PhysicalAttackResult
 from battle_timeline import TimelineEntry, TimelineOrder
 from game import (
     SE_CHANNEL,
@@ -757,7 +758,12 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         self.assertFalse(scene.surprise_active)
         scene._start_timeline_animation.assert_called_once_with()
 
-    def test_monster_damage_to_last_unturned_member_restores_formation(self) -> None:
+    def test_monster_damage_or_evasion_for_last_unturned_member_restores_formation(self) -> None:
+        for damage in (3, 0):
+            with self.subTest(is_miss=damage == 0):
+                self._check_surprise_attack_completion(damage)
+
+    def _check_surprise_attack_completion(self, damage: int) -> None:
         scene = self._scene(
             self._member(10, FormationRow.FRONT),
             self._member(10, FormationRow.FRONT),
@@ -783,21 +789,32 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         scene._activate_timeline_head()
         scene.timeline = (second, third, first)
         scene._activate_timeline_head()
-        scene.timeline = (SimpleNamespace(special_actions=()), third, first, second)
+        enemy = SimpleNamespace(
+            special_actions=(), additional_effects=(), combat_stats=SimpleNamespace(attack=3),
+        )
+        scene.timeline = (enemy, third, first, second)
 
-        scene.monster_action = MonsterAction.ATTACK
-        scene.monster_attack_target_index = 2
-        scene.monster_attack_damage = 0
+        def begin_attack(*, hit: bool, damage: int) -> None:
+            scene.monster_action = MonsterAction.ATTACK
+            result = PhysicalAttackResult(hit, damage, adjusted_hit=10, hit_value=1 if hit else 0)
+            with (
+                patch.object(scene, "_resolve_monster_attack", return_value=(2, result)),
+                patch("scenes.battle.play_se"),
+            ):
+                scene._begin_standard_monster_attack(enemy, target_indexes=(2,))
+
+        begin_attack(hit=True, damage=0)
         scene._finish_monster_attack()
         self.assertEqual(scene.surprise_pending_party_indexes, {2})
         self.assertEqual(scene._party_sprite_width(2, is_escaping=False), -16)
         self.assertTrue(scene._party_member_is_front_row(2))
 
-        scene.monster_action = MonsterAction.ATTACK
-        scene.monster_attack_target_index = 2
-        scene.monster_attack_damage = 3
+        begin_attack(hit=bool(damage), damage=damage)
+        if not damage:
+            self.assertEqual(scene._party_sprite_width(2, is_escaping=False), 16)
+            self.assertTrue(scene._party_member_is_front_row(2))
         scene._finish_monster_attack()
-        self.assertEqual(scene.party[2].hp, 7)
+        self.assertEqual(scene.party[2].hp, 10 - damage)
         self.assertFalse(scene.surprise_active)
         self.assertEqual(scene._party_sprite_width(2, is_escaping=False), 16)
         self.assertFalse(scene._party_member_is_front_row(2))

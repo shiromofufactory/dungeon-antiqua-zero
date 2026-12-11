@@ -122,15 +122,16 @@ class BattleResultOverlayTest(unittest.TestCase):
         for kind in (ProficiencyKind.SPEAR, ProficiencyKind.SACRED, ProficiencyKind.MYSTIC):
             proficiency = member.proficiency(kind)
             proficiency.level, proficiency.progress = proficiency.max_level, 99
-        member.max_mp -= 1
-        member.mp = min(member.mp, member.max_mp)
+        member.max_mp = member.calculated_max_mp()
         progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
         weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
         progression.record_weapon_action(member, (weapon,), (7,))
         member.equipment = member.equipment.replaced({EquipmentSlot.RIGHT: None})
         progression.record_spell_use(member, ProficiencyKind.MYSTIC, (7,), mp_spent=1)
         growth = progression.settle_escape(SaveData(), party)
+        self.assertEqual(growth.before, growth.after)
         self.assertTrue(growth.has_result_growth)
+        self.assertFalse(growth.has_level_up_growth)
         overlay = BattleResultOverlay(
             party=party, growth=growth, settings=Settings(),
             fonts=FontResources(), character_sprites=object(), palette_shifter=self.palette_shifter,
@@ -151,7 +152,6 @@ class BattleResultOverlayTest(unittest.TestCase):
         overlay.update(InputState())
         self.assertEqual(proficiency_lines(), positive)
 
-        self.play_se.reset_mock()
         for _ in range(RESULT_ABILITY_POINTS_BLINK_FRAMES):
             overlay.update(InputState())
         self.assertEqual(proficiency_lines(), normal)

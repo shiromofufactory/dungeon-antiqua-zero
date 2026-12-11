@@ -19,7 +19,7 @@ else:
         from .spell import Spell
 
 
-SPELL_REFLECTION_ROLL_COUNT = 4
+SPELL_REFLECTION_ROLL_COUNT = 100
 MAGIC_SHIELD_MAX_CHARGES = 3
 MAGIC_SHIELD_ATTRIBUTES = frozenset((
     ResistanceType.FIRE, ResistanceType.FREEZE, ResistanceType.DARK,
@@ -50,15 +50,17 @@ def has_dispellable_buffs(protection: int, speed: int, magic_shield: bool) -> bo
 
 def spell_reflection_chance(
     *, defending: bool, has_reflect: bool, equipment_reflects: bool = False,
-    equipment_enhanced: bool = False,
+    equipment_enhanced: bool = False, reflecting_shield_level: int | None = None,
 ) -> int:
-    """Return the reflection threshold on a four-sided roll."""
+    """Return the reflection chance as a percentage."""
 
     if defending and has_reflect:
         return SPELL_REFLECTION_ROLL_COUNT
     if equipment_reflects:
-        chance = 2 if defending else 1
-        return chance * (2 if equipment_enhanced else 1)
+        if defending and equipment_enhanced:
+            return SPELL_REFLECTION_ROLL_COUNT
+        chance = 25 if reflecting_shield_level is None else 21 + reflecting_shield_level
+        return chance * (2 if defending or equipment_enhanced else 1)
     return 0
 
 

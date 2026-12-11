@@ -173,6 +173,7 @@ from member import (
     Gender,
     MAX_PROTECTION_LEVEL,
     Member,
+    ProficiencyKind,
     Race,
     member_is_collapsed_in_battle,
 )
@@ -2634,7 +2635,6 @@ class BattleScene:
         self.monster_counter: BattleMonsterCounter | None = None
         self.counter_stun_presentation: BattleCounterStunPresentation | None = None
         self.pending_shield_bashes: deque[BattleShieldBash] = deque()
-        self.first_strike_shield_bash_index: int | None = None
         self.shield_bash_presentation: BattleShieldBashPresentation | None = None
         self.counter_defeated_turn_actor = False
         self.monster_action: MonsterActionChoice | None = None
@@ -3313,7 +3313,6 @@ class BattleScene:
         self.monster_counter = None
         self.counter_stun_presentation = None
         self.pending_shield_bashes.clear()
-        self.first_strike_shield_bash_index = None
         self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_action = None
@@ -4183,7 +4182,6 @@ class BattleScene:
         self.pending_monster_counters.clear()
         self.counter_stun_presentation = None
         self.pending_shield_bashes.clear()
-        self.first_strike_shield_bash_index = None
         self.shield_bash_presentation = None
         self.counter_defeated_turn_actor = False
         self.monster_previous_attack_popup = None
@@ -6074,11 +6072,17 @@ class BattleScene:
             and not self._member_focus_is_interrupted(member)
         )
         equipment = member.equipment if isinstance(member, Member) else None
+        shield = equipment.shield if equipment is not None else None
         chance = spell_reflection_chance(
             defending=defending,
             has_reflect=defending and member.has_skill("Reflect"),
             equipment_reflects=equipment is not None and equipment.has_special(ItemSpecial.REFLECT),
             equipment_enhanced=equipment is not None and equipment.has_special(ItemSpecial.ENHANCE),
+            reflecting_shield_level=(
+                member.proficiency(ProficiencyKind.SHIELD).level
+                if shield is not None and shield.special is ItemSpecial.REFLECT
+                else None
+            ),
         )
         return chance == SPELL_REFLECTION_ROLL_COUNT or (
             chance > 0 and random.randrange(SPELL_REFLECTION_ROLL_COUNT) < chance
@@ -6193,7 +6197,7 @@ class BattleScene:
 
     def _prepare_spell_presentation(
         self, spell: Spell, indexes: tuple[int, ...], caster: tuple[str, int],
-    ) -> None:
+    ) -> tuple[int, ...]:
         caster_side, caster_index = caster
         caster_is_monster = caster_side == "enemy"
         monster_caster = self.monsters[caster_index] if caster_is_monster else None
@@ -6351,6 +6355,7 @@ class BattleScene:
         presentation.schedule_spell_results(
             result_frames, overlap_frame_count=0 if monster_revival else SPELL_RESULT_OVERLAP_FRAME_COUNT,
         )
+        return reflected
 
     def _resolve_healing_results(
         self,
@@ -7110,6 +7115,7 @@ class BattleScene:
             smash_position = None
             damage = self._apply_monster_attack_damage(
                 result.target_index, 0 if result.is_miss else result.damage,
+                is_miss=result.is_miss,
             )
             if not result.is_miss:
                 drained += damage
@@ -7224,7 +7230,9 @@ class BattleScene:
             if result.target_side == "ally":
                 member = self.party[result.target_index]
                 can_react = isinstance(member, Member) and not (member.sleeping or member.confused)
-                self._apply_monster_attack_damage(result.target_index, result.damage)
+                self._apply_monster_attack_damage(
+                    result.target_index, result.damage, is_miss=not result.is_hit,
+                )
                 applied_effects = self._apply_additional_effects_to_member(
                     result.target_index,
                     result.additional_effects,
@@ -8993,6 +9001,14 @@ class BattleScene:
             self._begin_victory_summary()
             return
         if from_timeline_head:
+            if (
+                getattr(self, "surprise_active", False)
+                and not self._party_is_defeated()
+                and self._prune_surprise_pending_party(
+                    FormationAnimationCompletion.START_TIMELINE_REMOVAL,
+                )
+            ):
+                return
             self._start_timeline_removal_animation()
             return
         if getattr(self, "action_party_index", None) is not None:
@@ -11722,10 +11738,14 @@ class BattleScene:
             if spell.to_all or len(candidates) == 1
             else (random.choice(candidates),)
         )
-        self._prepare_spell_presentation(spell, indexes, ("enemy", self._monster_index(actor)))
+        reflected = self._prepare_spell_presentation(
+            spell, indexes, ("enemy", self._monster_index(actor)),
+        )
         self.phase = BattlePhase.ACTION_PRESENTATION
         self._show_spell_cast_message(spell, actor_is_enemy=True)
         self._start_target_spell_effects(self.action_presentation.spell_effects)
+        for index in reflected:
+            self._turn_surprised_party_member(index)
         if is_monster_area_attack_spell(spell):
             self._record_monster_area_attack(actor)
         return True
@@ -12198,18 +12218,15 @@ class BattleScene:
 
     def _apply_counter_stun(
         self, attacker: int | BattleMonster, defender: Member | BattleMonster,
-        *, attack_hit: bool = False, allow_shield_bash: bool = True,
+        *, attack_hit: bool = False,
     ) -> None:
         """Resolve reactions from the actual defender of a physical strike."""
 
         if isinstance(defender, Member):
             has_counter_stun = defender.equipment.has_special(ItemSpecial.COUNTER_STUN)
             enhanced = defender.equipment.has_special(ItemSpecial.ENHANCE)
-            actionable = defender.is_alive and not (
-                defender.sleeping or defender.paralyzed or defender.confused
-                or defender.stunned or getattr(self, "surprise_active", False)
-            )
-            if allow_shield_bash and actionable and not attack_hit and defender.shield_bash_rate:
+            actionable = self._member_can_react(defender) and not getattr(self, "surprise_active", False)
+            if actionable and not attack_hit and defender.shield_bash_rate:
                 target_is_monster = isinstance(attacker, BattleMonster)
                 if target_is_monster or isinstance(attacker, int):
                     target_index = self._monster_index(attacker) if target_is_monster else attacker
@@ -12278,7 +12295,7 @@ class BattleScene:
         while pending:
             bash = pending.popleft()
             member = self.party[bash.party_index]
-            if not member.is_alive:
+            if not self._member_can_react(member):
                 continue
             index = bash.target_index
             if bash.target_is_monster:
@@ -12427,9 +12444,17 @@ class BattleScene:
             self.pending_party_counter_index = party_index
 
     @staticmethod
-    def _member_can_counter(member: Member) -> bool:
-        return member.is_alive and member_can_attack(member) and not (
+    def _member_can_react(member: Member) -> bool:
+        return member.is_alive and not (
             member.sleeping or member.paralyzed or member.confused or member.stunned
+        )
+
+    def _member_can_counter(self, member: Member) -> bool:
+        return self._member_can_react(member) and member_can_attack(member)
+
+    def _shield_bash_pending_for(self, party_index: int) -> bool:
+        return any(
+            bash.party_index == party_index for bash in getattr(self, "pending_shield_bashes", ())
         )
 
     def _begin_pending_party_counter(self) -> bool:
@@ -12511,8 +12536,6 @@ class BattleScene:
         self, actor: BattleMonster, *, target_indexes: tuple[int, ...] | None = None,
         constricting: bool = False, second_strike: bool = False,
     ) -> None:
-        first_bash_index = getattr(self, "first_strike_shield_bash_index", None)
-        self.first_strike_shield_bash_index = None
         target_index, result = self._resolve_monster_attack(
             actor,
             self._monster_attack_target_indexes(actor) if target_indexes is None else target_indexes,
@@ -12539,10 +12562,9 @@ class BattleScene:
         self.monster_attack_damage_applied = False
         tribe_resisted = getattr(result, "tribe_resisted", False)
         if not result.hit:
-            self._apply_counter_stun(
-                actor, self.party[target_index],
-                allow_shield_bash=not second_strike or target_index != first_bash_index,
-            )
+            self._turn_surprised_party_member(target_index)
+            if not (second_strike and self._shield_bash_pending_for(target_index)):
+                self._apply_counter_stun(actor, self.party[target_index])
         if tribe_resisted:
             self._show_monster_tribe_resist(target_index)
         if result.hit and result.damage > 0:
@@ -12678,6 +12700,7 @@ class BattleScene:
             self._apply_monster_attack_damage(
                 presentation.target_index,
                 presentation.damage,
+                is_miss=not presentation.is_hit,
             )
             self._apply_additional_effects_to_member(
                 presentation.target_index,
@@ -12794,17 +12817,15 @@ class BattleScene:
                 self.pending_party_counter_index = None
             self.monster_attack_additional_effects = applied_effects
             attacker = getattr(self, "monster_attack_hit_source", None)
-            if attacker is not None and can_react:
+            if attacker is not None and can_react and not self._shield_bash_pending_for(target_index):
                 self._apply_counter_stun(attacker, member, attack_hit=True)
             if is_normal_attack and AdditionalEffect.DEATH in applied_effects:
                 self._show_instant_death_message(actor_is_enemy=True)
         self._apply_monster_drain_healing()
-        if getattr(self, "pending_shield_bashes", ()):
+        if not double_attack_pending and getattr(self, "pending_shield_bashes", ()):
             self.monster_attack_damage_applied = True
             if self._begin_shield_bash_presentation(self._finish_monster_attack):
                 self.pending_party_counter_index = None
-                if double_attack_pending:
-                    self.first_strike_shield_bash_index = target_index
                 return
         popup = getattr(self, "battle_popup", None)
         # The defeat message uses the same screen edge as the attack popup.
@@ -12968,12 +12989,23 @@ class BattleScene:
         if isinstance(member, Member) and hasattr(self, "progression"):
             self.progression.record_hp_growth_participation(member)
 
-    def _apply_monster_attack_damage(self, target_index: int, damage: int) -> int:
+    def _turn_surprised_party_member(self, index: int) -> None:
+        """Let a living member face the attacker before the action finishes."""
+
+        if getattr(self, "surprise_active", False) and not self._party_member_is_dead(index):
+            self.surprise_turned_party_indexes.add(index)
+            self.surprise_pending_party_indexes.discard(index)
+
+    def _apply_monster_attack_damage(
+        self, target_index: int, damage: int, *, is_miss: bool = False,
+    ) -> int:
         """Record a resolved attack on a party member and apply its damage."""
 
         member = self.party[target_index]
         self._record_hp_growth_participation(member)
         if damage <= 0:
+            if is_miss:
+                self._turn_surprised_party_member(target_index)
             return 0
         previous_hp = member.hp
         if isinstance(member, Member):
@@ -12991,13 +13023,8 @@ class BattleScene:
                 None,
             )
         damage_dealt = previous_hp - member.hp
-        if (
-            damage_dealt
-            and getattr(self, "surprise_active", False)
-            and not self._member_is_dead(member)
-        ):
-            self.surprise_turned_party_indexes.add(target_index)
-            self.surprise_pending_party_indexes.discard(target_index)
+        if damage_dealt:
+            self._turn_surprised_party_member(target_index)
         return damage_dealt
 
     def _apply_additional_effects_to_member(

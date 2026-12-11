@@ -149,9 +149,9 @@ class BattleGrowthResult:
 
     @property
     def has_result_growth(self) -> bool:
-        """Return whether the animated result has any value to increase."""
+        """Return whether the result has growth or ability-point awards to show."""
 
-        return any(
+        return bool(self.ability_point_kinds) or any(
             old.max_hp != new.max_hp
             or old.max_mp != new.max_mp
             or old.ability_bonuses != new.ability_bonuses

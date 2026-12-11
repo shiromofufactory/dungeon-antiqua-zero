@@ -545,8 +545,14 @@ class CounterSceneTest(unittest.TestCase):
 
     def test_double_attack_allows_one_bash_per_defender(self):
         miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=100, hit_value=-1)
-        for second_target, first_roll, expected_bashers in ((0, 0, [0]), (1, 0, [0, 1]), (0, 40, [0])):
-            with self.subTest(second_target=second_target, first_roll=first_roll):
+        hit = PhysicalAttackResult(hit=True, damage=1, adjusted_hit=100, hit_value=100)
+        for second_target, second_stuns, rolls, expected_bashers in (
+            (0, False, (0, 99), [0]),
+            (1, False, (0, 0, 99, 99), [0, 1]),
+            (0, False, (40, 0, 99), [0]),
+            (0, True, (0,), []),
+        ):
+            with self.subTest(second_target=second_target, first_roll=rolls[0], second_stuns=second_stuns):
                 scene, attacker = self.party_counter_scene(learned_retaliate=False)
                 scene.phase = BattlePhase.MONSTER_ACTION
                 scene.pending_shield_bashes = deque()
@@ -559,24 +565,31 @@ class CounterSceneTest(unittest.TestCase):
                         EquipmentSlot.RIGHT: None, EquipmentSlot.LEFT: shield,
                     })
                     defender.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.NORMAL, 1)
-                rolls = [first_roll, 99, 0, 99] if first_roll == 0 else [first_roll, 0, 99]
                 bashers = []
                 with (
-                    patch.object(scene, "_resolve_monster_attack", side_effect=((0, miss), (second_target, miss))),
+                    patch.object(scene, "_resolve_monster_attack",
+                                 side_effect=((0, miss), (second_target, hit if second_stuns else miss))),
+                    patch.object(scene, "_resolve_monster_attack_additional_effects",
+                                 side_effect=((), (AdditionalEffect.STUN,) if second_stuns else ())),
                     patch("scenes.battle.random.randint", side_effect=rolls) as roll,
                     patch("scenes.battle.random.random", return_value=0),
                     patch("scenes.battle.play_se"),
                 ):
                     scene._begin_standard_monster_attack(attacker, target_indexes=(0, 1))
-                    for _ in range(2):
-                        scene._finish_monster_attack()
-                        if scene.phase is BattlePhase.SHIELD_BASH_PRESENTATION:
-                            bashers.append(scene.shield_bash_presentation.bash.party_index)
-                            while scene.shield_bash_presentation is not None:
-                                scene._update_shield_bash_presentation()
+                    scene._finish_monster_attack()
+                    self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
+                    self.assertEqual(scene.monster_attack_target_index, second_target)
+                    self.assertEqual(attacker.state.hp, 1000)
+                    scene._show_battle_popup.assert_not_called()
+                    scene._finish_monster_attack()
+                    while (presentation := getattr(scene, "shield_bash_presentation", None)) is not None:
+                        bashers.append(presentation.bash.party_index)
+                        while scene.shield_bash_presentation is presentation:
+                            scene._update_shield_bash_presentation()
 
                 self.assertEqual(bashers, expected_bashers)
-                self.assertEqual(roll.call_count, len(expected_bashers) * 2 + int(first_roll == 40))
+                self.assertEqual(roll.call_count, len(rolls))
+                self.assertEqual(scene.party[second_target].stunned, second_stuns)
                 scene._start_timeline_animation.assert_called_once_with()
 
     def test_shield_reacts_after_the_player_returns_from_a_left_hand_miss(self):
@@ -764,7 +777,7 @@ class CounterSceneTest(unittest.TestCase):
             "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
         )
 
-    def test_shield_bash_charges_and_hits_on_contact_before_lethal_followup(self):
+    def test_shield_bash_charges_and_hits_on_contact_after_monster_attacks(self):
         for lethal in (False, True):
             with self.subTest(lethal=lethal):
                 scene, attacker = self.party_counter_scene(learned_retaliate=False)
@@ -782,11 +795,13 @@ class CounterSceneTest(unittest.TestCase):
                 member.equipment = member.equipment.replaced({EquipmentSlot.LEFT: load_mock_items()["AEGIS"]})
                 member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.FAVORED, 9)
                 miss = PhysicalAttackResult(hit=False, damage=0, adjusted_hit=0, hit_value=-1)
+                hit = PhysicalAttackResult(hit=True, damage=1, adjusted_hit=100, hit_value=100)
+                strikes = ((0, miss), (0, hit)) if lethal else ((0, miss),)
                 order = scene._timeline_order
                 before = attacker.state.hp
                 member_hp = member.hp
                 with (
-                    patch.object(scene, "_resolve_monster_attack", return_value=(0, miss)) as resolve,
+                    patch.object(scene, "_resolve_monster_attack", side_effect=strikes) as resolve,
                     patch("scenes.battle.random.randint", return_value=39),
                     patch("scenes.battle.random.random", return_value=0),
                     patch("scenes.battle.play_se") as play_sound,
@@ -796,6 +811,13 @@ class CounterSceneTest(unittest.TestCase):
                     self.assertEqual(attacker.state.hp, before)
                     self.assertFalse(attacker.state.stunned)
                     scene._finish_monster_attack()
+                    if lethal:
+                        self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
+                        scene._show_battle_popup.assert_not_called()
+                        self.assertEqual(attacker.state.hp, before)
+                        self.assertEqual(member.hp, member_hp)
+                        play_sound.reset_mock()
+                        scene._finish_monster_attack()
                     self.assertIs(scene.phase, BattlePhase.SHIELD_BASH_PRESENTATION)
                     scene._show_battle_popup.assert_called_once_with("シールドバッシュ", BATTLE_POPUP_FRAME_COUNT)
                     charge = scene.shield_bash_presentation.charge
@@ -812,7 +834,7 @@ class CounterSceneTest(unittest.TestCase):
                     self.assertEqual(scene._party_draw_position(0), (charge.target_x, charge.target_y))
                     self.assertEqual(attacker.state.hp, max(0, before - charge.damage))
                     self.assertEqual(attacker.state.stunned, not lethal)
-                    self.assertEqual(member.hp, member_hp)
+                    self.assertEqual(member.hp, member_hp - int(lethal))
                     self.assertIs(scene._timeline_order, order)
                     scene._begin_monster_death.assert_not_called()
                     x, y = scene._spell_effect_anchor("enemy", 0)
@@ -830,7 +852,7 @@ class CounterSceneTest(unittest.TestCase):
                     blt.assert_not_called()
                     while scene.shield_bash_presentation is not None:
                         scene._update_shield_bash_presentation()
-                    resolve.assert_called_once()
+                    self.assertEqual(resolve.call_count, len(strikes))
                     play_sound.assert_called_once_with(ATTACK_BLUNT_SE_ID)
                 self.assertIsNone(scene.counter_stun_presentation)
                 self.assertEqual(scene._party_draw_position(0), start)
@@ -943,15 +965,39 @@ class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
                 with (
                     patch.object(forecast, "preferred_monster_party_targets",
                                  side_effect=((0,), (second_target,))),
+                    patch.object(forecast, "enemy_physical", wraps=forecast.enemy_physical) as strike,
                     patch.object(forecast, "apply_shield_bash", wraps=forecast.apply_shield_bash) as bash,
                 ):
+                    actions = Mock()
+                    actions.attach_mock(strike, "strike")
+                    actions.attach_mock(bash, "bash")
                     forecast.enemy_turn(forecast.actors[5])
 
+                self.assertEqual(
+                    [action[0] for action in actions.mock_calls],
+                    ["strike", "strike", *(["bash"] * len(expected_bashers))],
+                )
                 self.assertEqual([call.args[1].spec.number for call in bash.call_args_list], expected_bashers)
                 self.assertEqual(
                     any(call.args[2] == 26 for call in forecast.roll.call_args_list),
                     second_target != 0 or first_roll == 0.40,
                 )
+
+    def test_forecast_second_strike_cancels_bash_if_defender_is_stunned(self):
+        defender = replace(
+            self.specs[0], hp=500, max_hp=500, shield_bash_rate=40, breath_attack=100,
+        )
+        attacker = self.enemy(
+            hp=1000, max_hp=1000, hit=80, additional_effects=(AdditionalEffect.STUN,),
+            special_actions=(MonsterSpecialAction.DOUBLE_ATTACK,),
+        )
+        forecast = BattleForecast(self.snapshot(attacker, defender, active=5), 0)
+        forecast.roll = lambda _actor, _target, purpose, *_args: 0.99 if purpose == 2 else 0.0
+
+        forecast.enemy_turn(forecast.actors[5])
+
+        self.assertTrue(forecast.actors[0].stunned)
+        self.assertEqual(forecast.actors[5].hp, attacker.hp)
 
     def test_forecast_shield_bash_takes_priority_over_retaliate(self):
         defender = replace(

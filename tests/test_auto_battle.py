@@ -551,15 +551,13 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                               if e.action.command is BattleCommand.DEFEND)
                 self.assertGreater(defend.score, attack.score)
                 self.assertEqual(result.action.command, expected)
+                self.assertEqual(defend.exclusion, "")
+                self.assertEqual(defend.fallback_only, safety_index is None)
                 if safety_index is None:
-                    self.assertEqual(defend.selection_key(snapshot)[:2],
-                                     attack.selection_key(snapshot)[:2])
-                    self.assertEqual(defend.exclusion,
-                                     "defend_no_safety_improvement")
+                    self.assertEqual(defend.safety_key, attack.safety_key)
+                    self.assertGreater(defend.selection_key(snapshot), attack.selection_key(snapshot))
                 else:
-                    self.assertLess(defend.selection_key(snapshot)[safety_index],
-                                    attack.selection_key(snapshot)[safety_index])
-                    self.assertEqual(defend.exclusion, "")
+                    self.assertLess(defend.safety_key[safety_index], attack.safety_key[safety_index])
 
     def test_resisted_spell_loses_advantage_from_leaving_breath_weaker(self):
         ally = replace(
@@ -670,15 +668,17 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
 
                 evaluations = {e.action.command: e for e in result.evaluations}
                 attack = evaluations[BattleCommand.ATTACK]
-                self.assertEqual(attack.selection_key(snapshot)[:2], attack_risk)
+                self.assertEqual(attack.safety_key, attack_risk)
                 for command, risk in (
                     (BattleCommand.DEFEND, defend_risk), (BattleCommand.HIDE, hide_risk),
                 ):
                     evaluation = evaluations[command]
-                    self.assertEqual(evaluation.selection_key(snapshot)[:2], risk)
+                    self.assertEqual(evaluation.safety_key, risk)
                     self.assertEqual(
                         evaluation.exclusion,
-                        f"{command.value}_no_safety_improvement" if risk >= attack_risk else "",
+                        "hide_no_safety_improvement"
+                        if command is BattleCommand.HIDE and risk >= attack_risk
+                        else "",
                     )
                 if expected is BattleCommand.ATTACK:
                     self.assertGreater(evaluations[BattleCommand.HIDE].score, attack.score)
@@ -1180,6 +1180,39 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(actions, [AutoAction(BattleCommand.SPELL, (5, 6), spell.key)])
         forecast.cast(forecast.actors[0], actions[0])
         self.assertEqual(forecast.actors[5].sleeping, 0)
+
+    def test_known_dark_resistance_excludes_blood_suck_and_leaves_defend(self):
+        spell = self.spells["BLOOD SUCK"]
+        caster = replace(
+            self.specs[0], front=False, mp=spell.mp, spells=(spell,), skills=frozenset(),
+            equipment=self.specs[0].equipment.replaced({
+                EquipmentSlot.RIGHT: self.items["WAND of DARK"],
+                EquipmentSlot.LEFT: None,
+                EquipmentSlot.ARM: None,
+            }),
+        )
+        ally = self.specs[2]
+        immune = self.enemy(
+            resistances=frozenset((ResistanceType.DARK,)),
+            known_fields=frozenset((ResistanceType.DARK.value,)),
+        )
+        unknown = self.enemy(6, known_fields=frozenset())
+
+        snapshot = self.snapshot(caster, ally, immune, unknown)
+        actions = BattleForecast(snapshot, 0).candidates(caster.number)
+        self.assertCountEqual(
+            [action for action in actions if action.spell_key == spell.key],
+            [
+                AutoAction(BattleCommand.SPELL, (6,), spell.key),
+                AutoAction(BattleCommand.ITEM, (6,), spell.key, EquipmentSlot.RIGHT.value),
+            ],
+        )
+
+        snapshot = self.snapshot(replace(caster, mp=0), ally, immune)
+        decision = decide_auto_battle(snapshot)
+        self.assertIn((f"{spell.key}@{immune.key}", "known_resistance"), decision.excluded)
+        self.assertEqual(decision.action, AutoAction(BattleCommand.DEFEND))
+        self.assertEqual([e.action for e in decision.evaluations], [decision.action])
 
     def test_single_target_status_excludes_only_resistant_combinations(self):
         spell = replace(self.spells["SLEEP"], to_all=False)
@@ -2194,29 +2227,31 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertFalse(forecast.prepare_turn(forecast.actors[1]))
         self.assertFalse(forecast.actors[1].front)
 
-    def test_surprise_forecast_restores_rows_after_enemy_hits_last_pending_ally(self):
+    def test_surprise_forecast_restores_rows_after_hit_or_evasion(self):
         snapshot = replace(
             self.snapshot(
                 replace(self.specs[0], front=False),
                 replace(self.specs[1], front=False),
                 replace(self.specs[2], front=True, hp=100, max_hp=100, defense=0, evasion=0),
-                self.enemy(attack=10),
+                self.enemy(attack=10, hit=50),
             ),
             surprise_pending=frozenset((0, 1, 2)),
             surprise_original_rows=((0, True), (1, True), (2, False)),
         )
-        forecast = BattleForecast(snapshot, 0)
-        first, second, third, enemy = (forecast.actors[n] for n in (0, 1, 2, 5))
-        self.assertTrue(forecast.prepare_turn(first))
-        self.assertTrue(forecast.prepare_turn(second))
-        with patch.object(forecast, "roll", return_value=0.0):
-            forecast.enemy_turn(enemy)
+        for roll in (0.0, 0.99):
+            with self.subTest(roll=roll):
+                forecast = BattleForecast(snapshot, 0)
+                first, second, third, enemy = (forecast.actors[n] for n in (0, 1, 2, 5))
+                self.assertTrue(forecast.prepare_turn(first))
+                self.assertTrue(forecast.prepare_turn(second))
+                with patch.object(forecast, "roll", return_value=roll):
+                    forecast.enemy_turn(enemy)
 
-        self.assertLess(third.hp, 100)
-        self.assertTrue(third.is_alive)
-        self.assertFalse(forecast.surprise_active)
-        self.assertEqual((first.front, second.front, third.front), (True, True, False))
-        self.assertFalse(forecast.prepare_turn(third))
+                self.assertEqual(third.hp == 100, roll == 0.99)
+                self.assertTrue(third.is_alive)
+                self.assertFalse(forecast.surprise_active)
+                self.assertEqual((first.front, second.front, third.front), (True, True, False))
+                self.assertFalse(forecast.prepare_turn(third))
 
     def test_enemy_turn_healing_matches_poison_net_change_and_caps_hp(self):
         for healing, poisoned, weak, is_boss, hp, expected in (

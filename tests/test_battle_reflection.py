@@ -17,10 +17,10 @@ from battle_commands import BattleCommand
 from battle_magic import SpellAffinity, spell_reflection_chance
 from event_flags import PARTY_MAGIC_BOOSTED
 from item import ItemSpecial
-from member import EquipmentSlot
+from member import EquipmentSlot, FormationRow, Proficiency, ProficiencyAptitude, ProficiencyKind
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
-from scenes.battle import BattleCharacter, BattleItemCandidate, BattleMonster, BattleScene
+from scenes.battle import BattleCharacter, BattleItemCandidate, BattleMonster, BattlePhase, BattleScene
 from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
 from state import SaveData
 from tests.test_auto_battle import AutoBattleFixtures
@@ -216,21 +216,89 @@ class SpellReflectionSceneTest(unittest.TestCase):
         actor.state.apply_sleep(2)
         self.assertFalse(scene._reflects_spell("enemy", 0))
 
-    def test_equipment_reflection_uses_da2_chance_and_skill_needs_defense(self):
+    def test_mirror_shield_reflection_uses_proficiency_and_skill_needs_defense(self):
         scene = self.make_scene(spellcaster(magic=10, spell_key="FIRE1"))
         self.grant_reflect(scene, 0)
         scene.defending_party_indexes.clear()
         self.assertFalse(scene._reflects_spell("ally", 0))
         member = scene.party[0]
+        scene.defending_party_indexes.add(0)
+        with patch("scenes.battle.random.randrange") as roll:
+            self.assertTrue(scene._reflects_spell("ally", 0))
+            roll.assert_not_called()
+        member.skills = []
         member.equipment = member.equipment.replaced({
             EquipmentSlot.LEFT: load_mock_items()["MIRROR SHIELD"],
         })
-        with patch("scenes.battle.random.randrange", side_effect=(0, 1)):
+        for level in (1, 4, 8, 9):
+            member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(
+                ProficiencyAptitude.FAVORED, level, 99,
+            )
+            for defending in (False, True):
+                with self.subTest(level=level, defending=defending):
+                    scene.defending_party_indexes = {0} if defending else set()
+                    threshold = (21 + level) * (2 if defending else 1)
+                    with patch("scenes.battle.random.randrange", side_effect=(threshold - 1, threshold)) as roll:
+                        self.assertTrue(scene._reflects_spell("ally", 0))
+                        self.assertFalse(scene._reflects_spell("ally", 0))
+                        self.assertEqual(roll.call_args_list[0].args, (100,))
+
+    def test_non_shield_reflection_keeps_fixed_rate(self):
+        scene = self.make_scene(spellcaster(magic=10, spell_key="FIRE1"))
+        items = load_mock_items()
+        member = scene.party[0]
+        member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.FAVORED, 9)
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.LEFT: items["IRON SHIELD"],
+            EquipmentSlot.ARM: replace(items["IRON BANGLE"], special=ItemSpecial.REFLECT),
+        })
+        with patch("scenes.battle.random.randrange", side_effect=(24, 25)):
             self.assertTrue(scene._reflects_spell("ally", 0))
             self.assertFalse(scene._reflects_spell("ally", 0))
         self.assertEqual(spell_reflection_chance(
             defending=True, has_reflect=False, equipment_reflects=True,
-        ), 2)
+        ), 50)
+
+    def test_mirror_shield_turns_last_pending_member_when_reflecting_status_spell(self):
+        actor = spellcaster(magic=20, spell_key="CONFUSION")
+        scene = self.make_scene(actor)
+        member = scene.party[0]
+        member.equipment = member.equipment.replaced({
+            EquipmentSlot.LEFT: load_mock_items()["MIRROR SHIELD"],
+        })
+        member.formation_row = FormationRow.BACK
+        scene.party[1].formation_row = FormationRow.FRONT
+        scene.surprise_active = True
+        scene.surprise_pending_party_indexes = {0}
+        scene.surprise_turned_party_indexes = {1}
+        scene.surprise_original_front_rows = {0: False, 1: True}
+        scene.surprise_front_party_indexes = {0}
+        scene.surprise_temporary_front_party_indexes = set()
+        scene.temporary_front_party_indexes = set()
+        scene.command_cursor = Mock()
+        scene.command_window = Mock()
+        scene._refresh_party_text_colors = Mock()
+        del scene._complete_current_turn
+
+        with (
+            patch("scenes.battle.play_se"),
+            patch("scenes.battle.random.choice", return_value=0),
+            patch("scenes.battle.random.randrange", return_value=0),
+        ):
+            self.assertTrue(scene._begin_monster_spell(actor, scene.spells["CONFUSION"]))
+            self.assertEqual(scene._party_sprite_width(0, is_escaping=False), 16)
+            self.assertFalse(scene.surprise_pending_party_indexes)
+            self.assertTrue(scene._party_member_is_front_row(0))
+            self.assertTrue(scene.surprise_active)
+            for _ in range(150):
+                if scene.action_presentation is None:
+                    break
+                scene._update_action_presentation()
+
+        self.assertIs(scene.phase, BattlePhase.FORMATION)
+        self.assertFalse(scene.surprise_active)
+        self.assertFalse(scene._party_member_is_front_row(0))
+        self.assertEqual(member.confused, 0)
 
     def test_enhanced_equipment_reflection_is_certain_with_defense_or_cover(self):
         items = load_mock_items()
@@ -245,6 +313,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
                 member.equipment = member.equipment.replaced({
                     EquipmentSlot.LEFT: items["MIRROR SHIELD"],
                 })
+                member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(ProficiencyAptitude.NORMAL, 1)
                 scene.active_party_index = 0
                 if command is BattleCommand.DEFEND:
                     self.assertTrue(scene._begin_defense())
@@ -254,7 +323,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
                     self.assertTrue(scene._confirm_cover_target_selection())
                     self.assertEqual(scene.cover_target_by_party_index, {0: 1})
 
-                with patch("scenes.battle.random.randrange", side_effect=(1, 2)) as roll:
+                with patch("scenes.battle.random.randrange", side_effect=(43, 44)) as roll:
                     self.assertTrue(scene._reflects_spell("ally", 0))
                     if command is None:
                         self.assertFalse(scene._reflects_spell("ally", 0))
@@ -315,6 +384,29 @@ class SpellReflectionSceneTest(unittest.TestCase):
 
 
 class SpellReflectionForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_restores_rows_when_last_ally_reflects_status_spell(self):
+        ally = self.specs[0]
+        ally = replace(ally, equipment=ally.equipment.replaced({
+            EquipmentSlot.LEFT: self.items["MIRROR SHIELD"],
+        }))
+        spell = self.spells["CONFUSION"]
+        monster = self.enemy(front=False, spells=(spell,), magic=20, mp=20, max_mp=20)
+        snapshot = replace(
+            self.snapshot(monster, ally, replace(self.specs[1], front=False), active=5),
+            surprise_pending=frozenset((0,)),
+            surprise_original_rows=((0, False), (1, True)),
+        )
+        forecast = BattleForecast(snapshot, 0)
+        caster = forecast.actors[5]
+        with patch.object(forecast, "roll", return_value=0.0):
+            forecast.enemy_turn(caster)
+
+        self.assertEqual(caster.mp, 20 - spell.mp)
+        self.assertEqual(forecast.actors[0].confused, 0)
+        self.assertFalse(forecast.surprise_active)
+        self.assertFalse(forecast.actors[0].front)
+        self.assertTrue(forecast.actors[1].front)
+
     def test_forecast_reflects_in_both_directions(self):
         spark = self.spells["SPARK"]
         ally = replace(self.specs[0], skills=frozenset(("Reflect",)), defending=True)
@@ -337,24 +429,51 @@ class SpellReflectionForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertLess(enemy.hp, enemy.max_hp)
         self.assertEqual(party.hp, party.max_hp)
 
-    def test_forecast_enhanced_equipment_reflection_uses_the_same_thresholds(self):
+    def test_forecast_mirror_shield_reflection_uses_the_same_thresholds(self):
         ally = self.specs[0]
         necklace = replace(self.items["CURSED NECKLACE"], special=ItemSpecial.ENHANCE)
+        for level in (1, 4, 8, 9):
+            proficiencies = tuple(
+                replace(p, level=level, aptitude=ProficiencyAptitude.FAVORED)
+                if p.kind is ProficiencyKind.SHIELD else p for p in ally.proficiencies
+            )
+            for defending, cover, enhanced in (
+                (False, None, False), (True, None, False), (True, 1, False),
+                (False, None, True), (True, None, True), (True, 1, True),
+            ):
+                with self.subTest(level=level, defending=defending, cover=cover, enhanced=enhanced):
+                    equipment = ally.equipment.replaced({
+                        EquipmentSlot.HEAD: necklace if enhanced else None,
+                        EquipmentSlot.LEFT: self.items["MIRROR SHIELD"],
+                    })
+                    defender = replace(
+                        ally, skills=frozenset(), equipment=equipment, proficiencies=proficiencies,
+                        defending=defending, cover=cover,
+                    )
+                    forecast = BattleForecast(self.snapshot(defender, self.enemy()), 0)
+                    actor = forecast.actors[5]
+                    target = forecast.actors[0]
+                    threshold = 100 if defending and enhanced else (
+                        (21 + level) * (2 if defending or enhanced else 1)
+                    )
+                    with patch.object(forecast, "roll", return_value=(threshold - 1) / 100):
+                        self.assertIs(forecast.spell_recipient(actor, target), actor)
+                    if threshold < 100:
+                        with patch.object(forecast, "roll", return_value=threshold / 100):
+                            self.assertIs(forecast.spell_recipient(actor, target), target)
+
+    def test_forecast_non_shield_reflection_keeps_fixed_rate(self):
+        ally = self.specs[0]
         ally = replace(ally, skills=frozenset(), equipment=ally.equipment.replaced({
-            EquipmentSlot.HEAD: necklace,
-            EquipmentSlot.LEFT: self.items["MIRROR SHIELD"],
+            EquipmentSlot.LEFT: self.items["IRON SHIELD"],
+            EquipmentSlot.ARM: replace(self.items["IRON BANGLE"], special=ItemSpecial.REFLECT),
         }))
-        for defending, cover, roll, reflects in (
-            (False, None, 0.49, True), (False, None, 0.50, False),
-            (True, None, 0.99, True), (True, 1, 0.99, True),
-        ):
-            with self.subTest(defending=defending, cover=cover, roll=roll):
-                defender = replace(ally, defending=defending, cover=cover)
-                forecast = BattleForecast(self.snapshot(defender, self.enemy()), 0)
-                actor = forecast.actors[5]
-                target = forecast.actors[0]
-                with patch.object(forecast, "roll", return_value=roll):
-                    self.assertIs(forecast.spell_recipient(actor, target), actor if reflects else target)
+        forecast = BattleForecast(self.snapshot(ally, self.enemy()), 0)
+        actor = forecast.actors[5]
+        target = forecast.actors[0]
+        with patch.object(forecast, "roll", side_effect=(0.24, 0.25)):
+            self.assertIs(forecast.spell_recipient(actor, target), actor)
+            self.assertIs(forecast.spell_recipient(actor, target), target)
 
     def test_mirror_defense_halves_physical_damage(self):
         ally = self.specs[0]
