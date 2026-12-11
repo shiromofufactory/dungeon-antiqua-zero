@@ -2979,6 +2979,10 @@
           "flag_id": "pandemonium.event_2"
         },
         {
+          "command": "set_flag",
+          "flag_id": "progress.item_index_show_all"
+        },
+        {
           "command": "message",
           "text_ja": [
             "大悪魔を討伐し、",

@@ -6252,6 +6252,14 @@ class BattleScene:
                 presentation.cure_results = self._resolve_cure_results(spell, indexes)
             reflected = ()
         else:
+            if monster_caster is not None and hasattr(self, "progression"):
+                for index in indexes:
+                    member = self.party[index]
+                    shield = member.equipment.shield if isinstance(member, Member) else None
+                    if shield is not None and shield.special is ItemSpecial.REFLECT:
+                        self.progression.record_weapon_action(
+                            member, (shield,), (monster_caster.level,),
+                        )
             reflected = tuple(
                 index for index in indexes
                 if not (spell.action is SpellAction.PURGE and self._blocks_purge(target_side, index))

@@ -534,9 +534,9 @@ GameはSaveDataのフラグ集合をFieldMovementとFieldActorsへ注入し、�
 配置条件と座標の正本は [戦闘仕様](./features/battle.md#モンスター)を参照する。
 
 武器使用実績は `BattleProgression` がキャラクター・武器種ごとに対象敵LV、撃破したモンスターの識別キー集合、
-会心の有無を保持し、戦闘終了時に熟練度の加算値を計算する。`BattleScene` は物理攻撃と装備武器使用の
-結果から実績だけを渡す。計算式と記録対象の詳細は [`features/battle.md`](./features/battle.md#勝利報酬と成長記録)
-を参照する。
+会心の有無を保持し、戦闘終了時に熟練度の加算値を計算する。`BattleScene` は物理攻撃、装備武器使用、
+反射の盾を装備した味方を対象とする敵の呪文から実績を渡す。
+計算式と記録対象の詳細は [`features/battle.md`](./features/battle.md#勝利報酬と成長記録) を参照する。
 
 遭遇済みモンスター、開示済み属性、お宝取得済みの更新と照会は、Pyxel非依存の
 `systems/monster_records.py` が `SaveData.monster_records` に対して行う。BattleSceneは遭遇、
@@ -1489,7 +1489,7 @@ BattleProgressionが `Member.has_joined` を使って [勝利時の経験値配�
 `AbilityPoints` を所有し、100点に達した際は共通の `increase_ability()` で永続上昇を適用する。
 `SaveSystem` は能力ポイントをキャラクター別に保存する。`BattleProgression` は実際の加算対象になった
 武器・盾・呪文の種別を戦闘結果に含める。能力ポイントの加算だけでもリザルトを開き、対象の熟練度を点滅させる。
-能力値が上がった場合は永続上昇量の差も表示する。
+能力値が上がった場合は、アイテムメニューと共通の能力上昇Windowに対象と上昇後の永続値を表示する。
 `ItemMenuOverlay` は既存のアイテム使用先の効果種別を `Ability` へ対応させ、対象選択・
 `InventorySystem` による消費・結果通知を調停する。`systems/save.py` は上昇量を既存の
 `ability_bonuses` と相互変換し、正本由来の基礎値や装備補正を保存値へ混在させない。

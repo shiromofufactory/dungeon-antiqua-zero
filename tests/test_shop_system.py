@@ -121,6 +121,35 @@ class ShopSystemTest(unittest.TestCase):
         self.assertEqual(self.save_data.forged_item_keys, {sword.key})
         self.assertIn(GOLD_ORE_FORGED, self.save_data.event_flags)
 
+    def test_gold_ore_can_forge_previously_forged_products(self) -> None:
+        ore = make_item("GOLD ORE", price=0)
+        products = tuple(
+            make_item(key, price=150, equip_type="RIGHT")
+            for key in (
+                "EXCALIBUR", "MISTILTEINN", "MURASAME!", "RHONGOMYNIAD", "MJOLNIR",
+                "LABRYS", "SHURIKENS", "ASCLEPIUS", "WAND of WIZARD",
+            )
+        )
+        sword = products[0]
+        inventory = InventorySystem(
+            {item.key: item for item in (ore, *products)}, {ore.key: 2, sword.key: 1},
+        )
+        self.save_data.forged_item_keys.update(item.key for item in products)
+        blacksmith = BlacksmithSystem(inventory, self.save_data, self.party)
+
+        self.assertEqual(blacksmith.available_ores(), (ore,))
+        self.assertEqual(blacksmith.products_for(ore.key), products)
+        self.assertTrue(blacksmith.forge(ore.key, sword.key))
+        self.assertEqual(inventory.quantity(ore), 1)
+        self.assertEqual(blacksmith.available_ores(), (ore,))
+        self.assertIn(sword, blacksmith.products_for(ore.key))
+        self.assertTrue(blacksmith.forge(ore.key, sword.key))
+        self.assertEqual(inventory.quantity(ore), 0)
+        self.assertEqual(blacksmith.available_ores(), ())
+        self.assertFalse(blacksmith.forge(ore.key, sword.key))
+        self.assertEqual(inventory.quantity(sword), 3)
+        self.assertEqual(self.save_data.forged_item_keys, {item.key for item in products})
+
     def test_equipped_item_reduces_purchase_capacity(self) -> None:
         equipped_party = (member(initial={EquipmentSlot.RIGHT: self.dagger}),)
         inventory = InventorySystem(self.items, {self.dagger.key: 7})

@@ -240,6 +240,10 @@
     "text_key": "battle.monster.escape", "text_ja": "とうそう", "text_en": "Escape", "text_zhcn": "逃跑"
   },
   {
+    "text_key": "battle.result.ability_member", "text_ja": "$MEMBER$ の",
+    "text_en": "$MEMBER$", "text_zhcn": "$MEMBER$"
+  },
+  {
     "text_key": "battle.result.toggle_guide", "text_ja": "%CANCEL%：きりかえ", "text_en": "%CANCEL%:Toggle",
     "text_zhcn": "%CANCEL%：切换"
   },

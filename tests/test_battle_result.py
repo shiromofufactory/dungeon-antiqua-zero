@@ -86,32 +86,59 @@ class BattleResultOverlayTest(unittest.TestCase):
             ],
         )
 
-    def test_ability_only_growth_displays_all_increases_after_animation(self) -> None:
-        before = self.overlay.growth.before[0]
-        after = replace(before, ability_bonuses=AbilityBonuses(1, 1, 1))
-        growth = replace(self.overlay.growth, after=(after,))
-        labels = {"strength": "力", "agility": "速", "magic": "魔"}
-        texts = TextCatalog.from_records(
-            {"text_key": f"battle.result.{ability}", "text_ja": label}
-            for ability, label in labels.items()
+    def test_ability_only_growth_shows_item_style_notices_in_party_and_ability_order(self) -> None:
+        party = create_fixture_party(
+            load_mock_items(), load_mock_skills(), character_keys=("Fiora", "Cerion"),
+        )
+        growth = BattleProgression((EnemyProgressionData(1, 0, 1, 0),)).settle_escape(
+            SaveData(), party,
+        )
+        growth = replace(
+            growth,
+            after=(
+                replace(growth.after[0], ability_bonuses=AbilityBonuses(1, 1)),
+                replace(growth.after[1], ability_bonuses=AbilityBonuses(magic=1)),
+            ),
         )
         overlay = BattleResultOverlay(
-            party=self.party, growth=growth, settings=Settings(),
+            party=party, growth=growth, settings=Settings(),
             fonts=FontResources(), character_sprites=object(),
-            palette_shifter=self.palette_shifter, texts=texts,
+            palette_shifter=self.palette_shifter, texts=TextCatalog.from_json(FIXTURE_DIR / "texts.json"),
         )
-        expected = ["力＋１", "速＋１", "魔＋１"]
         self.assertTrue(growth.has_result_growth)
         self.assertTrue(growth.has_level_up_growth)
         self.assertTrue(overlay.celebrating_members[0])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        def drawn_windows():
+            with (
+                patch("ui.battle_result.pyxel.cls"),
+                patch("ui.battle_result.pyxel.blt"),
+                patch.object(type(overlay.windows[0]), "draw", autospec=True) as draw_window,
+            ):
+                overlay.draw()
+                return [call.args[0] for call in draw_window.call_args_list]
+
         for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT - 1):
             overlay.update(InputState())
-        self.assertFalse(any(text.text in expected for text in overlay.windows[0].texts))
-        overlay.update(InputState())
-        self.assertEqual(
-            [text.text for text in overlay.windows[0].texts if text.text in expected],
-            expected,
-        )
+        first = overlay.ability_notices[0]
+        self.assertNotIn(first, drawn_windows())
+        self.assertFalse(overlay.update(confirm))
+        for name, message, dismiss in (
+            ("フィオラ　の", "ちからが　１８に　あがった！", cancel),
+            ("フィオラ　の", "すばやさが　２６に　あがった！", confirm),
+            ("セリオン　の", "まりょくが　２２に　あがった！", confirm),
+        ):
+            window = drawn_windows()[-1]
+            self.assertIs(window, overlay.ability_notices[0])
+            self.assertEqual([placement.text for placement in window.texts], [name, message])
+            self.assertFalse(overlay.update(InputState(confirm=InputButton(held=True))))
+            self.assertIs(overlay.ability_notices[0], window)
+            self.assertFalse(overlay.update(dismiss))
+            self.assertFalse(overlay.show_proficiency_gains)
+        self.assertFalse(overlay.ability_notices)
+        self.assertTrue(overlay.update(confirm))
         self.play_se.assert_called_once_with(RESULT_INCREMENT_SE_ID)
 
     def test_ability_point_awards_blink_only_the_source_proficiency_numbers(self) -> None:
@@ -592,7 +619,9 @@ class BattleResultOverlayTest(unittest.TestCase):
         growth = replace(
             self.overlay.growth,
             before=(replace(before, proficiencies=before_proficiencies),),
-            after=(replace(after, proficiencies=after_proficiencies),),
+            after=(replace(
+                after, proficiencies=after_proficiencies, ability_bonuses=AbilityBonuses(1),
+            ),),
         )
         overlay = BattleResultOverlay(
             party=self.party,
@@ -622,6 +651,9 @@ class BattleResultOverlayTest(unittest.TestCase):
         self.assertFalse(overlay.update(confirm))
         self.assertIsNone(overlay.spell_learned_popup)
         self.assertFalse(overlay.show_proficiency_gains)
+        self.assertEqual(len(overlay.ability_notices), 1)
+        self.assertFalse(overlay.update(confirm))
+        self.assertFalse(overlay.ability_notices)
         self.assertFalse(overlay.update(cancel))
         self.assertTrue(overlay.show_proficiency_gains)
         self.assertTrue(overlay.update(confirm))

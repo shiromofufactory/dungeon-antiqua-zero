@@ -23,6 +23,7 @@ from monster_ai import MonsterAction
 from scenes.battle import BattleCharacter, BattleItemCandidate, BattleMonster, BattlePhase, BattleScene
 from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
 from state import SaveData
+from systems import BattleProgression, EnemyProgressionData
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene, spellcaster
 
@@ -258,6 +259,53 @@ class SpellReflectionSceneTest(unittest.TestCase):
         self.assertEqual(spell_reflection_chance(
             defending=True, has_reflect=False, equipment_reflects=True,
         ), 50)
+
+    def test_mirror_shield_records_hostile_spells_and_shares_attack_proficiency(self):
+        items = load_mock_items()
+        for roll, attack_order in (
+            (0, None), (99, None), (0, "before"), (99, "after"),
+        ):
+            with self.subTest(roll=roll, attack_order=attack_order):
+                actor = replace(spellcaster(magic=15, spell_key="SPARK"), level=7)
+                scene = self.make_scene(actor)
+                scene.progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
+                wearer, ally = scene.party
+                wearer.equipment = wearer.equipment.replaced({
+                    EquipmentSlot.RIGHT: items["IRON SWORD"],
+                    EquipmentSlot.LEFT: items["MIRROR SHIELD"],
+                })
+                ally.equipment = ally.equipment.replaced({
+                    EquipmentSlot.RIGHT: None,
+                    EquipmentSlot.LEFT: items["IRON SHIELD"],
+                })
+                for member in scene.party:
+                    member.skills = []
+                    member.proficiencies[ProficiencyKind.SHIELD] = Proficiency(
+                        ProficiencyAptitude.NORMAL, 1,
+                    )
+
+                def attack():
+                    scene._record_equipped_weapon_action(
+                        0, (4,), weapon_slots=(EquipmentSlot.RIGHT,),
+                        defeated_enemy_keys=("Target",), critical=True,
+                    )
+
+                if attack_order == "before":
+                    attack()
+                with (
+                    patch("scenes.battle.play_se"),
+                    patch("scenes.battle.random.randrange", return_value=roll),
+                ):
+                    self.assertTrue(scene._begin_monster_spell(actor, scene.spells["SPARK"]))
+                self.assertEqual(bool(scene.action_presentation.damage_results), roll == 0)
+                if attack_order == "after":
+                    attack()
+
+                scene.progression.settle_escape(SaveData(), scene.party)
+
+                expected = 8 if attack_order is None else 24
+                self.assertEqual(wearer.proficiency(ProficiencyKind.SHIELD).progress, expected)
+                self.assertEqual(ally.proficiency(ProficiencyKind.SHIELD).progress, 0)
 
     def test_mirror_shield_turns_last_pending_member_when_reflecting_status_spell(self):
         actor = spellcaster(magic=20, spell_key="CONFUSION")

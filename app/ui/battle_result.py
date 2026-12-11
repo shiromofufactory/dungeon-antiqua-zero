@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Collection
 from contextlib import nullcontext
 from dataclasses import replace
@@ -24,7 +25,8 @@ from systems.battle_progression import (
     ProficiencySnapshot,
 )
 
-from .colors import NEGATIVE_COLOR, POSITIVE_COLOR
+from .ability_notice import create_ability_notice_window
+from .colors import NEGATIVE_COLOR
 from .input_icons import input_icon_tag
 from .localized_text import LocalizedWindowTextFactory
 from .spell_learned import SpellLearnedPopup, newly_learned_spells
@@ -51,9 +53,6 @@ RESULT_HP_GRID_Y = 5
 # The maximum HP field follows seven 8px glyphs in the HP line.
 RESULT_MAX_HP_GRID_X = RESULT_TEXT_GRID_X + 14
 RESULT_MP_GRID_Y = 8
-RESULT_ABILITY_GRID_Y = 10
-RESULT_ABILITY_GRID_X = 7
-RESULT_ABILITY_COLUMN_WIDTH = 8
 RESULT_ABILITY_POINTS_BLINK_FRAMES = 30
 RESULT_WEAPON_GRID_Y = 13
 RESULT_SPELL_GRID_Y = 16
@@ -224,6 +223,23 @@ class BattleResultOverlay:
             if learned and texts is not None
             else None
         )
+        self.ability_notices: deque[Window] = deque()
+        if texts is not None:
+            for member, before, after in zip(party, growth.before, growth.after):
+                for ability in Ability:
+                    label = ability.value
+                    bonus = getattr(after.ability_bonuses, label)
+                    if bonus > getattr(before.ability_bonuses, label):
+                        value = getattr(member.definition.base_abilities, label) + bonus
+                        member_heading = texts.formatted_text(
+                            "battle.result.ability_member", self.localizer,
+                            {"MEMBER": member.definition.localized_name(self.localizer)},
+                            default="$MEMBER$",
+                        )
+                        self.ability_notices.append(create_ability_notice_window(
+                            texts, self.localizer, self.localized_texts, windows,
+                            label, value, member_heading=member_heading,
+                        ))
 
     @property
     def animation_complete(self) -> bool:
@@ -290,6 +306,10 @@ class BattleResultOverlay:
             if self.spell_learned_popup.update(input_state):
                 self.spell_learned_popup = None
             return False
+        if self.ability_notices:
+            if input_state.confirm.triggered or input_state.cancel.triggered:
+                self.ability_notices.popleft()
+            return False
         if input_state.confirm.triggered:
             return True
         if input_state.cancel.triggered:
@@ -340,10 +360,8 @@ class BattleResultOverlay:
         for index, (window, member) in enumerate(zip(self.windows, self.party)):
             before = self.growth.before[index]
             current = self._snapshot(index)
-            has_ability_growth = before.ability_bonuses != self.growth.after[index].ability_bonuses
-            heading_offset = 1 if has_ability_growth else 0
             window.clear_texts()
-            self._add_member_heading(window, member, RESULT_NAME_GRID_Y - heading_offset)
+            self._add_member_heading(window, member)
             multiplier = member.proficiency_gain_multiplier
             if multiplier > 1:
                 window.add_text(
@@ -361,15 +379,13 @@ class BattleResultOverlay:
             window.add_text(
                 f"ＨＰ　{pad(current.hp, 3)}／{hp_max}",
                 RESULT_TEXT_GRID_X,
-                RESULT_HP_GRID_Y - heading_offset,
+                RESULT_HP_GRID_Y,
             )
             window.add_text(
                 f"ＭＰ　{pad(current.mp, 3)}／{mp_max}",
                 RESULT_TEXT_GRID_X,
-                RESULT_MP_GRID_Y - heading_offset,
+                RESULT_MP_GRID_Y,
             )
-            if has_ability_growth and self.animation_complete:
-                self._add_ability_increases(window, before, current)
             weapon_kinds = _equipped_weapon_kinds(member)
             point_kinds = self.growth.ability_point_kinds.get(member.definition.key, frozenset())
             if self.show_proficiency_gains or point_kinds:
@@ -407,34 +423,7 @@ class BattleResultOverlay:
                 highlighted_kinds=highlighted_kinds,
             )
 
-    def _add_ability_increases(
-        self, window: Window, before: MemberGrowthSnapshot, current: MemberGrowthSnapshot,
-    ) -> None:
-        x = RESULT_ABILITY_GRID_X
-        for ability in Ability:
-            gain = (
-                getattr(current.ability_bonuses, ability.value)
-                - getattr(before.ability_bonuses, ability.value)
-            )
-            if not gain:
-                continue
-            label = ability.name[:3]
-            if self.texts is not None:
-                label = self.texts.text(f"battle.result.{ability.value}", self.localizer, default=label)
-            signed_gain = f"+{gain}"
-            if self.localizer.language is Language.JAPANESE:
-                signed_gain = ascii_to_fullwidth(signed_gain)
-            placement = self.localized_texts.create(
-                f"{label}{signed_gain}", x, RESULT_ABILITY_GRID_Y, color=POSITIVE_COLOR,
-            )
-            window.add_text(
-                placement.text, placement.x, placement.y, color=placement.color,
-                font=placement.font, baseline_offset=placement.baseline_offset,
-                font_spans=placement.font_spans,
-            )
-            x += RESULT_ABILITY_COLUMN_WIDTH
-
-    def _add_member_heading(self, window: Window, member: Member, y: int) -> None:
+    def _add_member_heading(self, window: Window, member: Member) -> None:
         name = member.definition.localized_name(self.localizer)
         condition = "" if self.texts is None else member.status(self.localizer, self.texts)
         if condition:
@@ -455,7 +444,7 @@ class BattleResultOverlay:
                         name = shortened
                         break
         placement = self.localized_texts.create(
-            name, RESULT_TEXT_GRID_X, y,
+            name, RESULT_TEXT_GRID_X, RESULT_NAME_GRID_Y,
         )
         window.add_text(
             placement.text, placement.x, placement.y,
@@ -464,7 +453,7 @@ class BattleResultOverlay:
         )
         if condition:
             placement = self.localized_texts.create(
-                condition, condition_x, y, color=NEGATIVE_COLOR,
+                condition, condition_x, RESULT_NAME_GRID_Y, color=NEGATIVE_COLOR,
             )
             window.add_text(
                 placement.text, placement.x, placement.y, color=placement.color,
@@ -542,8 +531,11 @@ class BattleResultOverlay:
                 )
         if self.toggle_guide_window is not None:
             self.toggle_guide_window.draw()
-        if self.animation_complete and self.spell_learned_popup is not None:
-            self.spell_learned_popup.draw()
+        if self.animation_complete:
+            if self.spell_learned_popup is not None:
+                self.spell_learned_popup.draw()
+            elif self.ability_notices:
+                self.ability_notices[0].draw()
 
 
 def _interpolated_proficiency(

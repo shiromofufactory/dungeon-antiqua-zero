@@ -43,22 +43,24 @@ class BlacksmithSystem:
         return tuple(
             self._items[key]
             for key in _RECIPES
-            if self.inventory.quantities.get(key, 0) and self._unforged_product_keys(key)
+            if self.inventory.quantities.get(key, 0) and self._available_product_keys(key)
         )
 
     def products_for(self, ore_key: str) -> tuple[Item, ...]:
-        return tuple(self._items[key] for key in self._unforged_product_keys(ore_key))
+        return tuple(self._items[key] for key in self._available_product_keys(ore_key))
 
-    def _unforged_product_keys(self, ore_key: str) -> tuple[str, ...]:
+    def _available_product_keys(self, ore_key: str) -> tuple[str, ...]:
+        product_keys = _RECIPES.get(ore_key, ())
+        if ore_key == _GOLD_ORE_KEY:
+            return product_keys
         return tuple(
-            key for key in _RECIPES.get(ore_key, ())
-            if key not in self.save_data.forged_item_keys
+            key for key in product_keys if key not in self.save_data.forged_item_keys
         )
 
     def forge(self, ore_key: str, product_key: str) -> bool:
         """Consume one ore and record the product after adding it to inventory."""
 
-        if product_key not in self._unforged_product_keys(ore_key):
+        if product_key not in self._available_product_keys(ore_key):
             return False
         if not self.inventory.quantities.get(ore_key, 0):
             return False

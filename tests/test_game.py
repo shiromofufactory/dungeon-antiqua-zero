@@ -17,7 +17,7 @@ from tests.game_data_fixtures import (
     use_fixture_game_data,
 )
 from battle_command_memory import BattleCommandMemory
-from event_flags import MYSTIC_ULTIMATE_UNSEALED, PARTY_MAGIC_BOOSTED
+from event_flags import ITEM_INDEX_SHOW_ALL, MYSTIC_ULTIMATE_UNSEALED, PARTY_MAGIC_BOOSTED
 from ui.debug_menu import DebugShopTarget, DebugTeleportTarget
 from game import (
     SE_CHANNEL,
@@ -2215,6 +2215,7 @@ class GameTest(unittest.TestCase):
         mock.party = (Mock(),)
         mock.items = {"POTION": Mock()}
         mock.inventory_system = Mock()
+        mock.save_data = SaveData(event_flags={ITEM_INDEX_SHOW_ALL})
         mock.spells = {"POTION": Mock()}
         mock.settings = Settings()
         mock.texts = Mock()
@@ -2249,6 +2250,7 @@ class GameTest(unittest.TestCase):
             faces=mock.faces,
             palette_shifter=mock.palette_shifter,
             inventory_system=mock.inventory_system,
+            show_all_index_items=True,
             on_field_fade=mock._activate_field_fade,
             teleport_targets=(),
             on_field_teleport=mock._start_item_teleport,
@@ -2281,6 +2283,7 @@ class GameTest(unittest.TestCase):
         game._build_main_windows(selected_command="item", animate=False)
         self.assertIn("ＭＰ　　　９／　１０", [text.text for text in game.party_window.texts])
         game._start_item()
+        self.assertFalse(game.item_screen.show_all_index_items)
 
         game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
         for _ in range(3):

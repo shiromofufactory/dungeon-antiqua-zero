@@ -23,7 +23,7 @@ from ui.party_status import (
     PARTY_WINDOW_GRID,
 )
 from ui.tagged_text import ICON_BANK, ICON_COLKEY, ICON_SIZE, TEXT_ICONS
-from ui import DEFAULT_TEXT_COLOR
+from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
 from ui.item_menu import (
     CATEGORY_CURSOR_X,
     CATEGORY_TEXT_X,
@@ -815,6 +815,88 @@ class ItemMenuTest(unittest.TestCase):
                 "　　１／　？？",
             ],
         )
+        mock.update(InputState(navigation=Direction.LEFT))
+        self.assertEqual(mock.category_items, (items[first_key],))
+
+    def test_full_index_shows_unknown_items_without_revealing_details_or_recording_them(self) -> None:
+        items = load_test_items()
+        inventory = InventorySystem(items, {"REMEDY": 1}, recorded_keys=("REMEDY", "MANA DROP"))
+        mock = ItemMenuHarness(items=items, inventory_system=inventory, show_all_index_items=True)
+        total = pad(len(items), 3)
+        self.assertEqual(
+            [text.text for text in mock.item_info_window.texts],
+            ["きろくずみ：", f"　　２／{total}"],
+        )
+        self.assertEqual(mock.category_items, (items["REMEDY"],))
+        mock.update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(mock.category_items, (items["REMEDY"],))
+        mock.update(InputState(navigation=Direction.RIGHT))
+        self.assertIs(mock.category, ItemCategory.INDEX)
+        self.assertEqual(mock.category_items, tuple(items.values()))
+        self.assertEqual(
+            [(text.text, text.color) for text in mock.item_list_window.texts[:4]],
+            [
+                ("？", DISABLED_COLOR),
+                ("ちりょうやく", DEFAULT_TEXT_COLOR),
+                ("まほうのくすり", DEFAULT_TEXT_COLOR),
+                ("？", DISABLED_COLOR),
+            ],
+        )
+        mock.update(InputState(confirm=InputButton(True, True)))
+        self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+        self.assertEqual(mock.item_cursor.selected_key, "POTION")
+        self.assertEqual(mock.item_info_window.texts, ())
+        mock.update(InputState(confirm=InputButton(True, True)))
+        self.assertEqual(inventory.recorded_count, 2)
+        self.assertEqual(dict(inventory.quantities), {"REMEDY": 1})
+        mock.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(mock.item_cursor.selected_key, "REMEDY")
+        self.assertTrue(mock.item_info_window.texts)
+        mock.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(mock.item_cursor.selected_key, "MANA DROP")
+        self.assertTrue(mock.item_info_window.texts)
+
+        # Unrecorded equipment can be selected through the normal scroll controls,
+        # but neither its attributes nor the characters' equipability are revealed.
+        for _ in range(len(items)):
+            if mock.item_cursor.selected_key == "EXCALIBUR":
+                break
+            mock.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(mock.item_cursor.selected_key, "EXCALIBUR")
+        self.assertGreater(mock.scroll_offset, 0)
+        self.assertEqual(mock.item_info_window.texts, ())
+        self.assertEqual(mock.dimmed_member_indexes, frozenset())
+        mock.update(InputState(navigation=Direction.RIGHT))
+        self.assertNotEqual(mock.item_cursor.selected_key, "EXCALIBUR")
+        self.assertEqual(inventory.recorded_count, 2)
+        mock.update(InputState(cancel=InputButton(True, True)))
+        self.assertIs(mock.phase, ItemSelectionPhase.CATEGORY)
+        self.assertIs(mock.category, ItemCategory.INDEX)
+
+    def test_full_index_is_selectable_when_empty_and_reveals_acquired_item(self) -> None:
+        items = load_test_items()
+        inventory = InventorySystem(items)
+        mock = ItemMenuHarness(items=items, inventory_system=inventory, show_all_index_items=True)
+        mock.update(InputState(navigation=Direction.LEFT))
+        self.assertTrue(all(text.text == "？" for text in mock.item_list_window.texts))
+        mock.update(InputState(confirm=InputButton(True, True)))
+        self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+        self.assertEqual(mock.item_info_window.texts, ())
+        self.assertTrue(inventory.add("POTION"))
+
+        # Reopening the screen after obtaining the item uses the real record.
+        reopened = ItemMenuHarness(items=items, inventory_system=inventory, show_all_index_items=True)
+        reopened.update(InputState(navigation=Direction.LEFT))
+        self.assertEqual(reopened.item_list_window.texts[0].text, "きずぐすり")
+        self.assertEqual(reopened.item_list_window.texts[1].text, "？")
+        reopened.update(InputState(confirm=InputButton(True, True)))
+        self.assertTrue(reopened.item_info_window.texts)
+
+        # Turning the flag OFF hides all remaining unrecorded entries.
+        normal = ItemMenuHarness(items=items, inventory_system=inventory)
+        normal.update(InputState(navigation=Direction.LEFT))
+        self.assertEqual(normal.category_items, (items["POTION"],))
+        self.assertEqual(normal.item_info_window.texts[1].text, "　　１／　？？")
 
     def test_recorded_summary_stays_at_top_when_inventory_is_empty(self) -> None:
         items = ItemMenuHarness().items

@@ -25,17 +25,18 @@ from systems import InventorySystem
 from text_catalog import TextCatalog
 from ui import (
     CursorTarget,
+    DEFAULT_TEXT_COLOR,
+    DISABLED_COLOR,
     LocalizedWindowTextFactory,
     WindowCursor,
     WindowFactory,
     WindowText,
     pad,
 )
+from ui.ability_notice import create_ability_notice_window
 from ui.party_status import PartyStatusPanel
 from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
 from ui.text_layout import right_aligned_grid_x
-from ui.tagged_text import tagged_text_width
-from ui.window import TEXT_GRID_X
 
 FACES_IMAGE_ID = "faces/faces"
 CATEGORY_WINDOW_GRID = (14, 0, 36, 5)
@@ -139,6 +140,7 @@ class ItemMenuOverlay:
         faces: object,
         palette_shifter: PaletteShifter | None = None,
         inventory_system: InventorySystem,
+        show_all_index_items: bool = False,
         on_field_fade: Callable[[], bool] | None = None,
         teleport_targets: Iterable[TeleportTarget] = (),
         on_field_teleport: Callable[[str], bool] | None = None,
@@ -180,6 +182,7 @@ class ItemMenuOverlay:
         self.items = dict(item_catalog)
         self.spells = dict(spell_catalog)
         self.inventory_system = inventory_system
+        self.show_all_index_items = show_all_index_items
         self.settings = settings
         self.texts = texts
         self.fonts = fonts
@@ -219,8 +222,16 @@ class ItemMenuOverlay:
     @property
     def category_items(self) -> tuple[Item, ...]:
         if self.category is ItemCategory.INDEX:
+            if self.show_all_index_items:
+                return self.inventory_system.catalog_items
             return self.inventory_system.recorded_items
         return self.inventory
+
+    def _is_hidden_index_item(self, item: Item) -> bool:
+        return (
+            self.category is ItemCategory.INDEX
+            and not self.inventory_system.is_recorded(item)
+        )
 
     @property
     def selected_item(self) -> Item | None:
@@ -240,7 +251,7 @@ class ItemMenuOverlay:
         if self.phase is not ItemSelectionPhase.ITEM:
             return frozenset()
         item = self.selected_item
-        if item is None or not item.is_equipment:
+        if item is None or self._is_hidden_index_item(item) or not item.is_equipment:
             return frozenset()
         return frozenset(
             index
@@ -325,11 +336,13 @@ class ItemMenuOverlay:
         show_count = self.category in (ItemCategory.USE, ItemCategory.DROP)
         for row, item in enumerate(visible_items):
             y = ITEM_FIRST_Y + row * ITEM_ROW_HEIGHT
+            hidden = self._is_hidden_index_item(item)
             list_texts.append(
                 self.localized_texts.create(
-                    str(item.localized_name(self.localizer)),
+                    "？" if hidden else str(item.localized_name(self.localizer)),
                     ITEM_TEXT_X,
                     y,
+                    color=DISABLED_COLOR if hidden else DEFAULT_TEXT_COLOR,
                 )
             )
             if show_count:
@@ -367,7 +380,7 @@ class ItemMenuOverlay:
         info_texts: tuple[WindowText, ...] = ()
         if self.phase is ItemSelectionPhase.CATEGORY:
             info_texts = self._item_summary_texts()
-        elif selected is not None:
+        elif selected is not None and not self._is_hidden_index_item(selected):
             info_texts = tuple(
                 self.localized_texts.create(
                     text,
@@ -414,7 +427,9 @@ class ItemMenuOverlay:
         recorded_count = self.inventory_system.recorded_count
         catalog_count = self.inventory_system.catalog_count
         recorded_total = (
-            pad(catalog_count, 3) if recorded_count == catalog_count else "　？？"
+            pad(catalog_count, 3)
+            if self.show_all_index_items or recorded_count == catalog_count
+            else "　？？"
         )
         return (
             self.localized_texts.create(
@@ -717,25 +732,13 @@ class ItemMenuOverlay:
         else:
             label = "max_mp"
             value = target.max_mp + target.max_mp_boost_amount(spell.intensity)
-        notice = self.texts.formatted_text(
-            "item.ability_increased", self.localizer,
-            {
-                "ABILITY": self.texts.text(f"status.{label}", self.localizer),
-                "VALUE": format_number(value),
-            },
-        )
-        if not notice:
-            raise ItemMenuDataError("能力上昇用テキストが見つかりません")
-        placement = self.localized_texts.create(notice, 2, 2)
-        text_width = tagged_text_width(
-            placement.text, placement.font, font_spans=placement.font_spans,
-        )
-        width = (text_width + TEXT_GRID_X - 1) // TEXT_GRID_X + 4
-        if width > 64:
-            raise ItemMenuDataError("能力上昇の通知が画面幅を超えています")
-        window = self._window_factory.create(
-            (64 - width) // 2, 27, width, 7, (placement,),
-        )
+        try:
+            window = create_ability_notice_window(
+                self.texts, self.localizer, self.localized_texts, self._window_factory,
+                label, value,
+            )
+        except ValueError as error:
+            raise ItemMenuDataError(str(error)) from error
         if item.breaks_on_use and not self.inventory_system.remove(item):
             self._notify_invalid_action()
             return False

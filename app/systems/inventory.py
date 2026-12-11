@@ -112,6 +112,11 @@ class InventorySystem:
     def recorded_count(self) -> int:
         return len(self._recorded_keys)
 
+    def is_recorded(self, item: Item | str) -> bool:
+        """Return whether the item type has been discovered."""
+
+        return self._item_key(item) in self._recorded_keys
+
     @property
     def catalog_count(self) -> int:
         return len(self._items)

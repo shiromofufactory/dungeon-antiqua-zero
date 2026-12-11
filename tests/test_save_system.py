@@ -17,7 +17,7 @@ from tests.game_data_fixtures import (
 from battle_command_memory import BattleCommandMemory
 from debug_dungeon import DungeonCheckpoint
 from battle_commands import BattleCommand
-from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED, REVIVE2_UNSEALED
+from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED, ITEM_INDEX_SHOW_ALL, REVIVE2_UNSEALED
 from field import FieldPosition
 from input import Direction
 from state import AutoBattleConfig, Difficulty, SaveData
@@ -131,6 +131,7 @@ class SaveSystemTest(unittest.TestCase):
         set_event_flag(FIORA_AWAKENED, initial.save_data, initial.active_party)
         knife.add_progress(25)
         initial.save_data.event_flags.add(REVIVE2_UNSEALED)
+        initial.save_data.event_flags.add(ITEM_INDEX_SHOW_ALL)
 
         document = create_save_document(
             save_data=initial.save_data,
@@ -146,6 +147,7 @@ class SaveSystemTest(unittest.TestCase):
 
         self.assertEqual(document["format_version"], SAVE_FORMAT_VERSION)
         self.assertEqual(loaded.save_data.event_flags, initial.save_data.event_flags)
+        self.assertEqual(loaded.inventory.recorded_items, initial.inventory.recorded_items)
         self.assertEqual(fiora.proficiency(ProficiencyKind.KNIFE), knife)
         self.assertEqual((knife.level, knife.progress), (9, 24))
         self.assertIs(fiora.proficiency(ProficiencyKind.SACRED).aptitude, ProficiencyAptitude.DISABLED)

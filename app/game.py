@@ -76,7 +76,7 @@ from ui.spell_menu import (
     SpellMenuOverlay,
 )
 from ui.shop import ShopOverlay, ShopUiDataError
-from event_flags import PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
+from event_flags import ITEM_INDEX_SHOW_ALL, PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
 from field import FieldActors, FieldMovement, FieldPosition
 from field_birds import WorldMapBirds
 from input import (
@@ -2815,6 +2815,7 @@ class Game:
             faces=self.faces,
             palette_shifter=self.palette_shifter,
             inventory_system=inventory_system,
+            show_all_index_items=ITEM_INDEX_SHOW_ALL in self.save_data.event_flags,
             on_field_fade=self._activate_field_fade,
             teleport_targets=self._teleport_targets() if getattr(self, "debug_dungeon_scene", None) is None else (),
             on_field_teleport=self._start_item_teleport if getattr(self, "debug_dungeon_scene", None) is None else None,

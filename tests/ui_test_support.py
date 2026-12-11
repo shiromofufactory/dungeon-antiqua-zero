@@ -173,6 +173,7 @@ class ItemMenuHarness(ItemMenuOverlay):
         faces: object | None = None,
         palette_shifter: PaletteShifter | None = None,
         inventory_system: InventorySystem | None = None,
+        show_all_index_items: bool = False,
         on_field_fade: Callable[[], bool] | None = None,
         teleport_targets: Iterable[TeleportTarget] = (),
         on_field_teleport: Callable[[str], bool] | None = None,
@@ -202,6 +203,7 @@ class ItemMenuHarness(ItemMenuOverlay):
                 if inventory_system is None
                 else inventory_system
             ),
+            show_all_index_items=show_all_index_items,
             on_field_fade=on_field_fade,
             teleport_targets=teleport_targets,
             on_field_teleport=on_field_teleport,

@@ -3,8 +3,8 @@ from __future__ import annotations
 from copy import deepcopy
 import unittest
 
-from app.event_flags import FIORA_AWAKENED
-from scripts.event_pipeline import compile_event_sources, validate_event_sources
+from app.event_flags import FIORA_AWAKENED, ITEM_INDEX_SHOW_ALL
+from scripts.event_pipeline import compile_event_flags, compile_event_sources, validate_event_sources
 from app.resources.events import EventCatalog, EventResourceError
 
 
@@ -52,6 +52,20 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_full_item_index_is_a_clearable_reserved_flag(self) -> None:
+        flags = compile_event_flags([])
+        self.assertIn(ITEM_INDEX_SHOW_ALL, flags)
+        source = sample_source()
+        commands = [
+            {"command": "set_flag", "flag_id": ITEM_INDEX_SHOW_ALL},
+            {"command": "clear_flag", "flag_id": ITEM_INDEX_SHOW_ALL},
+        ]
+        source["events"][0]["commands"] = commands
+        document = compile_event_sources(
+            {"sample": source}, **{**CATALOGS, "flag_ids": set(flags)}
+        )
+        self.assertEqual(EventCatalog.from_document(document).event("sample.greeting").commands, tuple(commands))
+
     def test_clear_flag_compiles_in_battle_and_rejects_unknown_or_permanent_flags(self) -> None:
         source = sample_source()
         event = source["events"][0]
