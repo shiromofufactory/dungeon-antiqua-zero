@@ -58,6 +58,8 @@ class DebugText:
     proficiencies: str = "武器・呪文"
     proficiency_level: str = "ＬＶ"
     proficiency_progress: str = "熟練度"
+    ability_points: str = "能力ポイント"
+    ability_point_labels: tuple[str, str, str] = ("ちから", "すばやさ", "まりょく")
     condition_on: str = "あり"
     condition_off: str = "なし"
     teleport: str = "テレポート"

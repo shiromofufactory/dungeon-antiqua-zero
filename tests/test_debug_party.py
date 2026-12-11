@@ -51,6 +51,7 @@ class DebugPartyEditorTest(unittest.TestCase):
         cerion = self.editor.member("Cerion")
         for ability in Ability:
             self.assertTrue(cerion.increase_ability(ability))
+            cerion.add_battle_ability_points(ability, 2)
         permanent_abilities = cerion.permanent_abilities
         spear = cerion.proficiency(ProficiencyKind.SPEAR)
         spear.level, spear.progress = 4, 37
@@ -66,6 +67,7 @@ class DebugPartyEditorTest(unittest.TestCase):
         self.assertEqual(members["Cerion"].internal_level, 92)
         self.assertEqual(members["Alvan"].internal_level, 99)
         self.assertEqual(members["Cerion"].permanent_abilities, permanent_abilities)
+        self.assertEqual(members["Cerion"].ability_points, cerion.ability_points)
         self.assertEqual(
             (members["Cerion"].hp, members["Cerion"].max_hp),
             (members["Cerion"].max_hp, members["Cerion"].max_hp),

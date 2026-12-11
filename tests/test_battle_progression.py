@@ -7,6 +7,8 @@ from tests.game_data_fixtures import load_mock_items
 
 from item import EquipmentSlot
 from member import (
+    Ability,
+    AbilityPoints,
     Member,
     ProficiencyKind,
     internal_level_for_experience,
@@ -125,6 +127,86 @@ class BattleProgressionTest(unittest.TestCase):
 
         self.assertEqual(growth.after[0].proficiencies[ProficiencyKind.SHIELD].total, 299)
         self.assertEqual(growth.after[0].proficiencies[ProficiencyKind.SWORD].total, 115)
+
+    def test_capped_kinds_award_points_once_per_ability_and_member_on_escape(self) -> None:
+        record = {**member_record("Fighter"), "eq_shield": 2, "sp_sacred": 2}
+        wearer = Member.from_record(record)
+        ally = Member.from_record({**record, "name_en": "Ally"})
+        wearer.ability_points = AbilityPoints(strength=99, magic=98)
+        wearer.equipment = wearer.equipment.replaced(
+            {EquipmentSlot.ARM: self.items["ORDEAL RING"]},
+        )
+        progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
+        for member in (wearer, ally):
+            for kind in (
+                ProficiencyKind.SWORD, ProficiencyKind.SHIELD,
+                ProficiencyKind.MYSTIC, ProficiencyKind.SACRED,
+            ):
+                proficiency = member.proficiency(kind)
+                proficiency.level, proficiency.progress = proficiency.max_level, 99
+            weapons = (self.sword, self.items["AEGIS"])
+            progression.record_weapon_action(member, weapons, (7,))
+            progression.record_weapon_action(member, weapons, (7,))
+            for kind in (ProficiencyKind.MYSTIC, ProficiencyKind.SACRED):
+                progression.record_spell_use(member, kind, (7,), mp_spent=4)
+
+        growth = progression.settle_escape(SaveData(), (wearer, ally))
+
+        self.assertEqual(wearer.ability_points, AbilityPoints(1, 2, 0))
+        self.assertEqual(ally.ability_points, AbilityPoints(1, 1, 1))
+        self.assertEqual(wearer.permanent_abilities.strength, 21)
+        self.assertEqual(wearer.permanent_abilities.magic, 21)
+        self.assertEqual(ally.permanent_abilities.strength, 20)
+        self.assertEqual(growth.before[0].proficiencies, growth.after[0].proficiencies)
+        kinds = frozenset((
+            ProficiencyKind.SWORD, ProficiencyKind.SHIELD,
+            ProficiencyKind.MYSTIC, ProficiencyKind.SACRED,
+        ))
+        self.assertEqual(growth.ability_point_kinds, {"Fighter": kinds, "Ally": kinds})
+        self.assertTrue(growth.has_result_growth)
+        self.assertTrue(growth.has_level_up_growth)
+
+    def test_training_requires_an_existing_aptitude_cap_and_positive_record(self) -> None:
+        member = Member.from_record(member_record("Fighter"))
+        sword = member.proficiency(ProficiencyKind.SWORD)
+        sword.level, sword.progress = 8, 98
+        mystic = member.proficiency(ProficiencyKind.MYSTIC)
+        mystic.level, mystic.progress = 8, 99
+        for enemy_level, mode_limit, mp_spent in ((7, None, 0), (6, None, 4), (9, 4, 4)):
+            with self.subTest(enemy_level=enemy_level, mode_limit=mode_limit):
+                progression = BattleProgression((EnemyProgressionData(enemy_level, 0, 1, 0),))
+                progression.record_weapon_action(member, (self.sword,), (enemy_level,))
+                progression.record_spell_use(
+                    member, ProficiencyKind.MYSTIC, (enemy_level,), mp_spent=mp_spent,
+                )
+                result = progression.settle(SaveData(), (member,), proficiency_level_limit=mode_limit)
+                self.assertEqual((sword.level, sword.progress), (8, 99))
+                self.assertEqual(member.ability_points, AbilityPoints())
+                self.assertFalse(result.ability_point_kinds)
+
+    def test_result_tracks_the_kind_that_reaches_ability_cap_on_this_battle_only(self) -> None:
+        member = Member.from_record({**member_record("Fighter"), "base_str": 31})
+        member.ability_points = AbilityPoints(strength=99)
+        sword = member.proficiency(ProficiencyKind.SWORD)
+        sword.level, sword.progress = 8, 99
+        for expected in ({"Fighter": frozenset((ProficiencyKind.SWORD,))}, {}):
+            progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
+            progression.record_weapon_action(member, (self.sword,), (7,))
+            result = progression.settle_escape(SaveData(), (member,))
+            self.assertEqual(result.ability_point_kinds, expected)
+
+    def test_ability_cap_discards_points_from_battle_or_item_growth(self) -> None:
+        for battle in (False, True):
+            with self.subTest(battle=battle):
+                member = Member.from_record({**member_record("Fighter"), "base_str": 31})
+                member.ability_points = AbilityPoints(strength=99)
+                if battle:
+                    member.add_battle_ability_points(Ability.STRENGTH, 2)
+                else:
+                    self.assertTrue(member.increase_ability(Ability.STRENGTH))
+                member.add_battle_ability_points(Ability.STRENGTH, 1)
+                self.assertEqual(member.permanent_abilities.strength, 32)
+                self.assertEqual(member.ability_points, AbilityPoints())
 
     def test_reinforcement_keeps_earlier_enemy_reward_identity(self) -> None:
         first = EnemyProgressionData(4, 0, 1, 25)

@@ -21,7 +21,7 @@ from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from field import FieldPosition
 from input import Direction
 from state import AutoBattleConfig, Difficulty, SaveData
-from member import Ability, AbilityBonuses, EquipmentSlot, ProficiencyAptitude, ProficiencyKind, internal_level_for_experience, required_experience_for_level
+from member import Ability, AbilityBonuses, AbilityPoints, EquipmentSlot, ProficiencyAptitude, ProficiencyKind, internal_level_for_experience, required_experience_for_level
 from systems.event_progression import set_event_flag
 from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from systems import (
@@ -38,6 +38,47 @@ from systems import (
 
 
 class SaveSystemTest(unittest.TestCase):
+    def test_ability_points_round_trip_for_active_and_departed_members(self):
+        catalog = {
+            "character_records": load_mock_character_records(),
+            "items": self.items,
+            "skills": self.skills,
+        }
+        document = self.save_document()
+        states = document["party"]["character_states"]
+        for state in states.values():
+            state.pop("ability_points")
+        previous = restore_save_document(document, **catalog)
+        self.assertTrue(all(
+            member.ability_points == AbilityPoints()
+            for member in previous.character_states.values()
+        ))
+        active = previous.active_party[0]
+        departed = next(
+            member for member in previous.character_states.values()
+            if member not in previous.active_party
+        )
+        active.ability_points = AbilityPoints(1, 99, 27)
+        departed.ability_points = AbilityPoints(magic=54)
+        saved = create_save_document(
+            save_data=previous.save_data,
+            active_party=previous.active_party,
+            character_states=previous.character_states,
+            inventory=previous.inventory,
+            map_id=previous.map_id,
+            position=previous.position,
+            facing=previous.facing,
+        )
+        restored = restore_save_document(saved, **catalog)
+        self.assertEqual(restored.active_party[0].ability_points, active.ability_points)
+        self.assertEqual(
+            restored.character_states[departed.definition.key].ability_points,
+            departed.ability_points,
+        )
+        saved["party"]["character_states"][active.definition.key]["ability_points"]["agility"] = 100
+        with self.assertRaisesRegex(SaveSystemError, "ability points are invalid"):
+            restore_save_document(saved, **catalog)
+
     def test_shield_proficiency_loads_under_current_aptitude(self):
         key = self.all_members[1].definition.key
         for version in (6, SAVE_FORMAT_VERSION):

@@ -13,7 +13,7 @@ from tests.game_data_fixtures import (
 )
 
 from input import InputButton, InputDevice, InputState
-from member import EquipmentSlot, ProficiencyKind, required_experience_for_level
+from member import AbilityBonuses, EquipmentSlot, ProficiencyKind, required_experience_for_level
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
 from resources import FontResources, TRANSPARENT_INDEX
 from rendering.victory_pose import VICTORY_MOTION_LIMIT, VICTORY_SPRITE_SOURCE_X
@@ -21,6 +21,7 @@ from state import Language, SaveData, Settings
 from systems import BattleProgression, EnemyProgressionData
 from text_catalog import TextCatalog
 from ui.battle_result import (
+    RESULT_ABILITY_POINTS_BLINK_FRAMES,
     RESULT_AILMENT_SPRITE_SOURCE_X,
     RESULT_ANIMATION_FRAME_COUNT,
     RESULT_HP_GRID_Y,
@@ -84,6 +85,86 @@ class BattleResultOverlayTest(unittest.TestCase):
                 (32, 40, 32, 20),
             ],
         )
+
+    def test_ability_only_growth_displays_all_increases_after_animation(self) -> None:
+        before = self.overlay.growth.before[0]
+        after = replace(before, ability_bonuses=AbilityBonuses(1, 1, 1))
+        growth = replace(self.overlay.growth, after=(after,))
+        labels = {"strength": "力", "agility": "速", "magic": "魔"}
+        texts = TextCatalog.from_records(
+            {"text_key": f"battle.result.{ability}", "text_ja": label}
+            for ability, label in labels.items()
+        )
+        overlay = BattleResultOverlay(
+            party=self.party, growth=growth, settings=Settings(),
+            fonts=FontResources(), character_sprites=object(),
+            palette_shifter=self.palette_shifter, texts=texts,
+        )
+        expected = ["力＋１", "速＋１", "魔＋１"]
+        self.assertTrue(growth.has_result_growth)
+        self.assertTrue(growth.has_level_up_growth)
+        self.assertTrue(overlay.celebrating_members[0])
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT - 1):
+            overlay.update(InputState())
+        self.assertFalse(any(text.text in expected for text in overlay.windows[0].texts))
+        overlay.update(InputState())
+        self.assertEqual(
+            [text.text for text in overlay.windows[0].texts if text.text in expected],
+            expected,
+        )
+        self.play_se.assert_called_once_with(RESULT_INCREMENT_SE_ID)
+
+    def test_ability_point_awards_blink_only_the_source_proficiency_numbers(self) -> None:
+        party = create_fixture_party(
+            load_mock_items(), load_mock_skills(), character_keys=("Cerion",),
+        )
+        member = party[0]
+        for kind in (ProficiencyKind.SPEAR, ProficiencyKind.SACRED, ProficiencyKind.MYSTIC):
+            proficiency = member.proficiency(kind)
+            proficiency.level, proficiency.progress = proficiency.max_level, 99
+        member.max_mp -= 1
+        member.mp = min(member.mp, member.max_mp)
+        progression = BattleProgression((EnemyProgressionData(7, 0, 1, 0),))
+        weapon = member.equipment.weapon_at(EquipmentSlot.RIGHT)
+        progression.record_weapon_action(member, (weapon,), (7,))
+        member.equipment = member.equipment.replaced({EquipmentSlot.RIGHT: None})
+        progression.record_spell_use(member, ProficiencyKind.MYSTIC, (7,), mp_spent=1)
+        growth = progression.settle_escape(SaveData(), party)
+        self.assertTrue(growth.has_result_growth)
+        overlay = BattleResultOverlay(
+            party=party, growth=growth, settings=Settings(),
+            fonts=FontResources(), character_sprites=object(), palette_shifter=self.palette_shifter,
+        )
+
+        def proficiency_lines() -> tuple[str, str]:
+            lines = {placement.y: placement.text for placement in overlay.windows[0].texts}
+            return lines[RESULT_WEAPON_GRID_Y], lines[RESULT_SPELL_GRID_Y]
+
+        normal = ("%SPEAR%９－９９", "%MYSTIC%８－９９　%SACRED%９－９９")
+        positive = (
+            "%SPEAR%%COL_POSITIVE%９－９９%COL_END%",
+            "%MYSTIC%%COL_POSITIVE%８－９９%COL_END%　%SACRED%９－９９",
+        )
+        for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT - 1):
+            overlay.update(InputState())
+        self.assertEqual(proficiency_lines(), normal)
+        overlay.update(InputState())
+        self.assertEqual(proficiency_lines(), positive)
+
+        self.play_se.reset_mock()
+        for _ in range(RESULT_ABILITY_POINTS_BLINK_FRAMES):
+            overlay.update(InputState())
+        self.assertEqual(proficiency_lines(), normal)
+        cancel = InputState(cancel=InputButton(triggered=True))
+        overlay.update(cancel)
+        gains = [placement.text for placement in overlay.windows[0].texts]
+        self.assertNotIn(positive[0], gains)
+        self.assertTrue(any("%MYSTIC%" in line and "－" in line for line in gains))
+        for _ in range(RESULT_ABILITY_POINTS_BLINK_FRAMES - 2):
+            overlay.update(InputState())
+        overlay.update(cancel)
+        self.assertEqual(proficiency_lines(), positive)
+        self.play_se.assert_not_called()
 
     def test_draws_first_battle_pose_for_each_member_including_dain(self) -> None:
         party = create_fixture_party(

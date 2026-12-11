@@ -10,14 +10,14 @@ from typing import Iterable, Mapping, Sequence
 
 if __package__ == "systems":
     from item import Item
-    from member import FIORA_CHARACTER_KEY, Member, ProficiencyKind
+    from member import Ability, AbilityBonuses, FIORA_CHARACTER_KEY, Member, ProficiencyKind
     from state import MAX_EXPERIENCE, SaveData
     from systems.inventory import InventorySystem
     from systems.monster_records import MonsterRecordSystem
     from systems.shop import MAX_GOLD
 else:
     from ..item import Item
-    from ..member import FIORA_CHARACTER_KEY, Member, ProficiencyKind
+    from ..member import Ability, AbilityBonuses, FIORA_CHARACTER_KEY, Member, ProficiencyKind
     from ..state import MAX_EXPERIENCE, SaveData
     from .inventory import InventorySystem
     from .monster_records import MonsterRecordSystem
@@ -26,6 +26,20 @@ else:
 
 TREASURE_RATE_DENOMINATOR = 16
 MAX_BATTLE_PROFICIENCY_GAIN = 100
+_PROFICIENCY_ABILITIES = {
+    ProficiencyKind.SWORD: Ability.STRENGTH,
+    ProficiencyKind.KATANA: Ability.STRENGTH,
+    ProficiencyKind.AXE: Ability.STRENGTH,
+    ProficiencyKind.SPEAR: Ability.STRENGTH,
+    ProficiencyKind.HAMMER: Ability.STRENGTH,
+    ProficiencyKind.KNIFE: Ability.AGILITY,
+    ProficiencyKind.THROWING: Ability.AGILITY,
+    ProficiencyKind.SHIELD: Ability.AGILITY,
+    ProficiencyKind.ROD: Ability.MAGIC,
+    ProficiencyKind.MYSTIC: Ability.MAGIC,
+    ProficiencyKind.SACRED: Ability.MAGIC,
+    ProficiencyKind.NETHER: Ability.MAGIC,
+}
 
 
 @dataclass(frozen=True)
@@ -103,6 +117,7 @@ class MemberGrowthSnapshot:
     mp: int
     max_mp: int
     proficiencies: Mapping[ProficiencyKind, ProficiencySnapshot]
+    ability_bonuses: AbilityBonuses = field(default_factory=AbilityBonuses)
 
 
 @dataclass(frozen=True)
@@ -128,6 +143,9 @@ class BattleGrowthResult:
     before: tuple[MemberGrowthSnapshot, ...]
     after: tuple[MemberGrowthSnapshot, ...]
     treasure_drop: BattleTreasureDrop | None = None
+    ability_point_kinds: Mapping[str, frozenset[ProficiencyKind]] = field(
+        default_factory=lambda: MappingProxyType({}),
+    )
 
     @property
     def has_result_growth(self) -> bool:
@@ -136,6 +154,7 @@ class BattleGrowthResult:
         return any(
             old.max_hp != new.max_hp
             or old.max_mp != new.max_mp
+            or old.ability_bonuses != new.ability_bonuses
             or any(
                 old.proficiencies[kind].total
                 != new.proficiencies[kind].total
@@ -151,6 +170,7 @@ class BattleGrowthResult:
         return any(
             old.max_hp != new.max_hp
             or old.max_mp != new.max_mp
+            or old.ability_bonuses != new.ability_bonuses
             or any(
                 old.proficiencies[kind].level
                 != new.proficiencies[kind].level
@@ -181,6 +201,7 @@ def _snapshot(member: Member) -> MemberGrowthSnapshot:
         max_hp=member.max_hp,
         mp=member.mp,
         max_mp=member.max_mp,
+        ability_bonuses=member.ability_bonuses,
         proficiencies=MappingProxyType(
             {
                 kind: ProficiencySnapshot(
@@ -191,6 +212,25 @@ def _snapshot(member: Member) -> MemberGrowthSnapshot:
             }
         ),
     )
+
+
+def _apply_proficiency_gain(
+    member: Member, kind: ProficiencyKind, amount: int, level_limit: int | None,
+) -> Ability | None:
+    """Apply a battle gain and identify training available at the prior cap."""
+
+    if amount <= 0:
+        return None
+    proficiency = member.proficiency(kind)
+    if (
+        proficiency.aptitude
+        and proficiency.level == proficiency.max_level
+        and proficiency.progress == 99
+        and (level_limit is None or level_limit >= proficiency.max_level)
+    ):
+        return _PROFICIENCY_ABILITIES[kind]
+    proficiency.add_progress(min(MAX_BATTLE_PROFICIENCY_GAIN, amount), level_limit=level_limit)
+    return None
 
 
 class BattleProgression:
@@ -454,11 +494,13 @@ class BattleProgression:
             for member in party
             if member.definition.key not in ineligible and member.is_alive
         }
+        ability_point_kinds: dict[str, frozenset[ProficiencyKind]] = {}
         for member in party:
             key = member.definition.key
             if key not in eligible:
                 continue
             multiplier = member.proficiency_gain_multiplier
+            trained_kinds: dict[Ability, set[ProficiencyKind]] = {}
             for kind, usage in self._weapon_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
                 usage_points = (
@@ -471,10 +513,9 @@ class BattleProgression:
                     - proficiency.level
                 )
                 amount = usage_points * level_factor * multiplier
-                proficiency.add_progress(
-                    min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
-                    level_limit=proficiency_level_limit,
-                )
+                ability = _apply_proficiency_gain(member, kind, amount, proficiency_level_limit)
+                if ability is not None:
+                    trained_kinds.setdefault(ability, set()).add(kind)
             for kind, usage in self._spell_uses.get(key, {}).items():
                 proficiency = member.proficiency(kind)
                 level_factor = (
@@ -484,10 +525,15 @@ class BattleProgression:
                     - proficiency.level
                 )
                 amount = isqrt(usage.total_mp) * level_factor * multiplier
-                proficiency.add_progress(
-                    min(MAX_BATTLE_PROFICIENCY_GAIN, max(0, amount)),
-                    level_limit=proficiency_level_limit,
-                )
+                ability = _apply_proficiency_gain(member, kind, amount, proficiency_level_limit)
+                if ability is not None:
+                    trained_kinds.setdefault(ability, set()).add(kind)
+            awarded_kinds: set[ProficiencyKind] = set()
+            for ability, kinds in trained_kinds.items():
+                if member.add_battle_ability_points(ability, multiplier):
+                    awarded_kinds.update(kinds)
+            if awarded_kinds:
+                ability_point_kinds[key] = frozenset(awarded_kinds)
 
         ordered = sorted(
             enumerate(party),
@@ -549,6 +595,7 @@ class BattleProgression:
             before,
             tuple(_snapshot(member) for member in party),
             treasure_drop,
+            ability_point_kinds=MappingProxyType(ability_point_kinds),
         )
 
     def settle_escape(

@@ -775,11 +775,15 @@ class BattleForecast:
                         continue
                     if continuation and spell.action not in RECOVERY_ACTIONS:
                         continue
-                    actions.extend(
-                        self.effect_candidates(
-                            actor, command, spell, reject=reject, item_key=item_key
-                        )
-                    )
+                    for action in self.effect_candidates(
+                        actor, command, spell, reject=reject, item_key=item_key
+                    ):
+                        if item_key == "MANA DROP":
+                            target = self.actors[action.targets[0]]
+                            if not self.has_mp_blocked_spell(target):
+                                reject(f"{item_key}@{target.spec.key}", "no_mp_blocked_spell")
+                                continue
+                        actions.append(action)
             else:
                 reject(command.value, "unsupported_command")
         target_keys = {number: combatant.spec.key for number, combatant in self.actors.items()}
@@ -868,6 +872,34 @@ class BattleForecast:
                 AutoAction(command, self.spell_targets(actor, spell), spell.key, slot, item_key),
             )
         return tuple(AutoAction(command, (n,), spell.key, slot, item_key) for n in targets)
+
+    def has_mp_blocked_spell(self, actor: ForecastActor) -> bool:
+        """Check which spells the current situation calls for before MP is considered."""
+
+        if not actor.actionable or not any(
+            option.command is BattleCommand.SPELL and option.enabled
+            for option in self.command_options(actor)
+        ):
+            return False
+
+        blocked_recovery = []
+        for spell in actor.spec.spells:
+            if (
+                not actor.mp < spell.mp <= actor.spec.max_mp
+                or not self.spell_allowed(actor, spell)
+            ):
+                continue
+            actions = self.effect_candidates(actor, BattleCommand.SPELL, spell)
+            if spell.action in RECOVERY_ACTIONS:
+                if any(self.treats_poison_or_sleep(action) for action in actions):
+                    return True
+                blocked_recovery.extend(actions)
+            elif actions:
+                return True
+
+        return bool(blocked_recovery) and (
+            self.recovery_action(actor.spec.number, tuple(blocked_recovery)) is not None
+        )
 
     @staticmethod
     def curable(actor) -> bool:

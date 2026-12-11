@@ -9,7 +9,7 @@ from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
-from member import EquipmentSlot, ProficiencyKind
+from member import AbilityPoints, EquipmentSlot, ProficiencyKind
 from resources import FontResources, FontRole
 from state import Language, SaveData, Settings
 from systems import (
@@ -786,6 +786,23 @@ class DebugMenuOverlayTest(unittest.TestCase):
             self.screen.main_cursor.selected_key,
             "member_status",
         )
+
+    def test_member_status_shows_read_only_points_for_the_selected_character(self) -> None:
+        self.editor.party[1].ability_points = AbilityPoints(11, 25, 99)
+        self.screen.main_cursor.select_key("member_status")
+        self.screen.update(self.confirm())
+        self.screen.member_status_list_cursor.select_key(self.editor.party[1].definition.key)
+        self.screen.update(self.confirm())
+
+        window = self.screen.member_status_window
+        rows = {text.y: text.text for text in window.texts if text.text.endswith("／１００")}
+        self.assertEqual(list(rows.values()), ["１１／１００", "２５／１００", "９９／１００"])
+        self.assertFalse(set(rows) & {target.y for target in window.cursor.targets})
+        self.screen.update(self.cancel())
+        self.screen.member_status_list_cursor.select_key(self.editor.party[0].definition.key)
+        self.screen.update(self.confirm())
+        window = self.screen.member_status_window
+        self.assertEqual(sum(text.text == "０／１００" for text in window.texts), 3)
 
     def test_adds_and_removes_up_to_two_skills_for_selected_member(self) -> None:
         self.screen.main_cursor.select_key("member_status")

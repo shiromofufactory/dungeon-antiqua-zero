@@ -151,6 +151,7 @@ MAX_INTERNAL_LEVEL = 99
 MAX_HP = 999
 MAX_MP = 255
 MAX_ABILITY = 32
+ABILITY_POINTS_PER_INCREASE = 100
 EQUIPMENT_RECORD_FIELDS = MappingProxyType(
     {
         EquipmentSlot.RIGHT: "equip_right",
@@ -584,6 +585,23 @@ class AbilityBonuses:
 
 
 @dataclass(frozen=True)
+class AbilityPoints:
+    """Unspent proficiency training points for each permanent ability."""
+
+    strength: int = 0
+    agility: int = 0
+    magic: int = 0
+
+    def __post_init__(self) -> None:
+        for ability in Ability:
+            value = getattr(self, ability.value)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"ability points for {ability.value} must be an integer")
+            if not 0 <= value < ABILITY_POINTS_PER_INCREASE:
+                raise ValueError(f"ability points for {ability.value} are out of range")
+
+
+@dataclass(frozen=True)
 class AdjustedAbilities:
     """Current ability values after applying runtime adjustments."""
 
@@ -892,19 +910,24 @@ class Member:
     max_mp_boost: int = 0
     hp_applied_level: int | None = None
     mp_applied_level: int | None = None
+    ability_points: AbilityPoints = field(default_factory=AbilityPoints)
 
     def __post_init__(self) -> None:
         if not isinstance(self.definition, CharacterDefinition):
             raise TypeError("definition must be a CharacterDefinition")
         if not isinstance(self.ability_bonuses, AbilityBonuses):
             raise TypeError("ability_bonuses must be AbilityBonuses")
+        if not isinstance(self.ability_points, AbilityPoints):
+            raise TypeError("ability_points must be AbilityPoints")
         for ability in Ability:
-            if (
+            permanent = (
                 getattr(self.definition.base_abilities, ability.value)
                 + getattr(self.ability_bonuses, ability.value)
-                > MAX_ABILITY
-            ):
+            )
+            if permanent > MAX_ABILITY:
                 raise ValueError(f"permanent {ability.value} must not exceed {MAX_ABILITY}")
+            if permanent == MAX_ABILITY and getattr(self.ability_points, ability.value):
+                raise ValueError(f"capped {ability.value} cannot have ability points")
         if (
             isinstance(self.internal_level, bool)
             or not isinstance(self.internal_level, int)
@@ -1361,6 +1384,23 @@ class Member:
             self.ability_bonuses,
             **{ability.value: getattr(self.ability_bonuses, ability.value) + 1},
         )
+        if not self.can_increase_ability(ability):
+            self.ability_points = replace(self.ability_points, **{ability.value: 0})
+        return True
+
+    def add_battle_ability_points(self, ability: Ability, points: int) -> bool:
+        """Apply one battle's training and report whether any points were awarded."""
+
+        if isinstance(points, bool) or not isinstance(points, int) or points not in (1, 2):
+            raise ValueError("one battle must award either one or two ability points")
+        if not self.can_increase_ability(ability):
+            return False
+        total = getattr(self.ability_points, ability.value) + points
+        if total >= ABILITY_POINTS_PER_INCREASE:
+            self.increase_ability(ability)
+            total -= ABILITY_POINTS_PER_INCREASE
+        if self.can_increase_ability(ability):
+            self.ability_points = replace(self.ability_points, **{ability.value: total})
         return True
 
     @property

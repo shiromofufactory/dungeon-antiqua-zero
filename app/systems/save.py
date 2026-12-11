@@ -18,6 +18,7 @@ if __package__ == "systems":
     from member import (
         Ability,
         AbilityBonuses,
+        AbilityPoints,
         BATTLE_PARTY_MEMBER_COUNT,
         ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
@@ -58,6 +59,7 @@ else:
     from ..member import (
         Ability,
         AbilityBonuses,
+        AbilityPoints,
         BATTLE_PARTY_MEMBER_COUNT,
         ELIKA_CHARACTER_KEY,
         FIORA_CHARACTER_KEY,
@@ -585,6 +587,28 @@ def _restore_member(
                 raise ValueError(f"permanent {ability.value} exceeds {MAX_ABILITY}")
     except (TypeError, ValueError) as error:
         raise SaveSystemError(f"member {key} ability bonuses are invalid") from error
+    ability_points = AbilityPoints()
+    if "ability_points" in state:
+        points = _required_mapping(state, "ability_points", f"member {key}")
+        if set(points) != {ability.value for ability in Ability}:
+            raise SaveSystemError(f"member {key} ability points are incomplete")
+        point_values = {
+            ability.value: _non_negative_int(
+                points, ability.value, f"member {key} ability points"
+            )
+            for ability in Ability
+        }
+        try:
+            ability_points = AbilityPoints(**point_values)
+            for ability in Ability:
+                if (
+                    getattr(initial.definition.base_abilities, ability.value)
+                    + bonus_values[ability.value] == MAX_ABILITY
+                    and point_values[ability.value]
+                ):
+                    raise ValueError(f"capped {ability.value} cannot have ability points")
+        except (TypeError, ValueError) as error:
+            raise SaveSystemError(f"member {key} ability points are invalid") from error
     event_spell_keys = _string_list(
         state.get("event_spell_keys"),
         f"member {key}.event_spell_keys",
@@ -649,6 +673,7 @@ def _restore_member(
         event_equipment_overrides=event_equipment_overrides,
         proficiencies=proficiencies,
         ability_bonuses=ability_bonuses,
+        ability_points=ability_points,
     )
     member.refresh_internal_level(shared_experience)
     return member
@@ -1110,6 +1135,10 @@ def _serialize_member(member: Member) -> dict[str, object]:
         "paralyzed": member.paralyzed,
         "ability_bonuses": {
             ability.value: getattr(member.ability_bonuses, ability.value)
+            for ability in Ability
+        },
+        "ability_points": {
+            ability.value: getattr(member.ability_points, ability.value)
             for ability in Ability
         },
         "skill_keys": sorted(skill.key for skill in member.skills),

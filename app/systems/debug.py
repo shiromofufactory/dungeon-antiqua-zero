@@ -278,6 +278,7 @@ class DebugPartyEditor:
             member.event_equipment_overrides = previous.event_equipment_overrides.copy()
             member.skills = previous.skills.copy()
             member.ability_bonuses = previous.ability_bonuses
+            member.ability_points = previous.ability_points
             for kind, proficiency in member.proficiencies.items():
                 current = previous.proficiency(kind)
                 proficiency.level = current.level

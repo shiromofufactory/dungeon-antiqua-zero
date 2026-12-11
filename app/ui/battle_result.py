@@ -11,7 +11,7 @@ import pyxel
 
 from input import InputAction, InputDevice, InputState
 from localization import LocalizedText, Localizer, ascii_to_fullwidth
-from member import EquipmentSlot, Member, ProficiencyKind
+from member import Ability, EquipmentSlot, Member, ProficiencyKind
 from resources import FontResources, TRANSPARENT_INDEX, play_se
 from rendering.palette import MONOCHROME_PALETTE, PaletteShifter
 from rendering.victory_pose import VICTORY_MOTION_LIMIT, victory_sprite_source_x
@@ -24,7 +24,7 @@ from systems.battle_progression import (
     ProficiencySnapshot,
 )
 
-from .colors import NEGATIVE_COLOR
+from .colors import NEGATIVE_COLOR, POSITIVE_COLOR
 from .input_icons import input_icon_tag
 from .localized_text import LocalizedWindowTextFactory
 from .spell_learned import SpellLearnedPopup, newly_learned_spells
@@ -51,6 +51,10 @@ RESULT_HP_GRID_Y = 5
 # The maximum HP field follows seven 8px glyphs in the HP line.
 RESULT_MAX_HP_GRID_X = RESULT_TEXT_GRID_X + 14
 RESULT_MP_GRID_Y = 8
+RESULT_ABILITY_GRID_Y = 10
+RESULT_ABILITY_GRID_X = 7
+RESULT_ABILITY_COLUMN_WIDTH = 8
+RESULT_ABILITY_POINTS_BLINK_FRAMES = 30
 RESULT_WEAPON_GRID_Y = 13
 RESULT_SPELL_GRID_Y = 16
 # A 40px proficiency entry and an 8px space precede the second slot.
@@ -165,6 +169,7 @@ class BattleResultOverlay:
         self.frame = 0
         self.wait_frame = 0
         self.victory_motion_frame = 0
+        self.ability_points_blink_frame = 0
         self.show_proficiency_gains = False
         self.celebrating_members = tuple(
             (growth_member_keys is None or member.definition.key in growth_member_keys)
@@ -172,6 +177,7 @@ class BattleResultOverlay:
                 new.internal_level > old.internal_level
                 or new.max_hp > old.max_hp
                 or new.max_mp > old.max_mp
+                or new.ability_bonuses != old.ability_bonuses
                 or any(
                     new.proficiencies[kind].level > old.proficiencies[kind].level
                     for kind in ProficiencyKind
@@ -271,6 +277,15 @@ class BattleResultOverlay:
         self.victory_motion_frame = min(
             self.victory_motion_frame + 1, VICTORY_MOTION_LIMIT
         )
+        if self.growth.ability_point_kinds:
+            self.ability_points_blink_frame = (
+                self.ability_points_blink_frame + 1
+            ) % (2 * RESULT_ABILITY_POINTS_BLINK_FRAMES)
+            if (
+                self.ability_points_blink_frame % RESULT_ABILITY_POINTS_BLINK_FRAMES == 0
+                and not self.show_proficiency_gains
+            ):
+                self._refresh()
         if self.spell_learned_popup is not None:
             if self.spell_learned_popup.update(input_state):
                 self.spell_learned_popup = None
@@ -294,6 +309,7 @@ class BattleResultOverlay:
             snapshot.max_hp,
             snapshot.mp,
             snapshot.max_mp,
+            *(getattr(snapshot.ability_bonuses, ability.value) for ability in Ability),
             *(snapshot.proficiencies[kind].total for kind in proficiency_kinds),
         )
 
@@ -317,14 +333,17 @@ class BattleResultOverlay:
             mp=_interpolate(before.mp, after.mp, self.frame),
             max_mp=_interpolate(before.max_mp, after.max_mp, self.frame),
             proficiencies=MappingProxyType(proficiencies),
+            ability_bonuses=after.ability_bonuses if self.animation_complete else before.ability_bonuses,
         )
 
     def _refresh(self) -> None:
         for index, (window, member) in enumerate(zip(self.windows, self.party)):
             before = self.growth.before[index]
             current = self._snapshot(index)
+            has_ability_growth = before.ability_bonuses != self.growth.after[index].ability_bonuses
+            heading_offset = 1 if has_ability_growth else 0
             window.clear_texts()
-            self._add_member_heading(window, member)
+            self._add_member_heading(window, member, RESULT_NAME_GRID_Y - heading_offset)
             multiplier = member.proficiency_gain_multiplier
             if multiplier > 1:
                 window.add_text(
@@ -342,22 +361,35 @@ class BattleResultOverlay:
             window.add_text(
                 f"ＨＰ　{pad(current.hp, 3)}／{hp_max}",
                 RESULT_TEXT_GRID_X,
-                RESULT_HP_GRID_Y,
+                RESULT_HP_GRID_Y - heading_offset,
             )
             window.add_text(
                 f"ＭＰ　{pad(current.mp, 3)}／{mp_max}",
                 RESULT_TEXT_GRID_X,
-                RESULT_MP_GRID_Y,
+                RESULT_MP_GRID_Y - heading_offset,
             )
+            if has_ability_growth and self.animation_complete:
+                self._add_ability_increases(window, before, current)
             weapon_kinds = _equipped_weapon_kinds(member)
-            if self.show_proficiency_gains:
-                # A weapon consumed as an item can still have earned proficiency.
+            point_kinds = self.growth.ability_point_kinds.get(member.definition.key, frozenset())
+            if self.show_proficiency_gains or point_kinds:
+                # Weapons that broke during the battle can also contribute to growth.
                 weapon_kinds += tuple(
                     kind for kind in ProficiencyKind
                     if kind not in SPELL_PROFICIENCY_ORDER
                     and kind not in weapon_kinds
-                    and current.proficiencies[kind].total > before.proficiencies[kind].total
+                    and (
+                        current.proficiencies[kind].total > before.proficiencies[kind].total
+                        if self.show_proficiency_gains
+                        else kind in point_kinds
+                    )
                 )
+            highlighted_kinds = (
+                point_kinds
+                if self.animation_complete
+                and self.ability_points_blink_frame < RESULT_ABILITY_POINTS_BLINK_FRAMES
+                else frozenset()
+            )
             spell_kinds = _available_spell_kinds(member)
             upper_kinds = weapon_kinds
             upper_x = RESULT_TEXT_GRID_X
@@ -368,12 +400,41 @@ class BattleResultOverlay:
                     upper_x = RESULT_SECOND_PROFICIENCY_GRID_X
             self._add_proficiency_line(
                 window, index, current, upper_kinds, RESULT_WEAPON_GRID_Y, x=upper_x,
+                highlighted_kinds=highlighted_kinds,
             )
             self._add_proficiency_line(
                 window, index, current, spell_kinds, RESULT_SPELL_GRID_Y,
+                highlighted_kinds=highlighted_kinds,
             )
 
-    def _add_member_heading(self, window: Window, member: Member) -> None:
+    def _add_ability_increases(
+        self, window: Window, before: MemberGrowthSnapshot, current: MemberGrowthSnapshot,
+    ) -> None:
+        x = RESULT_ABILITY_GRID_X
+        for ability in Ability:
+            gain = (
+                getattr(current.ability_bonuses, ability.value)
+                - getattr(before.ability_bonuses, ability.value)
+            )
+            if not gain:
+                continue
+            label = ability.name[:3]
+            if self.texts is not None:
+                label = self.texts.text(f"battle.result.{ability.value}", self.localizer, default=label)
+            signed_gain = f"+{gain}"
+            if self.localizer.language is Language.JAPANESE:
+                signed_gain = ascii_to_fullwidth(signed_gain)
+            placement = self.localized_texts.create(
+                f"{label}{signed_gain}", x, RESULT_ABILITY_GRID_Y, color=POSITIVE_COLOR,
+            )
+            window.add_text(
+                placement.text, placement.x, placement.y, color=placement.color,
+                font=placement.font, baseline_offset=placement.baseline_offset,
+                font_spans=placement.font_spans,
+            )
+            x += RESULT_ABILITY_COLUMN_WIDTH
+
+    def _add_member_heading(self, window: Window, member: Member, y: int) -> None:
         name = member.definition.localized_name(self.localizer)
         condition = "" if self.texts is None else member.status(self.localizer, self.texts)
         if condition:
@@ -394,7 +455,7 @@ class BattleResultOverlay:
                         name = shortened
                         break
         placement = self.localized_texts.create(
-            name, RESULT_TEXT_GRID_X, RESULT_NAME_GRID_Y,
+            name, RESULT_TEXT_GRID_X, y,
         )
         window.add_text(
             placement.text, placement.x, placement.y,
@@ -403,7 +464,7 @@ class BattleResultOverlay:
         )
         if condition:
             placement = self.localized_texts.create(
-                condition, condition_x, RESULT_NAME_GRID_Y, color=NEGATIVE_COLOR,
+                condition, condition_x, y, color=NEGATIVE_COLOR,
             )
             window.add_text(
                 placement.text, placement.x, placement.y, color=placement.color,
@@ -420,6 +481,7 @@ class BattleResultOverlay:
         y: int,
         *,
         x: int = RESULT_TEXT_GRID_X,
+        highlighted_kinds: frozenset[ProficiencyKind],
     ) -> None:
         if not kinds:
             return
@@ -434,11 +496,14 @@ class BattleResultOverlay:
                 signed_gain = f"+{gain}" if gain > 0 else "-"
                 displays.append(f"%{kind.name}%{pad(signed_gain, 4)}")
                 continue
-            color = "%COL_POSITIVE%" if new.level > old.level else ""
-            end = "%COL_END%" if color else ""
-            displays.append(
-                f"{color}%{kind.name}%{_proficiency_display(current.proficiencies[kind].total)}{end}"
-            )
+            icon = f"%{kind.name}%"
+            value = _proficiency_display(current.proficiencies[kind].total)
+            if new.level > old.level:
+                displays.append(f"%COL_POSITIVE%{icon}{value}%COL_END%")
+            elif kind in highlighted_kinds:
+                displays.append(f"{icon}%COL_POSITIVE%{value}%COL_END%")
+            else:
+                displays.append(f"{icon}{value}")
         if len(kinds) > 2:
             # Three 32px entries need the space up to the 4px right frame.
             window.add_text(

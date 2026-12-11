@@ -11,6 +11,8 @@ from input import Direction, InputAction, InputDevice, InputState
 from item import Item
 from localization import Localizer, ascii_to_fullwidth, format_number
 from member import (
+    ABILITY_POINTS_PER_INCREASE,
+    Ability,
     FIORA_CHARACTER_KEY,
     MAX_INTERNAL_LEVEL,
     MIN_INTERNAL_LEVEL,
@@ -82,6 +84,7 @@ MEMBER_STATUS_LIST_HEADER_Y = 6
 MEMBER_STATUS_LIST_LEVEL_X = 26
 MEMBER_STATUS_LIST_EXPERIENCE_X = 38
 MEMBER_STATUS_LIST_EXPERIENCE_WIDTH = 8
+MEMBER_ABILITY_POINTS_HEADING_Y = MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT * 7
 MEMBER_STATUS_ROWS = (
     ("hp", MEMBER_STATUS_FIRST_Y),
     ("mp", MEMBER_STATUS_FIRST_Y + DEBUG_ROW_HEIGHT),
@@ -619,6 +622,20 @@ class DebugMenuOverlay:
                     ),
                 )
             )
+        placements.append(
+            self.debug_texts.create(
+                DEBUG_TEXT.ability_points, MEMBER_STATUS_LABEL_X, MEMBER_ABILITY_POINTS_HEADING_Y,
+            )
+        )
+        for index, (ability, label) in enumerate(zip(Ability, DEBUG_TEXT.ability_point_labels), 1):
+            y = MEMBER_ABILITY_POINTS_HEADING_Y + index * DEBUG_ROW_HEIGHT
+            points = getattr(member.ability_points, ability.value)
+            placements.extend((
+                self.debug_texts.create(label, MEMBER_STATUS_LABEL_X, y),
+                self.debug_texts.create(
+                    f"{points}／{ABILITY_POINTS_PER_INCREASE}", MEMBER_STATUS_VALUE_X, y,
+                ),
+            ))
         placements.append(self._guide_text())
         self.member_status_window = self.windows.create(
             *DEBUG_WINDOW_GRID,

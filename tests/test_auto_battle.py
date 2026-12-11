@@ -1484,7 +1484,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         ))
 
     def test_consumable_permissions_stock_and_mana_recovery_in_forecast(self):
-        actor = replace(self.specs[1], hp=1, mp=0, poisoned=True, silenced=2)
+        actor = replace(self.specs[1], hp=1, mp=0, poisoned=True)
         snapshot = replace(
             self.snapshot(actor, self.enemy(), active=1),
             consumables=tuple((self.items[key], 1) for key in AUTO_BATTLE_ITEM_KEYS),
@@ -1515,6 +1515,55 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         ))
         decision = decide_auto_battle(potion)
         self.assertEqual((decision.reason, decision.action.item_key), ("recovery_urgent", "POTION"))
+
+    def test_mana_drop_targets_only_allies_with_spells_blocked_by_mp(self):
+        spell = replace(self.spells["FIRE1"], mp=6)
+        user = replace(self.specs[0], mp=0, spells=())
+        caster = replace(self.specs[1], max_mp=30, mp=5, spells=(spell,))
+        enemy = self.enemy()
+        config = AutoBattleConfig().toggle_item("MANA DROP")
+        spell_disabled = config.toggle_spell(caster.key.removeprefix("pc:"), spell.type.value)
+        for name, recipient, policy, expected in (
+            ("one MP short", caster, config, True),
+            ("out of MP", replace(caster, mp=0), config, True),
+            ("enough MP", replace(caster, mp=6), config, False),
+            ("one MP below maximum", replace(caster, mp=29), config, False),
+            ("cost above maximum", replace(caster, max_mp=5, mp=4), config, False),
+            ("silenced", replace(caster, silenced=2), config, False),
+            ("spell disabled", caster, spell_disabled, False),
+        ):
+            with self.subTest(name=name):
+                snapshot = replace(
+                    self.snapshot(user, recipient, enemy, policy=AutoBattlePolicy(policy)),
+                    consumables=((self.items["MANA DROP"], 1),),
+                )
+                actions = BattleForecast(snapshot, 0).candidates(user.number)
+                self.assertEqual(
+                    [action.targets for action in actions if action.item_key == "MANA DROP"],
+                    [(caster.number,)] if expected else [],
+                )
+
+    def test_mana_drop_checks_whether_a_blocked_spell_is_useful_now(self):
+        healing = replace(self.spells["HEALING1"], mp=3)
+        sleep = replace(self.spells["SLEEP"], mp=3)
+        caster = replace(self.specs[1], max_hp=100, hp=60, mp=2, spells=(healing, sleep))
+        enemy = self.enemy(resistances=frozenset((ResistanceType.SLEEP,)))
+        policy = AutoBattlePolicy(AutoBattleConfig().toggle_item("MANA DROP"))
+        for name, recipient, opponent, expected in (
+            ("no current use", caster, enemy, False),
+            ("heal needed", replace(caster, hp=59), enemy, True),
+            ("sleep can land", caster, self.enemy(), True),
+        ):
+            with self.subTest(name=name):
+                snapshot = replace(
+                    self.snapshot(recipient, opponent, active=recipient.number, policy=policy),
+                    consumables=((self.items["MANA DROP"], 1),),
+                )
+                decision = decide_auto_battle(snapshot)
+                self.assertEqual(
+                    any(e.action.item_key == "MANA DROP" for e in decision.evaluations),
+                    expected,
+                )
 
     def test_pray_forecasts_self_recovery_even_while_silenced(self):
         spec = replace(

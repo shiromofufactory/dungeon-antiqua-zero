@@ -5,7 +5,7 @@ import unittest
 from tests.game_data_fixtures import load_mock_items
 
 from item import EquipmentSlot
-from member import Member, ProficiencyKind
+from member import AbilityPoints, Member, ProficiencyKind
 from systems.spell_progression import (
     apply_menu_spell_proficiency_growth,
     menu_spell_proficiency_gain,
@@ -76,6 +76,20 @@ class MenuSpellProgressionTest(unittest.TestCase):
             ),
             0,
         )
+
+    def test_menu_spell_at_the_proficiency_cap_does_not_award_ability_points(self) -> None:
+        sacred = self.member.proficiency(ProficiencyKind.SACRED)
+        sacred.level, sacred.progress = 9, 99
+        self.member.proficiency(ProficiencyKind.SPEAR).level = 9
+        self.member.ability_points = AbilityPoints(magic=99)
+
+        growth = apply_menu_spell_proficiency_growth(
+            self.member, ProficiencyKind.SACRED, party=self.party, mp_spent=4,
+        )
+
+        self.assertEqual(growth.applied_amount, 0)
+        self.assertEqual(self.member.ability_points.magic, 99)
+        self.assertEqual(self.member.permanent_abilities.magic, 20)
 
     def test_zero_mp_cost_gives_no_growth_even_with_a_higher_weapon_level(self) -> None:
         self.member.proficiency(ProficiencyKind.SPEAR).level = 8
