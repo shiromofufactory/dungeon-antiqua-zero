@@ -10,7 +10,7 @@ if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
-    from member import Member
+    from member import FIORA_CHARACTER_KEY, Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from resources.maps import MapDestination
     from skill import Skill
@@ -22,7 +22,7 @@ else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..member import Member
+    from ..member import FIORA_CHARACTER_KEY, Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..resources.maps import MapDestination
     from ..skill import Skill
@@ -173,6 +173,11 @@ class OpenBlacksmithEffect:
 
 
 @dataclass(frozen=True)
+class ElvenArcanumMerchantEffect:
+    price: int
+
+
+@dataclass(frozen=True)
 class StartBattleEffect:
     battle_id: str
 
@@ -223,6 +228,7 @@ EventEffect = (
     | ShakeScreenEffect
     | OpenShopEffect
     | OpenBlacksmithEffect
+    | ElvenArcanumMerchantEffect
     | StartBattleEffect
     | FacePartyEffect
     | FaceActorEffect
@@ -639,6 +645,10 @@ class EventRunner:
             if command_type == "open_blacksmith" and self.definition.simple:
                 self._require_field(command_type)
                 return OpenBlacksmithEffect()
+            if command_type == "open_elven_arcanum_merchant":
+                self._require_field(command_type)
+                level = self.party.character_states[FIORA_CHARACTER_KEY].internal_level
+                return ElvenArcanumMerchantEffect((50 + level) * 400)
             if command_type == "start_battle":
                 self._require_field(command_type)
                 return StartBattleEffect(str(command["battle_id"]))
@@ -705,6 +715,7 @@ __all__ = [
     "MovePartyEffect",
     "OpenShopEffect",
     "OpenBlacksmithEffect",
+    "ElvenArcanumMerchantEffect",
     "PlaySeEffect",
     "StartBattleEffect",
     "WaitEffect",

@@ -17,6 +17,9 @@ else:
     from .resistance import ResistanceType, resistances_from_tolerance
 
 
+ELVEN_ARCANUM_KEY = "ELVEN'S ARCANUM"
+
+
 class ItemDataError(ValueError):
     """Raised when an item record cannot be interpreted safely."""
 

@@ -11,7 +11,7 @@ import tempfile
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.event_flags import PERMANENT_EVENT_FLAGS
-from app.item import EquipmentSlot
+from app.item import ELVEN_ARCANUM_KEY, EquipmentSlot
 from app.resources.events import (
     SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands, simple_message_is_valid, valid_monster_level,
 )
@@ -241,7 +241,7 @@ def _validate_command_list(
         if battle_context and command_type in (
             "join_party", "leave_party", "leave_all_sub_pcs", "open_trial_party", "replace_npc_equipment",
             "remove_character_equipment", "open_shop", "move_party", "move_actor",
-            "face_party", "face_actor", "start_battle", "force_field_move",
+            "face_party", "face_actor", "start_battle", "force_field_move", "open_elven_arcanum_merchant",
         ):
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
         if defeat_context and command_type in ("open_shop", "start_battle", "force_field_move"):
@@ -348,6 +348,11 @@ def _validate_command_list(
             "open_trial_party",
         ):
             _known_fields(command, {"command"}, diagnostics, command_path)
+        elif command_type == "open_elven_arcanum_merchant":
+            _known_fields(command, {"command"}, diagnostics, command_path)
+            if ELVEN_ARCANUM_KEY not in item_keys:
+                _diagnostic(diagnostics, "error", "unknown_item", command_path,
+                            f"エルフの秘薬商人の販売品が登録されていません: {ELVEN_ARCANUM_KEY}")
         elif command_type == "message":
             if simple_context:
                 _known_fields(command, {"command", "text_ja"}, diagnostics, command_path)

@@ -221,7 +221,7 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
         elif command_type in (
             "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
             "leave_all_sub_pcs",
-            "open_trial_party",
+            "open_trial_party", "open_elven_arcanum_merchant",
         ):
             if set(command) != {"command"}:
                 return False

@@ -390,6 +390,7 @@ npm run events-build
 | `recover_party` | なし | 死亡者を含む活動パーティ全員のHP・MPを最大値へ戻し、全状態異常を解除 | field / battle |
 | `recover_party_without_revive` | なし | 活動パーティの生存者のHP・MPを最大値へ戻し、全状態異常を解除 | field / battle |
 | `open_shop` | `shop_key` | 指定ショップを開き、退出してフィールドへ戻るまで待機 | fieldのみ |
+| `open_elven_arcanum_merchant` | なし | エルフの秘薬の購入を提示し、辞退または取引結果の確認まで待機 | fieldのみ |
 | `start_battle` | `battle_id` | 登録済みイベントバトルを始め、帰還後に後続コマンドへ進む | fieldのみ |
 | `force_field_move` | `map_id`, `arrival_id`（簡易イベントでは属性なし） | 指定の到着地点へフェードで移動し、現在のイベント全体を終了 | fieldのみ |
 | `move_party` | `direction`, `steps` | 指定歩数のフィールド移動演出完了まで待機 | fieldのみ |
@@ -721,6 +722,17 @@ npm run events-build
   完了してから後続コマンドへ進み、イベントを起動したフィールド操作へ戻る。
 - `EISENTAL_BLACKSMITH` に販売できる登録品がなければ、フェードを開始せず後続コマンドへ進む。
   製造による販売条件は [ショップ機能仕様](./shop.md#アイゼンタール鍛冶屋) を参照する。
+
+#### エルフの秘薬商人
+
+- イベントエディタと簡易イベントエディタのコマンド一覧から「エルフの秘薬商人」を選ぶ。
+  `{"command": "open_elven_arcanum_merchant"}` として保存する。
+- フィオラの内部LVから `(50 + 内部LV) × 400G`（LV1で20,400G、LV99で59,600G）を求め、
+  エルフのひやく（`ELVEN'S ARCANUM`）1個を提示する。
+- 提示文言は `event.elven_arcanum_merchant.offer` を使い、商品紹介を除く取引文言と操作は
+  [混沌の洞窟の羽衣商人](./debug-dungeons.md#混沌の洞窟) と共通とする。購入確認の初期選択は「買わない」。
+- 所持金と所持枠が足りる場合だけ代金を引いて秘薬を1個追加する。
+  辞退、キャンセル、または取引結果の確認後に後続コマンドへ進む。
 
 #### 待機
 

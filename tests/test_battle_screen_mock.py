@@ -11956,6 +11956,7 @@ class BattleScreenMockTest(unittest.TestCase):
         scene.global_command_window = Mock(is_open=True)
         scene.command_window = Mock(is_closed=True)
         scene.action_targets_enemy = True
+        scene.action_targets_all = True
         scene.settings = Settings(language=Language.JAPANESE)
         scene.fonts = FontResources()
         name_font = Mock()
@@ -11980,6 +11981,16 @@ class BattleScreenMockTest(unittest.TestCase):
             patch("tools.screen_mocks.battle.pyxel.rect", draw.rect),
             patch("tools.screen_mocks.battle.pyxel.text", draw.text),
         ):
+            scene.auto_battle_active = True
+            for phase in (BattleMockPhase.TARGET, BattleMockPhase.ACTION_TARGET):
+                with self.subTest(phase=phase, auto_battle_active=True):
+                    scene.phase = phase
+                    draw.reset_mock()
+                    scene._draw_timeline()
+                    scene._draw_windows()
+                    draw.text.assert_not_called()
+
+            scene.auto_battle_active = False
             expected = (
                 (101, 229, "2"), (121, 229, "1"),
                 (30, 106, "1"), (118, 138, "3"), (94, 74, "2"),

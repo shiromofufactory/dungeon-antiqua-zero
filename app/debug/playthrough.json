@@ -1112,6 +1112,19 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "riannor.event_3"
+          },
+          "then": [
+            {
+              "command": "open_elven_arcanum_merchant"
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "open_shop",
           "shop_key": "SILVALIA_ARMORY"
         },

@@ -15836,6 +15836,8 @@ class BattleScene:
 
     def _show_monster_names(self) -> bool:
         """Share the visibility of field name labels with the timeline numbers."""
+        if getattr(self, "auto_battle_active", False):
+            return False
         if self.phase is BattlePhase.GLOBAL_COMMAND:
             window = getattr(self, "global_command_window", None)
             return window is not None and window.is_open

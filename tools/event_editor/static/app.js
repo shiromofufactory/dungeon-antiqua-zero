@@ -29,6 +29,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["recover_party", "パーティ全快（復活含む）"],
   ["recover_party_without_revive", "パーティ全快（復活除く）"],
   ["open_shop", "ショップを開く"],
+  ["open_elven_arcanum_merchant", "エルフの秘薬商人"],
   ["start_battle", "イベントバトル開始"],
   ["play_se", "効果音を再生"],
   ["change_bgm", "BGMを変更"],
@@ -1241,7 +1242,7 @@ function defaultCommand(type) {
   if (type === "move_actor") return {command: type, actor_id: state.catalogs.actor_ids?.[0] || "", direction: "down", steps: 1};
   if (type === "face_party") return {command: type, direction: "down"};
   if (type === "face_actor") return {command: type, actor_id: state.catalogs.actor_ids?.[0] || "", direction: "down"};
-  if (type === "end_event" || type === "open_blacksmith") return {command: type};
+  if (["end_event", "open_blacksmith", "open_elven_arcanum_merchant"].includes(type)) return {command: type};
   return {command: "branch", condition: defaultCondition(), then: [], else: []};
 }
 

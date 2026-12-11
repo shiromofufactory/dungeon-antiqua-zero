@@ -15,6 +15,7 @@ from game import (
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
+from item import ELVEN_ARCANUM_KEY
 from item_detail import item_detail_lines
 from member import (
     EquipmentSlot, FormationRow, ProficiencyAptitude, ProficiencyKind,
@@ -196,6 +197,76 @@ class GameEventTriggerTest(unittest.TestCase):
         )
         game.character_states = game.party_system.character_states
         return game
+
+    def test_elven_arcanum_merchant_uses_fiora_level_and_resumes_both_event_types(self) -> None:
+        event_id = "sample.merchant"
+        done_flag = "sample.done"
+        commands = (
+            {"command": "open_elven_arcanum_merchant"},
+            {"command": "set_flag", "flag_id": done_flag},
+        )
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+        texts = TextCatalog.from_records([
+            {"text_key": "event.elven_arcanum_merchant.offer", "text_ja": "ひやく $PRICE$G"},
+            {"text_key": "chaos_cave.mantle_buy", "text_ja": "買う"},
+            {"text_key": "chaos_cave.mantle_decline", "text_ja": "買わない"},
+            {"text_key": "chaos_cave.trade_complete", "text_ja": "取引成立"},
+            {"text_key": "chaos_cave.insufficient_gold", "text_ja": "所持金不足"},
+            {"text_key": "treasure.capacity_exceeded", "text_ja": "所持枠不足"},
+        ])
+        for simple in (False, True):
+            for level, price, gold, quantity, action, result in (
+                (1, 20_400, 20_400, 0, "buy", "取引成立"),
+                (99, 59_600, 59_599, 0, "buy", "所持金不足"),
+                (25, 30_000, 30_000, 99, "buy", "所持枠不足"),
+                (1, 20_400, 30_000, 0, "decline", None),
+                (99, 59_600, 60_000, 0, "cancel", None),
+            ):
+                with self.subTest(simple=simple, level=level, gold=gold, quantity=quantity, action=action):
+                    game = self._game_for_exploration_event(
+                        LaunchMode.PLAYTHROUGH if simple else LaunchMode.NORMAL,
+                    )
+                    game.settings, game.fonts, game.texts = Settings(), FontResources(), texts
+                    game.items = load_mock_items()
+                    game.save_data.gold = gold
+                    game.save_data.experience = required_experience_for_level(level)
+                    game.character_states["Fiora"].refresh_internal_level(game.save_data.experience)
+                    if quantity:
+                        self.assertTrue(game.inventory_system.add(ELVEN_ARCANUM_KEY, quantity))
+                    if simple:
+                        game.playthrough_catalog = parse_playthrough({
+                            "format_version": 1, "menu": [], "events": [{
+                                "id": event_id, "name": "秘薬商人", "commands": list(commands),
+                            }],
+                        })
+                        game._apply_world_map_recovery = Mock()
+                        game._refresh_playthrough_menu = Mock()
+                        self.assertTrue(game._start_simple_event(event_id))
+                    else:
+                        game.event_catalog = EventCatalog({event_id: EventDefinition(event_id, commands)})
+                        self.assertTrue(game._start_field_event(event_id))
+                    overlay = game.event_message
+                    self.assertEqual(overlay.price, price)
+                    self.assertNotIn(done_flag, game.save_data.event_flags)
+                    for _ in range(60):
+                        game._update_event(InputState())
+                    self.assertTrue(overlay.message.ready_for_choice)
+                    self.assertEqual(overlay.choices.cursor.selected_key, "decline")
+                    if action == "buy":
+                        game._update_event(InputState(navigation=Direction.UP))
+                    game._update_event(cancel if action == "cancel" else confirm)
+                    if result is not None:
+                        self.assertNotIn(done_flag, game.save_data.event_flags)
+                        for _ in range(60):
+                            game._update_event(InputState())
+                        self.assertEqual(overlay.message.window.texts[0].text, result)
+                        game._update_event(confirm)
+                    purchased = result == "取引成立"
+                    self.assertEqual(game.inventory_system.quantity(ELVEN_ARCANUM_KEY), quantity + purchased)
+                    self.assertEqual(game.save_data.gold, gold - price * purchased)
+                    self.assertIsNone(game.event_runner)
+                    self.assertIn(done_flag, game.save_data.event_flags)
 
     def test_unsealing_spell_notifies_each_eligible_member_before_the_event_continues(self) -> None:
         for simple in (False, True):

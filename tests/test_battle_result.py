@@ -169,15 +169,15 @@ class BattleResultOverlayTest(unittest.TestCase):
             return lines[RESULT_WEAPON_GRID_Y], lines[RESULT_SPELL_GRID_Y]
 
         normal = ("%SPEAR%９－９９", "%MYSTIC%８－９９　%SACRED%９－９９")
-        positive = (
-            "%SPEAR%%COL_POSITIVE%９－９９%COL_END%",
-            "%MYSTIC%%COL_POSITIVE%８－９９%COL_END%　%SACRED%９－９９",
+        blue = (
+            "%SPEAR%%COL_BLUE%９－９９%COL_END%",
+            "%MYSTIC%%COL_BLUE%８－９９%COL_END%　%SACRED%９－９９",
         )
         for _ in range(RESULT_WAIT_FRAME_COUNT + RESULT_ANIMATION_FRAME_COUNT - 1):
             overlay.update(InputState())
         self.assertEqual(proficiency_lines(), normal)
         overlay.update(InputState())
-        self.assertEqual(proficiency_lines(), positive)
+        self.assertEqual(proficiency_lines(), blue)
 
         for _ in range(RESULT_ABILITY_POINTS_BLINK_FRAMES):
             overlay.update(InputState())
@@ -185,12 +185,12 @@ class BattleResultOverlayTest(unittest.TestCase):
         cancel = InputState(cancel=InputButton(triggered=True))
         overlay.update(cancel)
         gains = [placement.text for placement in overlay.windows[0].texts]
-        self.assertNotIn(positive[0], gains)
+        self.assertNotIn(blue[0], gains)
         self.assertTrue(any("%MYSTIC%" in line and "－" in line for line in gains))
         for _ in range(RESULT_ABILITY_POINTS_BLINK_FRAMES - 2):
             overlay.update(InputState())
         overlay.update(cancel)
-        self.assertEqual(proficiency_lines(), positive)
+        self.assertEqual(proficiency_lines(), blue)
         self.play_se.assert_not_called()
 
     def test_draws_first_battle_pose_for_each_member_including_dain(self) -> None:

@@ -223,6 +223,21 @@ test('both event editors offer the Dragon Trial party command without arguments'
   }
 });
 
+test('both event editors can select and undo the Elven Arcanum merchant command', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    const savedCommand = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'open_elven_arcanum_merchant');
+    assert.deepEqual(savedCommand(), {command: 'open_elven_arcanum_merchant'});
+    const html = context.renderCommand(savedCommand(), '0', '', 0);
+    assert.match(html, /value="open_elven_arcanum_merchant" selected>エルフの秘薬商人/);
+    assert.doesNotMatch(html, /data-command-field=/);
+    context.undo();
+    assert.equal(savedCommand().command, 'message');
+  }
+});
+
 test('both event editors can turn hideout eligibility off and undo the change', () => {
   for (const isPlaythrough of [false, true]) {
     const { context, handlers, state } = editor(isPlaythrough);

@@ -4,6 +4,7 @@ from copy import deepcopy
 import unittest
 
 from app.event_flags import FIORA_AWAKENED, ITEM_INDEX_SHOW_ALL
+from app.item import ELVEN_ARCANUM_KEY
 from scripts.event_pipeline import compile_event_flags, compile_event_sources, validate_event_sources
 from app.resources.events import EventCatalog, EventResourceError
 
@@ -117,6 +118,24 @@ class EventPipelineTest(unittest.TestCase):
         event["battle_start_id"] = "guard"
         self.assertEqual(
             [issue.code for issue in validate_event_sources({"sample": source}, **CATALOGS)],
+            ["field_only_battle_command"],
+        )
+
+    def test_elven_arcanum_merchant_requires_a_registered_item_and_field_context(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        command = {"command": "open_elven_arcanum_merchant"}
+        event["commands"] = [command]
+        catalogs = {**CATALOGS, "item_keys": {ELVEN_ARCANUM_KEY}}
+        document = compile_event_sources({"sample": source}, **catalogs)
+        self.assertEqual(EventCatalog.from_document(document).event(event["id"]).commands, (command,))
+        self.assertEqual(
+            [issue.code for issue in validate_event_sources({"sample": source}, **CATALOGS)],
+            ["unknown_item"],
+        )
+        event["battle_start_id"] = "guard"
+        self.assertEqual(
+            [issue.code for issue in validate_event_sources({"sample": source}, **catalogs)],
             ["field_only_battle_command"],
         )
 

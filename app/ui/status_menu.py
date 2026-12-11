@@ -147,10 +147,8 @@ def proficiency_display(member: Member, kind: ProficiencyKind) -> str:
     proficiency = member.proficiency(kind)
     level = pad(proficiency.level, 1, fill="0")
     progress = pad(proficiency.progress, 2, fill="0")
-    if proficiency.level == 9:
-        level = "%COL_POSITIVE%" + level
-        if proficiency.progress != 99:
-            level += "%COL_END%"
+    if proficiency.level == proficiency.max_level and proficiency.progress == 99:
+        return f"%COL_POSITIVE%{level}－{progress}"
     return f"{level}－{progress}"
 
 

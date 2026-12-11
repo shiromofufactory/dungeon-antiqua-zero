@@ -302,7 +302,7 @@ class StatusMenuTest(unittest.TestCase):
         self.assertEqual(favored_positions, {(32, 49), (32, 55)})
 
     @patch("ui.tagged_text.pyxel")
-    def test_proficiency_colors_only_level_nine_and_its_capped_progress(
+    def test_proficiency_colors_the_whole_value_only_at_the_aptitude_cap(
         self, pyxel: Mock,
     ) -> None:
         fonts = Mock()
@@ -310,11 +310,15 @@ class StatusMenuTest(unittest.TestCase):
         fonts.baseline_offset_for.return_value = 0
         mock = StatusMenuHarness(fonts=fonts, faces=object())
         mock.member.awaken()
+        for kind in (ProficiencyKind.THROWING, ProficiencyKind.SHIELD):
+            mock.member.proficiency(kind).aptitude = ProficiencyAptitude.NORMAL
         cases = (
-            (ProficiencyKind.KNIFE, 9, 0, "%COL_POSITIVE%９%COL_END%－００"),
-            (ProficiencyKind.MYSTIC, 9, 98, "%COL_POSITIVE%９%COL_END%－９８"),
+            (ProficiencyKind.KNIFE, 9, 1, "９－０１"),
+            (ProficiencyKind.MYSTIC, 9, 98, "９－９８"),
             (ProficiencyKind.NETHER, 9, 99, "%COL_POSITIVE%９－９９"),
             (ProficiencyKind.ROD, 8, 99, "８－９９"),
+            (ProficiencyKind.THROWING, 8, 98, "８－９８"),
+            (ProficiencyKind.SHIELD, 8, 99, "%COL_POSITIVE%８－９９"),
         )
         for kind, level, progress, _expected in cases:
             proficiency = mock.member.proficiency(kind)
@@ -331,11 +335,12 @@ class StatusMenuTest(unittest.TestCase):
         mock.status_window._draw_texts()
         drawn = [args.args[2:4] for args in pyxel.text.call_args_list]
         self.assertIn(("：", DEFAULT_TEXT_COLOR), drawn)
-        self.assertIn(("９", POSITIVE_COLOR), drawn)
-        self.assertIn(("－００", DEFAULT_TEXT_COLOR), drawn)
-        self.assertIn(("－９８", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("：９－０１", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("：９－９８", DEFAULT_TEXT_COLOR), drawn)
         self.assertIn(("９－９９", POSITIVE_COLOR), drawn)
         self.assertIn(("：８－９９", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("：８－９８", DEFAULT_TEXT_COLOR), drawn)
+        self.assertIn(("８－９９", POSITIVE_COLOR), drawn)
 
     def test_shield_proficiency_follows_member_selection(self) -> None:
         fonts = Mock()

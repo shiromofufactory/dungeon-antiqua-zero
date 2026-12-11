@@ -33,6 +33,7 @@ from ui.event_message import RecoverPartyOverlay, wrap_japanese_message
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
 from ui.learn_skill import LearnSkillOverlay
+from ui.merchant_offer import MerchantOfferOverlay
 from ui.trial_party import TrialPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
@@ -45,7 +46,8 @@ from resources.playthrough import (
 )
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
-    JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect, OpenBlacksmithEffect,
+    ElvenArcanumMerchantEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect,
+    OpenBlacksmithEffect,
     RecoverPartyChoiceEffect, SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
@@ -87,7 +89,7 @@ from input import (
     InputState,
     PyxelInputReader,
 )
-from item import ItemDataError, ItemSpecial
+from item import ELVEN_ARCANUM_KEY, ItemDataError, ItemSpecial
 from localization import Localizer, format_number
 from member import (
     BATTLE_PARTY_MEMBER_COUNT,
@@ -654,7 +656,8 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | LearnSkillOverlay | BlacksmithOverlay | RecoverPartyOverlay | TrialPartyOverlay | SpellLearnedPopup | None
+            | LearnSkillOverlay | BlacksmithOverlay | RecoverPartyOverlay | TrialPartyOverlay | SpellLearnedPopup
+            | MerchantOfferOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -3855,6 +3858,14 @@ class Game:
             if isinstance(effect, StartBattleEffect):
                 self._begin_event_battle(effect)
                 return
+            if isinstance(effect, ElvenArcanumMerchantEffect):
+                self.event_message = MerchantOfferOverlay(
+                    item=self.items[ELVEN_ARCANUM_KEY], price=effect.price,
+                    offer_text_key="event.elven_arcanum_merchant.offer",
+                    inventory=self.inventory_system, party=self.party, save_data=self.save_data,
+                    settings=self.settings, fonts=self.fonts, texts=self.texts,
+                )
+                return
             if isinstance(effect, OpenBlacksmithEffect):
                 blacksmith = BlacksmithSystem(
                     self.inventory_system, self.save_data, self.character_states.values(),
@@ -4140,7 +4151,7 @@ class Game:
                 return
             if isinstance(effect, (
                 MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SpellUnsealedEffect,
-                OpenBlacksmithEffect,
+                OpenBlacksmithEffect, ElvenArcanumMerchantEffect,
             )):
                 if self.event_message is not None and self.event_message.update(
                     input_state

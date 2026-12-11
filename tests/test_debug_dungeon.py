@@ -378,11 +378,11 @@ class DebugDungeonSceneTest(unittest.TestCase):
                 scene.progress.random.randint.assert_called_once_with(200, 300)
                 for _ in range(90):
                     scene.update(InputState())
-                choices = scene.chaos_npc.choices
+                choices = scene.chaos_npc.merchant.choices
                 self.assertEqual((choices.x * 2 + choices.width, choices.y * 2 + choices.height), (64, 60))
                 self.assertEqual(tuple(row.text for row in choices.texts), ("買う", "買わない"))
                 self.assertIs(choices.font, self.fonts.font_for(self.settings.language, role=FontRole.LARGE))
-                self.assertEqual(choices.cursor.selected_key, 1)
+                self.assertEqual(choices.cursor.selected_key, "decline")
                 if buy:
                     scene.update(InputState(navigation=Direction.UP))
                 self.acknowledge_chaos_message(scene)

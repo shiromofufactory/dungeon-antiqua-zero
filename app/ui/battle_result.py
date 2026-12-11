@@ -490,7 +490,7 @@ class BattleResultOverlay:
             if new.level > old.level:
                 displays.append(f"%COL_POSITIVE%{icon}{value}%COL_END%")
             elif kind in highlighted_kinds:
-                displays.append(f"{icon}%COL_POSITIVE%{value}%COL_END%")
+                displays.append(f"{icon}%COL_BLUE%{value}%COL_END%")
             else:
                 displays.append(f"{icon}{value}")
         if len(kinds) > 2:
