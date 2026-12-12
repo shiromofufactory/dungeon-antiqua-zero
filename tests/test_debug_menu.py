@@ -3,14 +3,14 @@ from __future__ import annotations
 import unittest
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from event_flags import HIDEOUT_ENABLED, REVIVE2_UNSEALED
 from input import Direction, InputButton, InputState
 from field import FieldPosition
 from localization import format_number
 from member import AbilityPoints, EquipmentSlot, ProficiencyKind
-from resources import FontResources, FontRole
+from resources import FontResources
 from state import Language, SaveData, Settings
 from systems import (
     AUTO_SAVE_SLOT, DebugPartyEditor, InventorySystem, SaveRepository,
@@ -1033,8 +1033,11 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.assertEqual(screen.teleport_cursor.selected_key, "fairy_village")
         self.assertIs(
             screen.teleport_texts.font,
-            screen.fonts.font_for(Language.JAPANESE, role=FontRole.LARGE),
+            screen.fonts.font_for(Language.JAPANESE),
         )
+        with patch("ui.window.Window.draw", autospec=True) as draw:
+            screen.draw()
+        self.assertEqual(draw.call_args_list, [call(screen.main_window), call(screen.teleport_window)])
 
         screen.update(
             InputState(

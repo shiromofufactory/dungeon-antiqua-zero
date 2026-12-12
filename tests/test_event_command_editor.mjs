@@ -87,6 +87,12 @@ test('simple events edit, reorder and undo facilities with individual conditions
   assert.deepEqual(command().facilities, [recovery, armory]);
   context.redo();
   assert.deepEqual(command().facilities, [armory, recovery]);
+
+  change({commandPath: '0/facilities/0', facilityField: 'command'}, 'open_magic_circle');
+  assert.deepEqual(command().facilities[0], {command: 'open_magic_circle', condition: armory.condition});
+  assert.match(context.renderCommand(command(), '0', '', 0), /value="open_magic_circle" selected>魔法陣/);
+  context.undo();
+  assert.deepEqual(command().facilities[0], armory);
 });
 
 test('reserved flags can be selected for set_flag and conditions', () => {
@@ -405,6 +411,33 @@ test('simple field shows destination names and keeps the referenced ID when an e
   change({menuField: 'type'}, 'dungeon');
   context.renderMenuEditor();
   assert.match(editorNode.innerHTML, /value="wood" selected>北の森<\/option>/);
+});
+
+test('simple field edits and undoes teleport registration for simple events', () => {
+  const { context, handlers, state, editorNode } = editor(true);
+  state.catalogs.dungeons = [{id: 'wood', name: '北の森'}];
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
+  const saved = () => JSON.parse(context.requestBody()).data.menu[0];
+  const change = (menuField, input) => handlers.get('change')({target: {dataset: {menuField}, ...input}});
+  const checkbox = /type="checkbox" data-menu-field="teleport_enabled"[^>]*>/;
+
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /テレポートの行き先とする/);
+  assert.doesNotMatch(editorNode.innerHTML.match(checkbox)[0], /checked/);
+  change('teleport_enabled', {checked: true});
+  assert.equal(saved().teleport_enabled, true);
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML.match(checkbox)[0], /checked/);
+  change('teleport_enabled', {checked: false});
+  assert.equal(Object.hasOwn(saved(), 'teleport_enabled'), false);
+  context.undo();
+  assert.equal(saved().teleport_enabled, true);
+  change('type', {value: 'dungeon'});
+  assert.equal(Object.hasOwn(saved(), 'teleport_enabled'), false);
+  context.renderMenuEditor();
+  assert.doesNotMatch(editorNode.innerHTML, checkbox);
+  context.undo();
+  assert.equal(saved().teleport_enabled, true);
 });
 
 test('simple field adds and removes top-level conditions under an implicit all', () => {

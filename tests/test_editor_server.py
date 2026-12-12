@@ -239,6 +239,31 @@ class EditorServerTest(unittest.TestCase):
             item["code"] for item in invalid_commands["diagnostics"]
         })
 
+    def test_playthrough_editor_saves_and_validates_teleport_settings(self):
+        save_url = "/playthrough/api/save"
+        header = "X-Event-Editor-Token"
+        data = {
+            "format_version": 1,
+            "events": [{"id": "trial.intro", "name": "出発の案内", "commands": [
+                {"command": "message", "text_ja": ["出発します。"]},
+            ]}],
+            "menu": [{"id": "intro", "type": "simple_event", "target_id": "trial.intro", "teleport_enabled": True}],
+        }
+        result = self.post_json(save_url, {"data": data}, header)
+        self.assertTrue(result["saved"])
+        self.assertEqual(result["diagnostics"], [])
+        self.assertEqual(self.get_json("/playthrough/api/document?token=shared-token")["data"], data)
+
+        for kind, target, enabled in (("dungeon", "trial", True), ("simple_event", "trial.intro", "true")):
+            with self.subTest(kind=kind):
+                data["menu"][0].update(type=kind, target_id=target, teleport_enabled=enabled)
+                result = self.post_json(save_url, {"data": data}, header)
+                self.assertTrue(result["saved"])
+                self.assertTrue(any(
+                    item["code"] == "invalid_playthrough" and "teleport_enabled" in item["message"]
+                    for item in result["diagnostics"]
+                ))
+
     def test_playthrough_facilities_save_and_validate_shop_and_condition_references(self):
         shops_path = self.content_root / "data" / "shops.json"
         shops_path.write_text(json.dumps([{"shop_key": "TEST_SHOP"}]), encoding="utf-8")
@@ -247,7 +272,9 @@ class EditorServerTest(unittest.TestCase):
         }}
         data = {"format_version": 1, "menu": [], "events": [{
             "id": "test.town", "name": "街", "commands": [
-                {"command": "choose_facility", "facilities": [{"command": "recover_party"}, facility]},
+                {"command": "choose_facility", "facilities": [
+                    {"command": "recover_party"}, facility, {"command": "open_magic_circle"},
+                ]},
             ],
         }]}
         result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")

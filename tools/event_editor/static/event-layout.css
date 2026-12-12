@@ -31,6 +31,18 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.teleport-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+
+.teleport-option input {
+  width: auto;
+  margin: 0;
+}
+
 .sidebar-tab {
   padding: 12px 4px;
   white-space: nowrap;

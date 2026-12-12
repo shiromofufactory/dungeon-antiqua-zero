@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from field import FieldPosition
 from game import (
     GAME_SETTINGS_ENV, SETTINGS_GUIDE_Y, SETTINGS_VALUE_X,
     Game, GameScreenChange, INITIAL_PARTY_KEYS, MENU_COMMANDS, NEW_GAME_EVENT_ID, NEW_GAME_MAP_ID,
+    PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID,
 )
 from input import Direction, InputButton, InputDevice, InputState
 from member import FIORA_CHARACTER_KEY, FormationRow, ProficiencyKind, required_experience_for_level
@@ -22,7 +24,7 @@ from resources.events import EventCatalog
 from resources.playthrough import parse_playthrough
 from scenes.battle import BattleEncounter, BattleResult
 from state import Language, LaunchMode, Settings
-from systems.save import SaveRepository
+from systems.save import AUTO_SAVE_SLOT, SaveRepository
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, WindowCursor
 from ui.window import WINDOW_ANIMATION_FRAME_COUNT
 from systems import (
@@ -790,6 +792,165 @@ class LaunchModeGameTest(unittest.TestCase):
         game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
         self.assertEqual(game.save_data.event_flags, {"test.opened"})
         self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open", "trial"])
+
+    @patch("game.play_se")
+    def test_playthrough_magic_circle_uses_other_visited_towns_without_spell_or_item(self, play_se):
+        game = self.playthrough()
+        game.fonts = FontResources()
+        game.alert = Mock()
+        game.bgm.play.side_effect = lambda bgm_id: setattr(game.bgm, "current_id", bgm_id)
+        circle = {"command": "choose_facility", "facilities": [{"command": "open_magic_circle"}]}
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1,
+            "menu": [
+                {"id": key, "type": "simple_event", "target_id": f"test.{key}", "teleport_enabled": True}
+                for key in ("origin", "destination", "unvisited")
+            ],
+            "events": [
+                {"id": "test.origin", "name": "出発の街", "commands": [
+                    {"command": "change_bgm", "bgm_id": "da3-dungeon1"}, circle,
+                    {"command": "set_flag", "flag_id": "test.origin_exit"},
+                ]},
+                {"id": "test.destination", "name": "到着の街", "commands": [
+                    {"command": "set_flag", "flag_id": "test.arrived"}, circle,
+                ]},
+                {"id": "test.unvisited", "name": "未訪問の街", "commands": [circle]},
+            ],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        def update(input_state):
+            game.input_reader.poll.return_value = input_state
+            game.update()
+
+        update(confirm)
+        facilities = game.event_message
+        self.assertEqual(facilities.window.texts[0].text, "まほうじん")
+        self.assertTrue(facilities.choices[0].enabled)
+        self.assertEqual(game.save_data.visited_site_ids, {"origin"})
+        update(confirm)
+        self.assertEqual(facilities.teleport_menu.targets, ())
+        update(confirm)
+        game.alert.start.assert_called_once_with()
+        self.assertIsNone(game.pending_screen_change)
+        update(cancel)
+        self.assertIs(game.event_message, facilities)
+        self.assertIsNone(facilities.teleport_menu)
+        update(cancel)
+
+        game.playthrough_scene.cursor.select_key(game.playthrough_catalog.entries[1])
+        update(confirm)
+        update(cancel)
+        game.playthrough_scene.cursor.select_key(game.playthrough_catalog.entries[0])
+        update(confirm)
+        game.save_data.event_flags.difference_update({"test.origin_exit", "test.arrived"})
+        caster = game.party[0]
+        caster.proficiency(ProficiencyKind.MYSTIC).level = 1
+        caster.mp = 0
+        self.assertEqual(game.inventory_system.quantity("TELEPORT RING"), 0)
+        update(confirm)
+        self.assertEqual(
+            [(target.site_id, target.name) for target in game.event_message.teleport_menu.targets],
+            [("destination", "到着の街")],
+        )
+        self.assertEqual(game.bgm.current_id, "da3-dungeon1")
+        update(confirm)
+        self.assertIs(game.pending_screen_change, GameScreenChange.PLAYTHROUGH_TELEPORT)
+        while game.fade.is_active:
+            game._update_fade()
+
+        self.assertEqual(game.event_runner.event_id, "test.destination")
+        self.assertEqual(game.event_message.window.texts[0].text, "まほうじん")
+        self.assertEqual(game.save_data.event_flags, {"test.arrived"})
+        self.assertEqual(game.save_data.visited_site_ids, {"origin", "destination"})
+        self.assertEqual(game.bgm.current_id, PLAYTHROUGH_BGM_ID)
+        self.assertEqual(caster.mp, 0)
+        self.assertEqual(game.inventory_system.quantity("TELEPORT RING"), 0)
+        play_se.assert_called_once_with(TELEPORT_SE_ID)
+
+    @patch("game.play_se")
+    def test_playthrough_spell_and_ring_teleport_to_a_visited_simple_event(self, play_se):
+        for in_dungeon, source in product((False, True), ("spell", "item")):
+            with self.subTest(in_dungeon=in_dungeon, source=source), tempfile.TemporaryDirectory() as directory:
+                play_se.reset_mock()
+                game = self.playthrough()
+                game.fonts = FontResources()
+                game.playthrough_catalog = parse_playthrough({
+                    "format_version": 1,
+                    "menu": [
+                        {"id": "town", "type": "simple_event", "target_id": "test.town",
+                         "teleport_enabled": True,
+                         "condition": {"type": "flag_not_set", "flag_id": "test.opened"}},
+                        {"id": "other", "type": "simple_event", "target_id": "test.town"},
+                        {"id": "unvisited", "type": "simple_event", "target_id": "test.town",
+                         "teleport_enabled": True},
+                    ],
+                    "events": [{"id": "test.town", "name": "試験の街", "commands": [
+                        {"command": "set_flag", "flag_id": "test.opened"},
+                        {"command": "set_monster_level", "level": 6},
+                    ]}],
+                })
+                game.save_repository = SaveRepository(Path(directory))
+                self.assertFalse(game._start_field_teleport("town"))
+                confirm = InputState(confirm=InputButton(triggered=True))
+                game.input_reader.poll.return_value = confirm
+                game.update()
+                self.assertEqual(game.save_data.visited_site_ids, {"town"})
+                self.assertNotIn("town", [entry.id for entry, _ in game.playthrough_scene.entries])
+                game.update()  # Select the unmarked field entry.
+                self.assertEqual(game.save_data.visited_site_ids, {"town"})
+
+                game.save_data.monster_level = 7
+                self.assertIsNotNone(game._save_to_slot(1))
+                game.save_data.visited_site_ids.clear()
+                self.assertTrue(game._load_from_slot(1))
+                while game.fade.is_active:
+                    game._update_fade()
+                self.assertEqual(game.save_data.visited_site_ids, {"town"})
+                self.assertEqual(game.save_data.monster_level, 7)
+                self.assertFalse(game._start_field_teleport("unvisited"))
+                self.assertFalse(game._start_item_teleport("unvisited"))
+                if in_dungeon:
+                    game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+                    game._apply_debug_dungeon()
+                    game.debug_dungeon_scene.progress.activate_fade()
+                    game.party[0].hp = 1
+
+                game.showing_field = False
+                if source == "spell":
+                    game.party[0].proficiency(ProficiencyKind.MYSTIC).level = 8
+                    game._start_spell()
+                    game.update()
+                    game.spell_screen.spell_cursor.select_key("TELEPORT")
+                    game.update()
+                    menu = game.spell_screen.teleport_menu
+                else:
+                    ring = "TELEPORT RING"
+                    self.assertTrue(game.inventory_system.add(ring, members=game.party))
+                    game._start_item()
+                    game.update()  # Choose the use category.
+                    game.update()  # Use the ring.
+                    menu = game.item_screen.teleport_menu
+                    self.assertEqual(game.inventory_system.quantity(ring), 1)
+                self.assertEqual([(target.site_id, target.name) for target in menu.targets], [("town", "試験の街")])
+                game.update()
+                self.assertIs(game.pending_screen_change, GameScreenChange.PLAYTHROUGH_TELEPORT)
+                if source == "item":
+                    self.assertEqual(game.inventory_system.quantity(ring), 0)
+                play_se.assert_called_once_with(TELEPORT_SE_ID)
+                self.assertEqual(game.save_data.monster_level, 7)
+                while game.fade.is_active:
+                    game._update_fade()
+
+                self.assertTrue(game.showing_field)
+                self.assertIsNone(game.spell_screen)
+                self.assertIsNone(game.item_screen)
+                self.assertIsNone(game.debug_dungeon_scene)
+                self.assertEqual(game.save_data.monster_level, 6)
+                self.assertEqual(game.party[0].hp, game.party[0].max_hp)
+                game.bgm.play.assert_called_with(PLAYTHROUGH_BGM_ID)
+                self.assertFalse(game.save_repository.summary(AUTO_SAVE_SLOT).occupied)
 
     def test_playthrough_field_displays_thirteen_destinations_and_wraps_left(self):
         game = self.game(LaunchMode.PLAYTHROUGH)

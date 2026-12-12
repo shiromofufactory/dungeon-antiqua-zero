@@ -202,7 +202,7 @@ JSONオブジェクトのプロパティ順には意味を持たせない。書�
 | `inventory` | object | 必須 | 未装備品の数量とアイテム図鑑 |
 | `forged_item_keys` | string[] | 旧データでは省略可 | 鍛冶屋で製造済みのアイテムキー |
 | `event_flags` | string[] | 必須 | 成立済み・選択済みイベント状態 |
-| `visited_site_ids` | string[] | 必須 | テレポート候補に使う訪問済み拠点ID |
+| `visited_site_ids` | string[] | 必須 | テレポート候補に使う訪問済み拠点ID。通しテストでは簡易フィールドの項目ID |
 | `opened_treasures` | object[] | 必須 | 取得済み宝箱のマップIDと宝箱ID |
 | `monster_records` | object | 必須 | モンスターごとの図鑑開示状態 |
 | `logs` | object[] | 必須 | ロード後も参照できるメッセージログ |

@@ -1324,7 +1324,10 @@ class ItemMenuTest(unittest.TestCase):
     ) -> None:
         start_teleport = Mock(return_value=True)
         target = TeleportTarget("sample_town", "サンプルの町")
+        items = load_test_items()
         mock = ItemMenuHarness(
+            items=items,
+            inventory_system=InventorySystem(items, {"POTION": 1, "TELEPORT RING": 1}),
             teleport_targets=(target,),
             on_field_teleport=start_teleport,
         )
@@ -1335,11 +1338,17 @@ class ItemMenuTest(unittest.TestCase):
 
         self.assertIsNotNone(mock.teleport_menu)
         self.assertEqual(mock.inventory_system.quantity(item), 1)
-
+        expected_draws = [call(window) for window in (*mock.windows, mock.teleport_menu.window)]
+        with patch("ui.window.Window.draw", autospec=True) as draw, patch("ui.party_status.pyxel.blt"):
+            mock.draw()
+        self.assertEqual(draw.call_args_list, expected_draws)
         mock.update(InputState(confirm=InputButton(True, True)))
 
         start_teleport.assert_called_once_with("sample_town")
         self.assertEqual(mock.inventory_system.quantity(item), 0)
+        with patch("ui.window.Window.draw", autospec=True) as draw, patch("ui.party_status.pyxel.blt"):
+            mock.draw()
+        self.assertEqual(draw.call_args_list, expected_draws)
 
     def test_canceling_teleport_ring_destination_keeps_the_ring(self) -> None:
         start_teleport = Mock(return_value=True)

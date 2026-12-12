@@ -861,9 +861,6 @@ class SpellMenuOverlay:
         return False
 
     def draw(self) -> None:
-        if self.teleport_menu is not None:
-            self.teleport_menu.draw()
-            return
         for window in self.windows:
             window.draw()
 
@@ -887,6 +884,8 @@ class SpellMenuOverlay:
             self.spell_cursor.draw()
         if self.phase is SpellSelectionPhase.TARGET:
             self.member_cursor.draw()
+        if self.teleport_menu is not None:
+            self.teleport_menu.draw()
         if self.spell_learned_popup is not None:
             self.spell_learned_popup.draw()
 

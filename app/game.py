@@ -52,7 +52,7 @@ from systems.events import (
     RecoverPartyChoiceEffect, SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
-from ui.teleport_menu import TeleportTarget
+from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
 from ui.game_menu import GameMenuAction, GameMenuOverlay
 from ui.field_menu_guide import FieldMenuGuide
 from ui.hint import HintOverlay
@@ -449,6 +449,7 @@ class GameScreenChange(Enum):
     CHANGE_MAP = auto()
     FORCE_FIELD_MOVE = auto()
     TELEPORT = auto()
+    PLAYTHROUGH_TELEPORT = auto()
     SHOW_START_MENU = auto()
     SHOW_CONTROL_GUIDE = auto()
     START_GAME = auto()
@@ -743,6 +744,7 @@ class Game:
         self.pending_target_map = None
         self.pending_target_arrival = None
         self.pending_teleport_source: str | None = None
+        self.pending_playthrough_teleport_event_id: str | None = None
         self.pending_loaded_state: LoadedGameState | None = None
         self.pending_loaded_map = None
         self.pending_loaded_field: FieldMovement | None = None
@@ -2567,8 +2569,8 @@ class Game:
         if entry.type == "dungeon":
             self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]
             self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
-        else:
-            self._start_simple_event(entry.target_id)
+        elif self._start_simple_event(entry.target_id) and entry.teleport_enabled:
+            self.save_data.remember_site(entry.id)
 
     def _apply_debug_dungeon(self) -> None:
         if self.launch_mode is not LaunchMode.PLAYTHROUGH:
@@ -2648,6 +2650,30 @@ class Game:
             )
             for site in self.travel_system.teleport_destinations(self.save_data)
         )
+
+    def _visited_playthrough_teleport_entries(
+        self, *, origin_event_id: str | None = None,
+    ) -> tuple[PlaythroughEntry, ...]:
+        if self.playthrough_catalog is None:
+            return ()
+        return tuple(
+            entry for entry in self.playthrough_catalog.entries
+            if entry.teleport_enabled and entry.id in self.save_data.visited_site_ids
+            and entry.target_id != origin_event_id
+        )
+
+    def _playthrough_teleport_targets(
+        self, *, origin_event_id: str | None = None,
+    ) -> tuple[TeleportTarget, ...]:
+        return tuple(
+            TeleportTarget(entry.id, self.playthrough_catalog.events[entry.target_id].name)
+            for entry in self._visited_playthrough_teleport_entries(origin_event_id=origin_event_id)
+        )
+
+    def _camp_teleport_targets(self) -> tuple[TeleportTarget, ...]:
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            return self._playthrough_teleport_targets()
+        return self._teleport_targets()
 
     def _debug_teleport_targets(self) -> tuple[TeleportTarget, ...]:
         """Retain the development-menu entry point for focused harnesses."""
@@ -2733,27 +2759,45 @@ class Game:
 
         return self._start_teleport(site_id, source="item")
 
+    def _start_magic_circle_teleport(self, site_id: str) -> bool:
+        return self._start_teleport(site_id, source="magic_circle")
+
     def _start_teleport(self, site_id: str, *, source: str) -> bool:
         """Resolve one visited destination and begin the common teleport fade."""
 
-        if (getattr(self, "debug_dungeon_scene", None) is not None
-                or self.launch_mode is LaunchMode.PLAYTHROUGH):
-            return False
-        if source not in ("debug", "spell", "item"):
+        if source not in ("debug", "spell", "item", "magic_circle"):
             raise ValueError(f"unsupported teleport source: {source}")
 
-        try:
-            destination = self.travel_system.teleport_destination(
-                self.save_data,
-                site_id,
+        if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            if source == "debug":
+                return False
+            origin_event_id = None
+            if source == "magic_circle":
+                if self.event_runner is None or not isinstance(self.event_effect, FacilityChoiceEffect):
+                    return False
+                origin_event_id = self.event_runner.event_id
+            entries = self._visited_playthrough_teleport_entries(origin_event_id=origin_event_id)
+            entry = next(
+                (entry for entry in entries if entry.id == site_id),
+                None,
             )
-        except (MapResourceError, ValueError):
-            return False
-        if not self._stage_map_destination(destination):
-            return False
-        self.pending_site = None
+            if entry is None:
+                return False
+            self.pending_playthrough_teleport_event_id = entry.target_id
+            change = GameScreenChange.PLAYTHROUGH_TELEPORT
+        else:
+            if source == "magic_circle" or getattr(self, "debug_dungeon_scene", None) is not None:
+                return False
+            try:
+                destination = self.travel_system.teleport_destination(self.save_data, site_id)
+            except (MapResourceError, ValueError):
+                return False
+            if not self._stage_map_destination(destination):
+                return False
+            self.pending_site = None
+            change = GameScreenChange.TELEPORT
         self.pending_teleport_source = source
-        self._begin_screen_change(GameScreenChange.TELEPORT)
+        self._begin_screen_change(change)
         play_se(TELEPORT_SE_ID)
         return True
 
@@ -2772,7 +2816,7 @@ class Game:
             self.settings_cursor = None
 
     def _apply_pending_teleport(self) -> None:
-        """Apply shared debug/spell/item teleport state and return to the field."""
+        """Close the source and move to the prepared teleport destination."""
 
         source = getattr(self, "pending_teleport_source", None)
         if source == "debug":
@@ -2784,9 +2828,17 @@ class Game:
             self._refresh_party_window_texts()
         elif source == "item":
             self.item_screen = None
+        elif source == "magic_circle":
+            self._finish_event()
         else:
             raise RuntimeError("teleport has no pending source")
-        self._apply_pending_map_destination()
+        if getattr(self, "pending_playthrough_teleport_event_id", None) is None:
+            self._apply_pending_map_destination()
+        elif self.debug_dungeon_scene is not None:
+            self._apply_world_map_recovery()
+            self._finish_debug_dungeon()
+        elif source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
+            self.bgm.play(PLAYTHROUGH_BGM_ID)
         self.showing_field = True
         self.pending_teleport_source = None
 
@@ -2821,8 +2873,8 @@ class Game:
             inventory_system=inventory_system,
             show_all_index_items=ITEM_INDEX_SHOW_ALL in self.save_data.event_flags,
             on_field_fade=self._activate_field_fade,
-            teleport_targets=self._teleport_targets() if getattr(self, "debug_dungeon_scene", None) is None else (),
-            on_field_teleport=self._start_item_teleport if getattr(self, "debug_dungeon_scene", None) is None else None,
+            teleport_targets=self._camp_teleport_targets(),
+            on_field_teleport=self._start_item_teleport,
             on_invalid_action=self.alert.start,
         )
 
@@ -2954,7 +3006,10 @@ class Game:
         map_change = change in (GameScreenChange.CHANGE_MAP, GameScreenChange.TELEPORT) or (
             change is GameScreenChange.FORCE_FIELD_MOVE and self.launch_mode is not LaunchMode.PLAYTHROUGH
         )
-        frame_count = SITE_MAP_FADE_FRAME_COUNT if map_change else DEFAULT_FADE_FRAME_COUNT
+        playthrough_teleport = change is GameScreenChange.PLAYTHROUGH_TELEPORT
+        frame_count = (
+            SITE_MAP_FADE_FRAME_COUNT if map_change or playthrough_teleport else DEFAULT_FADE_FRAME_COUNT
+        )
         fade = getattr(self, "fade", None)
         if fade is None or fade.frame_count != frame_count:
             fade = FadeThroughBlack(frame_count)
@@ -2962,6 +3017,10 @@ class Game:
         self.pending_screen_change = change
         self.fade_bgm = change is GameScreenChange.START_GAME or (
             map_change and self.bgm.current_id != self.pending_target_map.bgm_id
+        ) or (
+            playthrough_teleport
+            and (self.debug_dungeon_scene is not None or self.pending_teleport_source == "magic_circle")
+            and self.bgm.current_id != PLAYTHROUGH_BGM_ID
         )
         if change in (
             GameScreenChange.SHOW_FIELD,
@@ -3062,7 +3121,7 @@ class Game:
                     self._finish_debug_dungeon()
                 else:
                     self._refresh_playthrough_menu()
-        elif change is GameScreenChange.TELEPORT:
+        elif change in (GameScreenChange.TELEPORT, GameScreenChange.PLAYTHROUGH_TELEPORT):
             self._apply_pending_teleport()
         elif change is GameScreenChange.START_GAME:
             self._apply_start_game()
@@ -3141,6 +3200,11 @@ class Game:
                     ValueError,
                 ) as error:
                     self._abort_event(error)
+            event_id = getattr(self, "pending_playthrough_teleport_event_id", None)
+            if event_id is not None:
+                # The destination event can start its own fade, for example to open a shop.
+                self.pending_playthrough_teleport_event_id = None
+                self._start_simple_event(event_id)
         return True
 
     def _start_spell(self) -> None:
@@ -3162,8 +3226,8 @@ class Game:
             palette_shifter=self.palette_shifter,
             member_index=member_index,
             on_field_fade=self._activate_field_fade,
-            teleport_targets=self._teleport_targets() if getattr(self, "debug_dungeon_scene", None) is None else (),
-            on_field_teleport=self._start_field_teleport if getattr(self, "debug_dungeon_scene", None) is None else None,
+            teleport_targets=self._camp_teleport_targets(),
+            on_field_teleport=self._start_field_teleport,
             on_invalid_action=self.alert.start,
             on_spell_level_up=self._play_field_level_up_jingle,
             proficiency_level_limit=self.launch_mode.proficiency_level_limit,
@@ -4027,6 +4091,8 @@ class Game:
                 choice = FacilityChoice(
                     DEBUG_TEXT.facility_blacksmith, bool(self._event_blacksmith().available_ores()),
                 )
+            elif command == "open_magic_circle":
+                choice = FacilityChoice(DEBUG_TEXT.facility_magic_circle)
             else:
                 shop = self._event_shop(runner, str(facility["shop_key"]), effect.command_path)
                 choice = FacilityChoice(shop.name_ja or shop.key, self._can_open_shop(shop))
@@ -4146,6 +4212,15 @@ class Game:
                 elif isinstance(effect, FacilityChoiceEffect) and isinstance(overlay, FacilityChoiceOverlay):
                     selection = overlay.update(input_state)
                     if selection is None:
+                        return
+                    if selection != overlay.EXIT and effect.facilities[selection]["command"] == "open_magic_circle":
+                        overlay.teleport_menu = TeleportMenuOverlay(
+                            targets=self._playthrough_teleport_targets(origin_event_id=runner.event_id),
+                            settings=self.settings,
+                            fonts=self.fonts,
+                            alert=self.alert,
+                            on_teleport=self._start_magic_circle_teleport,
+                        )
                         return
                     runner.complete_facility_choice(
                         effect, selection=None if selection == overlay.EXIT else selection,

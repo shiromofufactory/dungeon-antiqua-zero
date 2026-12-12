@@ -253,7 +253,8 @@ class ItemMenuOverlay:
             return frozenset(range(len(self.party))).difference(usable)
         if self.phase is not ItemSelectionPhase.ITEM:
             return frozenset()
-        item = self.selected_item
+        # The displayed row can still show the ring during the teleport fade.
+        item = self.items.get(self.item_cursor.selected_key)
         if item is None or self._is_hidden_index_item(item) or not item.is_equipment:
             return frozenset()
         return frozenset(
@@ -1050,9 +1051,6 @@ class ItemMenuOverlay:
         return False
 
     def draw(self) -> None:
-        if self.teleport_menu is not None:
-            self.teleport_menu.draw()
-            return
         for window in self.windows:
             window.draw()
         self.party_panel.draw_faces(self.dimmed_member_indexes)
@@ -1067,6 +1065,8 @@ class ItemMenuOverlay:
             self.drop_confirmation_choice_window.draw()
         if self.drop_confirmation_cursor is not None:
             self.drop_confirmation_cursor.draw()
+        if self.teleport_menu is not None:
+            self.teleport_menu.draw()
         if self.ability_notice_window is not None:
             self.ability_notice_window.draw()
 

@@ -3,31 +3,33 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from input import Direction, InputAction, InputDevice, InputState
-from resources import FontResources, FontRole
+from input import Direction, InputState
+from resources import FontResources
 from state import Language, Settings
 from ui import (
     DISABLED_COLOR,
+    TEXT_GRID_X,
     CursorTarget,
     LocalizedWindowTextFactory,
     Window,
     WindowCursor,
     WindowFactory,
-    input_icon_tag,
+    tagged_text_width,
 )
 
-TELEPORT_WINDOW_GRID = (2, 2, 60, 56)
-TELEPORT_FIRST_Y = 9
+SCREEN_COLUMNS = 64
+SCREEN_ROWS = 60
+TELEPORT_MIN_WIDTH = 24
+TELEPORT_RIGHT_PADDING = 3
+TELEPORT_FIRST_Y = 7
 TELEPORT_ROW_HEIGHT = 3
 TELEPORT_VISIBLE_COUNT = 13
 TELEPORT_TEXT_X = 6
 TELEPORT_CURSOR_X = 4
 TELEPORT_TITLE_X = 4
-TELEPORT_TITLE_Y = 3
-TELEPORT_GUIDE_X = 4
-TELEPORT_GUIDE_Y = 49
+TELEPORT_TITLE_Y = 2
 
 
 @dataclass(frozen=True)
@@ -46,15 +48,14 @@ class TeleportTarget:
 
 @dataclass(frozen=True)
 class TeleportMenuLabels:
-    """Temporary labels retained from the former debug-only selector."""
+    """Text shared by the destination selectors."""
 
-    title: str = "テレポートさき"
+    title: str = "どこへいく？"
     empty: str = "いどうさきが　ありません"
-    close_guide: str = "%CANCEL%：もどる"
 
 
 class TeleportMenuOverlay:
-    """Select one visited destination through the shared provisional UI."""
+    """Select one visited destination through the shared travel UI."""
 
     def __init__(
         self,
@@ -84,70 +85,62 @@ class TeleportMenuOverlay:
             raise TypeError("labels must be TeleportMenuLabels")
 
         self.targets = registered_targets
-        self.settings = settings
-        self.fonts = fonts
         self.alert = alert
         self.on_teleport = on_teleport
-        self.labels = labels
-        self.debug_texts = LocalizedWindowTextFactory.from_language(
-            fonts,
-            Language.JAPANESE,
+        self.target_texts = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
+        chinese_texts = (
+            LocalizedWindowTextFactory.from_language(fonts, Language.SIMPLIFIED_CHINESE)
+            if settings.language is Language.SIMPLIFIED_CHINESE else None
         )
-        self.target_texts = LocalizedWindowTextFactory.from_language(
-            fonts,
-            settings.language,
-            role=FontRole.LARGE,
+        target_labels = []
+        for target in self.targets:
+            texts = self.target_texts
+            # The 8x12 font lacks some glyphs used by localized world site names.
+            if chinese_texts is not None and any(
+                not texts.font.text_width(character) for character in target.name
+            ):
+                texts = chinese_texts
+            target_labels.append(texts.create(target.name, TELEPORT_TEXT_X, 0))
+        self._target_labels = tuple(target_labels)
+        self._title = self.target_texts.create(labels.title, TELEPORT_TITLE_X, TELEPORT_TITLE_Y)
+        self._empty_label = self.target_texts.create(
+            labels.empty, TELEPORT_TEXT_X, TELEPORT_FIRST_Y, color=DISABLED_COLOR,
         )
-        self.windows = WindowFactory(fonts.font_for(Language.JAPANESE))
+        right_edge = max(
+            label.x * TEXT_GRID_X
+            + tagged_text_width(label.text, label.font, font_spans=label.font_spans)
+            for label in (self._title, *(self._target_labels or (self._empty_label,)))
+        )
+        text_width = (right_edge + TEXT_GRID_X - 1) // TEXT_GRID_X
+        self._width = min(SCREEN_COLUMNS, max(TELEPORT_MIN_WIDTH, text_width + TELEPORT_RIGHT_PADDING))
+        self.windows = WindowFactory(self.target_texts.font)
         self.index = 0
         self.scroll_offset = 0
         self.window: Window
         self.cursor: WindowCursor | None = None
         self._build_window()
 
-    def _guide_text(self):
-        return self.debug_texts.create(
-            self.labels.close_guide.replace(
-                "%CANCEL%",
-                input_icon_tag(InputAction.CANCEL, InputDevice.KEYBOARD),
-            ),
-            TELEPORT_GUIDE_X,
-            TELEPORT_GUIDE_Y,
-        )
-
     def _build_window(self) -> None:
-        placements = [
-            self.debug_texts.create(
-                self.labels.title,
-                TELEPORT_TITLE_X,
-                TELEPORT_TITLE_Y,
-            )
-        ]
+        placements = [self._title]
         visible_targets = self.targets[
             self.scroll_offset : self.scroll_offset + TELEPORT_VISIBLE_COUNT
         ]
         cursor_targets: list[CursorTarget] = []
         if not visible_targets:
-            placements.append(
-                self.debug_texts.create(
-                    self.labels.empty,
-                    TELEPORT_TEXT_X,
-                    TELEPORT_FIRST_Y,
-                    color=DISABLED_COLOR,
-                )
-            )
+            placements.append(self._empty_label)
         else:
             for row, target in enumerate(visible_targets):
                 y = TELEPORT_FIRST_Y + row * TELEPORT_ROW_HEIGHT
-                placements.append(
-                    self.target_texts.create(target.name, TELEPORT_TEXT_X, y)
-                )
+                placements.append(replace(self._target_labels[self.scroll_offset + row], y=y))
                 cursor_targets.append(
                     CursorTarget(TELEPORT_CURSOR_X, y, key=target.site_id)
                 )
-        placements.append(self._guide_text())
+        height = TELEPORT_FIRST_Y + max(1, len(visible_targets)) * TELEPORT_ROW_HEIGHT + 2
         self.window = self.windows.create(
-            *TELEPORT_WINDOW_GRID,
+            (SCREEN_COLUMNS - self._width) // 2,
+            (SCREEN_ROWS - height) // 2,
+            self._width,
+            height,
             tuple(placements),
             vertical_navigation=len(self.targets) > TELEPORT_VISIBLE_COUNT,
             opened=True,
@@ -200,7 +193,6 @@ class TeleportMenuOverlay:
 
 __all__ = [
     "TELEPORT_VISIBLE_COUNT",
-    "TELEPORT_WINDOW_GRID",
     "TeleportMenuLabels",
     "TeleportMenuOverlay",
     "TeleportTarget",

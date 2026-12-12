@@ -56,7 +56,9 @@ const COMMAND_OPTIONS = isPlaythrough
   : FIELD_COMMAND_OPTIONS;
 const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
 const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"};
-const FACILITY_TYPES = {recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ"};
+const FACILITY_TYPES = {
+  recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ", open_magic_circle: "魔法陣",
+};
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
@@ -1084,12 +1086,18 @@ function renderMenuEditor() {
   }
   const targets = menuTargets(entry.type);
   const targetNames = new Map(targets.map(({id, name}) => [id, name]));
+  const teleport = entry.type === "simple_event"
+    ? `<label class="full teleport-option"><input type="checkbox" data-menu-field="teleport_enabled" ${entry.teleport_enabled === true ? "checked" : ""}>テレポートの行き先とする</label>`
+    : "";
   $("event-editor").innerHTML = `
     <div class="event-meta">
     ${field("項目ID", `<input data-menu-field="id" value="${esc(entry.id)}">`)}
     ${field("種類", `<select data-menu-field="type">${options(["simple_event", "dungeon"], entry.type, "種類を選択", (type) => type === "dungeon" ? "簡易ダンジョン" : "簡易イベント")}</select>`)}
     <button class="danger" data-action="delete-menu">項目を削除</button></div>
-    <div class="event-meta">${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}</div>
+    <div class="event-meta">
+      ${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}
+      ${teleport}
+    </div>
     ${renderTopLevelConditions(entry, "menu", "選択条件")}
   `;
 }
@@ -1591,8 +1599,16 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const entry = currentMenuEntry();
       const fieldName = target.dataset.menuField;
+      if (fieldName === "teleport_enabled") {
+        if (target.checked) entry.teleport_enabled = true;
+        else delete entry.teleport_enabled;
+        return;
+      }
       entry[fieldName] = target.value;
-      if (fieldName === "type") entry.target_id = menuTargets(entry.type)[0]?.id || "";
+      if (fieldName === "type") {
+        entry.target_id = menuTargets(entry.type)[0]?.id || "";
+        if (entry.type !== "simple_event") delete entry.teleport_enabled;
+      }
     });
   } else if (target.dataset.missionField) {
     commit(() => { currentMission()[target.dataset.missionField] = target.value; });

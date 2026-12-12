@@ -7,6 +7,7 @@ from resources import FontResources
 from state import Language
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, CursorTarget, LocalizedWindowTextFactory, WindowFactory
 from ui.debug_text import DEBUG_TEXT
+from ui.teleport_menu import TeleportMenuOverlay
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class FacilityChoiceOverlay:
         self.windows = WindowFactory(self.texts.font)
         self.page = 0
         self.page_count = max(1, (len(choices) + self.ROWS_PER_PAGE - 1) // self.ROWS_PER_PAGE)
+        self.teleport_menu: TeleportMenuOverlay | None = None
         self._build_window()
 
     def _build_window(self) -> None:
@@ -50,6 +52,10 @@ class FacilityChoiceOverlay:
         self.cursor = self.window.set_cursor(targets)
 
     def update(self, input_state: InputState) -> int | None:
+        if self.teleport_menu is not None:
+            if self.teleport_menu.update(input_state):
+                self.teleport_menu = None
+            return None
         if input_state.cancel.triggered:
             return self.EXIT
         if input_state.confirm.triggered:
@@ -64,3 +70,5 @@ class FacilityChoiceOverlay:
 
     def draw(self) -> None:
         self.window.draw()
+        if self.teleport_menu is not None:
+            self.teleport_menu.draw()

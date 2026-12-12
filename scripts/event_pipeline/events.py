@@ -418,7 +418,7 @@ def _validate_command_list(
             for index, facility in enumerate(facilities):
                 facility_path = f"{command_path}.facilities[{index}]"
                 if not isinstance(facility, dict) or facility.get("command") not in FACILITY_COMMAND_TYPES:
-                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップのいずれかを指定してください。")
+                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップ・魔法陣のいずれかを指定してください。")
                     continue
                 fields = {"command", "condition"}
                 if facility["command"] == "open_shop":

@@ -39,11 +39,7 @@ from resources.maps import MapRandomEncounter
 from ui.debug_encounter import DebugEncounterOverlay, DebugEncounterState
 from ui.debug_flags import DebugFlagsOverlay
 from ui.spell_learned import SpellLearnedPopup
-from ui.teleport_menu import (
-    TeleportMenuLabels,
-    TeleportMenuOverlay,
-    TeleportTarget,
-)
+from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
 
 DEBUG_WINDOW_GRID = (2, 2, 60, 56)
 DEBUG_ROW_HEIGHT = 3
@@ -1086,11 +1082,6 @@ class DebugMenuOverlay:
                 if self.on_teleport is not None
                 else lambda _site_id: False
             ),
-            labels=TeleportMenuLabels(
-                title=DEBUG_TEXT.teleport_destination,
-                empty=DEBUG_TEXT.no_teleport_destinations,
-                close_guide=DEBUG_TEXT.close_guide,
-            ),
         )
 
     def _close_teleport(self) -> None:
@@ -1519,6 +1510,7 @@ class DebugMenuOverlay:
             self.phase is DebugMenuPhase.TELEPORT
             and self.teleport_menu is not None
         ):
+            self.main_window.draw()
             self.teleport_menu.draw()
         elif self.phase is DebugMenuPhase.SHOP and self.shop_window is not None:
             self.shop_window.draw()

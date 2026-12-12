@@ -59,6 +59,7 @@
       "id": "menu_4",
       "type": "simple_event",
       "target_id": "dry_run.event_4",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -81,6 +82,7 @@
       "id": "menu_5",
       "type": "simple_event",
       "target_id": "dry_run.event_5",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -147,6 +149,7 @@
       "id": "menu_7",
       "type": "simple_event",
       "target_id": "dry_run.event_8",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -218,6 +221,7 @@
       "id": "menu_12",
       "type": "simple_event",
       "target_id": "dry_run.event_13",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -372,6 +376,7 @@
       "id": "menu_17",
       "type": "simple_event",
       "target_id": "dry_run.event_15",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -394,6 +399,7 @@
       "id": "menu_18",
       "type": "simple_event",
       "target_id": "dry_run.event_16",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -460,6 +466,7 @@
       "id": "menu_21",
       "type": "simple_event",
       "target_id": "dry_run.event_19",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -518,6 +525,7 @@
       "id": "menu_22",
       "type": "simple_event",
       "target_id": "dry_run.event_20",
+      "teleport_enabled": true,
       "condition": {
         "type": "all",
         "conditions": [
@@ -1139,6 +1147,9 @@
             {
               "command": "open_shop",
               "shop_key": "SILVALIA_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         }
@@ -1254,6 +1265,9 @@
                 "type": "flag_set",
                 "flag_id": "silvalia.event_2"
               }
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         },
@@ -1318,6 +1332,9 @@
             {
               "command": "open_shop",
               "shop_key": "HALWELL_MAGICSHOP"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         }
@@ -1881,6 +1898,9 @@
             {
               "command": "open_shop",
               "shop_key": "EISENTAL_BLACKSMITH"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         }
@@ -2000,6 +2020,9 @@
             {
               "command": "open_shop",
               "shop_key": "FROSTHEIM_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         },
@@ -2101,6 +2124,9 @@
             {
               "command": "open_shop",
               "shop_key": "STONEBOROUGH_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         },
@@ -2366,6 +2392,9 @@
             {
               "command": "open_shop",
               "shop_key": "VALENS_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         }
@@ -2426,6 +2455,9 @@
             {
               "command": "open_shop",
               "shop_key": "SERENOS_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
             }
           ]
         }

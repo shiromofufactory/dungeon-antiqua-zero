@@ -12,6 +12,7 @@ from app.resources import TRANSPARENT_INDEX
 from app.spell import SpellAction, SpellType
 from member import ProficiencyKind
 from rendering import DIMMED_PALETTE, MONOCHROME_PALETTE
+from state import Language
 from ui import DEFAULT_TEXT_COLOR
 from ui.teleport_menu import TeleportTarget
 from ui.spell_menu import (
@@ -578,7 +579,7 @@ class SpellMenuTest(unittest.TestCase):
         self,
     ) -> None:
         teleport = Mock(return_value=True)
-        target = TeleportTarget("sample_town", "サンプルの町")
+        target = TeleportTarget("sample_town", "アイゼンタール")
         mock = SpellMenuHarness(
             member_index=0,
             teleport_targets=(target,),
@@ -598,6 +599,19 @@ class SpellMenuTest(unittest.TestCase):
         self.assertIsNotNone(mock.teleport_menu)
         assert mock.teleport_menu is not None
         self.assertEqual(mock.teleport_menu.cursor.selected_key, "sample_town")
+        window = mock.teleport_menu.window
+        title, destination = window.texts
+        self.assertEqual(title.text, "どこへいく？")
+        self.assertEqual(destination.text, target.name)
+        self.assertIs(destination.font, mock.fonts.font_for(Language.JAPANESE))
+        self.assertEqual(destination.font.text_width(destination.text), 56)
+        self.assertEqual(window.pixel_width, 96)
+        self.assertEqual(window.pixel_x * 2 + window.pixel_width, 256)
+        self.assertEqual(window.pixel_y * 2 + window.pixel_height, 240)
+        self.assertTrue(window.is_open)
+        with patch("ui.window.Window.draw", autospec=True) as draw, patch("ui.spell_menu.pyxel.blt"):
+            mock.draw()
+        self.assertEqual(draw.call_args_list, [call(base) for base in (*mock.windows, window)])
         mock.update(InputState(confirm=InputButton(True, True)))
 
         teleport.assert_called_once_with("sample_town")

@@ -805,6 +805,7 @@ class DebugDungeonGameTest(unittest.TestCase):
     def game(self):
         game = Game.__new__(Game)
         game.launch_mode = LaunchMode.PLAYTHROUGH
+        game.playthrough_catalog = None
         game.debug_dungeon_scene = Mock()
         game.save_data = SaveData()
         game.palette_shifter = Mock(base_colors=(0,))
@@ -835,7 +836,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.character_states = game.party_system.character_states
         return game
 
-    def test_active_simulation_allows_manual_save_but_not_autosave_or_teleport(self):
+    def test_active_simulation_allows_manual_save_but_not_autosave_or_unvisited_teleport(self):
         game = self.game()
         game.save_repository = Mock()
         self.assertTrue(game._manual_save_enabled())
@@ -1062,7 +1063,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game._start_battle_event.assert_called_once_with("trial.before_guard")
         battle.open_pending_party_command.assert_not_called()
 
-    def test_menu_spell_and_item_overlays_disable_teleport_and_keep_fade(self):
+    def test_menu_spell_and_item_overlays_keep_fade_with_no_visited_teleports(self):
         game = self.game()
         for name in ("command_cursor", "items", "spells", "settings", "texts", "fonts",
                      "faces", "palette_shifter", "inventory_system", "alert"):
@@ -1070,12 +1071,15 @@ class DebugDungeonGameTest(unittest.TestCase):
         game.selected_member_index = 0
         game.menu_member_selected = True
         game._teleport_targets = Mock(side_effect=AssertionError("simulation must not offer real destinations"))
-        for method, overlay in ((game._start_spell, "SpellMenuOverlay"), (game._start_item, "ItemMenuOverlay")):
+        for method, overlay, teleport in (
+            (game._start_spell, "SpellMenuOverlay", game._start_field_teleport),
+            (game._start_item, "ItemMenuOverlay", game._start_item_teleport),
+        ):
             with patch(f"game.{overlay}") as factory:
                 method()
                 options = factory.call_args.kwargs
                 self.assertEqual(options["teleport_targets"], ())
-                self.assertIsNone(options["on_field_teleport"])
+                self.assertEqual(options["on_field_teleport"], teleport)
                 self.assertEqual(options["on_field_fade"], game._activate_field_fade)
 
     def test_scene_menu_return_refreshes_party_without_advancing(self):

@@ -34,7 +34,7 @@ MOVEMENT_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
 FIELD_MOVEMENT_COMMANDS = ("move_party", "move_actor", "face_party", "face_actor")
 SIMPLE_EVENT_EXCLUDED_COMMANDS = (*FIELD_MOVEMENT_COMMANDS, "flash_screen", "change_brightness", "shake_screen", "wait")
-FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop")
+FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop", "open_magic_circle")
 
 
 class EventResourceError(RuntimeError):

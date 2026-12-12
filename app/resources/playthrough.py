@@ -24,6 +24,7 @@ class PlaythroughEntry:
     type: str
     target_id: str
     condition: Mapping[str, object] | None = None
+    teleport_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
         if (
             not isinstance(entry, dict)
             or not required <= set(entry)
-            or set(entry) - required - {"condition"}
+            or set(entry) - required - {"condition", "teleport_enabled"}
         ):
             raise ValueError(f"{path}: id・type・target_idを指定してください。")
         entry_id, kind, target = (entry[key] for key in ("id", "type", "target_id"))
@@ -144,7 +145,12 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
         condition = entry.get("condition")
         if "condition" in entry and not _condition_is_valid(condition):
             raise ValueError(f"{path}.condition: 選択条件を確認してください。")
-        entries.append(PlaythroughEntry(entry_id, kind, target, _freeze(condition)))
+        teleport_enabled = entry.get("teleport_enabled", False)
+        if "teleport_enabled" in entry and (
+            kind != "simple_event" or type(teleport_enabled) is not bool
+        ):
+            raise ValueError(f"{path}.teleport_enabled: 簡易イベントに真偽値を指定してください。")
+        entries.append(PlaythroughEntry(entry_id, kind, target, _freeze(condition), teleport_enabled))
         entry_ids.add(entry_id)
     return PlaythroughCatalog(tuple(entries), MappingProxyType(events))
 
