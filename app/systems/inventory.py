@@ -73,6 +73,7 @@ class InventorySystem:
         self._items = dict(items)
         self._quantities = normalized
         self._recorded_keys = normalized_recorded_keys
+        self._shop_seen_keys: set[str] = set()
 
     @classmethod
     def with_one_each(cls, items: Mapping[str, Item]) -> InventorySystem:
@@ -113,9 +114,28 @@ class InventorySystem:
         return len(self._recorded_keys)
 
     def is_recorded(self, item: Item | str) -> bool:
-        """Return whether the item type has been discovered."""
+        """Return whether the item type has been acquired."""
 
         return self._item_key(item) in self._recorded_keys
+
+    @property
+    def known_items(self) -> tuple[Item, ...]:
+        """Return acquired and shop-seen items in master-data order."""
+
+        known_keys = self._recorded_keys | self._shop_seen_keys
+        return tuple(item for key, item in self._items.items() if key in known_keys)
+
+    @property
+    def shop_seen_keys(self) -> frozenset[str]:
+        return frozenset(self._shop_seen_keys)
+
+    def is_shop_seen(self, item: Item | str) -> bool:
+        return self._item_key(item) in self._shop_seen_keys
+
+    def record_shop_items(self, items: Iterable[Item | str]) -> None:
+        """Remember items displayed in a shop's purchase list."""
+
+        self._shop_seen_keys.update({self._item_key(item) for item in items})
 
     @property
     def catalog_count(self) -> int:

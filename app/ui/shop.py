@@ -432,6 +432,8 @@ class ShopOverlay:
             if self.sell_price_window is None
             else (*windows, self.sell_price_window)
         )
+        if self.mode is ShopMode.BUY:
+            self.inventory_system.record_shop_items(visible)
 
     def _buy_summary_texts(self, item: Item) -> tuple[WindowText, ...]:
         price_text = self.texts.formatted_text(

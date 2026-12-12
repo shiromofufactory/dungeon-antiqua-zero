@@ -358,6 +358,14 @@ def restore_save_document(
     ):
         raise SaveSystemError("inventory quantities must be positive integers")
     inventory = InventorySystem(items, quantities, recorded_keys)
+    shop_seen_keys = _string_list(
+        inventory_document.get("shop_seen_item_keys", []),
+        "inventory.shop_seen_item_keys",
+    )
+    try:
+        inventory.record_shop_items(shop_seen_keys)
+    except ValueError as error:
+        raise SaveSystemError(f"inventory.shop_seen_item_keys: {error}") from error
     required_recorded_keys = set(inventory.quantities)
     required_recorded_keys.update(
         item.key
@@ -1009,6 +1017,7 @@ def create_save_document(
                 if quantity > 0
             },
             "recorded_item_keys": sorted(recorded_item_keys),
+            "shop_seen_item_keys": sorted(inventory.shop_seen_keys),
         },
         "event_flags": sorted(save_data.event_flags),
         "forged_item_keys": sorted(save_data.forged_item_keys),

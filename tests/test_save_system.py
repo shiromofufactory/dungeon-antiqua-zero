@@ -38,6 +38,40 @@ from systems import (
 
 
 class SaveSystemTest(unittest.TestCase):
+    def test_shop_seen_items_round_trip_separately_from_acquisition(self) -> None:
+        catalog = {
+            "character_records": load_mock_character_records(),
+            "items": self.items,
+            "skills": self.skills,
+        }
+        document = self.save_document()
+        del document["inventory"]["shop_seen_item_keys"]
+        restored = restore_save_document(document, **catalog)
+        self.assertFalse(restored.inventory.shop_seen_keys)
+        unseen = next(key for key in self.items if not restored.inventory.is_recorded(key))
+        acquired = restored.inventory.recorded_items[0].key
+        restored.inventory.record_shop_items((unseen, acquired))
+
+        updated = create_save_document(
+            save_data=restored.save_data, active_party=restored.active_party,
+            character_states=restored.character_states, inventory=restored.inventory,
+            map_id=restored.map_id, position=restored.position, facing=restored.facing,
+        )
+
+        self.assertEqual(updated["inventory"]["shop_seen_item_keys"], sorted((unseen, acquired)))
+        self.assertEqual(updated["inventory"]["recorded_item_keys"], document["inventory"]["recorded_item_keys"])
+        loaded = restore_save_document(updated, **catalog).inventory
+        self.assertEqual(loaded.shop_seen_keys, {unseen, acquired})
+        self.assertFalse(loaded.is_recorded(unseen))
+        self.assertTrue(loaded.is_recorded(acquired))
+
+        for invalid in (None, [unseen, unseen], ["unknown-item"]):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(
+                SaveSystemError, r"inventory\.shop_seen_item_keys",
+            ):
+                updated["inventory"]["shop_seen_item_keys"] = invalid
+                restore_save_document(updated, **catalog)
+
     def test_ability_points_round_trip_for_active_and_departed_members(self):
         catalog = {
             "character_records": load_mock_character_records(),

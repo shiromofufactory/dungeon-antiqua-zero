@@ -70,7 +70,7 @@ from input import Direction, InputButton, InputState
 from item import ItemEquipType
 from member import EquipmentSlot, Proficiency, ProficiencyAptitude, ProficiencyKind
 from resources import FontResources
-from shop import Shop
+from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, SaveData, Settings
 from systems import MAX_GOLD, InventorySystem, ShopSystem
 from text_catalog import TextCatalog
@@ -253,6 +253,36 @@ class ShopMenuTest(unittest.TestCase):
                     self._build_screen(
                         self.shops[0], texts=TextCatalog.from_records(catalog_records)
                     )
+
+    def test_records_only_items_shown_in_purchase_list(self) -> None:
+        stock = tuple(self.items.values())[:SHOP_BUY_LIST_VISIBLE_COUNT + 2]
+        shop = replace(self.shops[0], key=BLACKSMITH_SHOP_KEY, items=stock)
+        self.save_data.forged_item_keys.update(item.key for item in stock[:-1])
+        self.inventory = InventorySystem(self.items, {"POTION": 1})
+        self.system = ShopSystem(
+            shops=(shop,), inventory=self.inventory, party=self.party, save_data=self.save_data,
+        )
+        screen = self._build_screen(shop)
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        self.assertFalse(self.inventory.shop_seen_keys)
+        screen.update(InputState(navigation=Direction.RIGHT))
+        screen.update(confirm)
+        self.assertIs(screen.mode, ShopMode.SELL)
+        self.assertFalse(self.inventory.shop_seen_keys)
+        screen.update(cancel)
+        screen.update(InputState(navigation=Direction.LEFT))
+        screen.update(confirm)
+        self.assertEqual(
+            self.inventory.shop_seen_keys,
+            {item.key for item in stock[:SHOP_BUY_LIST_VISIBLE_COUNT]},
+        )
+
+        screen.update(InputState(navigation=Direction.UP))
+        self.assertEqual(screen.selected_item, stock[-2])
+        self.assertEqual(self.inventory.shop_seen_keys, {item.key for item in stock[:-1]})
+        self.assertEqual(self.inventory.recorded_count, 1)
 
     def test_buy_uses_item_then_quantity_then_confirmation_flow(self) -> None:
         before_gold = self.save_data.gold

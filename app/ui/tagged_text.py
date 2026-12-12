@@ -19,11 +19,12 @@ ICON_Y_OFFSET = 3
 
 @dataclass(frozen=True)
 class TextIcon:
-    """An 8x8 icon that can be embedded in text with a percent-delimited tag."""
+    """An 8px-tall icon embedded in text with a percent-delimited tag."""
 
     tag: str
     u: int
     v: int
+    width: int = ICON_SIZE
 
 
 @dataclass(frozen=True)
@@ -101,12 +102,13 @@ _ICON_COORDINATES = {
     "KEY_X": (168, 24),
     "KEY_S": (176, 24),
     "KEY_TAB": (184, 24),
+    "SHOP": (224, 0, 16),
 }
 
 TEXT_ICONS = MappingProxyType(
     {
-        f"%{name}%": TextIcon(f"%{name}%", u, v)
-        for name, (u, v) in _ICON_COORDINATES.items()
+        f"%{name}%": TextIcon(f"%{name}%", *coordinates)
+        for name, coordinates in _ICON_COORDINATES.items()
     }
 )
 TEXT_COLORS = MappingProxyType(
@@ -183,11 +185,11 @@ def draw_tagged_text(
                 ICON_BANK,
                 part.u,
                 part.v,
-                ICON_SIZE,
+                part.width,
                 ICON_SIZE,
                 ICON_COLKEY,
             )
-            cursor_x += ICON_SIZE
+            cursor_x += part.width
             continue
         if isinstance(part, TextColor):
             current_color = part.color
@@ -230,7 +232,7 @@ def tagged_text_width(
     width = 0
     for part, start, end in _split_tagged_text_with_offsets(text):
         if isinstance(part, TextIcon):
-            width += ICON_SIZE
+            width += part.width
             continue
         if isinstance(part, TextColor):
             continue

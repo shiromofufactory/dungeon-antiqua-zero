@@ -74,6 +74,7 @@ class TaggedTextTest(unittest.TestCase):
             "%KEY_X%": (168, 24),
             "%KEY_S%": (176, 24),
             "%KEY_TAB%": (184, 24),
+            "%SHOP%": (224, 0),
         }
 
         self.assertEqual(
@@ -277,6 +278,15 @@ class TaggedTextTest(unittest.TestCase):
             TEXT_ICONS["%FAVORED%"],
             TextIcon("%FAVORED%", 152, 24),
         )
+
+    def test_shop_tag_draws_and_advances_by_sixteen_pixels(self) -> None:
+        with patch("app.ui.tagged_text.pyxel.blt") as blt, patch(
+            "app.ui.tagged_text.pyxel.text"
+        ) as text:
+            draw_tagged_text(10, 20, "%SHOP%A", 5, StubFont(), shadow_color=None)
+        blt.assert_called_once_with(10, 23, 0, 224, 0, 16, 8, 1)
+        self.assertEqual(text.call_args.args[:3], (26, 20, "A"))
+        self.assertEqual(tagged_text_width("%SHOP%A", StubFont()), 22)
 
     def test_color_values_are_frozen_descriptions(self) -> None:
         self.assertEqual(

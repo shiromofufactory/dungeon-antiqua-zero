@@ -22,7 +22,7 @@ from ui.party_status import (
     PARTY_TEXT_X,
     PARTY_WINDOW_GRID,
 )
-from ui.tagged_text import ICON_BANK, ICON_COLKEY, ICON_SIZE, TEXT_ICONS
+from ui.tagged_text import ICON_BANK, ICON_COLKEY, ICON_SIZE, TEXT_ICONS, tagged_text_width
 from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
 from ui.item_menu import (
     CATEGORY_CURSOR_X,
@@ -38,6 +38,7 @@ from ui.item_menu import (
     ITEM_CURSOR_X,
     ITEM_FIRST_Y,
     ITEM_INFO_WINDOW_GRID,
+    ITEM_INFO_SHOP_X,
     ITEM_INFO_X,
     ITEM_INFO_Y,
     ITEM_INFO_ROW_HEIGHT,
@@ -817,6 +818,67 @@ class ItemMenuTest(unittest.TestCase):
         )
         mock.update(InputState(navigation=Direction.LEFT))
         self.assertEqual(mock.category_items, (items[first_key],))
+
+    def test_shop_seen_items_show_details_and_keep_the_icon_after_acquisition(self) -> None:
+        items = load_test_items()
+        inventory = InventorySystem(items)
+        inventory.record_shop_items(("POTION",))
+        confirm = InputState(confirm=InputButton(triggered=True))
+        for show_all in (False, True):
+            with self.subTest(show_all=show_all):
+                menu = ItemMenuHarness(
+                    items=items, inventory_system=inventory, show_all_index_items=show_all,
+                )
+                self.assertEqual(menu.category_items, ())
+                menu.update(InputState(navigation=Direction.LEFT))
+                self.assertEqual(
+                    menu.category_items,
+                    tuple(items.values()) if show_all else (items["POTION"],),
+                )
+                total = pad(len(items), 3) if show_all else "　？？"
+                self.assertEqual(menu.item_info_window.texts[1].text, f"　　０／{total}")
+                potion = menu.item_list_window.texts[0]
+                self.assertEqual((potion.text, potion.color), ("きずぐすり", DISABLED_COLOR))
+                menu.update(confirm)
+                detail = menu.item_info_window.texts
+                self.assertEqual(detail[0].text, "きずぐすり")
+                self.assertEqual(
+                    (detail[-1].text, detail[-1].x, detail[-1].y),
+                    ("%SHOP%", ITEM_INFO_SHOP_X, detail[0].y),
+                )
+                self.assertEqual(inventory.recorded_count, 0)
+                self.assertEqual(inventory.quantity("POTION"), 0)
+        self.assertTrue(inventory.add("POTION"))
+        menu = ItemMenuHarness(items=items, inventory_system=inventory, fonts=menu.fonts)
+        menu.update(confirm)
+        self.assertNotIn("%SHOP%", [text.text for text in menu.item_info_window.texts])
+        menu.update(InputState(cancel=InputButton(triggered=True)))
+        menu.update(InputState(navigation=Direction.LEFT))
+        self.assertEqual(menu.item_list_window.texts[0].color, DEFAULT_TEXT_COLOR)
+        menu.update(confirm)
+        self.assertEqual(menu.item_info_window.texts, detail)
+        self.assertEqual(inventory.recorded_count, 1)
+
+    def test_shop_icon_fits_a_long_english_fallback_name_in_chinese(self) -> None:
+        items = load_test_items()
+        items["POTION"] = replace(
+            items["POTION"], names={"name_ja": "きずぐすり", "name_en": "Potion of Light"},
+        )
+        inventory = InventorySystem(items)
+        inventory.record_shop_items(("POTION",))
+        menu = ItemMenuHarness(
+            items=items, inventory_system=inventory,
+            settings=Settings(language=Language.SIMPLIFIED_CHINESE),
+        )
+        menu.update(InputState(navigation=Direction.LEFT))
+        menu.update(InputState(confirm=InputButton(triggered=True)))
+        title, *_, shop = menu.item_info_window.texts
+        self.assertEqual(title.text, "Ｐｏｔｉｏｎ　ｏｆ　Ｌｉｇｈｔ")
+        self.assertEqual(shop.text, "%SHOP%")
+        title_width = tagged_text_width(title.text, title.font, font_spans=title.font_spans)
+        x_title, _ = menu.item_info_window.text_position(title)
+        x_shop, _ = menu.item_info_window.text_position(shop)
+        self.assertLessEqual(x_title + title_width, x_shop)
 
     def test_full_index_shows_unknown_items_without_revealing_details_or_recording_them(self) -> None:
         items = load_test_items()

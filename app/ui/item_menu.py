@@ -28,6 +28,7 @@ from ui import (
     DEFAULT_TEXT_COLOR,
     DISABLED_COLOR,
     LocalizedWindowTextFactory,
+    TEXT_GRID_X,
     WindowCursor,
     WindowFactory,
     WindowText,
@@ -60,6 +61,7 @@ ITEM_ROW_HEIGHT = 3
 ITEM_CURSOR_X = ITEM_TEXT_X - 2
 ITEM_INFO_X = 2
 ITEM_INFO_Y = 2
+ITEM_INFO_SHOP_X = ITEM_INFO_WINDOW_GRID[2] - 6
 ITEM_INFO_ROW_HEIGHT = 3
 ITEM_INFO_MAX_ROWS = 12
 ITEM_SUMMARY_VALUE_X = 13
@@ -224,13 +226,14 @@ class ItemMenuOverlay:
         if self.category is ItemCategory.INDEX:
             if self.show_all_index_items:
                 return self.inventory_system.catalog_items
-            return self.inventory_system.recorded_items
+            return self.inventory_system.known_items
         return self.inventory
 
     def _is_hidden_index_item(self, item: Item) -> bool:
         return (
             self.category is ItemCategory.INDEX
             and not self.inventory_system.is_recorded(item)
+            and not self.inventory_system.is_shop_seen(item)
         )
 
     @property
@@ -336,13 +339,14 @@ class ItemMenuOverlay:
         show_count = self.category in (ItemCategory.USE, ItemCategory.DROP)
         for row, item in enumerate(visible_items):
             y = ITEM_FIRST_Y + row * ITEM_ROW_HEIGHT
-            hidden = self._is_hidden_index_item(item)
+            unacquired = not show_count and not self.inventory_system.is_recorded(item)
+            hidden = unacquired and not self.inventory_system.is_shop_seen(item)
             list_texts.append(
                 self.localized_texts.create(
                     "？" if hidden else str(item.localized_name(self.localizer)),
                     ITEM_TEXT_X,
                     y,
-                    color=DISABLED_COLOR if hidden else DEFAULT_TEXT_COLOR,
+                    color=DISABLED_COLOR if unacquired else DEFAULT_TEXT_COLOR,
                 )
             )
             if show_count:
@@ -381,24 +385,7 @@ class ItemMenuOverlay:
         if self.phase is ItemSelectionPhase.CATEGORY:
             info_texts = self._item_summary_texts()
         elif selected is not None and not self._is_hidden_index_item(selected):
-            info_texts = tuple(
-                self.localized_texts.create(
-                    text,
-                    ITEM_INFO_X,
-                    ITEM_INFO_Y + row * ITEM_INFO_ROW_HEIGHT,
-                )
-                for row, text in enumerate(
-                    _validate_item_info_lines(
-                        item_detail_lines(
-                            selected,
-                            self.spells,
-                            self.localizer,
-                            self.texts,
-                        )
-                    )
-                )
-                if text
-            )
+            info_texts = self._item_detail_texts(selected)
         self.item_info_window = self._window_factory.create(
             *ITEM_INFO_WINDOW_GRID,
             info_texts,
@@ -407,6 +394,38 @@ class ItemMenuOverlay:
         show_mp = self._should_show_mp()
         if self.party_panel.show_mp != show_mp:
             self.party_panel.refresh_points(show_mp=show_mp)
+
+    def _item_detail_texts(self, item: Item) -> tuple[WindowText, ...]:
+        lines = _validate_item_info_lines(
+            item_detail_lines(item, self.spells, self.localizer, self.texts)
+        )
+        placements = tuple(
+            self.localized_texts.create(
+                text, ITEM_INFO_X, ITEM_INFO_Y + row * ITEM_INFO_ROW_HEIGHT
+            )
+            for row, text in enumerate(lines)
+            if text
+        )
+        if self.category is not ItemCategory.INDEX or not self.inventory_system.is_shop_seen(item):
+            return placements
+
+        # Long English fallback names can share the title row with the badge
+        # by using the narrower English font in the Chinese UI.
+        title_width = (ITEM_INFO_SHOP_X - ITEM_INFO_X) * TEXT_GRID_X
+        if (
+            self.settings.language is Language.SIMPLIFIED_CHINESE
+            and self.localized_texts.text_width(lines[0]) > title_width
+        ):
+            english_name = item.localized_name(Localizer(Language.ENGLISH))
+            if english_name == lines[0]:
+                english_texts = LocalizedWindowTextFactory.from_language(
+                    self.fonts, Language.ENGLISH
+                )
+                placements = (
+                    english_texts.create(english_name, ITEM_INFO_X, ITEM_INFO_Y),
+                    *placements[1:],
+                )
+        return (*placements, self.localized_texts.create("%SHOP%", ITEM_INFO_SHOP_X, ITEM_INFO_Y))
 
     def _should_show_mp(self) -> bool:
         if self.ability_notice_window is not None:
