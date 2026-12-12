@@ -327,6 +327,17 @@
   padding-left: 6px;
 }
 
+.facility-row {
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.facility-row > .command-controls {
+  align-items: center;
+}
+
 .branch-heading {
   display: flex;
   align-items: center;

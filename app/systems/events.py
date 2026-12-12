@@ -99,6 +99,12 @@ class RecoverPartyChoiceEffect:
 
 
 @dataclass(frozen=True)
+class FacilityChoiceEffect:
+    facilities: tuple[Mapping[str, object], ...]
+    command_path: str
+
+
+@dataclass(frozen=True)
 class TrialPartyChoiceEffect:
     fixed_members: tuple[Member, ...]
     candidates: tuple[Member, ...]
@@ -215,6 +221,7 @@ EventEffect = (
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
     | RecoverPartyChoiceEffect
+    | FacilityChoiceEffect
     | TrialPartyChoiceEffect
     | LearnSkillChoiceEffect
     | PlaySeEffect
@@ -408,6 +415,22 @@ class EventRunner:
             raise ValueError("effect is not the active event effect")
         if accepted:
             self.party.recover_all()
+        self.complete_effect(effect)
+
+    def complete_facility_choice(self, effect: FacilityChoiceEffect, *, selection: int | None) -> None:
+        if effect is not self._waiting_effect:
+            raise ValueError("effect is not the active event effect")
+        if selection is not None:
+            if not 0 <= selection < len(effect.facilities):
+                raise ValueError(f"facility is not an offered choice: {selection}")
+            facility = effect.facilities[selection]
+            parent = self._stack[-1]
+            if facility["command"] == "recover_party":
+                self.party.recover_all()
+            else:
+                self._stack.append(_Frame((facility,), f"{effect.command_path}.selection"))
+            # Reevaluate the facility menu once the selected action completes.
+            parent.index -= 1
         self.complete_effect(effect)
 
     def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str) -> None:
@@ -645,6 +668,13 @@ class EventRunner:
             if command_type == "open_blacksmith" and self.definition.simple:
                 self._require_field(command_type)
                 return OpenBlacksmithEffect()
+            if command_type == "choose_facility" and self.definition.simple:
+                self._require_field(command_type)
+                facilities = tuple(
+                    facility for facility in command["facilities"]
+                    if "condition" not in facility or self._condition(facility["condition"])
+                )
+                return FacilityChoiceEffect(facilities, path)
             if command_type == "open_elven_arcanum_merchant":
                 self._require_field(command_type)
                 level = self.party.character_states[FIORA_CHARACTER_KEY].internal_level

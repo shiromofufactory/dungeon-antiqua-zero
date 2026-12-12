@@ -51,10 +51,12 @@ const COMMAND_OPTIONS = isPlaythrough
     ...FIELD_COMMAND_OPTIONS.filter(([key]) => !SIMPLE_EXCLUDED.includes(key)),
     ["set_monster_level", "変動モンスターレベルを変更"],
     ["open_blacksmith", "鍛冶屋【簡易イベント用】"],
+    ["choose_facility", "行き先施設を選ぶ"],
   ]
   : FIELD_COMMAND_OPTIONS;
 const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
 const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"};
+const FACILITY_TYPES = {recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ"};
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
@@ -944,6 +946,8 @@ function renderCommand(command, path, listPath, index) {
     fields = field(`${label}（フレーム）`, `<input type="number" min="6" step="6" value="${Number(command.frames) || 6}" ${attr("frames")}>`);
   } else if (type === "open_shop") {
     fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`);
+  } else if (type === "choose_facility" && isPlaythrough) {
+    details = renderFacilities(command, path);
   } else if (type === "force_field_move" && !isPlaythrough) {
     const maps = state.catalogs.map_arrival_ids || {};
     const mapIds = Object.keys(maps).filter((id) => maps[id].length);
@@ -1045,6 +1049,30 @@ function renderTopLevelConditions(record, owner, label) {
     <div class="heading"><h2>${label}（すべて満たす）</h2><button data-action="add-top-level-condition" data-command-path="${owner}">条件を追加</button></div>
     ${rows ? `<div class="top-level-conditions">${rows}</div>` : '<p class="compact">常に表示します。</p>'}
   `;
+}
+
+function renderFacilities(command, path) {
+  const facilities = command.facilities || [];
+  const rows = facilities.map((facility, index) => {
+    const owner = `${path}/facilities/${index}`;
+    const attr = (name) => `data-command-path="${owner}" data-facility-field="${name}"`;
+    const action = (name) => `data-action="${name}" data-command-path="${path}" data-index="${index}"`;
+    const types = Object.keys(FACILITY_TYPES);
+    const shop = facility.command === "open_shop"
+      ? field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], facility.shop_key)}</select>`)
+      : "";
+    return `<div class="facility-row">
+      <div class="command-controls">
+        ${field("施設", `<select ${attr("command")}>${options(types, facility.command, undefined, (type) => FACILITY_TYPES[type])}</select>`)}
+        ${shop}
+        <button class="icon" ${action("move-facility")} data-offset="-1" aria-label="施設を上へ" ${index === 0 ? "disabled" : ""}>↑</button>
+        <button class="icon" ${action("move-facility")} data-offset="1" aria-label="施設を下へ" ${index === facilities.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="danger icon" ${action("delete-facility")}>削除</button>
+      </div>
+      ${renderTopLevelConditions(facility, owner, "表示条件")}
+    </div>`;
+  }).join("");
+  return `<div class="branch">${rows}<button data-action="add-facility" data-command-path="${path}">施設を追加</button></div>`;
 }
 
 function renderMenuEditor() {
@@ -1231,6 +1259,7 @@ function defaultCommand(type) {
   if (type === "wait" || type === "shake_screen") return {command: type, frames: 6};
   if (type === "recover_party" || type === "recover_party_without_revive") return {command: type};
   if (type === "open_shop") return one("shop_key", state.catalogs.shop_keys);
+  if (type === "choose_facility") return {command: type, facilities: [{command: "recover_party"}]};
   if (type === "force_field_move") {
     if (isPlaythrough) return {command: type};
     const maps = state.catalogs.map_arrival_ids || {};
@@ -1514,6 +1543,20 @@ document.body.addEventListener("click", (event) => {
     addDefaultCommand(target.dataset.listPath);
   } else if (action === "delete-command") {
     commit(() => listAt(target.dataset.listPath).splice(Number(target.dataset.index), 1));
+  } else if (action === "add-facility") {
+    commit(() => (commandAt(target.dataset.commandPath).facilities ??= []).push({command: "recover_party"}));
+  } else if (action === "delete-facility") {
+    commit(() => commandAt(target.dataset.commandPath).facilities.splice(Number(target.dataset.index), 1));
+  } else if (action === "move-facility") {
+    const facilities = commandAt(target.dataset.commandPath).facilities;
+    const index = Number(target.dataset.index);
+    const destination = index + Number(target.dataset.offset);
+    if (destination >= 0 && destination < facilities.length) {
+      commit(() => {
+        const [facility] = facilities.splice(index, 1);
+        facilities.splice(destination, 0, facility);
+      });
+    }
   } else if (action === "add-battle") {
     commit(() => { insertListItem("battle", {battle_id: uniqueId("battle", state.battles, "battle_id"), note: "", monster_keys: [state.catalogs.monster_keys?.[0] || ""]}); state.mode = "battle"; });
   } else if (action === "select-battle") {
@@ -1575,6 +1618,15 @@ $("event-editor").addEventListener("change", (event) => {
 
   } else if (target.dataset.commandType !== undefined) {
     changeCommandType(target.dataset.commandType, target.value);
+  } else if (target.dataset.facilityField) {
+    commit(() => {
+      const facility = commandAt(target.dataset.commandPath);
+      facility[target.dataset.facilityField] = target.value;
+      if (target.dataset.facilityField === "command") {
+        if (target.value === "open_shop") facility.shop_key = state.catalogs.shop_keys?.[0] || "";
+        else delete facility.shop_key;
+      }
+    });
   } else if (target.dataset.messageField) {
     commit(() => {
       const fieldName = target.dataset.messageField;
@@ -1613,7 +1665,8 @@ $("event-editor").addEventListener("change", (event) => {
         if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
           replacement.flag_id = condition.flag_id;
         }
-        if ((condCommand === "menu" || condCommand === "mission") && condPath === "condition" && replacement.type === "all") {
+        const topLevelOwner = condCommand === "menu" || condCommand === "mission" || /\/facilities\/\d+$/.test(condCommand);
+        if (topLevelOwner && condPath === "condition" && replacement.type === "all") {
           command.condition = {type: "all", conditions: [replacement]};
         } else {
           Object.keys(condition).forEach((key) => delete condition[key]);

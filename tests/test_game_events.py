@@ -46,6 +46,7 @@ from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
 from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
 from ui.event_message import RecoverPartyOverlay
+from ui.facility_choice import FacilityChoiceOverlay
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
@@ -674,7 +675,65 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNone(game.event_runner)
         game.alert.start.assert_called_once()
 
-    def test_simple_blacksmith_skips_without_stock_and_opens_after_forging(self) -> None:
+    def test_facility_choice_returns_after_recovery_and_shop_before_continuing_event(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.fonts = FontResources()
+        game._refresh_playthrough_menu = Mock()
+        game._begin_screen_change = Mock()
+        game._finish_shop = Mock()
+        game.fade = FadeThroughBlack(1)
+        shop = Shop("TEST_SHOP", (), name_ja="くすりや", name_en="Pharmacy", personality=1)
+        game.shops = (shop,)
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.town", "name": "街", "commands": [
+                    {"command": "choose_facility", "facilities": [
+                        {"command": "recover_party"},
+                        {"command": "open_shop", "shop_key": shop.key,
+                         "condition": {"type": "flag_set", "flag_id": "sample.open"}},
+                    ]},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ],
+            }],
+        })
+        living, dead = game.party[:2]
+        living.hp = 1
+        living.poisoned = True
+        dead.hp = dead.mp = 0
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+
+        self.assertTrue(game._start_simple_event("sample.town"))
+        window = game.event_message.window
+        self.assertIs(window.font, game.fonts.font_for(Language.JAPANESE, role=FontRole.STANDARD))
+        self.assertEqual([row.text for row in window.texts], ["きゅうごしせつ", "もどる"])
+        self.assertEqual(dead.hp, 0)
+
+        game.save_data.event_flags.add("sample.open")
+        game._update_event(confirm)
+        self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
+        self.assertNotIn("sample.done", game.save_data.event_flags)
+        self.assertEqual([row.text for row in game.event_message.window.texts], ["きゅうごしせつ", "くすりや", "もどる"])
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertIs(game.pending_shop, shop)
+        self.assertIsNone(game.event_message)
+        game._begin_screen_change.assert_called_once_with(GameScreenChange.OPEN_SHOP)
+
+        game.pending_screen_change = GameScreenChange.CLOSE_SHOP
+        game._apply_pending_screen_change()
+        self.assertIsNone(game.event_message)
+        game.fade.start()
+        game.fade.update()
+        game._update_fade()
+        self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        self.assertNotIn("sample.done", game.save_data.event_flags)
+        game._update_event(cancel)
+        self.assertIn("sample.done", game.save_data.event_flags)
+        self.assertIsNone(game.event_runner)
+
+    def test_simple_blacksmith_skips_without_ore_and_unlocks_facility_shop_after_forging(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
         game.bgm = Mock()
@@ -709,13 +768,21 @@ class GameEventTriggerTest(unittest.TestCase):
             character_states={departed_member.definition.key: departed_member},
         )
         game.character_states = game.party_system.character_states
-        shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring), personality=2)
+        shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring), name_ja="つくったぶき", personality=2)
         game.shops = (shop,)
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{
                 "id": "sample.blacksmith", "name": "鍛冶屋", "commands": [
                     {"command": "open_blacksmith"},
                     {"command": "open_shop", "shop_key": shop.key},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ],
+            }, {
+                "id": "sample.facilities", "name": "街", "commands": [
+                    {"command": "choose_facility", "facilities": [
+                        {"command": "open_blacksmith"},
+                        {"command": "open_shop", "shop_key": shop.key},
+                    ]},
                     {"command": "set_flag", "flag_id": "sample.done"},
                 ],
             }],
@@ -727,11 +794,19 @@ class GameEventTriggerTest(unittest.TestCase):
         game.bgm.play_once_then.assert_not_called()
         game.save_data.event_flags.clear()
 
-        self.assertTrue(game.inventory_system.add(ore, 3))
-        self.assertTrue(game.inventory_system.add(spear))
-        self.assertTrue(game._start_simple_event("sample.blacksmith"))
         confirm = InputState(confirm=InputButton(triggered=True))
         cancel = InputState(cancel=InputButton(triggered=True))
+        self.assertTrue(game._start_simple_event("sample.facilities"))
+        self.assertEqual([target.selectable for target in game.event_message.cursor.targets], [False, False, True])
+        self.assertEqual([row.color for row in game.event_message.window.texts[:2]], [DISABLED_COLOR, DISABLED_COLOR])
+        game._update_event(cancel)
+        game.save_data.event_flags.clear()
+
+        self.assertTrue(game.inventory_system.add(ore, 3))
+        self.assertTrue(game.inventory_system.add(spear))
+        self.assertTrue(game._start_simple_event("sample.facilities"))
+        self.assertEqual([target.selectable for target in game.event_message.cursor.targets], [True, False, True])
+        game._update_event(confirm)
         game._update_event(confirm)
         overlay = game.event_message
         self.assertEqual(
@@ -820,6 +895,9 @@ class GameEventTriggerTest(unittest.TestCase):
             game._update_event(InputState())
         game._update_event(confirm)
 
+        self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        self.assertEqual([target.selectable for target in game.event_message.cursor.targets], [False, True, True])
+        game._update_event(confirm)
         self.assertIs(game.pending_shop, shop)
         self.assertIsNone(game.event_message)
         game._begin_screen_change.assert_called_once_with(GameScreenChange.OPEN_SHOP)

@@ -30,6 +30,7 @@ from ui.spell_learned import SpellLearnedPopup
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
 from ui.event_message import RecoverPartyOverlay, wrap_japanese_message
+from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
 from ui.learn_skill import LearnSkillOverlay
@@ -46,8 +47,8 @@ from resources.playthrough import (
 )
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
-    ElvenArcanumMerchantEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect, LeavePartyChoiceEffect,
-    OpenBlacksmithEffect,
+    ElvenArcanumMerchantEffect, FacilityChoiceEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect,
+    LeavePartyChoiceEffect, OpenBlacksmithEffect,
     RecoverPartyChoiceEffect, SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
@@ -657,7 +658,7 @@ class Game:
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
             | LearnSkillOverlay | BlacksmithOverlay | RecoverPartyOverlay | TrialPartyOverlay | SpellLearnedPopup
-            | MerchantOfferOverlay | None
+            | MerchantOfferOverlay | FacilityChoiceOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
         self.field_condition_message: MessageOverlay | None = None
@@ -3867,9 +3868,7 @@ class Game:
                 )
                 return
             if isinstance(effect, OpenBlacksmithEffect):
-                blacksmith = BlacksmithSystem(
-                    self.inventory_system, self.save_data, self.character_states.values(),
-                )
+                blacksmith = self._event_blacksmith()
                 if not blacksmith.available_ores():
                     runner.complete_effect(effect)
                     self.event_effect = None
@@ -3888,16 +3887,7 @@ class Game:
                 )
                 return
             if isinstance(effect, OpenShopEffect):
-                shop = next(
-                    (shop for shop in self.shops if shop.key == effect.shop_key),
-                    None,
-                )
-                if shop is None:
-                    raise EventRuntimeError(
-                        runner.event_id,
-                        "effect",
-                        f"shop is not available: {effect.shop_key}",
-                    )
+                shop = self._event_shop(runner, effect.shop_key, "effect")
                 if not self._can_open_shop(shop):
                     runner.complete_effect(effect)
                     self.event_effect = None
@@ -3905,6 +3895,9 @@ class Game:
                 self.pending_shop = shop
                 self.shop_return_to_debug = False
                 self._begin_screen_change(GameScreenChange.OPEN_SHOP)
+                return
+            if isinstance(effect, FacilityChoiceEffect):
+                self.event_message = self._create_facility_choice(runner, effect)
                 return
             if isinstance(effect, JoinPartyChoiceEffect):
                 self.event_message = JoinPartyOverlay(
@@ -4015,6 +4008,31 @@ class Game:
             return None
         return SpellLearnedPopup(notices, settings=self.settings, texts=self.texts, fonts=self.fonts)
 
+    def _event_shop(self, runner: EventRunner, shop_key: str, path: str) -> Shop:
+        shop = next((shop for shop in self.shops if shop.key == shop_key), None)
+        if shop is None:
+            raise EventRuntimeError(runner.event_id, path, f"shop is not available: {shop_key}")
+        return shop
+
+    def _event_blacksmith(self) -> BlacksmithSystem:
+        return BlacksmithSystem(self.inventory_system, self.save_data, self.character_states.values())
+
+    def _create_facility_choice(self, runner: EventRunner, effect: FacilityChoiceEffect) -> FacilityChoiceOverlay:
+        choices = []
+        for facility in effect.facilities:
+            command = facility["command"]
+            if command == "recover_party":
+                choice = FacilityChoice(DEBUG_TEXT.facility_recovery)
+            elif command == "open_blacksmith":
+                choice = FacilityChoice(
+                    DEBUG_TEXT.facility_blacksmith, bool(self._event_blacksmith().available_ores()),
+                )
+            else:
+                shop = self._event_shop(runner, str(facility["shop_key"]), effect.command_path)
+                choice = FacilityChoice(shop.name_ja or shop.key, self._can_open_shop(shop))
+            choices.append(choice)
+        return FacilityChoiceOverlay(tuple(choices), fonts=self.fonts)
+
     def _create_event_message(self, message_id: str) -> EventMessageOverlay:
         message = EventMessageOverlay(
             message_id=message_id,
@@ -4100,7 +4118,7 @@ class Game:
                 return
             if isinstance(effect, (
                 JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect, LearnSkillChoiceEffect,
-                RecoverPartyChoiceEffect, TrialPartyChoiceEffect,
+                RecoverPartyChoiceEffect, TrialPartyChoiceEffect, FacilityChoiceEffect,
             )):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
@@ -4125,6 +4143,13 @@ class Game:
                     if accepted is None:
                         return
                     runner.complete_recover_party_choice(effect, accepted=accepted)
+                elif isinstance(effect, FacilityChoiceEffect) and isinstance(overlay, FacilityChoiceOverlay):
+                    selection = overlay.update(input_state)
+                    if selection is None:
+                        return
+                    runner.complete_facility_choice(
+                        effect, selection=None if selection == overlay.EXIT else selection,
+                    )
                 elif isinstance(effect, LearnSkillChoiceEffect) and isinstance(overlay, LearnSkillOverlay):
                     selection = overlay.update(input_state)
                     if selection is None:

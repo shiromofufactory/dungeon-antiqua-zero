@@ -13,7 +13,8 @@ from typing import Any, Iterable, Mapping, Sequence
 from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import ELVEN_ARCANUM_KEY, EquipmentSlot
 from app.resources.events import (
-    SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands, simple_message_is_valid, valid_monster_level,
+    FACILITY_COMMAND_TYPES, SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands,
+    simple_message_is_valid, valid_monster_level,
 )
 from app.skill import EVENT_SKILL_CHARACTER_KEYS
 from app.spell import SPELL_PROFICIENCY_BY_TYPE
@@ -408,6 +409,29 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_shop", f"{command_path}.shop_key", f"存在しないショップです: {shop_key}")
         elif simple_context and command_type == "open_blacksmith":
             _known_fields(command, {"command"}, diagnostics, command_path)
+        elif simple_context and command_type == "choose_facility":
+            _known_fields(command, {"command", "facilities"}, diagnostics, command_path)
+            facilities = command.get("facilities")
+            if not isinstance(facilities, list) or not facilities:
+                _diagnostic(diagnostics, "error", "invalid_facilities", f"{command_path}.facilities", "施設を1件以上指定してください。")
+                continue
+            for index, facility in enumerate(facilities):
+                facility_path = f"{command_path}.facilities[{index}]"
+                if not isinstance(facility, dict) or facility.get("command") not in FACILITY_COMMAND_TYPES:
+                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップのいずれかを指定してください。")
+                    continue
+                fields = {"command", "condition"}
+                if facility["command"] == "open_shop":
+                    fields.add("shop_key")
+                    shop_key = facility.get("shop_key")
+                    if not isinstance(shop_key, str) or shop_key not in shop_keys:
+                        _diagnostic(diagnostics, "error", "unknown_shop", f"{facility_path}.shop_key", f"存在しないショップです: {shop_key}")
+                _known_fields(facility, fields, diagnostics, facility_path)
+                if "condition" in facility:
+                    _validate_condition(
+                        facility["condition"], diagnostics, f"{facility_path}.condition",
+                        flag_ids=flag_ids, character_keys=character_keys, item_keys=item_keys,
+                    )
         elif command_type == "start_battle":
             _known_fields(command, {"command", "battle_id"}, diagnostics, command_path)
             battle_id = command.get("battle_id")

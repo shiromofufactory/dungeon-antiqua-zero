@@ -239,6 +239,27 @@ class EditorServerTest(unittest.TestCase):
             item["code"] for item in invalid_commands["diagnostics"]
         })
 
+    def test_playthrough_facilities_save_and_validate_shop_and_condition_references(self):
+        shops_path = self.content_root / "data" / "shops.json"
+        shops_path.write_text(json.dumps([{"shop_key": "TEST_SHOP"}]), encoding="utf-8")
+        facility = {"command": "open_shop", "shop_key": "TEST_SHOP", "condition": {
+            "type": "flag_set", "flag_id": MYSTIC_ULTIMATE_UNSEALED,
+        }}
+        data = {"format_version": 1, "menu": [], "events": [{
+            "id": "test.town", "name": "街", "commands": [
+                {"command": "choose_facility", "facilities": [{"command": "recover_party"}, facility]},
+            ],
+        }]}
+        result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
+        self.assertTrue(result["saved"])
+        self.assertEqual(result["diagnostics"], [])
+        self.assertEqual(self.get_json("/playthrough/api/document?token=shared-token")["data"], data)
+
+        facility["shop_key"] = "UNKNOWN_SHOP"
+        facility["condition"]["flag_id"] = "unknown.flag"
+        result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
+        self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_shop", "unknown_flag"})
+
     def test_playthrough_editor_migrates_old_menu_labels_and_omits_event_notes(self):
         source = self.event_application.app_root / "debug" / "playthrough.json"
         source.parent.mkdir(parents=True)

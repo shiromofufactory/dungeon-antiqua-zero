@@ -34,6 +34,7 @@ MOVEMENT_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
 FIELD_MOVEMENT_COMMANDS = ("move_party", "move_actor", "face_party", "face_actor")
 SIMPLE_EVENT_EXCLUDED_COMMANDS = (*FIELD_MOVEMENT_COMMANDS, "flash_screen", "change_brightness", "shake_screen", "wait")
+FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop")
 
 
 class EventResourceError(RuntimeError):
@@ -131,6 +132,21 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
             value.get("condition"), depth=depth + 1
         )
     return False
+
+
+def _facility_is_valid(facility: object) -> bool:
+    if not isinstance(facility, dict) or facility.get("command") not in FACILITY_COMMAND_TYPES:
+        return False
+    fields = {"command"}
+    if facility["command"] == "open_shop":
+        fields.add("shop_key")
+        if not isinstance(facility.get("shop_key"), str) or not facility["shop_key"]:
+            return False
+    if "condition" in facility:
+        fields.add("condition")
+        if not _condition_is_valid(facility["condition"]):
+            return False
+    return set(facility) == fields
 
 
 def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) -> bool:
@@ -242,6 +258,15 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 return False
         elif simple and command_type == "open_blacksmith":
             if set(command) != {"command"}:
+                return False
+        elif simple and command_type == "choose_facility":
+            facilities = command.get("facilities")
+            if (
+                set(command) != {"command", "facilities"}
+                or not isinstance(facilities, list)
+                or not facilities
+                or not all(_facility_is_valid(facility) for facility in facilities)
+            ):
                 return False
         elif command_type == "set_sub_pc_limit":
             if set(command) != {"command", "delta"} or not valid_sub_pc_limit_delta(command.get("delta")):

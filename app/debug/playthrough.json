@@ -656,9 +656,6 @@
           "bgm_id": "da3-town"
         },
         {
-          "command": "recover_party"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
@@ -718,8 +715,16 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "FAIRY_HAMLET_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "FAIRY_HAMLET_ITEMS"
+            }
+          ]
         },
         {
           "command": "change_bgm",
@@ -898,9 +903,6 @@
       "id": "dry_run.event_4",
       "name": "シルヴァリア",
       "commands": [
-        {
-          "command": "recover_party"
-        },
         {
           "command": "branch",
           "condition": {
@@ -1125,12 +1127,20 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "SILVALIA_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "SILVALIA_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "SILVALIA_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "SILVALIA_ITEMS"
+            }
+          ]
         }
       ]
     },
@@ -1141,9 +1151,6 @@
         {
           "command": "change_bgm",
           "bgm_id": "da3-city"
-        },
-        {
-          "command": "recover_party"
         },
         {
           "command": "branch",
@@ -1219,30 +1226,36 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "LOREWICK_WEAPONS"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "LOREWICK_ITEMS"
-        },
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_2"
-          },
-          "then": [
+          "command": "choose_facility",
+          "facilities": [
             {
-              "command": "open_shop",
-              "shop_key": "LOREWICK_ARMORS"
+              "command": "recover_party"
             },
             {
               "command": "open_shop",
-              "shop_key": "LOREWICK_MACHINIST"
+              "shop_key": "LOREWICK_WEAPONS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_ITEMS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_ARMORS",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_2"
+              }
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_MACHINIST",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_2"
+              }
             }
-          ],
-          "else": []
+          ]
         },
         {
           "command": "change_bgm",
@@ -1254,9 +1267,6 @@
       "id": "dry_run.event_8",
       "name": "ハルウェル",
       "commands": [
-        {
-          "command": "recover_party"
-        },
         {
           "command": "branch",
           "condition": {
@@ -1296,12 +1306,20 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "HALWELL_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "HALWELL_MAGICSHOP"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "HALWELL_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "HALWELL_MAGICSHOP"
+            }
+          ]
         }
       ]
     },
@@ -1704,9 +1722,6 @@
       "name": "イザヨイの村",
       "commands": [
         {
-          "command": "recover_party"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "all",
@@ -1774,16 +1789,28 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "IZAYOI_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "IZAYOI_PEDDLER"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "IZAYOI_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "IZAYOI_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "IZAYOI_PEDDLER",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "izayoi.event_1"
+              }
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "IZAYOI_ITEMS"
+            }
+          ]
         }
       ]
     },
@@ -1816,9 +1843,6 @@
       "name": "アイゼンタール",
       "commands": [
         {
-          "command": "recover_party"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
@@ -1842,15 +1866,23 @@
           "else": []
         },
         {
-          "command": "open_blacksmith"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "EISENTAL_BLACKSMITH"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "EISENTAL_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_blacksmith"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "EISENTAL_ITEMS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "EISENTAL_BLACKSMITH"
+            }
+          ]
         }
       ]
     },
@@ -1899,9 +1931,6 @@
         {
           "command": "change_bgm",
           "bgm_id": "da3-snowtown"
-        },
-        {
-          "command": "recover_party"
         },
         {
           "command": "branch",
@@ -1959,12 +1988,20 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "FROSTHEIM_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "FROSTHEIM_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "FROSTHEIM_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "FROSTHEIM_ITEMS"
+            }
+          ]
         },
         {
           "command": "change_bgm",
@@ -1999,9 +2036,6 @@
             }
           ],
           "else": []
-        },
-        {
-          "command": "recover_party"
         },
         {
           "command": "branch",
@@ -2055,12 +2089,20 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "STONEBOROUGH_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "STONEBOROUGH_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "STONEBOROUGH_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "STONEBOROUGH_ITEMS"
+            }
+          ]
         },
         {
           "command": "change_bgm",
@@ -2189,9 +2231,6 @@
       "name": "ヴァレンス",
       "commands": [
         {
-          "command": "recover_party"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "all",
@@ -2315,12 +2354,20 @@
           "else": []
         },
         {
-          "command": "open_shop",
-          "shop_key": "VALENS_ARMORY"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "VALENS_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "VALENS_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "VALENS_ITEMS"
+            }
+          ]
         }
       ]
     },
@@ -2371,11 +2418,16 @@
           "else": []
         },
         {
-          "command": "recover_party"
-        },
-        {
-          "command": "open_shop",
-          "shop_key": "SERENOS_ITEMS"
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "SERENOS_ITEMS"
+            }
+          ]
         }
       ]
     },

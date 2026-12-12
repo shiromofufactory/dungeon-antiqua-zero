@@ -17,7 +17,7 @@ const names = [
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
-  'currentMenuEntry', 'menuTargets', 'topLevelConditions', 'renderTopLevelConditions', 'renderMenuEditor', 'renderEventEditor',
+  'currentMenuEntry', 'menuTargets', 'topLevelConditions', 'renderTopLevelConditions', 'renderFacilities', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -49,6 +49,45 @@ function editor(isPlaythrough = false) {
   vm.runInContext(source.slice(handlerStart, handlerEnd), context);
   return { state, context, handlers, editorNode, focused: () => focused };
 }
+
+test('simple events edit, reorder and undo facilities with individual conditions', () => {
+  const {context, handlers, state} = editor(true);
+  state.catalogs.shop_keys = ['ITEMS', 'ARMORY'];
+  const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+  const click = (action, dataset = {}) => handlers.get('click')({target: {
+    closest: () => ({dataset: {action, commandPath: '0', ...dataset}}),
+  }});
+  const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
+  context.addDefaultCommand('');
+  change({commandType: '0'}, 'choose_facility');
+  click('add-facility');
+  const owner = '0/facilities/1';
+  change({commandPath: owner, facilityField: 'command'}, 'open_shop');
+  change({commandPath: owner, facilityField: 'shop_key'}, 'ARMORY');
+  click('add-top-level-condition', {commandPath: owner});
+  change({condCommand: owner, condPath: 'condition/conditions/0', condField: 'type'}, 'flag_not_set');
+
+  const armory = {command: 'open_shop', shop_key: 'ARMORY', condition: {
+    type: 'all', conditions: [{type: 'flag_not_set', flag_id: 'story.done'}],
+  }};
+  const recovery = {command: 'recover_party'};
+  assert.deepEqual(command(), {command: 'choose_facility', facilities: [recovery, armory]});
+  const html = context.renderCommand(command(), '0', '', 0);
+  assert.match(html, /value="choose_facility" selected>行き先施設を選ぶ/);
+  assert.match(html, /value="ARMORY" selected>ARMORY/);
+  assert.match(html, /data-cond-command="0\/facilities\/1"/);
+  assert.doesNotMatch(editor().context.renderCommand({command: 'message'}, '0', '', 0), /choose_facility/);
+
+  click('move-facility', {index: '1', offset: '-1'});
+  assert.deepEqual(command().facilities, [armory, recovery]);
+  click('delete-facility', {index: '1'});
+  assert.deepEqual(command().facilities, [armory]);
+  context.undo();
+  context.undo();
+  assert.deepEqual(command().facilities, [recovery, armory]);
+  context.redo();
+  assert.deepEqual(command().facilities, [armory, recovery]);
+});
 
 test('reserved flags can be selected for set_flag and conditions', () => {
   const { state, context } = editor();
