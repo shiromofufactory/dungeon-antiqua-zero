@@ -71,6 +71,7 @@ def spell_scene(actor: BattleMockMonster) -> BattleScreenMock:
     mock.monsters = (actor,)
     mock.spells = load_mock_spells()
     mock.spell_effects = {}
+    mock.defending_party_indexes = set()
     mock.hidden_party_indexes = set()
     mock.escaped_party_indexes = set()
     mock.phase = BattleMockPhase.MONSTER_ACTION
@@ -1122,21 +1123,67 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
         scene.hidden_party_indexes = {0}
         self.assertEqual(scene._targetable_monster_spell_keys(actor), ())
 
-    def test_int_two_prefers_visible_sleeping_or_paralyzed_targets(self):
-        actor, scene = self.scene("FIRE1", intelligence=2)
-        spell = scene.spells["FIRE1"]
-        for sleeping, paralyzed in ((2, False), (0, True)):
-            with self.subTest(sleeping=sleeping, paralyzed=paralyzed):
-                scene.party[1].sleeping = sleeping
-                scene.party[1].paralyzed = paralyzed
-                self.assertEqual(scene._preferred_monster_party_targets(actor, (0, 1)), (1,))
-                self.assertTrue(scene._begin_monster_spell(actor, spell))
-                self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 1)
-        scene.party[1].confused = 2
-        self.assertEqual(scene._preferred_monster_party_targets(actor, (0, 1)), (0, 1))
-        scene.hidden_party_indexes = {1}
-        self.assertTrue(scene._begin_monster_spell(actor, spell))
-        self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 0)
+    def test_single_target_damage_prefers_members_who_are_awake_and_not_confused(self):
+        for intelligence in (1, 2, 5):
+            for statuses, expected in (
+                (((2, 0), (0, 0)), (1,)),
+                (((0, 2), (0, 0)), (1,)),
+                (((0, 0), (0, 0)), (0, 1)),
+                (((2, 0), (0, 2)), (0, 1)),
+            ):
+                with self.subTest(intelligence=intelligence, statuses=statuses):
+                    actor, scene = self.scene("FIRE1", intelligence=intelligence)
+                    spell = scene.spells["FIRE1"]
+                    scene.party[0].protection_level = -1
+                    scene.defending_party_indexes = {1}
+                    for member, (sleeping, confused) in zip(scene.party, statuses):
+                        member.sleeping = sleeping
+                        member.confused = confused
+                    self.assertEqual(scene._targetable_monster_spell_keys(actor), (spell.key,))
+                    with patch("scenes.battle.random.choice", side_effect=lambda targets: targets[-1]) as choose:
+                        self.assertTrue(scene._begin_monster_spell(actor, spell))
+                    if len(expected) == 1:
+                        choose.assert_not_called()
+                    else:
+                        choose.assert_called_once_with(expected)
+                    self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, expected[-1])
+
+    def test_curse_and_blood_suck_retain_only_the_sampled_nonresistant_target(self):
+        for key in ("CURSE", "BLOOD SUCK"):
+            for intelligence in (1, 2, 5):
+                with self.subTest(key=key, intelligence=intelligence):
+                    actor, scene = self.scene(key, intelligence=intelligence)
+                    spell = scene.spells[key]
+                    scene.party[0].magic_shield_charges = 3
+                    scene.party[1].sleeping = 2
+                    with patch("scenes.battle.random.choice", return_value=0) as choose:
+                        candidate = scene._evaluate_monster_spell(actor, spell)
+                        self.assertEqual(candidate.targets, (0, 1) if intelligence == 1 else ())
+                        if intelligence == 1:
+                            choose.assert_not_called()
+                        else:
+                            choose.assert_called_once_with((0, 1))
+                    if intelligence == 1:
+                        continue
+                    with patch("scenes.battle.random.choice", return_value=1) as choose:
+                        self.assertEqual(scene._targetable_monster_spell_keys(actor), (key,))
+                        self.assertTrue(scene._begin_monster_spell(actor, spell))
+                        choose.assert_called_once_with((0, 1))
+                    self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 1)
+
+    def test_int_five_filters_damage_spells_only_when_all_visible_targets_resist(self):
+        for key in ("FIRE1", "FREEZE2", "POISON1", "POISON2", "DISTORTION"):
+            with self.subTest(key=key):
+                actor, scene = self.scene(key, intelligence=5)
+                spell = scene.spells[key]
+                with patch.object(Member, "resistances", property(
+                    lambda member: frozenset({spell.attribute}) if member is scene.party[0] else frozenset()
+                )):
+                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, (0, 1))
+                    scene.hidden_party_indexes = {1}
+                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, ())
+                    actor.intelligence = 2
+                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, (0,))
 
     def test_silence_excludes_party_without_any_caster(self):
         actor, scene = self.scene("SILENCE")

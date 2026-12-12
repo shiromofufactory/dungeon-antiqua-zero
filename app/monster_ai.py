@@ -117,11 +117,11 @@ def monster_spell_evaluation_order(
     spells: Sequence[Spell], intelligence: int,
     previous_action: MonsterActionChoice | None = None,
 ) -> Sequence[Spell]:
-    """Skip the first action's spell and check intelligence 2 revival first."""
+    """Skip the first action's spell and check revival first when prioritized."""
 
     if isinstance(previous_action, MonsterSpellAction):
         spells = tuple(spell for spell in spells if spell.key != previous_action.spell_key)
-    if intelligence == 2:
+    if intelligence in (2, 5):
         return sorted(spells, key=lambda spell: spell.action is not SpellAction.REVIVE)
     return spells
 
@@ -131,7 +131,7 @@ def evaluate_monster_support_spell(
 ) -> MonsterSpellCandidate:
     return MonsterSpellCandidate(
         indexes,
-        priority=bool(indexes) and intelligence == 2 and spell.action is SpellAction.REVIVE,
+        priority=bool(indexes) and intelligence in (2, 5) and spell.action is SpellAction.REVIVE,
     )
 
 
@@ -152,9 +152,19 @@ def evaluate_monster_spell(
         if not spell.to_all:
             indexes = tuple(target.index for target in targets)
     if (
+        intelligence == 5 and spell.attribute is not None
+        and spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK)
+        and all(spell.attribute in target.resistances for target in targets)
+    ):
+        return MonsterSpellCandidate(())
+    if (
         spell.action is SpellAction.BREAK
         or (spell.action is SpellAction.SLOW and not spell.to_all)
         or (spell.action is SpellAction.CONFUSE and not spell.to_all and intelligence > 1)
+        or (
+            not spell.to_all and intelligence in (2, 5)
+            and spell.action in (SpellAction.CURSE, SpellAction.BLOOD_SUCK)
+        )
     ):
         selected = choose(indexes)
         target = next(target for target in targets if target.index == selected)
@@ -170,7 +180,7 @@ def evaluate_monster_spell(
             target for target in targets
             if intelligence <= 1 or spell.attribute not in target.resistances
         )
-        if intelligence == 2 and spell.action in (SpellAction.SLEEP, SpellAction.SILENCE):
+        if intelligence in (2, 5) and spell.action in (SpellAction.SLEEP, SpellAction.SILENCE):
             if spell.action is SpellAction.SLEEP:
                 affected = {target.index for target in applicable if target.sleeping}
             else:
@@ -197,32 +207,33 @@ def evaluate_monster_spell(
     return MonsterSpellCandidate(indexes)
 
 
-def prefer_monster_targets(
-    indexes: tuple[int, ...], *, intelligence: int,
-    is_incapacitated: Callable[[int], bool],
-) -> tuple[int, ...]:
-    """Prefer sleeping or paralyzed targets within the attack's legal range."""
-
-    if intelligence <= 1 or len(indexes) < 2:
-        return indexes
-    return tuple(index for index in indexes if is_incapacitated(index)) or indexes
-
-
 def prefer_monster_attack_targets(
-    indexes: tuple[int, ...], *, avoid_defending: bool,
-    is_sleeping_or_confused: Callable[[int], bool],
+    indexes: tuple[int, ...], *, intelligence: int,
+    is_sleeping: Callable[[int], bool],
+    is_confused: Callable[[int], bool],
+    is_paralyzed: Callable[[int], bool],
     is_armor_broken: Callable[[int], bool],
     is_defending: Callable[[int], bool],
+    spell_attack: bool = False,
 ) -> tuple[int, ...]:
-    """Keep the highest-priority targets for an intelligence 1 or 2 normal attack."""
+    """Keep the highest-priority targets among the attack's legal targets."""
 
-    if len(indexes) < 2:
+    if len(indexes) < 2 or intelligence <= 0:
         return indexes
+    if intelligence not in (1, 2, 5):
+        return tuple(
+            index for index in indexes
+            if not is_confused(index) and (is_sleeping(index) or is_paralyzed(index))
+        ) or indexes
+    if spell_attack:
+        return tuple(
+            index for index in indexes if not is_sleeping(index) and not is_confused(index)
+        ) or indexes
 
     def priority(index: int) -> int:
-        if avoid_defending and is_defending(index):
+        if intelligence in (2, 5) and is_defending(index):
             return 0
-        if is_sleeping_or_confused(index):
+        if is_sleeping(index):
             return 3
         if is_armor_broken(index):
             return 2
@@ -237,10 +248,10 @@ def prefer_monster_support_targets(
     spell: Spell, indexes: tuple[int, ...], *, intelligence: int,
     level_at: Callable[[int], int],
 ) -> tuple[int, ...]:
-    """Keep the highest-level eligible targets for intelligence 2 buffs."""
+    """Keep the highest-level eligible targets for intelligence 2 and 5 buffs."""
 
     if (
-        intelligence != 2 or spell.to_all or len(indexes) < 2
+        intelligence not in (2, 5) or spell.to_all or len(indexes) < 2
         or spell.action not in (SpellAction.HASTE, SpellAction.PROTECTION)
     ):
         return indexes
@@ -324,7 +335,7 @@ def monster_action_candidates(
     """Build candidates using spell keys already filtered by the caller."""
 
     can_call = MonsterSpecialAction.CALL in special_actions and call_eligible
-    if can_call and intelligence >= 4:
+    if can_call and intelligence >= 4 and intelligence != 5:
         return (MonsterAction.CALL,)
     if priority_spell_key is not None and intelligence != 3:
         return (MonsterSpellAction(priority_spell_key),)
@@ -348,7 +359,7 @@ def monster_action_candidates(
             ):
                 candidates.append(MonsterAction.POISON_BREATH)
             if MonsterSpecialAction.FIRE_BREATH in special_actions and (
-                intelligence not in (4, 7) or fire_breath_effective
+                intelligence not in (4, 5, 7) or fire_breath_effective
             ):
                 candidates.append(MonsterAction.FIRE_BREATH)
         if MonsterSpecialAction.EARTHQUAKE in special_actions and can_earthquake:
@@ -433,7 +444,7 @@ def select_monster_action(
     weight as a normal attack. A rear-row monster without ranged reach receives
     one idle candidate at intelligence 0 or 1, or when no other action is available.
     Call requires a placement that fits. Below intelligence 2 it uses a 3/4
-    candidate gate, and at intelligence 4 or higher it takes priority.
+    candidate gate. At intelligence 4 or higher it takes priority, except at 5.
     At intelligence 3, available actions follow a fixed rotation with a random start.
     """
 
@@ -526,7 +537,6 @@ __all__ = [
     "monster_attack_targets",
     "monster_intimidation_is_eligible",
     "prefer_monster_attack_targets",
-    "prefer_monster_targets",
     "reinforcement_arrives",
     "reinforcement_target",
     "monster_action_candidates",

@@ -3067,7 +3067,9 @@
               "command": "message",
               "text_ja": [
                 "エリカら武具は鎮まりました。",
-                "物語はひとまずおしまい。"
+                "物語はひとまずおしまい。",
+                "試練の塔に行くと、エルディアスの",
+                "特訓を受けることができます。"
               ]
             },
             {
@@ -3097,6 +3099,33 @@
             },
             {
               "command": "force_field_move"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_35",
+      "name": "エルディアスの特訓",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "linden.event_2"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "ドラゴンの長エルディアスと",
+                "特訓します"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_34"
             }
           ],
           "else": []

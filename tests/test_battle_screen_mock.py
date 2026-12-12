@@ -2655,7 +2655,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(
             blt.call_args_list,
             [
-                call(4, 64, image, 0, 0, 96, 64, 1),
+                call(20, 64, image, 0, 0, 96, 64, 1),
                 call(70, 220, 1, 224, 16, 16, 16, 1),
                 call(74, 216, 0, 88, 16, 8, 8, 1),
             ],
@@ -2701,8 +2701,8 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(
             blt.call_args_list,
             [
-                call(20, 124, mock.monster_shadow, 0, 0, 64, 5, 1),
-                call(4, 64, mock.monster_images[monster.key], 0, 0, 96, 64, 1),
+                call(36, 124, mock.monster_shadow, 0, 0, 64, 5, 1),
+                call(20, 64, mock.monster_images[monster.key], 0, 0, 96, 64, 1),
             ],
         )
 
@@ -4390,7 +4390,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.spell_damage_popups[0].damage, expected_damage)
         mock._start_timeline_animation.assert_called_once_with()
 
-    def test_inner_steel_clears_ailments_and_plays_cure_before_resuming_the_turn(self) -> None:
+    def test_inner_steel_clears_conditions_and_plays_cure_before_resuming_the_turn(self) -> None:
         skills = load_mock_skills()
         member = load_mock_party(load_mock_items(), skills, character_keys=("Fiora",))[0]
         member.skills.append(skills["Inner Steel"])
@@ -4411,18 +4411,27 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.palette_shifter = Mock()
         starting_mp = member.mp
 
-        for status in ("sleeping", "confused"):
-            with self.subTest(status=status):
+        for conditions in (
+            {"sleeping": 2, "silenced": 2},
+            {"confused": 2, "silenced": 2},
+            {"speed_modifier": -1, "slow_turns": 3, "protection_level": 1},
+            {"protection_level": -1, "defense_down_turns": 3, "speed_modifier": 2},
+        ):
+            with self.subTest(conditions=conditions):
                 mock._apply_turn_start_hp_change.reset_mock()
                 mock._open_global_command_menu.reset_mock()
                 mock.spell_effect_renderer.reset_mock()
                 mock.initial_global_command_pending = True
-                setattr(member, status, 2)
-                member.silenced = 2
+                member.speed_modifier = member.protection_level = 0
+                for name, value in conditions.items():
+                    setattr(member, name, value)
                 member.poisoned = True
                 with patch("scenes.battle.play_se") as play_se:
                     mock._activate_timeline_head()
                     self.assertEqual((member.sleeping, member.confused, member.silenced), (0, 0, 0))
+                    self.assertEqual(member.speed_modifier, max(0, conditions.get("speed_modifier", 0)))
+                    self.assertEqual(member.protection_level, max(0, conditions.get("protection_level", 0)))
+                    self.assertEqual((member.slow_turns, member.defense_down_turns), (0, 0))
                     self.assertTrue(member.poisoned)
                     self.assertEqual(mock.inner_steel_recovery_index, 0)
                     self.assertIs(mock.phase, BattleMockPhase.INNER_STEEL_RECOVERY)

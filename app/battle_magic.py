@@ -311,7 +311,7 @@ def mp_drain_is_eligible(
     """Check the current MP of both combatants before rolling for the counter."""
 
     return (intelligence <= 0 or target_mp > 0) and (
-        intelligence not in (1, 2, 4) or caster_mp * 5 < caster_max_mp * 4
+        intelligence not in (1, 2, 4, 5) or caster_mp * 5 < caster_max_mp * 4
     )
 
 

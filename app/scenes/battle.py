@@ -100,7 +100,6 @@ from monster_ai import (
     monster_spell_evaluation_order,
     prefer_monster_attack_targets,
     prefer_monster_support_targets,
-    prefer_monster_targets,
     reinforcement_arrives,
     reinforcement_target,
     select_monster_action,
@@ -128,6 +127,9 @@ from battle_physical import (
     drain_healing_amount,
     iai_attack_power,
     inner_steel_attack,
+    inner_steel_attack_power,
+    monster_inner_steel_active,
+    recover_monster_inner_steel,
     member_physical_attack,
     physical_weapon_is_effective,
     resists_hp_drain,
@@ -444,6 +446,9 @@ DA2_BLINK_VISIBLE_FRAMES = 3
 MONSTER_BLINK_FRAME_COUNT = DA2_BLINK_FRAME_COUNT * FPS // DA2_REFERENCE_FPS
 MONSTER_BLINK_PERIOD = DA2_BLINK_PERIOD * FPS // DA2_REFERENCE_FPS
 MONSTER_BLINK_VISIBLE_FRAMES = DA2_BLINK_VISIBLE_FRAMES * FPS // DA2_REFERENCE_FPS
+MONSTER_INNER_STEEL_PALETTE = "monster_inner_steel"
+MONSTER_INNER_STEEL_TINT_COLOR = 0xFF8000
+MONSTER_INNER_STEEL_PULSE_HALF_FRAMES = 6
 # Monster special-action tuning values. Charge accelerates only on approach;
 # return movement remains constant-speed. Its return arc scales from the
 # actual approach frame count so the longest layout-supported trip reaches
@@ -2015,6 +2020,15 @@ class BattleMonster:
 
         return self.state.modified_defense(self.combat_stats.defense)
 
+    @property
+    def inner_steel_active(self) -> bool:
+        return monster_inner_steel_active(self.special_actions, self.state)
+
+    @property
+    def physical_attack(self) -> int:
+        attack = self.combat_stats.attack
+        return inner_steel_attack_power(attack) if self.inner_steel_active else attack
+
     def restore(self) -> None:
         """Restore mutable battle values to this encounter's initial state."""
 
@@ -2892,6 +2906,7 @@ class BattleScene:
         if was_targeting and not is_targeting:
             self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
         self._update_inner_steel_palette()
+        self._sync_monster_inner_steel_palette()
         if is_targeting:
             self._sync_unselectable_target_palette()
 
@@ -9319,6 +9334,7 @@ class BattleScene:
 
         self.sync_action_screen_flash(suspended=True)
         self._stop_inner_steel_palette()
+        self._release_palette_variant(MONSTER_INNER_STEEL_PALETTE)
         self._release_palette_variant(SPELL_EFFECT_FLASH_PALETTE)
         self._release_palette_variant(MONSTER_DEATH_PALETTE)
         self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
@@ -9336,6 +9352,7 @@ class BattleScene:
         self._stop_inner_steel_palette()
         for name in (
             SPELL_EFFECT_FLASH_PALETTE,
+            MONSTER_INNER_STEEL_PALETTE,
             MONSTER_DEATH_PALETTE,
             UNSELECTABLE_TARGET_PALETTE,
         ):
@@ -9539,6 +9556,7 @@ class BattleScene:
             actor.member.elapse_silence_turn()
             actor.member.elapse_debuff_turn()
         elif isinstance(actor, BattleMonster):
+            actor.state.inner_steel_recovered = False
             if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
                 actor.state.elapse_silence_turn()
             actor.state.elapse_debuff_turn()
@@ -9732,6 +9750,26 @@ class BattleScene:
             self.inner_steel_frame = None
             self.inner_steel_flashing_indexes = ()
 
+    def _sync_monster_inner_steel_palette(self) -> None:
+        index = getattr(self, "blinking_monster_index", None)
+        if (
+            index is not None and self.phase is BattlePhase.MONSTER_ACTION
+            and self.monsters[index].inner_steel_active
+        ):
+            # Center one pulse in the existing blink interval. Release its block
+            # before the action starts so spell and death effects can reuse it.
+            peak = MONSTER_BLINK_FRAME_COUNT // 2
+            half = MONSTER_INNER_STEEL_PULSE_HALF_FRAMES
+            strength = 1 - abs(self.monster_blink_frames_remaining - peak) / half
+            if strength > 0 and self.palette_shifter.can_define_variant(MONSTER_INNER_STEEL_PALETTE):
+                self.palette_shifter.define_mix(
+                    MONSTER_INNER_STEEL_PALETTE,
+                    base_rate=1.0 - 0.4 * strength,
+                    target_color=MONSTER_INNER_STEEL_TINT_COLOR,
+                )
+                return
+        self._release_palette_variant(MONSTER_INNER_STEEL_PALETTE)
+
     def _update_timeline_animation(self) -> None:
         self.command_window.update(None)
         phase_frame_count = (
@@ -9888,7 +9926,7 @@ class BattleScene:
             )
             if isinstance(actor.member, Member) and actor.member.recover_with_inner_steel():
                 self.inner_steel_recovery_index = self.active_party_index
-                if self._begin_inner_steel_recovery(self.active_party_index):
+                if self._begin_inner_steel_recovery("ally", self.active_party_index):
                     return
             if getattr(self, "surprise_active", False):
                 self.surprise_turned_party_indexes.add(self.active_party_index)
@@ -9992,6 +10030,9 @@ class BattleScene:
                 self.command_window.open()
                 self._refresh_input_guide()
         else:
+            if recover_monster_inner_steel(actor.special_actions, actor.state):
+                if self._begin_inner_steel_recovery("enemy", self._monster_index(actor)):
+                    return
             cooldown = self._monster_area_attack_cooldown
             if cooldown.attacker is not None and self.monsters[cooldown.attacker] is actor:
                 self._monster_area_attack_cooldown = cooldown.release(cooldown.attacker)
@@ -10058,10 +10099,10 @@ class BattleScene:
                 self.monster_blink_frames_remaining = MONSTER_BLINK_FRAME_COUNT
         self._refresh_party_text_colors()
 
-    def _begin_inner_steel_recovery(self, index: int) -> bool:
-        """Play the configured CURE effect on the recovered member."""
+    def _begin_inner_steel_recovery(self, side: str, index: int) -> bool:
+        """Play the configured CURE effect on the recovered combatant."""
 
-        effects = self._build_target_spell_effects("CURE", "ally", (index,), caster=("ally", index))
+        effects = self._build_target_spell_effects("CURE", side, (index,), caster=(side, index))
         if not effects:
             return False
         self.phase = BattlePhase.INNER_STEEL_RECOVERY
@@ -10082,8 +10123,7 @@ class BattleScene:
             return
         self.action_presentation = None
         self._release_palette_variant(SPELL_EFFECT_FLASH_PALETTE)
-        # Only the skill's ailments have been cleared. The same head still
-        # needs its HP tick, status checks, and normal handoff to the command.
+        # The same head still needs its HP tick, status checks, and normal action.
         self._activate_timeline_head()
 
     def _begin_confused_party_action(self, actor_index: int) -> bool:
@@ -10326,7 +10366,7 @@ class BattleScene:
         target_incapacitated = bool(target.state.sleeping or target.state.confused)
         power_hit = MonsterSpecialAction.POWER_HIT in actor.special_actions
         result = resolve_physical_attack(
-            attack=actor.combat_stats.attack,
+            attack=actor.physical_attack,
             hit=actor.combat_stats.hit,
             target_defense=target.effective_defense,
             target_evasion=target.combat_stats.evasion,
@@ -11219,7 +11259,7 @@ class BattleScene:
                 MonsterSpecialAction.BLACK_WIND in actor.special_actions
                 and bool(self._black_wind_target_indexes())
             ),
-            fire_breath_effective=actor.intelligence not in (4, 7) or any(
+            fire_breath_effective=actor.intelligence not in (4, 5, 7) or any(
                 ResistanceType.FIRE not in self._known_party_resistances(actor, index)
                 for index in breath_targets
             ),
@@ -11228,7 +11268,7 @@ class BattleScene:
                 for index in breath_targets
             ),
             party_actual_attacks=party_attacks,
-            monster_attack=actor.combat_stats.attack,
+            monster_attack=actor.physical_attack,
             spell_keys=spell_keys,
             priority_spell_key=priority_spell_key,
             call_slot=(
@@ -11341,24 +11381,15 @@ class BattleScene:
         )
 
     def _preferred_monster_party_targets(
-        self, actor: BattleMonster, indexes: tuple[int, ...], *, normal_attack: bool = False,
+        self, actor: BattleMonster, indexes: tuple[int, ...], *, spell_attack: bool = False,
     ) -> tuple[int, ...]:
-        if normal_attack and actor.intelligence in (1, 2):
-            return prefer_monster_attack_targets(
-                indexes, avoid_defending=actor.intelligence == 2,
-                is_sleeping_or_confused=lambda index: bool(
-                    self.party[index].sleeping or self.party[index].confused
-                ),
-                is_armor_broken=lambda index: self.party[index].protection_level < 0,
-                is_defending=lambda index: index in self.defending_party_indexes,
-            )
-
-        def is_incapacitated(index: int) -> bool:
-            member = self.party[index]
-            return not member.confused and bool(member.sleeping or member.paralyzed)
-
-        return prefer_monster_targets(
-            indexes, intelligence=actor.intelligence, is_incapacitated=is_incapacitated,
+        return prefer_monster_attack_targets(
+            indexes, intelligence=actor.intelligence, spell_attack=spell_attack,
+            is_sleeping=lambda index: bool(self.party[index].sleeping),
+            is_confused=lambda index: bool(self.party[index].confused),
+            is_paralyzed=lambda index: self.party[index].paralyzed,
+            is_armor_broken=lambda index: self.party[index].protection_level < 0,
+            is_defending=lambda index: index in self.defending_party_indexes,
         )
 
     def _monster_spell_target_indexes(self, spell: Spell) -> tuple[int, ...]:
@@ -11424,7 +11455,7 @@ class BattleScene:
             resistances = member.resistances
             defending = index in self.defending_party_indexes
             result = resolve_earthquake_attack(
-                attack=actor.combat_stats.attack, hit=actor.combat_stats.hit,
+                attack=actor.physical_attack, hit=actor.combat_stats.hit,
                 target_defense=member.battle_stats.defense,
                 target_defending=defending, hit_roll=random.randint(0, 99),
                 target_floating=(
@@ -11459,7 +11490,7 @@ class BattleScene:
 
     def _begin_monster_iai(self, actor: BattleMonster) -> None:
         indexes = self._monster_charge_target_indexes()
-        attack = iai_attack_power(actor.combat_stats.attack)
+        attack = iai_attack_power(actor.physical_attack)
         actor_index = self._monster_index(actor)
         results = []
         for index in indexes:
@@ -11735,7 +11766,7 @@ class BattleScene:
         if actor.intelligence > 0 and planned is not None:
             candidates = planned.targets
         if spell.to_enemy and not spell.to_all:
-            candidates = self._preferred_monster_party_targets(actor, candidates)
+            candidates = self._preferred_monster_party_targets(actor, candidates, spell_attack=True)
         elif not spell.to_enemy:
             candidates = prefer_monster_support_targets(
                 spell, candidates, intelligence=actor.intelligence,
@@ -12125,15 +12156,10 @@ class BattleScene:
         *,
         attack: int,
         constricting: bool = False,
-        normal_attack: bool = False,
     ) -> tuple[int, PhysicalAttackResult]:
         """Resolve one monster physical attack without starting presentation."""
 
-        protected_index = random.choice(
-            self._preferred_monster_party_targets(
-                actor, target_indexes, normal_attack=normal_attack,
-            )
-        )
+        protected_index = random.choice(self._preferred_monster_party_targets(actor, target_indexes))
         target_index = self._covering_member_index(protected_index)
         self.protected_party_index = (
             protected_index if target_index != protected_index else None
@@ -12547,11 +12573,8 @@ class BattleScene:
         target_index, result = self._resolve_monster_attack(
             actor,
             self._monster_attack_target_indexes(actor) if target_indexes is None else target_indexes,
-            attack=actor.combat_stats.attack,
+            attack=actor.physical_attack,
             constricting=constricting,
-            normal_attack=(
-                second_strike or getattr(self, "monster_action", None) is MonsterAction.ATTACK
-            ),
         )
         self.monster_attack_target_index = target_index
         self.monster_attack_damage = result.damage
@@ -12606,7 +12629,7 @@ class BattleScene:
             actor,
             self._monster_charge_target_indexes(),
             attack=(
-                actor.combat_stats.attack
+                actor.physical_attack
                 * MONSTER_CHARGE_ATTACK_MULTIPLIER_NUMERATOR
                 // MONSTER_CHARGE_ATTACK_MULTIPLIER_DENOMINATOR
             ),
@@ -14697,13 +14720,15 @@ class BattleScene:
                 and not is_bash_target
             ):
                 continue
-            if (
-                index == self.blinking_monster_index
-                and self.monster_blink_frames_remaining
-                and self.monster_blink_frames_remaining % MONSTER_BLINK_PERIOD
-                >= MONSTER_BLINK_VISIBLE_FRAMES
-            ):
-                continue
+            inner_steel_blink = False
+            if index == self.blinking_monster_index and self.monster_blink_frames_remaining:
+                inner_steel_blink = getattr(monster, "inner_steel_active", False)
+                if (
+                    not inner_steel_blink
+                    and self.monster_blink_frames_remaining % MONSTER_BLINK_PERIOD
+                    >= MONSTER_BLINK_VISIBLE_FRAMES
+                ):
+                    continue
             x, y = self._monster_draw_position(index)
             if self.phase is BattlePhase.ACTION_PRESENTATION and action_presentation is not None:
                 opacity = action_presentation.monster_revival_opacity(index)
@@ -14719,7 +14744,7 @@ class BattleScene:
                     continue
             if not is_dying or getattr(self, "monster_death_delay_frames_remaining", 0):
                 self._draw_monster_shadow(monster, x, y)
-                if self.phase is BattlePhase.ACTION_PRESENTATION:
+                if self.phase in (BattlePhase.ACTION_PRESENTATION, BattlePhase.INNER_STEEL_RECOVERY):
                     if is_spell_damage_target and wave_strength:
                         self._draw_monster_image(
                             monster, x, y, wave_strength=wave_strength,
@@ -14733,6 +14758,9 @@ class BattleScene:
                     self._draw_counter_stun_target(
                         index, lambda: self._draw_monster_image(monster, x, y), is_monster=True,
                     )
+                elif inner_steel_blink and self.palette_shifter.has_variant(MONSTER_INNER_STEEL_PALETTE):
+                    with self.palette_shifter.shifted(MONSTER_INNER_STEEL_PALETTE):
+                        self._draw_monster_image(monster, x, y)
                 elif (
                     self.phase is BattlePhase.TARGET
                     and not monster.is_front_row

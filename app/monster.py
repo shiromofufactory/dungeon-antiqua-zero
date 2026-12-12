@@ -109,6 +109,7 @@ class MonsterSpecialAction(StrEnum):
     DOUBLE_ATTACK = "連"
     DOUBLE_ACTION = "二"
     RANGED_ATTACK = "遠"
+    INNER_STEEL = "不"
 
 
 def monster_spell_keys_from_record(
@@ -377,6 +378,7 @@ class MonsterBattleState:
         default_factory=frozenset, init=False,
     )
     defending: bool = field(default=False, init=False)
+    inner_steel_recovered: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.max_hp, bool) or not isinstance(self.max_hp, int):
@@ -481,10 +483,16 @@ class MonsterBattleState:
             return
         self.poisoned = False
         self.sleeping = self.confused = self.silenced = 0
-        if self.defense_modifier < 0:
+        self.clear_battle_debuffs()
+
+    def clear_battle_debuffs(self) -> bool:
+        armor_broken = self.defense_modifier < 0
+        slowed = self.speed_modifier < 0
+        if armor_broken:
             self.defense_modifier = self.defense_down_turns = 0
-        if self.speed_modifier < 0:
+        if slowed:
             self.speed_modifier = self.slow_turns = 0
+        return armor_broken or slowed
 
     def take_damage(self, damage: int) -> int:
         """Apply non-negative damage and return the actual HP reduction."""
@@ -501,6 +509,7 @@ class MonsterBattleState:
             self.confused = 0
         if self.hp <= 0:
             self.defending = False
+            self.inner_steel_recovered = False
             self.confused = 0
             self.silenced = 0
             self.stunned = False
@@ -585,6 +594,7 @@ class MonsterBattleState:
         self.hp = max(0, previous - damage)
         if self.hp <= 0:
             self.defending = False
+            self.inner_steel_recovered = False
             self.confused = 0
             self.silenced = 0
             self.stunned = False
@@ -737,6 +747,7 @@ class MonsterBattleState:
 
         self.hp = 0
         self.defending = False
+        self.inner_steel_recovered = False
         self.confused = 0
         self.silenced = 0
         self.stunned = False
@@ -767,6 +778,7 @@ class MonsterBattleState:
 
         self.hp = self.max_hp
         self.mp = self.max_mp
+        self.inner_steel_recovered = False
         self.poisoned = False
         self.sleeping = 0
         self.confused = 0

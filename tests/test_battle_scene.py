@@ -31,7 +31,14 @@ from input import Direction, InputButton, InputDevice, InputState
 from localization import Localizer
 from item import ItemSpecial
 from member import EquipmentSlot, FormationRow
-from battle_layout import MONSTER_AREA_BOTTOM, monster_front_rows, monster_layout
+from monster import MonsterSpecialAction
+from battle_layout import (
+    MONSTER_AREA_BOTTOM,
+    MonsterPlacement,
+    monster_front_rows,
+    monster_layout,
+    monster_revival_placement_available,
+)
 from monster_ai import MonsterAction
 from resistance import ResistanceType
 from resources import FontResources
@@ -58,6 +65,8 @@ from scenes.battle import (
     NEAR_DEATH_SPRITE_SOURCE_X,
     MONSTER_POSITIONS,
     MONSTER_DEATH_PALETTE,
+    MONSTER_BLINK_FRAME_COUNT,
+    MONSTER_INNER_STEEL_PALETTE,
     BATTLE_ESCAPE_SE_ID,
     ESCAPE_MEMBER_STAGGER_FRAME_COUNT,
     ESCAPE_RUN_SPEED,
@@ -67,6 +76,7 @@ from scenes.battle import (
     SPELL_EFFECT_FLASH_PALETTE,
     UNSELECTABLE_TARGET_PALETTE,
     BattleCharacter,
+    BattleMonster,
     BattleAttackPresentation,
     BattleAttackStrike,
     BattleGlobalCommand,
@@ -165,6 +175,51 @@ class BattlePhysicalSoundTest(unittest.TestCase):
 
 
 class BattlePaletteLifecycleTest(unittest.TestCase):
+    def test_monster_inner_steel_pulses_once_without_blinking_or_tinting_the_shadow(self) -> None:
+        colors = [0] * 62
+        remap = Mock()
+        shifter = PaletteShifter(colors, remap)
+        for name in (DIMMED_PALETTE, MONOCHROME_PALETTE):
+            shifter.define_variant(name, shifter.base_colors)
+        record = load_fixture_records("monsters.json")[0]
+        actor = BattleMonster.from_record({**record, "special": "不"}, is_front_row=True)
+        actor.state.poisoned = True
+        scene = BattleScene.__new__(BattleScene)
+        scene.palette_shifter = shifter
+        scene.monsters = (actor,)
+        scene.phase = BattlePhase.MONSTER_ACTION
+        scene.blinking_monster_index = 0
+        scene._monster_draw_position = Mock(return_value=(0, 0))
+        events = Mock()
+        events.attach_mock(remap, "remap")
+        scene._draw_monster_shadow = events.shadow
+        scene._draw_monster_image = events.body
+        strengths = []
+        for remaining in reversed(range(MONSTER_BLINK_FRAME_COUNT + 1)):
+            scene.monster_blink_frames_remaining = remaining
+            events.reset_mock()
+            scene._sync_monster_inner_steel_palette()
+            scene._draw_monsters()
+            self.assertEqual(events.mock_calls[0], call.shadow(actor, 0, 0))
+            events.body.assert_called_once()
+            self.assertLessEqual(len(colors), 256)
+            if shifter.has_variant(MONSTER_INNER_STEEL_PALETTE):
+                self.assertEqual(events.mock_calls[1], call.remap(0, 186))
+                self.assertEqual(events.mock_calls[-1], call.remap())
+                strengths.append(colors[186])
+        peak = len(strengths) // 2
+        self.assertEqual(len(strengths), 11)
+        self.assertEqual(strengths[:peak], strengths[peak + 1:][::-1])
+        self.assertEqual(len(set(strengths[:peak + 1])), peak + 1)
+        self.assertEqual(strengths[peak], max(strengths))
+        self.assertEqual(len(colors), 186)
+
+        scene.monster_blink_frames_remaining = MONSTER_BLINK_FRAME_COUNT // 2
+        shifter.define_variant(SPELL_EFFECT_FLASH_PALETTE, shifter.base_colors)
+        scene._sync_monster_inner_steel_palette()
+        self.assertFalse(shifter.has_variant(MONSTER_INNER_STEEL_PALETTE))
+        self.assertEqual(len(colors), 248)
+
     def test_inner_steel_waits_for_a_free_slot_and_pulses_through_selection(self) -> None:
         colors = [0x000000] * 62
         remap = Mock()
@@ -443,7 +498,7 @@ class BattleEncounterTest(unittest.TestCase):
 
         self.assertEqual(layout.monster_indexes, (0, 2))
         self.assertEqual(layout.slot_indexes, (0, 3))
-        self.assertEqual(layout.positions, ((4, 32), (68, 128)))
+        self.assertEqual(layout.positions, ((20, 32), (68, 128)))
 
     def test_large_square_monster_may_appear_after_its_companion_in_encounter_order(self) -> None:
         large = SimpleNamespace(width=96, height=96)
@@ -453,7 +508,22 @@ class BattleEncounterTest(unittest.TestCase):
 
         self.assertEqual(layout.monster_indexes, (0, 1))
         self.assertEqual(layout.slot_indexes, (3, 0))
-        self.assertEqual(layout.positions, ((68, 128), (4, 32)))
+        self.assertEqual(layout.positions, ((68, 128), (20, 32)))
+
+    def test_wide_monster_is_centered_in_front_and_large_square_companion_slots(self) -> None:
+        small = SimpleNamespace(width=64, height=64)
+        wide = SimpleNamespace(width=96, height=64)
+        square = SimpleNamespace(width=96, height=96)
+
+        self.assertEqual(monster_layout((small, wide)).positions, ((4, 48), (84, 32)))
+
+        layout = monster_layout((square, wide))
+        self.assertEqual(layout.slot_indexes, (0, 3))
+        self.assertEqual(layout.positions, ((20, 32), (84, 128)))
+        square_placement = MonsterPlacement(0, *layout.positions[0], square.width, square.height)
+        wide_placement = MonsterPlacement(3, *layout.positions[1], wide.width, wide.height)
+        self.assertTrue(monster_revival_placement_available(square_placement, (wide_placement,)))
+        self.assertTrue(monster_revival_placement_available(wide_placement, (square_placement,)))
 
     def test_large_square_boss_moves_down_only_when_fighting_alone_without_summons(self) -> None:
         records = {record["name_en"]: record for record in load_fixture_records("monsters.json")}
@@ -464,10 +534,10 @@ class BattleEncounterTest(unittest.TestCase):
         resources.entry.return_value = SimpleNamespace(width=256, height=240)
         companion = records["Coyote"]
         for width, special, has_companion, expected_positions in (
-            (96, "毒", False, ((4, 64),)),
-            (96, "援", False, ((4, 32),)),
-            (96, "呼", False, ((4, 32),)),
-            (96, "毒", True, ((4, 32), (68, 128))),
+            (96, "毒", False, ((20, 64),)),
+            (96, "援", False, ((20, 32),)),
+            (96, "呼", False, ((20, 32),)),
+            (96, "毒", True, ((20, 32), (68, 128))),
             (64, "毒", False, ((4, 64),)),
         ):
             with self.subTest(width=width, special=special, has_companion=has_companion):
@@ -790,7 +860,7 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         scene.timeline = (second, third, first)
         scene._activate_timeline_head()
         enemy = SimpleNamespace(
-            special_actions=(), additional_effects=(), combat_stats=SimpleNamespace(attack=3),
+            special_actions=(), additional_effects=(), physical_attack=3,
         )
         scene.timeline = (enemy, third, first, second)
 

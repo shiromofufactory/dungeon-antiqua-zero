@@ -68,8 +68,8 @@ class FireBreathSelectionTest(unittest.TestCase):
                     MonsterAction.ATTACK if front else MonsterAction.IDLE,
                 ))
 
-    def test_intelligence_seven_avoids_fire_only_when_all_targets_resist(self):
-        for intelligence in (0, 1, 6, 7):
+    def test_intelligence_five_and_seven_avoid_fire_only_when_all_targets_resist(self):
+        for intelligence in (0, 1, 2, 5, 6, 7):
             for effective in (False, True):
                 with patch("monster_ai.random.choice", side_effect=lambda values: values[0]):
                     action = select_monster_action(
@@ -80,7 +80,7 @@ class FireBreathSelectionTest(unittest.TestCase):
                         fire_breath_effective=effective,
                     )
                 self.assertIs(action, MonsterAction.IDLE
-                              if intelligence == 7 and not effective
+                              if intelligence in (5, 7) and not effective
                               else MonsterAction.FIRE_BREATH)
 
 
@@ -109,6 +109,19 @@ class FireBreathSceneTest(unittest.TestCase):
         scene.party[0].magic_shield_charges = 0
         self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
         self.assertFalse(actor.state.tested_party_affinities)
+
+    def test_intelligence_five_checks_current_resistance_of_visible_targets(self):
+        scene, actor = self.scene()
+        actor.intelligence = 5
+        actor.special_actions = (MonsterSpecialAction.FIRE_BREATH,)
+        ring = load_mock_items()["FLAME RING"]
+        scene.party[0].equipment = scene.party[0].equipment.replaced({EquipmentSlot.ARM: ring})
+        scene.party[1].magic_shield_charges = 3
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
+        scene.party[1].magic_shield_charges = 0
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.FIRE_BREATH)
+        scene.hidden_party_indexes = {1}
+        self.assertIs(scene._select_monster_action(actor), MonsterAction.IDLE)
 
     def begin(self, scene, actor):
         actor.state.silenced = 4
@@ -219,13 +232,15 @@ class FireBreathForecastTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(forecast.actors[2].hp, 100 - expected // 4)
 
     def test_intelligent_forecast_avoids_resisted_breath(self):
-        enemy = self.enemy(front=False, intelligence=7,
-                           special_actions=(MonsterSpecialAction.FIRE_BREATH,))
         ally = replace(self.specs[0], resistances=frozenset((ResistanceType.FIRE,)))
-        forecast = BattleForecast(self.snapshot(ally, enemy), 0)
-        forecast.roll = lambda *args: 0.1
-        forecast.enemy_turn(forecast.actors[5])
-        self.assertEqual(forecast.actors[0].hp, ally.hp)
+        for intelligence in (5, 7):
+            with self.subTest(intelligence=intelligence):
+                enemy = self.enemy(front=False, intelligence=intelligence,
+                                   special_actions=(MonsterSpecialAction.FIRE_BREATH,))
+                forecast = BattleForecast(self.snapshot(ally, enemy), 0)
+                forecast.roll = lambda *args: 0.1
+                forecast.enemy_turn(forecast.actors[5])
+                self.assertEqual(forecast.actors[0].hp, ally.hp)
 
 
 class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):

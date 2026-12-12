@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 if __package__ == "":
     from item import AdditionalEffect
-    from monster import MonsterTribe
+    from monster import MonsterSpecialAction, MonsterTribe
     from resistance import ResistanceType
 else:
     from .item import AdditionalEffect
-    from .monster import MonsterTribe
+    from .monster import MonsterSpecialAction, MonsterTribe
     from .resistance import ResistanceType
 
 
@@ -166,7 +167,63 @@ def inner_steel_at_low_hp(hp: int, max_hp: int) -> bool:
 
 
 def inner_steel_attack(attack: int, hp: int, max_hp: int) -> int:
-    return attack * 3 // 2 if inner_steel_at_low_hp(hp, max_hp) else attack
+    return inner_steel_attack_power(attack) if inner_steel_at_low_hp(hp, max_hp) else attack
+
+
+def inner_steel_attack_power(attack: int) -> int:
+    return attack * 3 // 2
+
+
+class _InnerSteelRecoveryState(Protocol):
+    sleeping: int
+    confused: int
+    silenced: int
+
+    def clear_battle_debuffs(self) -> bool: ...
+
+
+class _MonsterInnerSteelState(_InnerSteelRecoveryState, Protocol):
+    max_hp: int
+    poisoned: bool
+    stunned: bool
+    inner_steel_recovered: bool
+
+    @property
+    def hp(self) -> int | None: ...
+
+
+def monster_inner_steel_active(
+    special_actions: Sequence[MonsterSpecialAction], state: _MonsterInnerSteelState,
+) -> bool:
+    hp = state.hp
+    return bool(
+        MonsterSpecialAction.INNER_STEEL in special_actions and hp
+        and (
+            inner_steel_at_low_hp(hp, state.max_hp)
+            or state.poisoned or state.sleeping or state.confused or state.silenced
+            or state.stunned or state.inner_steel_recovered
+        )
+    )
+
+
+def recover_monster_inner_steel(
+    special_actions: Sequence[MonsterSpecialAction], state: _MonsterInnerSteelState,
+) -> bool:
+    if MonsterSpecialAction.INNER_STEEL not in special_actions or not state.hp:
+        return False
+    recovered = recover_inner_steel_conditions(state)
+    if recovered:
+        state.inner_steel_recovered = True
+    return recovered
+
+
+def recover_inner_steel_conditions(state: _InnerSteelRecoveryState) -> bool:
+    """Clear the skill's conditions and report whether recovery should play."""
+
+    removed_debuff = state.clear_battle_debuffs()
+    recovered = bool(state.sleeping or state.confused or state.silenced or removed_debuff)
+    state.sleeping = state.confused = state.silenced = 0
+    return recovered
 
 
 def resolve_physical_attack(

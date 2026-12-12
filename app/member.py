@@ -20,6 +20,7 @@ if __package__ == "":
     from battle_physical import (
         INNER_STEEL_SKILL_KEY,
         inner_steel_at_low_hp,
+        recover_inner_steel_conditions,
     )
     from battle_speed import (
         MAX_SPEED_MODIFIER,
@@ -45,6 +46,7 @@ else:
     from .battle_physical import (
         INNER_STEEL_SKILL_KEY,
         inner_steel_at_low_hp,
+        recover_inner_steel_conditions,
     )
     from .battle_speed import (
         MAX_SPEED_MODIFIER,
@@ -1472,14 +1474,10 @@ class Member:
         )
 
     def recover_with_inner_steel(self) -> bool:
-        if not (
-            self.is_alive
-            and (self.sleeping or self.confused or self.silenced)
-            and self.has_skill(INNER_STEEL_SKILL_KEY)
-        ):
-            return False
-        self.sleeping = self.confused = self.silenced = 0
-        return True
+        return (
+            self.is_alive and self.has_skill(INNER_STEEL_SKILL_KEY)
+            and recover_inner_steel_conditions(self)
+        )
 
     @property
     def has_curable_ailment(self) -> bool:
@@ -1706,6 +1704,15 @@ class Member:
             setattr(self, timer, remaining)
             if remaining == 0 and getattr(self, modifier) < 0:
                 setattr(self, modifier, 0)
+
+    def clear_battle_debuffs(self) -> bool:
+        armor_broken = self.protection_level < 0
+        slowed = self.speed_modifier < 0
+        if armor_broken:
+            self.protection_level = self.defense_down_turns = 0
+        if slowed:
+            self.speed_modifier = self.slow_turns = 0
+        return armor_broken or slowed
 
     def elapse_sleep_turn(self) -> bool:
         """Consume one sleeping action and report whether it was skipped."""

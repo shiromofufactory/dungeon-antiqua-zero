@@ -72,6 +72,10 @@ if __package__:
         drain_healing_amount,
         iai_attack_power,
         inner_steel_attack,
+        inner_steel_attack_power,
+        monster_inner_steel_active,
+        recover_inner_steel_conditions,
+        recover_monster_inner_steel,
         physical_weapon_is_effective,
         resists_hp_drain,
         resolve_monster_attack_effects,
@@ -111,7 +115,7 @@ if __package__:
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
         prefer_monster_attack_targets, prefer_monster_support_targets,
-        prefer_monster_targets, rotate_monster_action,
+        rotate_monster_action,
     )
     from .resistance import ResistanceType
     from .spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -184,6 +188,10 @@ else:
         drain_healing_amount,
         iai_attack_power,
         inner_steel_attack,
+        inner_steel_attack_power,
+        monster_inner_steel_active,
+        recover_inner_steel_conditions,
+        recover_monster_inner_steel,
         physical_weapon_is_effective,
         resists_hp_drain,
         resolve_monster_attack_effects,
@@ -223,7 +231,7 @@ else:
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
         prefer_monster_attack_targets, prefer_monster_support_targets,
-        prefer_monster_targets, rotate_monster_action,
+        rotate_monster_action,
     )
     from resistance import ResistanceType
     from spell import SPELL_PROFICIENCY_BY_TYPE, Spell, SpellAction, SpellType
@@ -297,6 +305,7 @@ class ForecastActor:
     action_rotation_index: int | None = None
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
     stun_recovery_protected: bool = False
+    inner_steel_recovered: bool = False
 
     @classmethod
     def create(cls, spec: AutoCombatant) -> ForecastActor:
@@ -355,6 +364,13 @@ class ForecastActor:
     def weapon_attack(self, attack: int) -> int:
         if self.has_skill(INNER_STEEL_SKILL_KEY):
             return inner_steel_attack(attack, self.hp, self.max_hp)
+        return attack
+
+    @property
+    def monster_physical_attack(self) -> int:
+        attack = self.spec.attack
+        if monster_inner_steel_active(self.spec.special_actions, self):
+            return inner_steel_attack_power(attack)
         return attack
 
     @property
@@ -430,6 +446,7 @@ class ForecastActor:
     def clear_defeated_conditions(self) -> None:
         self.poisoned = self.paralyzed = self.stunned = self.hidden = False
         self.stun_recovery_protected = False
+        self.inner_steel_recovered = False
         self.defending = False
         self.magic_shield_charges = 0
         self.sleeping = self.confused = self.silenced = 0
@@ -463,10 +480,16 @@ class ForecastActor:
     def recover_with_black_wind(self) -> None:
         self.poisoned = False
         self.sleeping = self.confused = self.silenced = 0
-        if self.protection < 0:
+        self.clear_battle_debuffs()
+
+    def clear_battle_debuffs(self) -> bool:
+        armor_broken = self.protection < 0
+        slowed = self.speed < 0
+        if armor_broken:
             self.protection = self.defense_down_turns = 0
-        if self.speed < 0:
+        if slowed:
             self.speed = self.slow_turns = 0
+        return armor_broken or slowed
 
     def interrupt_focus(self) -> None:
         if (
@@ -1876,7 +1899,7 @@ class BattleForecast:
                 and member.equipment.weapon_at(EquipmentSlot.RIGHT) is not None
                 else 0
             )
-            escape = physical > actor.spec.attack * (1 + self.roll(actor, 0, 14))
+            escape = physical > actor.monster_physical_attack * (1 + self.roll(actor, 0, 14))
         spell_targets = {}
         priority_spell_key = None
         enemies = self.enemies()
@@ -1950,7 +1973,7 @@ class BattleForecast:
                 and any(enemy.can_recover_with_black_wind for enemy in enemies)
             ),
             intelligence=intelligence,
-            fire_breath_effective=intelligence not in (4, 7) or any(
+            fire_breath_effective=intelligence not in (4, 5, 7) or any(
                 ResistanceType.FIRE not in actor.known_target_resistances(target)
                 for target in available
             ),
@@ -2009,7 +2032,7 @@ class BattleForecast:
                     dying=member_is_dying(hp=target.hp, max_hp=target.max_hp, poisoned=target.poisoned),
                 )
                 result = resolve_earthquake_attack(
-                    attack=actor.spec.attack, hit=actor.spec.hit,
+                    attack=actor.monster_physical_attack, hit=actor.spec.hit,
                     target_defense=target.defense, target_defending=target.defending,
                     hit_roll=int(self.roll(actor, target.spec.number, 2) * 100),
                     target_floating=floating,
@@ -2105,7 +2128,7 @@ class BattleForecast:
                     self.record_monster_area_attack(actor)
                 targets = spell_targets[spell.key]
                 if spell.to_enemy and not spell.to_all:
-                    targets = self.preferred_monster_party_targets(actor, targets)
+                    targets = self.preferred_monster_party_targets(actor, targets, spell_attack=True)
                 elif not spell.to_enemy:
                     targets = prefer_monster_support_targets(
                         spell, targets, intelligence=intelligence,
@@ -2221,7 +2244,7 @@ class BattleForecast:
                             target.poisoned = True
         elif action is MonsterAction.IAI:
             self.record_monster_area_attack(actor)
-            attack = iai_attack_power(actor.spec.attack)
+            attack = iai_attack_power(actor.monster_physical_attack)
             pending_bashes = []
             for target in available:
                 self.enemy_physical(actor, target, attack=attack, pending_bashes=pending_bashes)
@@ -2333,25 +2356,15 @@ class BattleForecast:
             enemy.front = is_front
 
     def preferred_monster_party_targets(
-        self, actor: ForecastActor, indexes: tuple[int, ...], *, normal_attack: bool = False,
+        self, actor: ForecastActor, indexes: tuple[int, ...], *, spell_attack: bool = False,
     ) -> tuple[int, ...]:
-        if normal_attack and actor.spec.intelligence in (1, 2):
-            return prefer_monster_attack_targets(
-                indexes, avoid_defending=actor.spec.intelligence == 2,
-                is_sleeping_or_confused=lambda index: bool(
-                    self.actors[index].sleeping or self.actors[index].confused
-                ),
-                is_armor_broken=lambda index: self.actors[index].protection < 0,
-                is_defending=lambda index: self.actors[index].defending,
-            )
-
-        def is_incapacitated(index: int) -> bool:
-            target = self.actors[index]
-            return not target.confused and bool(target.sleeping or target.paralyzed)
-
-        return prefer_monster_targets(
-            indexes, intelligence=actor.spec.intelligence,
-            is_incapacitated=is_incapacitated,
+        return prefer_monster_attack_targets(
+            indexes, intelligence=actor.spec.intelligence, spell_attack=spell_attack,
+            is_sleeping=lambda index: bool(self.actors[index].sleeping),
+            is_confused=lambda index: bool(self.actors[index].confused),
+            is_paralyzed=lambda index: self.actors[index].paralyzed,
+            is_armor_broken=lambda index: self.actors[index].protection < 0,
+            is_defending=lambda index: self.actors[index].defending,
         )
 
     def _enemy_attack_targets(
@@ -2368,10 +2381,7 @@ class BattleForecast:
         self, actor, targets, *, charged=False, constricting=False, roll_offset=0, allow_counter=False,
         pending_bashes=None,
     ):
-        indexes = self.preferred_monster_party_targets(
-            actor, tuple(target.spec.number for target in targets),
-            normal_attack=not (charged or constricting),
-        )
+        indexes = self.preferred_monster_party_targets(actor, tuple(target.spec.number for target in targets))
         protected = indexes[int(self.roll(actor, 0, 1 + roll_offset) * len(indexes))]
         target = self.covering(protected)
         if target.spec.number != protected:
@@ -2391,7 +2401,10 @@ class BattleForecast:
         defending = target.is_defending if target.spec.enemy else target.defending
         roll_count = CONSTRICTION_HIT_ROLL_COUNT if constricting else PHYSICAL_HIT_ROLL_COUNT
         result = resolve_physical_attack(
-            attack=attack if attack is not None else int(actor.spec.attack * (1.5 if charged else 1)),
+            attack=(
+                attack if attack is not None
+                else int(actor.monster_physical_attack * (1.5 if charged else 1))
+            ),
             hit=actor.spec.hit,
             target_defense=target.defense,
             target_evasion=target.evasion,
@@ -2597,6 +2610,7 @@ class BattleForecast:
 
     def prepare_turn(self, actor) -> bool:
         if actor.spec.enemy:
+            recover_monster_inner_steel(actor.spec.special_actions, actor)
             self.monster_area_attack_cooldown = self.monster_area_attack_cooldown.release(
                 actor.spec.number,
             )
@@ -2604,7 +2618,7 @@ class BattleForecast:
         if not actor.spec.enemy:
             actor.cover = None
             if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):
-                actor.sleeping = actor.confused = actor.silenced = 0
+                recover_inner_steel_conditions(actor)
             if not self.surprise_active:
                 self.restore_surprise_rows((actor,), after_confusion_tick=True)
         delta = self._turn_start_hp_delta(actor)
@@ -2682,6 +2696,7 @@ class BattleForecast:
                 a.hidden = False
 
     def advance(self, actor, delay):
+        actor.inner_steel_recovered = False
         for modifier, timer in (
             ("speed", "slow_turns"), ("protection", "defense_down_turns"),
         ):

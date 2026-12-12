@@ -8,6 +8,7 @@ MONSTER_POSITIONS = ((4, 48), (4, 112), (68, 16), (68, 80), (68, 144))
 MONSTER_SLOT_INDEXES = tuple(range(len(MONSTER_POSITIONS)))
 MONSTER_AREA_RIGHT = 256
 MONSTER_AREA_BOTTOM = 208
+WIDE_MONSTER_X_OFFSET = 16
 LARGE_MONSTER_Y_OFFSET = 16
 LARGE_SQUARE_SIZE = (96, 96)
 LARGE_SQUARE_SLOT = 0
@@ -59,10 +60,17 @@ def monster_front_rows(monsters_and_slots: Iterable[tuple[object, int]]) -> tupl
     return rows if any(rows) else (True,) * len(rows)
 
 
+def _monster_x_offset(width: int, height: int) -> int:
+    # Center a 96px image in the width of two 64px images.
+    return WIDE_MONSTER_X_OFFSET if (width, height) in ((96, 64), LARGE_SQUARE_SIZE) else 0
+
+
 def _is_large_square_companion(placement: MonsterPlacement) -> bool:
+    x, y = LARGE_SQUARE_COMPANION_POSITION
+    x += _monster_x_offset(placement.width, placement.height)
     return (
         placement.slot == LARGE_SQUARE_COMPANION_SLOT
-        and (placement.x, placement.y) == LARGE_SQUARE_COMPANION_POSITION
+        and (placement.x, placement.y) == (x, y)
     )
 
 
@@ -99,6 +107,7 @@ def find_monster_placement(
             y += y_offset
         else:
             x, y = fixed_position
+        x += _monster_x_offset(width, height)
         if x + width > MONSTER_AREA_RIGHT:
             continue
         neighbors = sorted(

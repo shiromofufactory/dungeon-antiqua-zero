@@ -214,6 +214,7 @@ class MpDrainForecastTest(AutoBattleFixtures, unittest.TestCase):
             (1, 39, True), (1, 40, False), (1, 41, False),
             (2, 39, True), (2, 40, False), (2, 41, False),
             (4, 39, True), (4, 40, False), (4, 41, False),
+            (5, 39, True), (5, 40, False), (5, 41, False),
         )
         for intelligence, mp, drains in cases:
             with self.subTest(intelligence=intelligence, mp=mp):

@@ -1378,6 +1378,11 @@
           "id": "simple_event_c548be0cf6d548b3aa18a5c430c509a4",
           "type": "simple_event",
           "event_id": "dry_run.dragon_trial_complete"
+        },
+        {
+          "id": "simple_event_877081aa643a4c85b820286a96a9f31c",
+          "type": "simple_event",
+          "event_id": "dry_run.event_35"
         }
       ]
     },

@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
 from tests.game_data_fixtures import (
+    FIXTURE_DIR,
     load_mock_items,
     load_mock_party,
     load_fixture_records,
@@ -47,7 +48,7 @@ from monster import (
     MonsterSpecialAction,
     promote_rear_monsters_if_front_empty,
 )
-from monster_ai import MonsterAction
+from monster_ai import MonsterAction, MonsterAreaAttackCooldown
 from scenes.battle import (
     DA2_MONSTER_ENTRANCE_SLIDE_STEPS,
     DA2_MONSTER_ENTRANCE_STEP_DISTANCE,
@@ -61,6 +62,7 @@ from scenes.battle import (
     monster_slot_indexes,
 )
 from state import Language
+from spell_effect import load_spell_effects
 from systems import BattleProgression, EnemyProgressionData
 from ui import Window
 
@@ -80,6 +82,49 @@ def charge_monster(*, is_front_row: bool = True) -> BattleMockMonster:
         special_actions=(MonsterSpecialAction.CHARGE,),
         combat_stats=MonsterCombatStats(attack=10, hit=100, defense=0, evasion=0),
     )
+
+
+class MonsterInnerSteelTest(unittest.TestCase):
+    def test_clears_debuffs_with_cure_and_resumes_the_same_turn_with_boosted_attack(self):
+        actor = charge_monster()
+        actor.special_actions += (MonsterSpecialAction.INNER_STEEL,)
+        actor.state.apply_defense_down(3, armor_break=True)
+        actor.state.apply_slow(3)
+        scene = BattleScene.__new__(BattleScene)
+        scene.monsters = scene.timeline = (actor,)
+        scene.command_cursor = Mock()
+        scene.command_window = Mock()
+        scene._monster_area_attack_cooldown = MonsterAreaAttackCooldown()
+        scene._remove_defeated_party_from_timeline = Mock()
+        scene._party_is_defeated = Mock(return_value=False)
+        scene._prune_surprise_pending_party = Mock(return_value=False)
+        scene._begin_front_promotion_if_needed = Mock(return_value=False)
+        scene._apply_turn_start_hp_change = Mock(return_value=False)
+        scene._monster_can_attempt_action = Mock(return_value=True)
+        scene._attempt_monster_reinforcement = Mock(return_value=False)
+        scene._refresh_party_text_colors = Mock()
+        scene._spell_effect_anchor = Mock(return_value=(36, 78))
+        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        scene.spell_effect_renderer = Mock()
+        scene.palette_shifter = Mock()
+
+        with patch("scenes.battle.play_se") as play_se:
+            scene._activate_timeline_head()
+            self.assertIs(scene.phase, BattlePhase.INNER_STEEL_RECOVERY)
+            effect, = scene.action_presentation.spell_effects
+            self.assertEqual((effect.target_side, effect.target_index), ("enemy", 0))
+            self.assertEqual(effect.player.center, (36, 78))
+            self.assertEqual((actor.state.defense_modifier, actor.state.speed_modifier), (0, 0))
+            self.assertEqual((actor.state.defense_down_turns, actor.state.slow_turns), (0, 0))
+            self.assertEqual(actor.effective_agility, actor.agility)
+            scene._apply_turn_start_hp_change.assert_not_called()
+            for _ in range(effect.player.playback_frames):
+                scene._update_inner_steel_recovery()
+        play_se.assert_called_once_with("spell_healing1")
+        scene._apply_turn_start_hp_change.assert_called_once_with(actor)
+        self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
+        self.assertEqual(scene.monster_blink_frames_remaining, MONSTER_BLINK_FRAME_COUNT)
+        self.assertEqual(actor.physical_attack, 15)
 
 
 class MonsterReinforcementTest(unittest.TestCase):
@@ -543,7 +588,6 @@ class MonsterRangedAttackTest(unittest.TestCase):
                 scene._begin_standard_monster_attack(actor)
                 scene._resolve_monster_attack.assert_called_with(
                     actor, (0, 1), attack=actor.combat_stats.attack, constricting=False,
-                    normal_attack=True,
                 )
                 self.assertEqual(scene.monster_attack_target_index, 1)
 
@@ -567,12 +611,13 @@ class MonsterNormalAttackTargetTest(unittest.TestCase):
 
         for intelligence, defending, expected in (
             (0, (), (0, 1, 2, 3, 4)),
-            (1, (2, 3), (2, 3)),
-            (2, (2,), (3,)),
+            (1, (2, 3), (2,)),
+            (2, (2,), (1,)),
             (2, (2, 3), (1,)),
-            (2, (1, 2, 3), (0, 4)),
+            (2, (1, 2), (0, 3, 4)),
             (2, (0, 1, 2, 3, 4), (0, 1, 2, 3, 4)),
             (3, (), (2, 4)),
+            (5, (2,), (1,)),
         ):
             for second_strike in (False, True):
                 with self.subTest(

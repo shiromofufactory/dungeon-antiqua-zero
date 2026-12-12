@@ -2185,6 +2185,45 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             forecast.physical_results(member, enemy, action)
             self.assertEqual(resolve.call_args.kwargs["attack"], base_attack)
 
+    def test_monster_inner_steel_boosts_forecast_damage_until_the_turn_ends(self):
+        spec = self.enemy(
+            hp=26, max_hp=100, attack=21, confused=2, silenced=1,
+            special_actions=(MonsterSpecialAction.INNER_STEEL,),
+        )
+        forecast = BattleForecast(self.snapshot(self.specs[0], spec), 0)
+        enemy, target = forecast.actors[5], forecast.actors[0]
+        forecast.advance(target, 0)
+        self.assertFalse(forecast.prepare_turn(enemy))
+        self.assertEqual((enemy.confused, enemy.silenced), (0, 0))
+        with patch("auto_battle_simulation.resolve_physical_attack", wraps=resolve_physical_attack) as resolve:
+            forecast.enemy_physical(enemy, target)
+            self.assertEqual(resolve.call_args.kwargs["attack"], 31)
+            forecast.advance(enemy, 0)
+            self.assertEqual(enemy.monster_physical_attack, 21)
+            enemy.hp = 25
+            self.assertEqual(enemy.monster_physical_attack, 31)
+            enemy.hp = 100
+            enemy.poisoned = True
+            self.assertEqual(enemy.monster_physical_attack, 31)
+
+    def test_inner_steel_clears_ally_and_enemy_debuffs_without_changing_current_gauges(self):
+        debuffs = dict(speed=-1, protection=-1, slow_turns=3, defense_down_turns=4)
+        ally_spec = replace(self.specs[0], skills=self.specs[0].skills | {"Inner Steel"}, **debuffs)
+        enemy_spec = self.enemy(special_actions=(MonsterSpecialAction.INNER_STEEL,), **debuffs)
+        forecast = BattleForecast(self.snapshot(ally_spec, enemy_spec), 0)
+        ally, enemy = forecast.actors[0], forecast.actors[5]
+        for actor in (ally, enemy):
+            with self.subTest(enemy=actor.spec.enemy):
+                order = forecast.order
+                self.assertEqual(order.entries[0].actor, actor.spec.number)
+                self.assertFalse(forecast.prepare_turn(actor))
+                self.assertEqual((actor.speed, actor.protection), (0, 0))
+                self.assertEqual((actor.slow_turns, actor.defense_down_turns), (0, 0))
+                self.assertEqual(actor.agility, actor.spec.agility)
+                self.assertEqual(actor.defense, actor.spec.defense)
+                self.assertIs(forecast.order, order)
+                forecast.advance(actor, 0)
+
     def test_surprise_forecast_defers_rows_until_first_actionable_turn(self):
         for status, value in (
             ("sleeping", 2), ("sleeping", 1), ("paralyzed", True),
@@ -2619,25 +2658,66 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                     forecast.enemy_turn(forecast.actors[5])
                 self.assertEqual(strike.call_args.args[1].spec.number, expected)
 
-    def test_forecast_normal_attack_prioritizes_status_and_defers_guard_for_int_two(self):
-        confused = replace(self.specs[0], confused=2, defending=True)
+    def test_forecast_attacks_share_sleep_armor_break_and_guard_priorities(self):
+        asleep = replace(self.specs[0], sleeping=2, defending=True)
         armor_broken = replace(self.specs[1], protection=-1)
-        ordinary = self.specs[2]
-        for intelligence, expected in ((1, confused), (2, armor_broken)):
-            with self.subTest(intelligence=intelligence):
-                enemy = self.enemy(intelligence=intelligence)
-                forecast = BattleForecast(
-                    self.snapshot(enemy, confused, armor_broken, ordinary, active=5), 0,
-                )
-                actor = forecast.actors[5]
-                with (
-                    patch.object(forecast, "roll", return_value=0.99),
-                    patch.object(forecast, "enemy_physical", return_value=False) as physical,
-                ):
-                    forecast.enemy_turn(actor)
+        confused = replace(self.specs[2], confused=2)
+        for special in ((), (MonsterSpecialAction.CHARGE,), (MonsterSpecialAction.CONSTRICTION,)):
+            for intelligence, expected in ((1, asleep), (2, armor_broken), (5, armor_broken)):
+                with self.subTest(intelligence=intelligence, special=special):
+                    enemy = self.enemy(intelligence=intelligence, special_actions=special)
+                    forecast = BattleForecast(
+                        self.snapshot(enemy, asleep, armor_broken, confused, active=5), 0,
+                    )
+                    with (
+                        patch.object(forecast, "roll", return_value=0.99),
+                        patch.object(forecast, "enemy_physical", return_value=False) as physical,
+                    ):
+                        forecast.enemy_turn(forecast.actors[5])
+                    physical.assert_called_once()
+                    self.assertEqual(physical.call_args.args[1].spec.number, expected.number)
+                    self.assertEqual(physical.call_args.kwargs["charged"], special == (MonsterSpecialAction.CHARGE,))
+                    self.assertEqual(
+                        physical.call_args.kwargs["constricting"],
+                        special == (MonsterSpecialAction.CONSTRICTION,),
+                    )
 
-                physical.assert_called_once()
-                self.assertEqual(physical.call_args.args[1].spec.number, expected.number)
+    def test_forecast_applies_intelligence_specific_spell_resistance_checks(self):
+        for key in ("CURSE", "BLOOD SUCK", "FIRE1", "POISON1", "POISON2", "DISTORTION"):
+            spell = self.spells[key]
+            for intelligence in (1, 2, 5):
+                with self.subTest(key=key, intelligence=intelligence):
+                    enemy = self.enemy(
+                        front=False, intelligence=intelligence, mp=20, max_mp=20, spells=(spell,),
+                    )
+                    ally = replace(self.specs[0], resistances=frozenset({spell.attribute}))
+                    forecast = BattleForecast(self.snapshot(enemy, ally, active=5), 0)
+                    forecast.roll = Mock(return_value=0.0)
+
+                    forecast.enemy_turn(forecast.actors[5])
+
+                    skipped = intelligence == 5 or (intelligence == 2 and key in ("CURSE", "BLOOD SUCK"))
+                    self.assertEqual(forecast.actors[5].mp, 20 if skipped else 20 - spell.mp)
+
+    def test_forecast_single_target_damage_prefers_awake_and_unconfused_member(self):
+        for intelligence in (1, 2, 5):
+            with self.subTest(intelligence=intelligence):
+                spell = self.spells["FIRE1"]
+                enemy = self.enemy(
+                    front=False, intelligence=intelligence, magic=40,
+                    mp=spell.mp, max_mp=spell.mp, spells=(spell,),
+                )
+                asleep = replace(self.specs[0], sleeping=2)
+                confused = replace(self.specs[1], confused=2, protection=-1)
+                defending = replace(self.specs[2], defending=True, resistances=frozenset())
+                forecast = BattleForecast(self.snapshot(enemy, asleep, confused, defending, active=5), 0)
+                forecast.roll = Mock(return_value=0.0)
+
+                forecast.enemy_turn(forecast.actors[5])
+
+                self.assertEqual(forecast.actors[0].hp, asleep.hp)
+                self.assertEqual(forecast.actors[1].hp, confused.hp)
+                self.assertLess(forecast.actors[2].hp, defending.hp)
 
     def test_enemy_silence_and_ally_spell_blocking_are_forecast(self):
         spell = self.spells["SILENCE"]
