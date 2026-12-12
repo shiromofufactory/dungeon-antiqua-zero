@@ -1396,9 +1396,22 @@ class ItemMenuTest(unittest.TestCase):
                     target = mock.party_panel.party[1]
                     before = target.adjusted_abilities
                     other_bonuses = mock.party_panel.party[0].ability_bonuses
+                    label = mock.texts.text(f"status.{ability.value}", mock.localizer)
+                    current = getattr(target.permanent_abilities, ability.value)
+                    x = PARTY_TEXT_X + PARTY_COLUMN_WIDTH
                     self.select_item(mock, key)
+                    label_row, value_row = mock.party_window.texts[2:4]
+                    self.assertEqual(
+                        (label_row.text, label_row.x, label_row.y),
+                        (label, x, PARTY_HP_Y),
+                    )
+                    self.assertEqual(
+                        (value_row.text, value_row.x, value_row.y),
+                        (pad(current, 5), x, PARTY_MAX_HP_Y),
+                    )
                     mock.update(InputState(confirm=InputButton(True, True)))
                     self.assertIs(mock.phase, ItemSelectionPhase.TARGET)
+                    self.assertEqual(mock.party_window.texts[2:4], (label_row, value_row))
                     mock.member_cursor.select_key(1)
                     with patch("ui.item_menu.play_se") as play:
                         mock.update(InputState(confirm=InputButton(True, True)))
@@ -1410,6 +1423,8 @@ class ItemMenuTest(unittest.TestCase):
                     self.assertEqual(mock.party_panel.party[0].ability_bonuses, other_bonuses)
                     self.assertEqual(mock.inventory_system.quantity(key), 0)
                     self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+                    self.assertEqual(mock.party_window.texts[2].text, label)
+                    self.assertEqual(mock.party_window.texts[3].text, pad(current + 1, 5))
                     notice = mock.ability_notice_window
                     self.assertIsNotNone(notice)
                     self.assertTrue(notice.texts[0].text)
@@ -1574,15 +1589,20 @@ class ItemMenuTest(unittest.TestCase):
     def test_growth_can_improve_permanent_ability_when_equipment_already_caps_display(self, _play) -> None:
         mock = ItemMenuHarness()
         target = mock.party_panel.party[0]
+        target.ability_bonuses = AbilityBonuses(
+            strength=25 - target.definition.base_abilities.strength,
+        )
         ring = replace(mock.items["TELEPORT RING"], strength_modifier=32)
         target.equipment = EquipmentSet({EquipmentSlot.ARM: ring})
         self.assertEqual(target.adjusted_abilities.strength, 32)
         self.select_item(mock, "FRUIT of STR")
         mock.update(InputState(confirm=InputButton(True, True)))
+        self.assertEqual(mock.party_window.texts[0].text, "ちから")
+        self.assertEqual(mock.party_window.texts[1].text, "　　　２５")
         mock.update(InputState(confirm=InputButton(True, True)))
-        self.assertEqual(target.ability_bonuses.strength, 1)
+        self.assertEqual(mock.party_window.texts[1].text, "　　　２６")
         target.equipment = EquipmentSet()
-        self.assertEqual(target.adjusted_abilities.strength, target.definition.base_abilities.strength + 1)
+        self.assertEqual(target.adjusted_abilities.strength, 26)
 
     def test_failed_growth_consumption_preserves_ability(self) -> None:
         invalid = Mock()

@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from input import InputState
 from item import Item
 from item_detail import item_detail_lines
-from localization import Localizer
+from localization import Localizer, format_number
 from member import Member
 from rendering import PaletteShifter
 from resources import FontResources
@@ -24,12 +24,14 @@ from .event_message import (
 )
 from .localized_text import LocalizedWindowTextFactory
 from .shop_party import ShopPartyPanel
-from .window import CursorTarget, Window, WindowFactory
+from .window import CursorTarget, Window, WindowFactory, WindowText
 
 
 PRODUCT_PROMPT_GRID = (0, 0, 64, 7)
 PRODUCT_LIST_GRID = (0, 7, 32, 40)
 PRODUCT_DETAIL_GRID = (31, 7, 33, 40)
+PRODUCT_OWNED_X = 4
+PRODUCT_OWNED_Y = 32
 
 
 class BlacksmithOverlay:
@@ -58,7 +60,9 @@ class BlacksmithOverlay:
         self.text_factory = LocalizedWindowTextFactory.from_language(
             fonts, self.settings.language,
         )
-        self.window_factory = WindowFactory(self.text_factory.font)
+        self.window_factory = WindowFactory(
+            self.text_factory.font, text_style=self.text_factory.apply,
+        )
         self.product_prompt = self._create_product_prompt()
         self.party_panel = ShopPartyPanel(
             party=party,
@@ -68,6 +72,7 @@ class BlacksmithOverlay:
             palette_shifter=palette_shifter,
         )
         self.item_info_window: Window | None = None
+        self.product_owned_text: WindowText | None = None
         self.ore: Item | None = None
         self.result: MessageOverlay | None = None
         self._show_choices(blacksmith.available_ores())
@@ -111,13 +116,22 @@ class BlacksmithOverlay:
         self.window = self.window_factory.create(*grid, rows)
         self.cursor = self.window.set_cursor(targets)
         self.item_info_window = None
+        self.product_owned_text = None
         if not choosing_ore:
             self._refresh_item_info()
 
     def _refresh_item_info(self) -> None:
-        lines = item_detail_lines(
-            self.cursor.selected_key, self.spells, self.localizer, self.texts,
+        item = self.cursor.selected_key
+        owned_count = self.blacksmith.inventory.total_quantity(item, self.blacksmith.members)
+        owned_text = self.texts.formatted_text(
+            "shop.owned_display", self.localizer, {"COUNT": format_number(owned_count)},
         )
+        if self.product_owned_text is not None:
+            self.window.remove_text(self.product_owned_text)
+        self.product_owned_text = self.window.add_text(
+            owned_text, PRODUCT_OWNED_X, PRODUCT_OWNED_Y,
+        )
+        lines = item_detail_lines(item, self.spells, self.localizer, self.texts)
         self.item_info_window = self.window_factory.create(
             *PRODUCT_DETAIL_GRID,
             (

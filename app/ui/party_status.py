@@ -7,7 +7,7 @@ from collections.abc import Iterable
 import pyxel
 
 from localization import Localizer
-from member import BATTLE_PARTY_MEMBER_COUNT, Member
+from member import Ability, BATTLE_PARTY_MEMBER_COUNT, Member
 from rendering import DIMMED_PALETTE, MONOCHROME_PALETTE, PaletteShifter
 from resources import TRANSPARENT_INDEX
 from text_catalog import TextCatalog
@@ -144,7 +144,7 @@ class PartyStatusPanel:
         if offset != self._scroll_offset:
             self._scroll_offset = offset
             self.cursor = self._visible_cursor()
-            self.refresh_points(show_mp=self.show_mp)
+            self.refresh_points(show_mp=self.show_mp, ability=self.ability)
         self.cursor.select_key(index)
 
     def update_target_cursor(self, navigation: NavigationDirection | None) -> None:
@@ -153,19 +153,30 @@ class PartyStatusPanel:
             self.select_target(index)
         self.cursor.update()
 
-    def refresh_points(self, *, show_mp: bool = False) -> None:
+    def refresh_points(
+        self, *, show_mp: bool = False, ability: Ability | None = None
+    ) -> None:
         if not isinstance(show_mp, bool):
             raise TypeError("show_mp must be a boolean")
         self.show_mp = show_mp
-        label_key = "menu.member.mp" if self.show_mp else "menu.member.hp"
+        self.ability = ability
+        if ability is not None:
+            label_key = f"status.{ability.value}"
+        else:
+            label_key = "menu.member.mp" if show_mp else "menu.member.hp"
         label = self._texts.text(label_key, self._localizer)
         if not label:
             raise ValueError(f"{label_key} must not be empty")
         self.window.clear_texts()
         for index, member in enumerate(self.visible_party):
             x = PARTY_TEXT_X + index * PARTY_COLUMN_WIDTH
+            if ability is not None:
+                value = getattr(member.permanent_abilities, ability.value)
+                self.window.add_text(label, x, PARTY_HP_Y)
+                self.window.add_text(pad(value, 5), x, PARTY_MAX_HP_Y)
+                continue
             current, maximum = (
-                (member.mp, member.max_mp) if self.show_mp else (member.hp, member.max_hp)
+                (member.mp, member.max_mp) if show_mp else (member.hp, member.max_hp)
             )
             self.window.add_text(f"{label}{pad(current, 3)}", x, PARTY_HP_Y)
             self.window.add_text(

@@ -391,9 +391,7 @@ class ItemMenuOverlay:
             info_texts,
         )
         self._refresh_windows()
-        show_mp = self._should_show_mp()
-        if self.party_panel.show_mp != show_mp:
-            self.party_panel.refresh_points(show_mp=show_mp)
+        self._refresh_party_status()
 
     def _item_detail_texts(self, item: Item) -> tuple[WindowText, ...]:
         lines = _validate_item_info_lines(
@@ -427,16 +425,29 @@ class ItemMenuOverlay:
                 )
         return (*placements, self.localized_texts.create("%SHOP%", ITEM_INFO_SHOP_X, ITEM_INFO_Y))
 
-    def _should_show_mp(self) -> bool:
+    def _refresh_party_status(self) -> None:
         if self.ability_notice_window is not None:
-            return self.party_panel.show_mp
-        return self._show_mp_result or (
+            self.party_panel.refresh_points(
+                show_mp=self.party_panel.show_mp, ability=self.party_panel.ability
+            )
+            return
+
+        spell = None
+        if (
             self.category is ItemCategory.USE
             and self.phase in (ItemSelectionPhase.ITEM, ItemSelectionPhase.TARGET)
-            and self.selected_item is not None
-            and self.selected_item.use_spell_key in self.spells
-            and self.spells[self.selected_item.use_spell_key].action in MP_DISPLAY_ACTIONS
+        ):
+            item = self.selected_item
+            if item is not None:
+                spell = self.spells.get(item.use_spell_key)
+        show_mp = self._show_mp_result or (
+            spell is not None and spell.action in MP_DISPLAY_ACTIONS
         )
+        ability = (
+            GROWTH_ABILITY_BY_ACTION.get(spell.action)
+            if spell is not None and not show_mp else None
+        )
+        self.party_panel.refresh_points(show_mp=show_mp, ability=ability)
 
     def _item_summary_texts(self) -> tuple[WindowText, ...]:
         recorded_label = self.texts.text("item.recorded.count", self.localizer)
@@ -681,7 +692,6 @@ class ItemMenuOverlay:
                 if (preferred_target_index + distance) % member_count in usable
             )
             self.party_panel.select_target(next_target_index)
-        self.party_panel.refresh_points(show_mp=self._should_show_mp())
 
     def _use_selected_target_item(self) -> bool:
         item = self.selected_item
@@ -951,7 +961,7 @@ class ItemMenuOverlay:
         if self.ability_notice_window is not None:
             if input_state.confirm.triggered or input_state.cancel.triggered:
                 self.ability_notice_window = None
-                self.party_panel.refresh_points(show_mp=self._should_show_mp())
+                self._refresh_party_status()
             return False
 
         if self.teleport_menu is not None:
@@ -1001,10 +1011,9 @@ class ItemMenuOverlay:
             or input_state.cancel.triggered
         ):
             self.party_panel.select_target(0)
-            self._show_mp_result = False
-            show_mp = self._should_show_mp()
-            if self.party_panel.show_mp != show_mp:
-                self.party_panel.refresh_points(show_mp=show_mp)
+            if self._show_mp_result:
+                self._show_mp_result = False
+                self._refresh_party_status()
         if input_state.cancel.triggered:
             self._return_to_category_selection()
             return False

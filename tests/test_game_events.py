@@ -701,9 +701,12 @@ class GameEventTriggerTest(unittest.TestCase):
         ring = replace(items["ROBE"], key="FLAME RING", names={"name_ja": "炎の指輪"})
         items.update({item.key: item for item in (ore, spear, ring)})
         game.inventory_system = InventorySystem(items)
+        (departed_member,) = load_mock_party(items, skills, character_keys=("Elika",))
+        departed_member.equipment = departed_member.equipment.replaced({EquipmentSlot.RIGHT: spear})
         game.party_system = PartySystem(
             character_records=load_mock_character_records(),
             items=items, skills=skills, active_party=game.party,
+            character_states={departed_member.definition.key: departed_member},
         )
         game.character_states = game.party_system.character_states
         shop = Shop(BLACKSMITH_SHOP_KEY, (spear, ring), personality=2)
@@ -725,6 +728,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.save_data.event_flags.clear()
 
         self.assertTrue(game.inventory_system.add(ore, 3))
+        self.assertTrue(game.inventory_system.add(spear))
         self.assertTrue(game._start_simple_event("sample.blacksmith"))
         confirm = InputState(confirm=InputButton(triggered=True))
         cancel = InputState(cancel=InputButton(triggered=True))
@@ -748,7 +752,10 @@ class GameEventTriggerTest(unittest.TestCase):
             [(row.y, row.text) for row in overlay.product_prompt.texts],
             [(2, "製造品を選ぶ")],
         )
-        self.assertEqual([row.y for row in overlay.window.texts], [2, 5])
+        self.assertEqual(
+            [(row.x, row.y, row.text) for row in overlay.window.texts],
+            [(6, 2, "炎の槍"), (6, 5, "炎の指輪"), (4, 32, "２こ　もっています")],
+        )
         self.assertEqual([target.y for target in overlay.cursor.targets], [2, 5])
         self.assertEqual(overlay.party_panel.party, game.party)
         self.assertIs(overlay.party_panel.faces, game.faces)
@@ -767,11 +774,16 @@ class GameEventTriggerTest(unittest.TestCase):
         )
         game._update_event(cancel)
         self.assertIsNone(overlay.item_info_window)
+        self.assertFalse(any(row.y == 32 for row in overlay.window.texts))
         self.assertEqual(game.inventory_system.quantity(ore), 3)
         self.assertFalse(game.save_data.forged_item_keys)
         game._update_event(confirm)
         game._update_event(InputState(navigation=Direction.DOWN))
         self.assertIs(overlay.cursor.selected_key, ring)
+        self.assertEqual(
+            [row.text for row in overlay.window.texts if row.y == 32],
+            ["０こ　もっています"],
+        )
         with patch("ui.window.Window.draw"), patch.object(overlay.party_panel, "draw") as draw_party:
             overlay.draw()
             draw_party.assert_called_once_with(ring)
@@ -802,7 +814,7 @@ class GameEventTriggerTest(unittest.TestCase):
         )
         game._update_event(confirm)
         self.assertEqual(game.inventory_system.quantity(ore), 1)
-        self.assertEqual(game.inventory_system.quantity(spear), 1)
+        self.assertEqual(game.inventory_system.quantity(spear), 2)
         self.assertEqual(game.bgm.play_once_then.call_args_list, [jingle, jingle])
         for _ in range(60):
             game._update_event(InputState())
