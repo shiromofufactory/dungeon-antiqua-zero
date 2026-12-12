@@ -402,15 +402,14 @@ class MonsterCallRuleTest(unittest.TestCase):
                 self.assertIs(self.choose(slot=slot, intelligence=4), MonsterAction.CALL)
                 rng.assert_not_called()
 
-    def test_int_two_and_five_draw_call_when_an_eligible_slot_is_available(self):
-        for intelligence in (2, 5):
-            for slot in range(5):
-                with (
-                    self.subTest(slot=slot, intelligence=intelligence),
-                    patch("monster_ai.random.choice", return_value=MonsterAction.ATTACK) as choose,
-                ):
-                    self.assertIs(self.choose(slot=slot, intelligence=intelligence), MonsterAction.ATTACK)
-                    choose.assert_called_once_with([MonsterAction.CALL, MonsterAction.ATTACK])
+    def test_int_two_draws_call_when_an_eligible_slot_is_available(self):
+        for slot in range(5):
+            with (
+                self.subTest(slot=slot),
+                patch("monster_ai.random.choice", return_value=MonsterAction.ATTACK) as choose,
+            ):
+                self.assertIs(self.choose(slot=slot, intelligence=2), MonsterAction.ATTACK)
+                choose.assert_called_once_with([MonsterAction.CALL, MonsterAction.ATTACK])
 
     def test_call_data_key_is_supported(self):
         self.assertEqual(monster_special_actions_from_record({"special": "呼"}),

@@ -92,6 +92,7 @@ from monster_ai import (
     MonsterSpellAction,
     MonsterSpellCandidate,
     MonsterSpellTarget,
+    elder_dragon_poison_breath_is_triggered,
     evaluate_monster_spell,
     evaluate_monster_support_spell,
     is_monster_area_attack_spell,
@@ -327,7 +328,9 @@ ATTACK_SLASH_SE_ID = "battle_weapon_slash"
 ATTACK_BLUNT_SE_ID = "battle_weapon_blunt"
 ATTACK_LIGHT_SE_ID = "battle_weapon_light"
 FADE_ESCAPE_BGM_FADE_FRAME_COUNT = DEFAULT_FADE_FRAME_COUNT
+PARTY_SPRITE_X = (156, 160, 164, 160, 156)
 PARTY_SPRITE_Y = (64, 92, 120, 148, 176)
+PARTY_BACK_ROW_OFFSET_X = 16
 # Reuse the battle's otherwise unused dimmed block, as the former actor pulse did.
 ACTIVE_PARTY_CURSOR_PALETTE = DIMMED_PALETTE
 ACTIVE_PARTY_CURSOR_TARGET_COLOR = 0xFFFFFF
@@ -6075,11 +6078,13 @@ class BattleScene:
         member = self.party[index]
         return isinstance(member, Member) and member.equipment.has_special(ItemSpecial.DISABLE_PURGE)
 
-    def _reflects_spell(self, side: str, index: int) -> bool:
+    def _spell_reflection_chance(self, side: str, index: int) -> int:
         if side == "enemy":
             monster = self.monsters[index]
-            # Only monsters with the Mirror action can defend.
-            return monster.state.is_defending
+            return spell_reflection_chance(
+                defending=monster.state.is_defending,
+                has_reflect=MonsterSpecialAction.MIRROR in monster.special_actions,
+            )
 
         member = self.party[index]
         defending = (
@@ -6088,7 +6093,7 @@ class BattleScene:
         )
         equipment = member.equipment if isinstance(member, Member) else None
         shield = equipment.shield if equipment is not None else None
-        chance = spell_reflection_chance(
+        return spell_reflection_chance(
             defending=defending,
             has_reflect=defending and member.has_skill("Reflect"),
             equipment_reflects=equipment is not None and equipment.has_special(ItemSpecial.REFLECT),
@@ -6099,6 +6104,9 @@ class BattleScene:
                 else None
             ),
         )
+
+    def _reflects_spell(self, side: str, index: int) -> bool:
+        chance = self._spell_reflection_chance(side, index)
         return chance == SPELL_REFLECTION_ROLL_COUNT or (
             chance > 0 and random.randrange(SPELL_REFLECTION_ROLL_COUNT) < chance
         )
@@ -10572,7 +10580,11 @@ class BattleScene:
     def _monster_can_attempt_action(self, actor: BattleMonster) -> bool:
         """Return whether a monster has any action worth evaluating."""
 
-        if not actor.is_front_row or MonsterSpecialAction.MIRROR in actor.special_actions:
+        if (
+            actor.intelligence == 5
+            or not actor.is_front_row
+            or MonsterSpecialAction.MIRROR in actor.special_actions
+        ):
             return True
         if MonsterSpecialAction.EARTHQUAKE in actor.special_actions and self._active_party_indexes():
             return True
@@ -10997,8 +11009,9 @@ class BattleScene:
         # Black Wind cures the caster's silence at impact, even on its last turn.
         if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
             turn_was_silenced = actor.state.silenced > 0
-            if previous_action is None and action not in (
-                None, MonsterAction.IDLE, MonsterAction.ESCAPE,
+            if (
+                previous_action is None and action not in (None, MonsterAction.ESCAPE)
+                and (action is not MonsterAction.IDLE or actor.intelligence == 5)
             ):
                 self._first_monster_action = action
         else:
@@ -11012,7 +11025,10 @@ class BattleScene:
         self.blinking_monster_index = None
         if action is MonsterAction.IDLE:
             self.monster_action = None
-            self._start_timeline_animation()
+            if self._first_monster_action is not None:
+                self._complete_current_turn()
+            else:
+                self._start_timeline_animation()
             return
         if hasattr(self, "progression"):
             self.progression.record_enemy_action(self._monster_index(actor))
@@ -11230,7 +11246,7 @@ class BattleScene:
         """Evaluate spells and specials before choosing one action."""
 
         party_attacks: tuple[int, ...] = ()
-        if actor.intelligence != 3 and MonsterSpecialAction.ESCAPE in actor.special_actions:
+        if actor.intelligence not in (3, 5) and MonsterSpecialAction.ESCAPE in actor.special_actions:
             party_attacks = tuple(
                 self._member_actual_physical_attack(self.party[index])
                 for index in self._active_party_indexes()
@@ -11241,14 +11257,14 @@ class BattleScene:
             None,
         )
         breath_targets = self._monster_charge_target_indexes()
-        has_party_targets = bool(self._active_party_indexes())
+        party_indexes = self._active_party_indexes()
         return select_monster_action(
             special_actions=actor.special_actions,
             is_front_row=actor.is_front_row,
             can_attack=bool(self._monster_attack_target_indexes(actor)),
             can_charge=bool(breath_targets),
             can_breathe=bool(breath_targets),
-            can_earthquake=has_party_targets,
+            can_earthquake=bool(party_indexes),
             can_iai=bool(breath_targets),
             can_intimidate=bool(breath_targets),
             can_tempt=(
@@ -11259,7 +11275,7 @@ class BattleScene:
                 MonsterSpecialAction.BLACK_WIND in actor.special_actions
                 and bool(self._black_wind_target_indexes())
             ),
-            fire_breath_effective=actor.intelligence not in (4, 5, 7) or any(
+            fire_breath_effective=actor.intelligence not in (4, 7) or any(
                 ResistanceType.FIRE not in self._known_party_resistances(actor, index)
                 for index in breath_targets
             ),
@@ -11280,6 +11296,14 @@ class BattleScene:
             rotation_state=actor.state,
             learned_spell_keys=actor.spell_keys,
             allow_area_attacks=self._monster_area_attack_is_available(actor),
+            previous_action=self._first_monster_action,
+            poison_breath_triggered=(
+                actor.intelligence == 5 and self._first_monster_action is not None
+                and elder_dragon_poison_breath_is_triggered(
+                    hp=actor.state.hp, max_hp=actor.state.max_hp,
+                    party_hp=((self.party[index].hp, self.party[index].max_hp) for index in party_indexes),
+                )
+            ),
         )
 
     def _targetable_monster_spell_keys(
@@ -11378,6 +11402,9 @@ class BattleScene:
             targets,
             intelligence=actor.intelligence,
             choose=random.choice,
+            guarantees_reflection=lambda index: (
+                self._spell_reflection_chance("ally", index) == SPELL_REFLECTION_ROLL_COUNT
+            ),
         )
 
     def _preferred_monster_party_targets(
@@ -12697,9 +12724,8 @@ class BattleScene:
 
         maximum_distance = 0.0
         for start_x, start_y in MONSTER_POSITIONS:
-            for party_index, party_y in enumerate(PARTY_SPRITE_Y):
-                for is_back_row in (False, True):
-                    party_x = 156 + party_index * 4 + (16 if is_back_row else 0)
+            for front_x, party_y in zip(PARTY_SPRITE_X, PARTY_SPRITE_Y):
+                for party_x in (front_x, front_x + PARTY_BACK_ROW_OFFSET_X):
                     target_x = (
                         party_x
                         + PARTY_SPRITE_WIDTH // 2
@@ -14173,9 +14199,9 @@ class BattleScene:
         )
 
     def _party_sprite_x(self, index: int) -> int:
-        x = 156 + index * 4
+        x = PARTY_SPRITE_X[index]
         if not self._party_member_is_front_row(index):
-            x += 16
+            x += PARTY_BACK_ROW_OFFSET_X
         return x
 
     @staticmethod

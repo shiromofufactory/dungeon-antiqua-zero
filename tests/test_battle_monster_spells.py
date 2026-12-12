@@ -1132,8 +1132,9 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
                 (((2, 0), (0, 2)), (0, 1)),
             ):
                 with self.subTest(intelligence=intelligence, statuses=statuses):
-                    actor, scene = self.scene("FIRE1", intelligence=intelligence)
-                    spell = scene.spells["FIRE1"]
+                    key = "PUNISH" if intelligence == 5 else "FIRE1"
+                    actor, scene = self.scene(key, intelligence=intelligence)
+                    spell = scene.spells[key]
                     scene.party[0].protection_level = -1
                     scene.defending_party_indexes = {1}
                     for member, (sleeping, confused) in zip(scene.party, statuses):
@@ -1150,7 +1151,7 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
 
     def test_curse_and_blood_suck_retain_only_the_sampled_nonresistant_target(self):
         for key in ("CURSE", "BLOOD SUCK"):
-            for intelligence in (1, 2, 5):
+            for intelligence in (1, 2):
                 with self.subTest(key=key, intelligence=intelligence):
                     actor, scene = self.scene(key, intelligence=intelligence)
                     spell = scene.spells[key]
@@ -1170,20 +1171,6 @@ class IntelligentMonsterSpellTest(unittest.TestCase):
                         self.assertTrue(scene._begin_monster_spell(actor, spell))
                         choose.assert_called_once_with((0, 1))
                     self.assertEqual(scene.action_presentation.party_damage_results[0].target_index, 1)
-
-    def test_int_five_filters_damage_spells_only_when_all_visible_targets_resist(self):
-        for key in ("FIRE1", "FREEZE2", "POISON1", "POISON2", "DISTORTION"):
-            with self.subTest(key=key):
-                actor, scene = self.scene(key, intelligence=5)
-                spell = scene.spells[key]
-                with patch.object(Member, "resistances", property(
-                    lambda member: frozenset({spell.attribute}) if member is scene.party[0] else frozenset()
-                )):
-                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, (0, 1))
-                    scene.hidden_party_indexes = {1}
-                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, ())
-                    actor.intelligence = 2
-                    self.assertEqual(scene._evaluate_monster_spell(actor, spell).targets, (0,))
 
     def test_silence_excludes_party_without_any_caster(self):
         actor, scene = self.scene("SILENCE")

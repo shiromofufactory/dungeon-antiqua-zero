@@ -119,9 +119,20 @@ def monster_spell_evaluation_order(
 ) -> Sequence[Spell]:
     """Skip the first action's spell and check revival first when prioritized."""
 
+    if intelligence == 5:
+        if previous_action is None:
+            return tuple(
+                spell for spell in spells
+                if spell.to_enemy and spell.key in ("PUNISH", "DISTORTION", "PURGE")
+            )
+        return tuple(
+            spell for spell in spells if not spell.to_enemy and spell.action is SpellAction.REVIVE
+        ) + tuple(
+            spell for spell in spells if spell.to_enemy and spell.action is SpellAction.CURSE
+        )
     if isinstance(previous_action, MonsterSpellAction):
         spells = tuple(spell for spell in spells if spell.key != previous_action.spell_key)
-    if intelligence in (2, 5):
+    if intelligence == 2:
         return sorted(spells, key=lambda spell: spell.action is not SpellAction.REVIVE)
     return spells
 
@@ -139,9 +150,12 @@ def evaluate_monster_spell(
     spell: Spell, targets: Sequence[MonsterSpellTarget], *,
     intelligence: int,
     choose: Callable[[tuple[int, ...]], int] = random.choice,
+    guarantees_reflection: Callable[[int], bool] = lambda _: False,
 ) -> MonsterSpellCandidate:
     """Evaluate a hostile spell using DA2's generic intelligence rules."""
 
+    if intelligence in (2, 5) and not spell.to_all and spell.action is not SpellAction.IDENTIFY:
+        targets = tuple(target for target in targets if not guarantees_reflection(target.index))
     indexes = tuple(target.index for target in targets)
     if not indexes or intelligence <= 0:
         return MonsterSpellCandidate(indexes)
@@ -151,18 +165,17 @@ def evaluate_monster_spell(
             return MonsterSpellCandidate(())
         if not spell.to_all:
             indexes = tuple(target.index for target in targets)
-    if (
-        intelligence == 5 and spell.attribute is not None
-        and spell.action in (SpellAction.DAMAGE, SpellAction.BLOOD_SUCK)
-        and all(spell.attribute in target.resistances for target in targets)
-    ):
-        return MonsterSpellCandidate(())
+    if intelligence == 5 and (spell.key == "DISTORTION" or spell.action is SpellAction.CURSE):
+        resistance = ResistanceType.DEATH if spell.key == "DISTORTION" else ResistanceType.DARK
+        return MonsterSpellCandidate(tuple(
+            target.index for target in targets if resistance not in target.resistances
+        ))
     if (
         spell.action is SpellAction.BREAK
         or (spell.action is SpellAction.SLOW and not spell.to_all)
         or (spell.action is SpellAction.CONFUSE and not spell.to_all and intelligence > 1)
         or (
-            not spell.to_all and intelligence in (2, 5)
+            not spell.to_all and intelligence == 2
             and spell.action in (SpellAction.CURSE, SpellAction.BLOOD_SUCK)
         )
     ):
@@ -180,7 +193,7 @@ def evaluate_monster_spell(
             target for target in targets
             if intelligence <= 1 or spell.attribute not in target.resistances
         )
-        if intelligence in (2, 5) and spell.action in (SpellAction.SLEEP, SpellAction.SILENCE):
+        if intelligence == 2 and spell.action in (SpellAction.SLEEP, SpellAction.SILENCE):
             if spell.action is SpellAction.SLEEP:
                 affected = {target.index for target in applicable if target.sleeping}
             else:
@@ -248,10 +261,10 @@ def prefer_monster_support_targets(
     spell: Spell, indexes: tuple[int, ...], *, intelligence: int,
     level_at: Callable[[int], int],
 ) -> tuple[int, ...]:
-    """Keep the highest-level eligible targets for intelligence 2 and 5 buffs."""
+    """Keep the highest-level eligible targets for intelligence 2 buffs."""
 
     if (
-        intelligence not in (2, 5) or spell.to_all or len(indexes) < 2
+        intelligence != 2 or spell.to_all or len(indexes) < 2
         or spell.action not in (SpellAction.HASTE, SpellAction.PROTECTION)
     ):
         return indexes
@@ -317,6 +330,14 @@ def monster_intimidation_is_eligible(
     )
 
 
+def elder_dragon_poison_breath_is_triggered(
+    *, hp: int, max_hp: int, party_hp: Iterable[tuple[int, int]],
+) -> bool:
+    return 0 < hp <= max_hp // 4 or any(
+        0 < member_hp <= member_max_hp // 4 for member_hp, member_max_hp in party_hp
+    )
+
+
 def monster_action_candidates(
     *, special_actions: Sequence[MonsterSpecialAction], is_front_row: bool,
     can_attack: bool, can_charge: bool, spell_keys: Sequence[str],
@@ -331,11 +352,26 @@ def monster_action_candidates(
     black_wind_has_targets: bool = False,
     priority_spell_key: str | None = None,
     allow_area_attacks: bool = True,
+    previous_action: MonsterActionChoice | None = None,
+    poison_breath_triggered: bool = False,
 ) -> tuple[MonsterActionChoice, ...]:
     """Build candidates using spell keys already filtered by the caller."""
 
+    can_attack_from_row = is_front_row or MonsterSpecialAction.RANGED_ATTACK in special_actions
+    attack_available = can_attack_from_row and can_attack
+    if intelligence == 5:
+        if previous_action is not None and poison_breath_triggered and can_breathe:
+            return (MonsterAction.POISON_BREATH,)
+        if priority_spell_key is not None:
+            return (MonsterSpellAction(priority_spell_key),)
+        if spell_keys:
+            return tuple(MonsterSpellAction(key) for key in spell_keys)
+        if previous_action is not None:
+            return (MonsterAction.DEFEND,)
+        return (MonsterAction.ATTACK if attack_available else MonsterAction.IDLE,)
+
     can_call = MonsterSpecialAction.CALL in special_actions and call_eligible
-    if can_call and intelligence >= 4 and intelligence != 5:
+    if can_call and intelligence >= 4:
         return (MonsterAction.CALL,)
     if priority_spell_key is not None and intelligence != 3:
         return (MonsterSpellAction(priority_spell_key),)
@@ -344,8 +380,6 @@ def monster_action_candidates(
         candidates.append(MonsterAction.ESCAPE)
     if MonsterSpecialAction.CHARGE in special_actions and can_charge:
         candidates.append(MonsterAction.CHARGE)
-    can_attack_from_row = is_front_row or MonsterSpecialAction.RANGED_ATTACK in special_actions
-    attack_available = can_attack_from_row and can_attack
     if attack_available and MonsterSpecialAction.CONSTRICTION in special_actions:
         candidates.append(MonsterAction.CONSTRICTION)
     if can_call:
@@ -359,7 +393,7 @@ def monster_action_candidates(
             ):
                 candidates.append(MonsterAction.POISON_BREATH)
             if MonsterSpecialAction.FIRE_BREATH in special_actions and (
-                intelligence not in (4, 5, 7) or fire_breath_effective
+                intelligence not in (4, 7) or fire_breath_effective
             ):
                 candidates.append(MonsterAction.FIRE_BREATH)
         if MonsterSpecialAction.EARTHQUAKE in special_actions and can_earthquake:
@@ -433,6 +467,8 @@ def select_monster_action(
     rotation_state: MonsterBattleState | None = None,
     learned_spell_keys: Sequence[str] = (),
     allow_area_attacks: bool = True,
+    previous_action: MonsterActionChoice | None = None,
+    poison_breath_triggered: bool = False,
 ) -> MonsterActionChoice | None:
     """Choose one DA2-style candidate, including call and ZERO's charge.
 
@@ -444,7 +480,7 @@ def select_monster_action(
     weight as a normal attack. A rear-row monster without ranged reach receives
     one idle candidate at intelligence 0 or 1, or when no other action is available.
     Call requires a placement that fits. Below intelligence 2 it uses a 3/4
-    candidate gate. At intelligence 4 or higher it takes priority, except at 5.
+    candidate gate. At intelligence 4 or higher it takes priority in generic AI.
     At intelligence 3, available actions follow a fixed rotation with a random start.
     """
 
@@ -476,7 +512,7 @@ def select_monster_action(
 
     escape_eligible = False
     if (
-        intelligence != 3
+        intelligence not in (3, 5)
         and MonsterSpecialAction.ESCAPE in specials
         and party_actual_attacks
         and random.randint(0, 1) > 0
@@ -504,6 +540,8 @@ def select_monster_action(
         black_wind_has_targets=black_wind_has_targets,
         priority_spell_key=priority_spell_key,
         allow_area_attacks=allow_area_attacks,
+        previous_action=previous_action,
+        poison_breath_triggered=poison_breath_triggered,
     )
 
     if intelligence == 3:
@@ -529,6 +567,7 @@ __all__ = [
     "MonsterAreaAttackCooldown",
     "MonsterSpellTarget",
     "MonsterSpellCandidate",
+    "elder_dragon_poison_breath_is_triggered",
     "evaluate_monster_spell",
     "is_monster_area_attack_spell",
     "known_party_resistances",

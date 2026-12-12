@@ -2663,7 +2663,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         armor_broken = replace(self.specs[1], protection=-1)
         confused = replace(self.specs[2], confused=2)
         for special in ((), (MonsterSpecialAction.CHARGE,), (MonsterSpecialAction.CONSTRICTION,)):
-            for intelligence, expected in ((1, asleep), (2, armor_broken), (5, armor_broken)):
+            for intelligence, expected in ((1, asleep), (2, armor_broken)):
                 with self.subTest(intelligence=intelligence, special=special):
                     enemy = self.enemy(intelligence=intelligence, special_actions=special)
                     forecast = BattleForecast(
@@ -2685,7 +2685,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
     def test_forecast_applies_intelligence_specific_spell_resistance_checks(self):
         for key in ("CURSE", "BLOOD SUCK", "FIRE1", "POISON1", "POISON2", "DISTORTION"):
             spell = self.spells[key]
-            for intelligence in (1, 2, 5):
+            for intelligence in (1, 2):
                 with self.subTest(key=key, intelligence=intelligence):
                     enemy = self.enemy(
                         front=False, intelligence=intelligence, mp=20, max_mp=20, spells=(spell,),
@@ -2696,13 +2696,13 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
 
                     forecast.enemy_turn(forecast.actors[5])
 
-                    skipped = intelligence == 5 or (intelligence == 2 and key in ("CURSE", "BLOOD SUCK"))
+                    skipped = intelligence == 2 and key in ("CURSE", "BLOOD SUCK")
                     self.assertEqual(forecast.actors[5].mp, 20 if skipped else 20 - spell.mp)
 
     def test_forecast_single_target_damage_prefers_awake_and_unconfused_member(self):
         for intelligence in (1, 2, 5):
             with self.subTest(intelligence=intelligence):
-                spell = self.spells["FIRE1"]
+                spell = self.spells["PUNISH" if intelligence == 5 else "FIRE1"]
                 enemy = self.enemy(
                     front=False, intelligence=intelligence, magic=40,
                     mp=spell.mp, max_mp=spell.mp, spells=(spell,),

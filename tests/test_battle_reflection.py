@@ -217,6 +217,29 @@ class SpellReflectionSceneTest(unittest.TestCase):
         actor.state.apply_sleep(2)
         self.assertFalse(scene._reflects_spell("enemy", 0))
 
+    def test_int_two_and_five_filter_certain_reflection_before_single_target_draw(self):
+        for intelligence, key in ((1, "CURSE"), (2, "CURSE"), (5, "PUNISH")):
+            with self.subTest(intelligence=intelligence):
+                actor = spellcaster(magic=10, spell_key=key)
+                actor.intelligence = intelligence
+                scene = self.make_scene(actor)
+                self.grant_reflect(scene, 0)
+                with (
+                    patch("scenes.battle.random.randrange") as reflection_roll,
+                    patch("scenes.battle.random.choice", side_effect=lambda targets: targets[0]) as choose,
+                ):
+                    self.assertEqual(scene._targetable_monster_spell_keys(actor), (key,))
+                    self.assertEqual(
+                        scene._monster_spell_candidates[key].targets,
+                        (0, 1) if intelligence == 1 else (1,),
+                    )
+                    reflection_roll.assert_not_called()
+                    if intelligence == 2:
+                        choose.assert_called_once_with((1,))
+                self.grant_reflect(scene, 1)
+                expected = (key,) if intelligence == 1 else ()
+                self.assertEqual(scene._targetable_monster_spell_keys(actor), expected)
+
     def test_mirror_shield_reflection_uses_proficiency_and_skill_needs_defense(self):
         scene = self.make_scene(spellcaster(magic=10, spell_key="FIRE1"))
         self.grant_reflect(scene, 0)
@@ -380,6 +403,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
 
     def test_reflected_cast_can_defeat_the_member_and_a_direct_target(self):
         reflector = spellcaster(magic=10, spell_key="FIRE1")
+        reflector.special_actions = (MonsterSpecialAction.MIRROR,)
         reflector.state.defending = True
         direct_target = spellcaster(magic=10, spell_key="FIRE1")
         direct_target.state.hp = 1
@@ -432,6 +456,60 @@ class SpellReflectionSceneTest(unittest.TestCase):
 
 
 class SpellReflectionForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_auto_candidates_exclude_single_spell_on_mirror_defense(self):
+        fire = self.spells["FIRE1"]
+        spark = self.spells["SPARK"]
+        actor = replace(self.specs[0], spells=(fire, spark), mp=20, max_mp=20)
+        mirror = self.enemy(defending=True, special_actions=(MonsterSpecialAction.MIRROR,))
+        plain = self.enemy(6)
+        forecast = BattleForecast(self.snapshot(actor, mirror, plain), 0)
+        rejected = []
+        spell_actions = tuple(
+            action for action in forecast.candidates(0, rejected)
+            if action.command is BattleCommand.SPELL
+        )
+        self.assertEqual({(action.spell_key, action.targets) for action in spell_actions}, {
+            ("FIRE1", (6,)), ("SPARK", (5, 6)),
+        })
+        self.assertIn((f"FIRE1@{mirror.key}", "certain_reflection"), rejected)
+        self.assertEqual(
+            forecast.effect_candidates(forecast.actors[0], BattleCommand.ITEM, fire, slot="right"),
+            (AutoAction(BattleCommand.ITEM, (6,), "FIRE1", "right"),),
+        )
+        forecast = BattleForecast(self.snapshot(actor, mirror), 0)
+        self.assertEqual(forecast.effect_candidates(forecast.actors[0], BattleCommand.SPELL, fire), ())
+        forecast.actors[5].defending = False
+        self.assertIn(
+            AutoAction(BattleCommand.SPELL, (5,), "FIRE1"),
+            forecast.effect_candidates(forecast.actors[0], BattleCommand.SPELL, fire),
+        )
+
+    def test_forecast_int_two_and_five_retarget_or_skip_a_certain_reflection(self):
+        for intelligence, key in ((2, "FIRE1"), (5, "PUNISH")):
+            for other_available in (False, True):
+                with self.subTest(intelligence=intelligence, other_available=other_available):
+                    spell = self.spells[key]
+                    caster = self.enemy(
+                        intelligence=intelligence, magic=20, spells=(spell,), mp=30, max_mp=30,
+                    )
+                    mirror = replace(self.specs[0], skills=frozenset(("Reflect",)), defending=True)
+                    plain = replace(self.specs[1], spell_defense=0, resistances=frozenset())
+                    others = (plain,) if other_available else ()
+                    forecast = BattleForecast(self.snapshot(caster, mirror, *others, active=5), 0)
+                    forecast.enemy_attack = Mock(return_value=None)
+                    forecast.roll = Mock(return_value=0.0)
+
+                    forecast.enemy_turn(forecast.actors[5])
+
+                    self.assertEqual(forecast.actors[0].hp, mirror.hp)
+                    self.assertEqual(forecast.actors[5].hp, caster.hp)
+                    self.assertEqual(forecast.actors[5].mp, caster.mp - (spell.mp if others else 0))
+                    if others:
+                        forecast.enemy_attack.assert_not_called()
+                        self.assertLess(forecast.actors[1].hp, plain.hp)
+                    else:
+                        forecast.enemy_attack.assert_called_once()
+
     def test_forecast_restores_rows_when_last_ally_reflects_status_spell(self):
         ally = self.specs[0]
         ally = replace(ally, equipment=ally.equipment.replaced({

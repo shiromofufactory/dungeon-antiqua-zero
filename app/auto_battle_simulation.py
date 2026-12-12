@@ -109,6 +109,7 @@ if __package__:
     from .monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
         MonsterSpellTarget,
+        elder_dragon_poison_breath_is_triggered,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
@@ -225,6 +226,7 @@ else:
     from monster_ai import (
         MonsterAction, MonsterActionChoice, MonsterAreaAttackCooldown, MonsterSpellAction,
         MonsterSpellTarget,
+        elder_dragon_poison_breath_is_triggered,
         evaluate_monster_spell, evaluate_monster_support_spell,
         is_monster_area_attack_spell, known_party_resistances,
         monster_action_candidates, monster_attack_targets,
@@ -831,6 +833,17 @@ class BattleForecast:
         if not targets:
             reject(spell.key, "no_targets")
             return ()
+        if spell.to_enemy and not spell.to_all and spell.action is not SpellAction.IDENTIFY:
+            eligible = []
+            for number in targets:
+                target = self.actors[number]
+                if self._spell_reflection_chance(target) == SPELL_REFLECTION_ROLL_COUNT:
+                    reject(f"{spell.key}@{target.spec.key}", "certain_reflection")
+                else:
+                    eligible.append(number)
+            targets = tuple(eligible)
+            if not targets:
+                return ()
         if spell.action is SpellAction.PURGE and not any(
             has_dispellable_buffs(target.protection, target.speed, target.magic_shield_charges > 0)
             for target in (self.actors[number] for number in targets)
@@ -1487,25 +1500,27 @@ class BattleForecast:
             target.poisoned = target.paralyzed = target.stunned = False
             target.sleeping = target.confused = target.silenced = 0
 
-    def spell_recipient(self, actor: ForecastActor, target: ForecastActor) -> ForecastActor:
+    def _spell_reflection_chance(self, target: ForecastActor) -> int:
         if target.spec.enemy:
-            chance = spell_reflection_chance(
+            return spell_reflection_chance(
                 defending=target.is_defending,
                 has_reflect=MonsterSpecialAction.MIRROR in target.spec.special_actions,
             )
-        else:
-            shield = target.equipment.shield
-            chance = spell_reflection_chance(
-                defending=target.is_defending,
-                has_reflect=target.has_skill("Reflect"),
-                equipment_reflects=target.equipment.has_special(ItemSpecial.REFLECT),
-                equipment_enhanced=target.equipment.has_special(ItemSpecial.ENHANCE),
-                reflecting_shield_level=(
-                    target.proficiency(ProficiencyKind.SHIELD).level
-                    if shield is not None and shield.special is ItemSpecial.REFLECT
-                    else None
-                ),
-            )
+        shield = target.equipment.shield
+        return spell_reflection_chance(
+            defending=target.is_defending,
+            has_reflect=target.has_skill("Reflect"),
+            equipment_reflects=target.equipment.has_special(ItemSpecial.REFLECT),
+            equipment_enhanced=target.equipment.has_special(ItemSpecial.ENHANCE),
+            reflecting_shield_level=(
+                target.proficiency(ProficiencyKind.SHIELD).level
+                if shield is not None and shield.special is ItemSpecial.REFLECT
+                else None
+            ),
+        )
+
+    def spell_recipient(self, actor: ForecastActor, target: ForecastActor) -> ForecastActor:
+        chance = self._spell_reflection_chance(target)
         if chance == SPELL_REFLECTION_ROLL_COUNT or (
             chance > 0
             and self.roll(actor, target.spec.number, 17) < chance / SPELL_REFLECTION_ROLL_COUNT
@@ -1860,7 +1875,10 @@ class BattleForecast:
         double_action = MonsterSpecialAction.DOUBLE_ACTION in actor.spec.special_actions
         action, delay = self._enemy_action(actor, elapse_silence=not double_action)
         if double_action:
-            if action not in (None, MonsterAction.IDLE) and actor.actionable and not self.ended:
+            if (
+                action is not None and (action is not MonsterAction.IDLE or actor.spec.intelligence == 5)
+                and actor.actionable and not self.ended
+            ):
                 self._enemy_action_index = 1
                 try:
                     _, followup_delay = self._enemy_action(
@@ -1887,7 +1905,7 @@ class BattleForecast:
         )
         escape = False
         if (
-            intelligence != 3
+            intelligence not in (3, 5)
             and MonsterSpecialAction.ESCAPE in actor.spec.special_actions
             and allies
             and self.roll(actor, 0, 12) >= 0.5
@@ -1933,6 +1951,9 @@ class BattleForecast:
                     choose=lambda values: values[
                         int(self.roll(actor, 0, target_roll_purpose) * len(values))
                     ],
+                    guarantees_reflection=lambda n: (
+                        self._spell_reflection_chance(self.actors[n]) == SPELL_REFLECTION_ROLL_COUNT
+                    ),
                 ).targets
             elif not spell.to_enemy and evaluate_monster_support_spell(
                 spell, indexes, intelligence=intelligence,
@@ -1973,7 +1994,7 @@ class BattleForecast:
                 and any(enemy.can_recover_with_black_wind for enemy in enemies)
             ),
             intelligence=intelligence,
-            fire_breath_effective=intelligence not in (4, 5, 7) or any(
+            fire_breath_effective=intelligence not in (4, 7) or any(
                 ResistanceType.FIRE not in actor.known_target_resistances(target)
                 for target in available
             ),
@@ -1989,6 +2010,14 @@ class BattleForecast:
             ),
             priority_spell_key=priority_spell_key,
             allow_area_attacks=allow_area_attacks,
+            previous_action=previous_action,
+            poison_breath_triggered=(
+                intelligence == 5 and previous_action is not None
+                and elder_dragon_poison_breath_is_triggered(
+                    hp=actor.hp, max_hp=actor.max_hp,
+                    party_hp=((target.hp, target.max_hp) for target in allies),
+                )
+            ),
         )
         silenced = actor.silenced > 0
         if intelligence == 3:

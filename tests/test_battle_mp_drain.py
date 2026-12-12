@@ -199,6 +199,7 @@ class MpDrainSceneTest(unittest.TestCase):
 
     def test_reflected_spell_does_not_provoke_counter(self):
         scene = self.scene
+        self.actor.special_actions += (MonsterSpecialAction.MIRROR,)
         self.actor.state.defending = True
         with patch("scenes.battle.play_se"):
             self.assertTrue(scene._confirm_action_target_selection())
