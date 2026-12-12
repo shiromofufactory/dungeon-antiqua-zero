@@ -59,6 +59,8 @@ const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"}
 const FACILITY_TYPES = {
   recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ", open_magic_circle: "魔法陣",
 };
+const PLAYTHROUGH_START_LOCATION = "fairy_village";
+
 let token = new URLSearchParams(location.search).get("token") || "";
 const state = {
   data: null,
@@ -1085,8 +1087,20 @@ function renderFacilities(command, path) {
 }
 
 function locationOptions(selected, empty = "地点を選択", locations = state.data.locations) {
-  const names = new Map(locations.map((place) => [place.id, place.name || place.id]));
+  const names = new Map(locations.map(({id, name}) => {
+    const duplicate = state.data.locations.some((other) => other.id !== id && other.name === name);
+    return [id, duplicate ? `${name} (${id})` : name || id];
+  }));
   return options([...names.keys()], selected, empty, (key) => names.get(key) || key);
+}
+
+function mapPointFields(record, owner, label) {
+  const inputs = ["X", "Y"].map((axis, index) => {
+    const value = record.map_point?.[index] ?? "";
+    return `<label>${axis}<input type="number" min="0" max="${index === 0 ? 255 : 143}" step="1"
+      data-map-point="${owner}" data-axis="${index}" value="${esc(value)}"></label>`;
+  }).join("");
+  return `<fieldset class="map-point-fields"><legend>${label}</legend>${inputs}</fieldset>`;
 }
 
 function renderTravelEditor(entry) {
@@ -1094,8 +1108,7 @@ function renderTravelEditor(entry) {
   const place = data.locations.find(({id}) => id === entry.location_id);
   const select = field("所属地点", `<select data-menu-field="location_id">${locationOptions(entry.location_id)}</select>`);
   const create = '<button type="button" data-action="new-location">地点を新規作成</button>';
-  const start = field("開始地点", `<select data-start-location>${locationOptions(data.start_location_id)}</select>`);
-  const top = `<div class="event-meta">${select}${create}${start}</div>`;
+  const top = `<div class="event-meta">${select}${create}</div>`;
   if (!place) return top;
   const other = data.locations.filter(({id}) => id !== place.id);
   const pair = data.passages.find((ends) => ends.includes(place.id));
@@ -1115,8 +1128,10 @@ function renderTravelEditor(entry) {
     ${enabled("arrival_only", "強制移動の到着専用")}
     <label class="teleport-option"><input type="checkbox" data-menu-field="local_only" ${entry.local_only ? "checked" : ""}>この地点にいる時だけ表示</label>
     </div>
-    <button type="button" class="danger" data-action="delete-location">地点を削除</button>
+    <button type="button" class="danger" data-action="delete-location" ${place.id === PLAYTHROUGH_START_LOCATION ? "disabled" : ""}>地点を削除</button>
   </div>
+  ${mapPointFields(place, "place", "地点の地図座標")}
+  ${entry.local_only || entry.map_point ? mapPointFields(entry, "entry", "行き先の地図座標（空欄は所属地点）") : ""}
   ${entry.type === "dungeon" ? field("反対側の出入口", `<select data-passage>${locationOptions(opposite, "単入口", partners)}</select>`) : ""}
   <div class="heading"><h2>隣接する行き先</h2></div>
   ${roads.map(({road, index}, i) => `<div class="branch">
@@ -1491,12 +1506,13 @@ document.body.addEventListener("click", (event) => {
     commit(() => {
       const data = state.data;
       data.format_version = 2;
+      const startEntry = data.menu.find((entry) => entry.id === PLAYTHROUGH_START_LOCATION) || data.menu[0];
       data.locations = data.menu.map((entry) => {
-        entry.location_id = entry.id;
+        entry.location_id = entry === startEntry ? PLAYTHROUGH_START_LOCATION : entry.id;
         const target = menuTargets(entry.type).find(({id}) => id === entry.target_id);
-        return {id: entry.id, name: target?.name || entry.id};
+        return {id: entry.location_id, name: entry === startEntry ? "妖精の里" : target?.name || entry.id};
       });
-      data.start_location_id = data.locations[0]?.id || "";
+      if (!startEntry) data.locations.push({id: PLAYTHROUGH_START_LOCATION, name: "妖精の里"});
       data.connections = [];
       data.passages = [];
     });
@@ -1507,7 +1523,6 @@ document.body.addEventListener("click", (event) => {
       const target = menuTargets(entry.type).find((item) => item.id === entry.target_id);
       state.data.locations.push({id, name: target?.name || "新しい地点"});
       entry.location_id = id;
-      if (!state.data.start_location_id) state.data.start_location_id = id;
     });
   } else if (action === "delete-location") {
     commit(() => {
@@ -1518,7 +1533,6 @@ document.body.addEventListener("click", (event) => {
       for (const entry of state.data.menu) {
         if (entry.location_id === id) entry.location_id = "";
       }
-      if (state.data.start_location_id === id) state.data.start_location_id = "";
     });
   } else if (action === "remove-road") {
     commit(() => state.data.connections.splice(Number(target.dataset.index), 1));
@@ -1683,8 +1697,16 @@ $("event-editor").addEventListener("change", (event) => {
   } else if (target.dataset.flagField && !state.selectedReservedFlag) {
     if (target.dataset.flagField === "flag_id") changeFlagId(target);
     else commit(() => { currentFlag().note = target.value; });
-  } else if (target.dataset.startLocation !== undefined) {
-    commit(() => { state.data.start_location_id = target.value; });
+  } else if (target.dataset.mapPoint) {
+    commit(() => {
+      const entry = currentMenuEntry();
+      const record = target.dataset.mapPoint === "entry" ? entry
+        : state.data.locations.find(({id}) => id === entry.location_id);
+      const point = record.map_point?.slice() || [null, null];
+      point[Number(target.dataset.axis)] = target.value === "" ? null : Number(target.value);
+      if (point.every((value) => value === null)) delete record.map_point;
+      else record.map_point = point;
+    });
   } else if (target.dataset.placeField) {
     commit(() => {
       const place = state.data.locations.find(({id}) => id === currentMenuEntry().location_id);

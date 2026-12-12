@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from input import Direction, InputState
 from resources import FontResources
 from state import Language, Settings
+from .destination_map import DestinationMap, MapChoice, WorldMapPosition
 from ui import (
     DISABLED_COLOR,
     TEXT_GRID_X,
@@ -38,6 +39,8 @@ class TeleportTarget:
 
     site_id: str
     name: str
+    map_point: tuple[int, int] | None = None
+    current: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.site_id, str) or not self.site_id:
@@ -66,6 +69,7 @@ class TeleportMenuOverlay:
         alert: object,
         on_teleport: Callable[[str], bool],
         labels: TeleportMenuLabels = TeleportMenuLabels(),
+        world_map: WorldMapPosition | None = None,
     ) -> None:
         registered_targets = tuple(targets)
         if not all(isinstance(target, TeleportTarget) for target in registered_targets):
@@ -87,6 +91,15 @@ class TeleportMenuOverlay:
         self.targets = registered_targets
         self.alert = alert
         self.on_teleport = on_teleport
+        self.destination_map = None
+        if world_map is not None:
+            self.destination_map = DestinationMap(fonts, world_map.image)
+            choices = tuple(MapChoice(t.site_id, t.name, t.map_point, t.current) for t in self.targets)
+            preferred = next((choice.key for choice in choices if not choice.current), None)
+            self.destination_map.set_choices(choices, world_map.point, selected=preferred, empty=labels.empty)
+            self.cursor = self.destination_map.cursor
+            self.window = self.destination_map.window
+            return
         self.target_texts = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
         chinese_texts = (
             LocalizedWindowTextFactory.from_language(fonts, Language.SIMPLIFIED_CHINESE)
@@ -179,7 +192,9 @@ class TeleportMenuOverlay:
         if input_state.confirm.triggered:
             self._confirm()
             return False
-        if input_state.navigation is Direction.UP:
+        if self.destination_map is not None:
+            self.destination_map.navigate(input_state.navigation)
+        elif input_state.navigation is Direction.UP:
             self._move(-1)
         elif input_state.navigation is Direction.DOWN:
             self._move(1)
@@ -188,7 +203,10 @@ class TeleportMenuOverlay:
         return False
 
     def draw(self) -> None:
-        self.window.draw()
+        if self.destination_map is not None:
+            self.destination_map.draw()
+        else:
+            self.window.draw()
 
 
 __all__ = [

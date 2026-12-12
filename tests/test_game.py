@@ -2253,6 +2253,7 @@ class GameTest(unittest.TestCase):
             show_all_index_items=True,
             on_field_fade=mock._activate_field_fade,
             teleport_targets=(),
+            teleport_world_map=None,
             on_field_teleport=mock._start_item_teleport,
             on_invalid_action=mock.alert.start,
         )
@@ -3566,6 +3567,7 @@ class GameTest(unittest.TestCase):
             member_index=2,
             on_field_fade=mock._activate_field_fade,
             teleport_targets=(),
+            teleport_world_map=None,
             on_field_teleport=mock._start_field_teleport,
             on_invalid_action=mock.alert.start,
             on_spell_level_up=mock._play_field_level_up_jingle,

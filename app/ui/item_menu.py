@@ -36,6 +36,7 @@ from ui import (
 )
 from ui.ability_notice import create_ability_notice_window
 from ui.party_status import PartyStatusPanel
+from ui.destination_map import WorldMapPosition
 from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
 from ui.text_layout import right_aligned_grid_x
 
@@ -145,6 +146,7 @@ class ItemMenuOverlay:
         show_all_index_items: bool = False,
         on_field_fade: Callable[[], bool] | None = None,
         teleport_targets: Iterable[TeleportTarget] = (),
+        teleport_world_map: WorldMapPosition | None = None,
         on_field_teleport: Callable[[str], bool] | None = None,
         on_invalid_action: Callable[[], None] | None = None,
     ) -> None:
@@ -192,6 +194,7 @@ class ItemMenuOverlay:
         self.palette_shifter = palette_shifter
         self.on_field_fade = on_field_fade
         self.teleport_targets = registered_teleports
+        self.teleport_world_map = teleport_world_map
         self.on_field_teleport = on_field_teleport
         self.on_invalid_action = on_invalid_action
         self.teleport_menu: TeleportMenuOverlay | None = None
@@ -833,6 +836,7 @@ class ItemMenuOverlay:
             return
         self.teleport_menu = TeleportMenuOverlay(
             targets=self.teleport_targets,
+            world_map=self.teleport_world_map,
             settings=self.settings,
             fonts=self.fonts,
             alert=_ItemMenuAlert(self._notify_invalid_action),

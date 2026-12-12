@@ -17,7 +17,7 @@ const names = [
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
-  'currentMenuEntry', 'menuTargets', 'renderTravelEditor', 'locationOptions', 'topLevelConditions', 'renderTopLevelConditions', 'renderFacilities', 'renderMenuEditor', 'renderEventEditor',
+  'currentMenuEntry', 'menuTargets', 'renderTravelEditor', 'locationOptions', 'mapPointFields', 'topLevelConditions', 'renderTopLevelConditions', 'renderFacilities', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -1014,11 +1014,24 @@ test('branch commands also default to message and can change type', () => {
   assert.equal(state.data.events[0].commands[0].else.length, 0);
 });
 
+test('enabling field travel creates a fixed Fairy Village start without a destination setting', () => {
+  const {context, handlers, state, editorNode} = editor(true);
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
+  handlers.get('click')({target: {closest: () => ({dataset: {action: 'enable-travel'}})}});
+  const saved = JSON.parse(context.requestBody()).data;
+  assert.deepEqual(saved.locations, [{id: 'fairy_village', name: '妖精の里'}]);
+  assert.equal(saved.menu[0].location_id, 'fairy_village');
+  assert.equal('start_location_id' in saved, false);
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /data-action="delete-location" disabled/);
+  assert.doesNotMatch(editorNode.innerHTML, /開始地点|data-start-location/);
+});
+
 test('playthrough roads, passage partners and forced arrivals keep location IDs through undo and save', () => {
   const {context, handlers, state, editorNode} = editor(true);
   state.catalogs.dungeons = [{id: 'cave', name: '洞窟'}];
   Object.assign(state.data, {
-    format_version: 2, start_location_id: 'town',
+    format_version: 2,
     locations: ['town', 'west', 'east'].map(id => ({id, name: id})), connections: [], passages: [],
     menu: [{id: 'town', type: 'simple_event', target_id: 'sample.run', location_id: 'town'},
       ...['west', 'east'].map(id => ({id, type: 'dungeon', target_id: 'cave', location_id: id}))],
@@ -1026,6 +1039,15 @@ test('playthrough roads, passage partners and forced arrivals keep location IDs 
   const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
   const click = (action, dataset) => handlers.get('click')({target: {closest: () => ({dataset: {action, ...dataset}})}});
   const saved = () => JSON.parse(context.requestBody()).data;
+  change({mapPoint: 'place', axis: '0'}, '0');
+  change({mapPoint: 'place', axis: '1'}, '143');
+  assert.deepEqual(saved().locations[0].map_point, [0, 143]);
+  context.undo();
+  assert.deepEqual(saved().locations[0].map_point, [0, null]);
+  context.redo();
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /data-axis="1" value="143"/);
+  assert.doesNotMatch(editorNode.innerHTML, /開始地点|data-start-location/);
   change({addRoad: ''}, 'west');
   state.selectedMenu = 1;
   context.renderMenuEditor();

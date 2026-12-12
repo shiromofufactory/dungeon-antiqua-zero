@@ -39,6 +39,7 @@ from ui.trial_party import TrialPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
 from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import PlaythroughScene
+from ui.destination_map import WORLD_MAP_IMAGE_ID, WorldMapPosition
 from resources.maps import MapRandomEncounter
 from systems.encounter import EncounterGenerationError
 from resources.playthrough import (
@@ -2557,7 +2558,7 @@ class Game:
             )
         return self.playthrough_catalog.field_entries(self.save_data.playthrough_location_id, allowed)
 
-    def _refresh_playthrough_menu(self) -> None:
+    def _refresh_playthrough_menu(self, *, select_current: bool = False) -> None:
         scene = getattr(self, "playthrough_scene", None)
         if scene is None:
             return
@@ -2572,20 +2573,19 @@ class Game:
                 name = catalog.events[entry.target_id].name
             entries.append((entry, name))
         current = self.save_data.playthrough_location_id
-        scene.refresh(tuple(entries), catalog.travel.locations[current].name if catalog.travel else None)
+        scene.refresh(tuple(entries), current, select_current=select_current)
 
     def _select_playthrough_entry(self, entry: PlaythroughEntry) -> None:
         if entry not in self._playthrough_field_entries():
             return
-        previous = self.save_data.playthrough_location_id
-        self.save_data.playthrough_location_id = entry.location_id
-        if entry.type == "walk":
-            self._refresh_playthrough_menu()
-        elif entry.type == "dungeon":
+        if entry.location_id != self.save_data.playthrough_location_id:
+            self.save_data.playthrough_location_id = entry.location_id
+            self._refresh_playthrough_menu(select_current=True)
+            return
+        if entry.type == "dungeon":
             self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]
             self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
         elif not self._start_simple_event(entry.target_id):
-            self.save_data.playthrough_location_id = previous
             self._refresh_playthrough_menu()
         elif entry.teleport_enabled:
             self.save_data.remember_site(entry.id)
@@ -2652,7 +2652,7 @@ class Game:
         if self.launch_mode is LaunchMode.PLAYTHROUGH:
             self.screen_brightness = ScreenBrightness()
             self.palette_shifter.set_brightness(self.screen_brightness.rate)
-            self._refresh_playthrough_menu()
+            self._refresh_playthrough_menu(select_current=True)
         self.bgm.play(self._exploration_bgm_id())
 
     def _teleport_targets(self) -> tuple[TeleportTarget, ...]:
@@ -2673,30 +2673,42 @@ class Game:
             for site in self.travel_system.teleport_destinations(self.save_data)
         )
 
+    def _is_magic_circle_origin(self, entry, origin_event_id):
+        if origin_event_id is None:
+            return False
+        if self.playthrough_catalog.travel:
+            return entry.location_id == self.save_data.playthrough_location_id
+        return entry.target_id == origin_event_id
+
     def _visited_playthrough_teleport_entries(
         self, *, origin_event_id: str | None = None,
     ) -> tuple[PlaythroughEntry, ...]:
         if self.playthrough_catalog is None:
             return ()
-        def is_origin(entry):
-            if origin_event_id is None:
-                return False
-            if self.playthrough_catalog.travel:
-                return entry.location_id == self.save_data.playthrough_location_id
-            return entry.target_id == origin_event_id
-
         return tuple(
             entry for entry in self.playthrough_catalog.entries
-            if entry.teleport_enabled and entry.id in self.save_data.visited_site_ids and not is_origin(entry)
+            if entry.teleport_enabled and entry.id in self.save_data.visited_site_ids
+            and not self._is_magic_circle_origin(entry, origin_event_id)
         )
 
     def _playthrough_teleport_targets(
         self, *, origin_event_id: str | None = None,
     ) -> tuple[TeleportTarget, ...]:
+        catalog = self.playthrough_catalog
         return tuple(
-            TeleportTarget(entry.id, self.playthrough_catalog.events[entry.target_id].name)
-            for entry in self._visited_playthrough_teleport_entries(origin_event_id=origin_event_id)
+            TeleportTarget(entry.id, catalog.events[entry.target_id].name,
+                           entry.map_point or (catalog.travel.locations[entry.location_id].map_point
+                                               if catalog.travel else None),
+                           self._is_magic_circle_origin(entry, origin_event_id))
+            for entry in self._visited_playthrough_teleport_entries()
         )
+
+    def _teleport_world_map(self) -> WorldMapPosition | None:
+        if self.launch_mode is not LaunchMode.PLAYTHROUGH or self.playthrough_catalog is None:
+            return None
+        travel = self.playthrough_catalog.travel
+        location = travel.locations.get(self.save_data.playthrough_location_id) if travel else None
+        return WorldMapPosition(self.images.image(WORLD_MAP_IMAGE_ID), location.map_point if location else None)
 
     def _camp_teleport_targets(self) -> tuple[TeleportTarget, ...]:
         if self.launch_mode is LaunchMode.PLAYTHROUGH:
@@ -2869,7 +2881,7 @@ class Game:
                 self._apply_world_map_recovery()
                 self._finish_debug_dungeon()
             else:
-                self._refresh_playthrough_menu()
+                self._refresh_playthrough_menu(select_current=True)
                 if source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
                     self.bgm.play(PLAYTHROUGH_BGM_ID)
         self.showing_field = True
@@ -2907,6 +2919,7 @@ class Game:
             show_all_index_items=ITEM_INDEX_SHOW_ALL in self.save_data.event_flags,
             on_field_fade=self._activate_field_fade,
             teleport_targets=self._camp_teleport_targets(),
+            teleport_world_map=self._teleport_world_map(),
             on_field_teleport=self._start_item_teleport,
             on_invalid_action=self.alert.start,
         )
@@ -3155,7 +3168,7 @@ class Game:
                 if self.debug_dungeon_scene is not None:
                     self._finish_debug_dungeon()
                 else:
-                    self._refresh_playthrough_menu()
+                    self._refresh_playthrough_menu(select_current=True)
         elif change in (GameScreenChange.TELEPORT, GameScreenChange.PLAYTHROUGH_TELEPORT):
             self._apply_pending_teleport()
         elif change is GameScreenChange.START_GAME:
@@ -3267,6 +3280,7 @@ class Game:
             member_index=member_index,
             on_field_fade=self._activate_field_fade,
             teleport_targets=self._camp_teleport_targets(),
+            teleport_world_map=self._teleport_world_map(),
             on_field_teleport=self._start_field_teleport,
             on_invalid_action=self.alert.start,
             on_spell_level_up=self._play_field_level_up_jingle,
@@ -3479,6 +3493,8 @@ class Game:
             if is_new_game and self.playthrough_catalog.travel:
                 self.save_data.playthrough_location_id = self.playthrough_catalog.travel.start
             self.playthrough_scene = PlaythroughScene(
+                map_image=self.images.image(WORLD_MAP_IMAGE_ID),
+                locations=self.playthrough_catalog.travel.locations if self.playthrough_catalog.travel else {},
                 fonts=self.fonts, on_select=self._select_playthrough_entry,
                 on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
             )
@@ -3880,7 +3896,7 @@ class Game:
                             and getattr(self, "debug_dungeon_scene", None) is None
                         ):
                             self._apply_world_map_recovery()
-                        self._refresh_playthrough_menu()
+                        self._refresh_playthrough_menu(select_current=True)
                 return
             self.event_effect = effect
             if (self.launch_mode is LaunchMode.PLAYTHROUGH
@@ -4262,6 +4278,7 @@ class Game:
                     if selection != overlay.EXIT and effect.facilities[selection]["command"] == "open_magic_circle":
                         overlay.teleport_menu = TeleportMenuOverlay(
                             targets=self._playthrough_teleport_targets(origin_event_id=runner.event_id),
+                            world_map=self._teleport_world_map(),
                             settings=self.settings,
                             fonts=self.fonts,
                             alert=self.alert,

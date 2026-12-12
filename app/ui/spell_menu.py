@@ -48,6 +48,7 @@ from ui import (
     WindowText,
     pad,
 )
+from ui.destination_map import WorldMapPosition
 from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
 from ui.spell_proficiency import (
     PROFICIENCY_ANIMATION_FRAME_COUNT,
@@ -127,6 +128,7 @@ class SpellMenuOverlay:
         party_magic_boosted: bool = False,
         on_field_fade: Callable[[], bool] | None = None,
         teleport_targets: Iterable[TeleportTarget] = (),
+        teleport_world_map: WorldMapPosition | None = None,
         on_field_teleport: Callable[[str], bool] | None = None,
         on_invalid_action: Callable[[], None] | None = None,
         on_spell_level_up: Callable[[], None] | None = None,
@@ -178,6 +180,7 @@ class SpellMenuOverlay:
         self.party_magic_boosted = party_magic_boosted
         self.on_field_fade = on_field_fade
         self.teleport_targets = registered_teleports
+        self.teleport_world_map = teleport_world_map
         self.on_field_teleport = on_field_teleport
         self.on_invalid_action = on_invalid_action
         self.on_spell_level_up = on_spell_level_up
@@ -696,6 +699,7 @@ class SpellMenuOverlay:
             return False
         self.teleport_menu = TeleportMenuOverlay(
             targets=self.teleport_targets,
+            world_map=self.teleport_world_map,
             settings=self.settings,
             fonts=self.fonts,
             alert=_SpellMenuAlert(self._notify_invalid_action),

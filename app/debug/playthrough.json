@@ -1,140 +1,271 @@
 {
   "format_version": 2,
-  "start_location_id": "fairy_village",
   "locations": [
     {
       "id": "fairy_village",
       "name": "妖精の里",
-      "pass_through": true
+      "pass_through": true,
+      "map_point": [
+        169,
+        134
+      ]
     },
     {
       "id": "nectar_forest",
-      "name": "ネクターの森"
+      "name": "ネクターの森",
+      "map_point": [
+        185,
+        117
+      ]
     },
     {
       "id": "hydra_fairy",
-      "name": "ヒュドラの洞窟・妖精の里側"
+      "name": "ヒュドラの洞窟",
+      "map_point": [
+        171,
+        103
+      ]
     },
     {
       "id": "hydra_silvalia",
-      "name": "ヒュドラの洞窟・シルヴァリア側",
-      "arrival_only": true
+      "name": "ヒュドラの洞窟",
+      "arrival_only": true,
+      "map_point": [
+        176,
+        97
+      ]
     },
     {
       "id": "silvalia",
-      "name": "シルヴァリア"
+      "name": "シルヴァリア",
+      "map_point": [
+        185,
+        81
+      ]
     },
     {
       "id": "lorewick",
-      "name": "ローンウィック"
+      "name": "ローンウィック",
+      "map_point": [
+        162,
+        60
+      ]
     },
     {
       "id": "sages_shrine",
-      "name": "賢者の祠"
+      "name": "賢者の祠",
+      "map_point": [
+        145,
+        22
+      ]
     },
     {
       "id": "riannor",
-      "name": "リアンノル"
+      "name": "リアンノル",
+      "map_point": [
+        152,
+        83
+      ]
     },
     {
       "id": "halwell",
-      "name": "ハルウェル"
+      "name": "ハルウェル",
+      "map_point": [
+        106,
+        57
+      ]
     },
     {
       "id": "forest_halwell",
-      "name": "漆黒の森・ハルウェル側"
+      "name": "漆黒の森",
+      "map_point": [
+        99,
+        35
+      ]
     },
     {
       "id": "forest_izayoi",
-      "name": "漆黒の森・イザヨイ側"
+      "name": "漆黒の森",
+      "map_point": [
+        98,
+        30
+      ]
     },
     {
       "id": "izayoi",
-      "name": "イザヨイの村"
+      "name": "イザヨイの村",
+      "map_point": [
+        91,
+        12
+      ]
     },
     {
       "id": "snow_east_halwell",
-      "name": "大雪原（東）・ハルウェル側"
+      "name": "大雪原（東）",
+      "map_point": [
+        78,
+        47
+      ]
     },
     {
       "id": "snow_east_eisental",
-      "name": "大雪原（東）・アイゼンタール側"
+      "name": "大雪原（東）",
+      "map_point": [
+        72,
+        46
+      ]
     },
     {
       "id": "eisental",
-      "name": "アイゼンタール"
+      "name": "アイゼンタール",
+      "map_point": [
+        49,
+        49
+      ]
     },
     {
       "id": "mine_red",
-      "name": "アイゼンタール鉱山（赤）"
+      "name": "アイゼンタール鉱山（赤）",
+      "map_point": [
+        43,
+        48
+      ]
     },
     {
       "id": "mine_white",
-      "name": "アイゼンタール鉱山（白）"
+      "name": "アイゼンタール鉱山（白）",
+      "map_point": [
+        43,
+        48
+      ]
     },
     {
       "id": "mine_black",
-      "name": "アイゼンタール鉱山（黒）"
+      "name": "アイゼンタール鉱山（黒）",
+      "map_point": [
+        43,
+        48
+      ]
     },
     {
       "id": "mine_gold",
-      "name": "アイゼンタール鉱山（金）"
+      "name": "アイゼンタール鉱山（金）",
+      "map_point": [
+        43,
+        48
+      ]
     },
     {
       "id": "steingard",
-      "name": "スタインガルド"
+      "name": "スタインガルド",
+      "map_point": [
+        25,
+        71
+      ]
     },
     {
       "id": "snow_west_eisental",
-      "name": "大雪原（西）・アイゼンタール側"
+      "name": "大雪原（西）",
+      "map_point": [
+        47,
+        30
+      ]
     },
     {
       "id": "snow_west_frostheim",
-      "name": "大雪原（西）・フロストハイム側"
+      "name": "大雪原（西）",
+      "map_point": [
+        46,
+        27
+      ]
     },
     {
       "id": "frostheim",
-      "name": "フロストハイム"
+      "name": "フロストハイム",
+      "map_point": [
+        29,
+        27
+      ]
     },
     {
       "id": "stoneborough",
-      "name": "ストーンバラ"
+      "name": "ストーンバラ",
+      "map_point": [
+        91,
+        89
+      ]
     },
     {
       "id": "linden",
-      "name": "リンデン"
+      "name": "リンデン",
+      "map_point": [
+        103,
+        109
+      ]
     },
     {
       "id": "valens",
-      "name": "ヴァレンス"
+      "name": "ヴァレンス",
+      "map_point": [
+        195,
+        19
+      ]
     },
     {
       "id": "pass_fairy",
-      "name": "峠の道・妖精の里側"
+      "name": "峠の道",
+      "map_point": [
+        126,
+        121
+      ]
     },
     {
       "id": "pass_linden",
-      "name": "峠の道・リンデン側"
+      "name": "峠の道",
+      "map_point": [
+        120,
+        117
+      ]
     },
     {
       "id": "serenos",
-      "name": "セレノス"
+      "name": "セレノス",
+      "map_point": [
+        210,
+        46
+      ]
     },
     {
       "id": "waterway",
-      "name": "地下水路"
+      "name": "地下水路",
+      "map_point": [
+        198,
+        23
+      ]
     },
     {
       "id": "tower",
-      "name": "試練の塔"
+      "name": "試練の塔",
+      "map_point": [
+        236,
+        49
+      ]
     },
     {
       "id": "pandemonium",
-      "name": "パンデモニウム"
+      "name": "パンデモニウム",
+      "map_point": [
+        54,
+        99
+      ]
     },
     {
       "id": "chaos_cave",
-      "name": "混沌の洞窟"
+      "name": "混沌の洞窟",
+      "map_point": [
+        20,
+        119
+      ]
     }
   ],
   "connections": [
@@ -633,7 +764,11 @@
           }
         ]
       },
-      "local_only": true
+      "local_only": true,
+      "map_point": [
+        179,
+        39
+      ]
     },
     {
       "id": "menu_21",

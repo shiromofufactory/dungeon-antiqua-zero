@@ -583,3 +583,20 @@
   display: grid;
   gap: 6px;
 }
+
+.map-point-fields {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 6px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.map-point-fields legend, .map-point-fields label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.map-point-fields input {
+  width: 72px;
+  margin-left: 4px;
+}

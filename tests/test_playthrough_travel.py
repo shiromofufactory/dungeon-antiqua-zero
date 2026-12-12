@@ -3,18 +3,18 @@
 import unittest
 
 from tools._bootstrap import APP_ROOT as _APP_ROOT
-from resources.playthrough import parse_playthrough
+from resources.playthrough import normalize_playthrough_source, parse_playthrough
 
 
 def sample_field():
-    locations = ["town", "forest_halwell", "forest_izayoi", "village"]
+    locations = ["fairy_village", "forest_halwell", "forest_izayoi", "village"]
     return {
-        "format_version": 2, "start_location_id": "town",
+        "format_version": 2,
         "locations": [{"id": key, "name": key} for key in locations],
         "connections": [{"ends": locations[:2]}, {"ends": locations[2:]}],
         "passages": [locations[1:3]],
         "menu": [
-            {"id": "town", "type": "simple_event", "location_id": "town", "target_id": "visit.town",
+            {"id": "town", "type": "simple_event", "location_id": "fairy_village", "target_id": "visit.town",
              "teleport_enabled": True},
             {"id": "west", "type": "dungeon", "location_id": locations[1], "target_id": "trial"},
             {"id": "east", "type": "dungeon", "location_id": locations[2], "target_id": "trial"},
@@ -26,6 +26,15 @@ def sample_field():
 
 
 class PlaythroughTravelTest(unittest.TestCase):
+    def test_start_is_fixed_even_if_old_editor_data_names_another_location(self):
+        data = sample_field()
+        data["start_location_id"] = "village"
+        self.assertNotIn("start_location_id", normalize_playthrough_source(data))
+        self.assertEqual(parse_playthrough(data).travel.start, "fairy_village")
+        data["locations"].pop(0)
+        with self.assertRaisesRegex(ValueError, "妖精の里"):
+            parse_playthrough(data)
+
     def test_only_neighbors_matching_conditions_and_local_operations(self):
         data = sample_field()
         data["locations"][0]["pass_through"] = True
@@ -38,11 +47,25 @@ class PlaythroughTravelTest(unittest.TestCase):
             return [(e.id, e.type) for e in catalog.field_entries(
                 current, lambda c: c is None or c["flag_id"] in flags)]
 
-        self.assertEqual(ids("town", "test.story"), [("town", "simple_event"), ("harbor", "simple_event")])
-        self.assertEqual(ids("town", "test.road"), [("west", "dungeon")])
-        self.assertEqual(ids("forest_halwell", "test.road"), [("west", "dungeon"), ("town", "walk")])
+        self.assertEqual(ids("fairy_village", "test.story"), [("town", "simple_event"), ("harbor", "simple_event")])
+        self.assertEqual(ids("fairy_village", "test.road"), [("west", "dungeon")])
+        self.assertEqual(ids("forest_halwell", "test.road"), [("west", "dungeon"), ("fairy_village", "walk")])
         self.assertEqual(ids("forest_halwell", "test.road", "test.story"),
                          [("town", "simple_event"), ("west", "dungeon")])
+
+    def test_map_coordinates_allow_edges_and_check_location_and_entry_bounds(self):
+        data = sample_field()
+        data["locations"][0]["map_point"] = [0, 143]
+        data["menu"][0]["map_point"] = [255, 0]
+        catalog = parse_playthrough(data)
+        self.assertEqual(catalog.travel.locations["fairy_village"].map_point, (0, 143))
+        self.assertEqual(catalog.entries[0].map_point, (255, 0))
+        for record in (data["locations"][0], data["menu"][0]):
+            for point in ([256, 0], [0, 144], [-1, 0], [True, 10], [1], [1, None]):
+                with self.subTest(point=point), self.assertRaisesRegex(ValueError, "地図座標"):
+                    record["map_point"] = point
+                    parse_playthrough(data)
+            record["map_point"] = [0, 0]
 
     def test_closed_mouth_accepts_forced_arrival_but_no_normal_entry_or_crossing(self):
         data = sample_field()
@@ -54,18 +77,18 @@ class PlaythroughTravelTest(unittest.TestCase):
 
     def test_saved_location_must_exist_and_match_the_dungeon(self):
         catalog = parse_playthrough(sample_field())
-        catalog.validate_saved_location("town", None)
+        catalog.validate_saved_location("fairy_village", None)
         for entrance in ("forest_halwell", "forest_izayoi"):
             catalog.validate_saved_location(entrance, "trial")
-        for location, dungeon in ((None, None), (None, "trial"), ("deleted", None), ("town", "trial")):
+        for location, dungeon in ((None, None), (None, "trial"), ("deleted", None), ("fairy_village", "trial")):
             with self.subTest(location=location, dungeon=dungeon), self.assertRaises(ValueError):
                 catalog.validate_saved_location(location, dungeon)
 
     def test_bad_roads_passages_and_nested_references_are_rejected(self):
         for key, record in [
-            ("connections", {"ends": ["town", "town"]}), ("connections", {"ends": ["forest_halwell", "town"]}),
-            ("connections", {"ends": ["town", "missing"]}), ("connections", {"ends": ["forest_halwell", "forest_izayoi"]}),
-            ("passages", ["town", "village"]), ("passages", ["forest_izayoi", "forest_halwell"]),
+            ("connections", {"ends": ["fairy_village", "fairy_village"]}), ("connections", {"ends": ["forest_halwell", "fairy_village"]}),
+            ("connections", {"ends": ["fairy_village", "missing"]}), ("connections", {"ends": ["forest_halwell", "forest_izayoi"]}),
+            ("passages", ["fairy_village", "village"]), ("passages", ["forest_izayoi", "forest_halwell"]),
             ("events", {"id": "visit.invalid", "name": "移動", "commands": [
                 {"command": "branch", "condition": {"type": "playthrough_location", "location_id": "deleted"},
                  "then": [], "else": []}]}),

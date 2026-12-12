@@ -19,7 +19,7 @@ from game import (
 )
 from input import Direction, InputButton, InputDevice, InputState
 from member import FIORA_CHARACTER_KEY, FormationRow, ProficiencyKind, required_experience_for_level
-from resources import FontResources
+from resources import FontResources, FontRole
 from resources.events import EventCatalog
 from resources.playthrough import parse_playthrough
 from scenes.battle import BattleEncounter, BattleResult
@@ -780,6 +780,10 @@ class LaunchModeGameTest(unittest.TestCase):
 
         game = self.playthrough()
         data = sample_field()
+        data["menu"][-1]["target_id"] = "test.village"
+        data["events"].append({"id": "test.village", "name": "村", "commands": [
+            {"command": "set_flag", "flag_id": "test.entered_village"}
+        ]})
         data["events"].append({"id": "test.cross", "name": "通過", "commands": [
             {"command": "branch", "condition": {"type": "playthrough_location", "location_id": "forest_izayoi"},
              "then": [{"command": "set_flag", "flag_id": "test.reverse"}], "else": []}
@@ -802,8 +806,12 @@ class LaunchModeGameTest(unittest.TestCase):
         def pos():
             return game.save_data.playthrough_location_id
 
-        self.assertEqual(pos(), "town")
+        self.assertEqual(pos(), "fairy_village")
         select("town")
+        select("west")
+        self.assertEqual(pos(), "forest_halwell")
+        self.assertEqual(game.playthrough_scene.cursor.selected_key.id, "west")
+        self.assertIsNone(game.debug_dungeon_scene)
         select("west")
         game.debug_dungeon_scene.on_exit()
         finish_fade()
@@ -825,19 +833,27 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(pos(), "forest_izayoi")
         select("village")
         self.assertEqual(pos(), "village")
+        self.assertEqual(game.playthrough_scene.cursor.selected_key.id, "village")
+        self.assertNotIn("test.entered_village", game.save_data.event_flags)
+        self.assertNotIn("village", game.save_data.visited_site_ids)
+        select("village")
+        self.assertIn("test.entered_village", game.save_data.event_flags)
+        self.assertIn("village", game.save_data.visited_site_ids)
         self.assertEqual([e.id for e in game._visited_playthrough_teleport_entries(origin_event_id="visit.town")],
                          ["town"])
+        select("east")
         select("east")
         game.debug_dungeon_scene.advance()
         game.update()
         self.assertIn("test.reverse", game.save_data.event_flags)
         self.assertTrue(game._start_teleport("town", source="item"))
         finish_fade()
-        self.assertEqual(pos(), "town")
+        self.assertEqual(pos(), "fairy_village")
         self.assertIsNone(game.debug_dungeon_scene)
 
         data["events"][-1]["commands"] = [{"command": "force_field_move", "location_id": "forest_izayoi"}]
         game.playthrough_catalog = parse_playthrough(data)
+        select("west")
         select("west")
         game.debug_dungeon_scene.advance()
         game.update()
@@ -902,7 +918,9 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertTrue(facilities.choices[0].enabled)
         self.assertEqual(game.save_data.visited_site_ids, {"origin"})
         update(confirm)
-        self.assertEqual(facilities.teleport_menu.targets, ())
+        self.assertEqual([t.site_id for t in facilities.teleport_menu.targets], ["origin"])
+        self.assertEqual(facilities.teleport_menu.destination_map.list_window.texts[0].color, 17)
+        self.assertEqual(facilities.teleport_menu.window.texts[0].text, "どこへ移動しますか？")
         update(confirm)
         game.alert.start.assert_called_once_with()
         self.assertIsNone(game.pending_screen_change)
@@ -924,7 +942,7 @@ class LaunchModeGameTest(unittest.TestCase):
         update(confirm)
         self.assertEqual(
             [(target.site_id, target.name) for target in game.event_message.teleport_menu.targets],
-            [("destination", "到着の街")],
+            [("origin", "出発の街"), ("destination", "到着の街")],
         )
         self.assertEqual(game.bgm.current_id, "da3-dungeon1")
         update(confirm)
@@ -940,6 +958,31 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(caster.mp, 0)
         self.assertEqual(game.inventory_system.quantity("TELEPORT RING"), 0)
         play_se.assert_called_once_with(TELEPORT_SE_ID)
+
+    def test_teleport_map_uses_location_ids_for_the_circle_and_destination_markers(self):
+        from tests.test_playthrough_travel import sample_field
+        from ui.teleport_menu import TeleportMenuOverlay
+
+        data = sample_field()
+        data["locations"][0]["map_point"] = [10, 20]
+        data["locations"][-1]["map_point"] = [70, 60]
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game.playthrough_catalog = parse_playthrough(data)
+        game.save_data.playthrough_location_id = "fairy_village"
+        game.save_data.visited_site_ids.update(("town", "village"))
+        # Both towns use the same event. Only the departure town is the origin.
+        for event, expected_colors in ((None, [5, 5]), ("visit.town", [17, 5])):
+            targets = game._playthrough_teleport_targets(origin_event_id=event)
+            menu = TeleportMenuOverlay(targets=targets, fonts=FontResources(), settings=Settings(),
+                                       world_map=game._teleport_world_map(), alert=Mock(), on_teleport=Mock())
+            view = menu.destination_map
+            self.assertEqual([label.color for label in view.list_window.texts], expected_colors)
+            menu.cursor.select_key("village")
+            with (patch("ui.destination_map.pyxel") as px, patch.object(view.window, "draw"),
+                  patch.object(view.list_window, "draw")):
+                menu.draw()
+                px.circb.assert_any_call(10, 20, 3, 17)
+                px.rectb.assert_any_call(65, 55, 11, 11, 37)
 
     @patch("game.play_se")
     def test_playthrough_spell_and_ring_teleport_to_a_visited_simple_event(self, play_se):
@@ -1005,6 +1048,8 @@ class LaunchModeGameTest(unittest.TestCase):
                     game.update()  # Use the ring.
                     menu = game.item_screen.teleport_menu
                     self.assertEqual(game.inventory_system.quantity(ring), 1)
+                self.assertEqual(menu.window.texts[0].text, "どこへ移動しますか？")
+                self.assertEqual(menu.destination_map.list_window.texts[0].color, DEFAULT_TEXT_COLOR)
                 self.assertEqual([(target.site_id, target.name) for target in menu.targets], [("town", "試験の街")])
                 game.update()
                 self.assertIs(game.pending_screen_change, GameScreenChange.PLAYTHROUGH_TELEPORT)
@@ -1024,42 +1069,83 @@ class LaunchModeGameTest(unittest.TestCase):
                 game.bgm.play.assert_called_with(PLAYTHROUGH_BGM_ID)
                 self.assertFalse(game.save_repository.summary(AUTO_SAVE_SLOT).occupied)
 
-    def test_playthrough_field_displays_thirteen_destinations_and_wraps_left(self):
+    def test_playthrough_field_shows_two_columns_and_wraps_long_names(self):
         game = self.game(LaunchMode.PLAYTHROUGH)
+        name = "アイゼンタール鉱山（赤）"
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1,
             "menu": [
                 {"id": f"destination_{index}", "type": "simple_event", "target_id": "test.visit"}
-                for index in range(27)
+                for index in range(12)
             ],
-            "events": [{"id": "test.visit", "name": "行き先", "commands": [
-                {"command": "set_monster_level", "level": 6},
-            ]}],
+            "events": [{"id": "test.visit", "name": name, "commands": []}],
         })
         game._apply_start_game()
         scene = game.playthrough_scene
         entries = game.playthrough_catalog.entries
-        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[:13])
-        self.assertIn("←　１／３　→", [text.text for text in scene.window.texts])
+        game.fonts.font_for.assert_any_call(Language.JAPANESE, role=FontRole.LARGE)
+        self.assertEqual((scene.window.pixel_y, scene.window.pixel_height), (144, 96))
+        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries)
+        self.assertEqual([(label.x, label.y, label.text) for label in scene.list_window.texts[:4]], [
+            (5, 0, "アイゼンタール鉱山"), (5, 3, "（赤）"),
+            (36, 0, "アイゼンタール鉱山"), (36, 3, "（赤）"),
+        ])
+        scene.update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(scene.cursor.selected_key, entries[1])
+        scene.update(InputState(navigation=Direction.UP))
+        self.assertEqual(scene.cursor.selected_key, entries[-1])
+        last_label = scene.list_window.texts[-1]
+        self.assertLessEqual(scene.list_window.text_position(last_label)[1] + 12, 236)
+        scene.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(scene.cursor.selected_key, entries[1])
+        self.assertEqual(scene.list_window.pixel_y, 164)
 
-        game.input_reader.poll.return_value = InputState(navigation=Direction.LEFT)
-        game.update()
-        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[26:])
-        self.assertIn("←　３／３　→", [text.text for text in scene.window.texts])
+    def test_map_cursor_opens_on_current_location_and_marks_selected_destination(self):
+        from tests.test_playthrough_travel import sample_field
 
-        game.update()
-        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[13:26])
-        game.input_reader.poll.return_value = InputState(navigation=Direction.RIGHT)
-        game.update()
-        game.update()
-        self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries[26:])
+        data = sample_field()
+        data["locations"][0]["map_point"] = [50, 60]
+        data["locations"][1]["map_point"] = [30, 40]
+        entry = data["menu"].pop(0)
+        for index in range(5):
+            data["menu"].append({**entry, "id": f"harbor_{index}", "local_only": True, "map_point": [70, 80]})
+        data["menu"].append(entry)
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game.playthrough_catalog = parse_playthrough(data)
+        game.playthrough_dungeons["trial"] = DebugDungeon("trial", "森", "test", ())
+        game._apply_start_game()
+        scene = game.playthrough_scene
+        self.assertEqual(scene.cursor.selected_key.id, "town")
+
+        self.assertEqual(scene.window.texts[0].text, "どこへ移動しますか？")
+        self.assertEqual([choice.key.id for choice in scene.choices if choice.current], ["town"])
+        self.assertEqual(scene.list_window.texts[-1].color, 17)
+
+        with (patch("ui.destination_map.pyxel") as px, patch.object(scene.window, "draw"),
+              patch.object(scene.list_window, "draw")):
+            scene.draw()
+            px.blt.assert_called_once_with(0, 0, scene.map_image, 0, 0, 256, 240)
+            px.circb.assert_any_call(50, 60, 3, 17)
+            px.rectb.assert_any_call(45, 55, 11, 11, 37)
+            scene.cursor.move_up()
+            game._refresh_playthrough_menu()
+            self.assertEqual(scene.cursor.selected_key.id, "harbor_3")
+            scene.draw()
+            px.rectb.assert_any_call(65, 75, 11, 11, 37)
+            scene.update(InputState(navigation=Direction.DOWN))
+            scene.update(InputState(navigation=Direction.DOWN))
+            scene.draw()
+            self.assertEqual(scene.cursor.selected_key.id, "west")
+            px.rectb.assert_any_call(25, 35, 11, 11, 37)
+        game._refresh_playthrough_menu(select_current=True)
+        self.assertEqual(scene.cursor.selected_key.id, "town")
 
     def test_empty_playthrough_field_opens_menu_with_menu_button(self):
         game = self.game(LaunchMode.PLAYTHROUGH)
         game._apply_start_game()
         scene = game.playthrough_scene
         self.assertEqual(scene.cursor.targets, ())
-        self.assertNotIn("メニューを開く", [text.text for text in scene.window.texts])
+        self.assertEqual([text.text for text in scene.list_window.texts], ["選べる行き先・イベントがありません"])
 
         game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
         game.update()
@@ -1096,7 +1182,7 @@ class LaunchModeGameTest(unittest.TestCase):
     def test_playthrough_dungeon_entry_allows_menu_and_exit_before_first_step(self):
         game = self.playthrough()
         game._start_simple_event("test.open")
-        game.playthrough_scene.cursor.move_down()
+        game.playthrough_scene.cursor.move_right()
         game.input_reader.poll.return_value = InputState(confirm=InputButton(True, True))
         game.update()
         self.assertIs(game.pending_screen_change, GameScreenChange.START_DEBUG_DUNGEON)

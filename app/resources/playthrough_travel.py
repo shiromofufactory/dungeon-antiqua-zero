@@ -1,7 +1,7 @@
 """The outdoor roads and paired dungeon entrances of the playthrough field."""
 
 from dataclasses import dataclass
-from typing import Mapping
+from typing import ClassVar, Mapping
 
 from .events import LOCAL_ID_PATTERN, _condition_is_valid, _freeze
 
@@ -11,11 +11,12 @@ class FieldLocation:
     name: str
     pass_through: bool
     arrival_only: bool
+    map_point: tuple[int, int] | None
 
 
 @dataclass
 class PlaythroughTravel:
-    start: str
+    start: ClassVar[str] = "fairy_village"
     locations: dict[str, FieldLocation]
     roads: dict[str, dict[str, Mapping | None]]
     opposite: dict[str, str]
@@ -34,21 +35,32 @@ def _ends(value, locations, label):
     return value
 
 
+def read_map_point(row: dict) -> tuple[int, int] | None:
+    if "map_point" not in row:
+        return None
+    point = row["map_point"]
+    if (not isinstance(point, list) or len(point) != 2 or not all(type(n) is int for n in point)
+            or not (0 <= point[0] < 256 and 0 <= point[1] < 144)):
+        raise ValueError(f"{row.get('id')}: 地図座標はX=0〜255、Y=0〜143の整数で指定してください。")
+    return tuple(point)
+
+
 def parse_travel(data, entries):
     locations = {}
     if not all(isinstance(data[key], list) for key in ("locations", "connections", "passages")):
         raise ValueError("locations・connections・passagesは配列で指定してください。")
     for row in data["locations"]:
-        if (not isinstance(row, dict) or set(row) - {"id", "name", "pass_through", "arrival_only"}
+        if (not isinstance(row, dict) or set(row) - {"id", "name", "pass_through", "arrival_only", "map_point"}
                 or not isinstance(row.get("id"), str) or not LOCAL_ID_PATTERN.fullmatch(row["id"])
                 or row["id"] in locations or not isinstance(row.get("name"), str)
                 or not row["name"].strip() or len(row["name"]) > 24 or row["name"].splitlines() != [row["name"]]
                 or any(type(row[key]) is not bool for key in ("pass_through", "arrival_only") if key in row)):
             raise ValueError(f"地点のID・名前・設定を確認してください: {row}")
-        locations[row["id"]] = FieldLocation(row["name"], row.get("pass_through", False), row.get("arrival_only", False))
-    start = data["start_location_id"]
-    if not isinstance(start, str) or start not in locations:
-        raise ValueError("開始地点を登録済み地点から選んでください。")
+        locations[row["id"]] = FieldLocation(
+            row["name"], row.get("pass_through", False), row.get("arrival_only", False), read_map_point(row),
+        )
+    if PlaythroughTravel.start not in locations:
+        raise ValueError("開始地点「妖精の里」(fairy_village) が地点一覧にありません。")
     dungeon_targets = {key: [] for key in locations}
     for entry in entries:
         if entry.location_id not in locations:
@@ -70,7 +82,7 @@ def parse_travel(data, entries):
                 or dungeon_targets[a] != dungeon_targets[b]):
             raise ValueError(f"{a} ↔ {b}: 同一ダンジョンの出入口を一組だけ指定し、外の道を解除してください。")
         opposite[a], opposite[b] = b, a
-    return PlaythroughTravel(start, locations, roads, opposite)
+    return PlaythroughTravel(locations, roads, opposite)
 
 
 def validate_location_references(value, locations):

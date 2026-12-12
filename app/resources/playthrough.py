@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from .playthrough_travel import PlaythroughTravel, parse_travel, validate_location_references
+from .playthrough_travel import PlaythroughTravel, parse_travel, read_map_point, validate_location_references
 from .events import (
     EVENT_ID_PATTERN, LOCAL_ID_PATTERN, EventDefinition, _commands_are_valid,
     _condition_is_valid, _freeze, normalize_event_commands,
@@ -28,6 +28,7 @@ class PlaythroughEntry:
     teleport_enabled: bool = False
     location_id: str | None = None
     local_only: bool = False
+    map_point: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -116,7 +117,10 @@ def normalize_playthrough_source(document: object) -> object:
                 event_id = event["id"]
                 event["name"] = legacy_names.get(event_id, event_id[:PLAYTHROUGH_NAME_MAX_LENGTH])
         events.append(event)
-    return {**document, "menu": menu, "events": events}
+    normalized = {**document, "menu": menu, "events": events}
+    if normalized.get("format_version") == 2:
+        normalized.pop("start_location_id", None)
+    return normalized
 
 
 def parse_playthrough(document: object) -> PlaythroughCatalog:
@@ -124,7 +128,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
     graph = isinstance(document, dict) and document.get("format_version") == 2
     fields = {"format_version", "menu", "events"}
     if graph:
-        fields.update(("locations", "start_location_id", "connections", "passages"))
+        fields.update(("locations", "connections", "passages"))
     if (
         not isinstance(document, dict)
         or set(document) != fields
@@ -162,7 +166,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
         required.add("location_id")
     optional = {"condition", "teleport_enabled"}
     if graph:
-        optional.add("local_only")
+        optional.update(("local_only", "map_point"))
     for index, entry in enumerate(document["menu"]):
         path = f"menu[{index}]"
         if (
@@ -194,7 +198,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
         if graph and (not isinstance(entry["location_id"], str) or type(entry.get("local_only", False)) is not bool):
             raise ValueError(f"{path}: 所属地点と現在地限定の設定を確認してください。")
         entries.append(PlaythroughEntry(entry_id, kind, target, _freeze(condition), teleport_enabled,
-                                        entry.get("location_id"), entry.get("local_only", False)))
+                                        entry.get("location_id"), entry.get("local_only", False), read_map_point(entry)))
         entry_ids.add(entry_id)
     travel = parse_travel(document, entries) if graph else None
     known_locations = travel.locations if travel else {}
