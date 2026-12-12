@@ -1575,6 +1575,12 @@
           "count": 10,
           "monster_level": 9,
           "escape_disabled": true
+        },
+        {
+          "id": "warp_39ffb62a3b884a91b8d62ce917db6e93",
+          "type": "warp",
+          "flag_id": "chaos_cave.event_1",
+          "target_step_id": "chaos_cave_8add13eae9c64af89023df5c31227ff0"
         }
       ]
     }

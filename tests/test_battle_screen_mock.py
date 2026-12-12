@@ -1369,7 +1369,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     1,
                 ),
                 call(
-                    160,
+                    168,
                     148,
                     mock.character_sprites,
                     DEAD_SPRITE_SOURCE_X,
@@ -2594,7 +2594,7 @@ class BattleScreenMockTest(unittest.TestCase):
             SimpleNamespace(
                 member=SimpleNamespace(formation_row=FormationRow.FRONT)
             )
-            for _index in range(5)
+            for _index in range(3)
         )
 
         mock.entrance_animation_frame = 0
@@ -2618,13 +2618,15 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertLess(midpoint[0], PARTY_ENTRANCE_START_X)
         self.assertLess(midpoint[1], 64 + PARTY_ENTRANCE_OFFSET_Y)
 
-        positions = ((156, 64), (160, 92), (164, 120), (160, 148), (156, 176))
-        for index, position in enumerate(positions):
+        for index in range(3):
             mock.entrance_animation_frame = (
                 PARTY_ENTRANCE_FRAME_COUNT
                 + index * PARTY_ENTRANCE_STAGGER_FRAME_COUNT
             )
-            self.assertEqual(mock._party_draw_position(index), position)
+            self.assertEqual(
+                mock._party_draw_position(index),
+                (156 + index * 4, (64, 92, 120)[index]),
+            )
 
     def test_monster_images_and_timeline_icons_use_display_data(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)

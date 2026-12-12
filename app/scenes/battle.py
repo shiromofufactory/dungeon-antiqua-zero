@@ -328,9 +328,7 @@ ATTACK_SLASH_SE_ID = "battle_weapon_slash"
 ATTACK_BLUNT_SE_ID = "battle_weapon_blunt"
 ATTACK_LIGHT_SE_ID = "battle_weapon_light"
 FADE_ESCAPE_BGM_FADE_FRAME_COUNT = DEFAULT_FADE_FRAME_COUNT
-PARTY_SPRITE_X = (156, 160, 164, 160, 156)
 PARTY_SPRITE_Y = (64, 92, 120, 148, 176)
-PARTY_BACK_ROW_OFFSET_X = 16
 # Reuse the battle's otherwise unused dimmed block, as the former actor pulse did.
 ACTIVE_PARTY_CURSOR_PALETTE = DIMMED_PALETTE
 ACTIVE_PARTY_CURSOR_TARGET_COLOR = 0xFFFFFF
@@ -12724,8 +12722,9 @@ class BattleScene:
 
         maximum_distance = 0.0
         for start_x, start_y in MONSTER_POSITIONS:
-            for front_x, party_y in zip(PARTY_SPRITE_X, PARTY_SPRITE_Y):
-                for party_x in (front_x, front_x + PARTY_BACK_ROW_OFFSET_X):
+            for party_index, party_y in enumerate(PARTY_SPRITE_Y):
+                for is_back_row in (False, True):
+                    party_x = 156 + party_index * 4 + (16 if is_back_row else 0)
                     target_x = (
                         party_x
                         + PARTY_SPRITE_WIDTH // 2
@@ -14199,9 +14198,9 @@ class BattleScene:
         )
 
     def _party_sprite_x(self, index: int) -> int:
-        x = PARTY_SPRITE_X[index]
+        x = 156 + index * 4
         if not self._party_member_is_front_row(index):
-            x += PARTY_BACK_ROW_OFFSET_X
+            x += 16
         return x
 
     @staticmethod
