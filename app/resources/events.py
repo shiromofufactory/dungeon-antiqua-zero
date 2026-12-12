@@ -77,12 +77,15 @@ def _positive_integer(value: object, *, maximum: int | None = None) -> bool:
     )
 
 
-def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
+def _condition_is_valid(value: object, *, depth: int = 0, simple: bool = False) -> bool:
     if depth > 16:
         return False
     if not isinstance(value, dict) or not isinstance(value.get("type"), str):
         return False
     condition_type = value["type"]
+    if simple and condition_type == "playthrough_location":
+        return (set(value) == {"type", "location_id"} and isinstance(value["location_id"], str)
+                and LOCAL_ID_PATTERN.fullmatch(value["location_id"]) is not None)
     if condition_type == "launch_mode":
         return (
             set(value) == {"type", "mode"}
@@ -125,11 +128,11 @@ def _condition_is_valid(value: object, *, depth: int = 0) -> bool:
             set(value) == {"type", "conditions"}
             and isinstance(children, list)
             and bool(children)
-            and all(_condition_is_valid(child, depth=depth + 1) for child in children)
+            and all(_condition_is_valid(child, depth=depth + 1, simple=simple) for child in children)
         )
     if condition_type == "not":
         return set(value) == {"type", "condition"} and _condition_is_valid(
-            value.get("condition"), depth=depth + 1
+            value.get("condition"), depth=depth + 1, simple=simple
         )
     return False
 
@@ -144,7 +147,7 @@ def _facility_is_valid(facility: object) -> bool:
             return False
     if "condition" in facility:
         fields.add("condition")
-        if not _condition_is_valid(facility["condition"]):
+        if not _condition_is_valid(facility["condition"], simple=True):
             return False
     return set(facility) == fields
 
@@ -229,7 +232,7 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
         elif command_type == "branch":
             if (
                 set(command) != {"command", "condition", "then", "else"}
-                or not _condition_is_valid(command.get("condition"))
+                or not _condition_is_valid(command.get("condition"), simple=simple)
                 or not _commands_are_valid(command.get("then"), depth=depth + 1, simple=simple)
                 or not _commands_are_valid(command.get("else"), depth=depth + 1, simple=simple)
             ):
@@ -318,7 +321,10 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 return False
         elif command_type == "force_field_move":
             if simple:
-                if set(command) != {"command"}:
+                if set(command) != {"command"} and not (
+                    set(command) == {"command", "location_id"} and isinstance(command["location_id"], str)
+                    and LOCAL_ID_PATTERN.fullmatch(command["location_id"])
+                ):
                     return False
             elif set(command) != {"command", "map_id", "arrival_id"} or not all(
                 isinstance(command[key], str) and LOCAL_ID_PATTERN.fullmatch(command[key])

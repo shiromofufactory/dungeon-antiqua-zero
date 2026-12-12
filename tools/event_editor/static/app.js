@@ -740,7 +740,7 @@ function renderLists() {
       ${renderListDropZone("menu", index)}
       <div class="list-item reorderable-list-item ${state.mode === "menu" && index === state.selectedMenu ? "active" : ""}" data-list-item-kind="menu">
         <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(name)}を移動" data-list-item-drag data-list-kind="menu" data-index="${index}">⠿</span>
-        <button type="button" class="list-item-select" data-action="select-menu" data-index="${index}"><strong>${esc(name)}</strong><small>${esc(item.id)}</small></button>
+        <button type="button" class="list-item-select" data-action="select-menu" data-index="${index}"><strong>${esc(name)}</strong><small>${esc(item.id)} ${esc(state.data.locations?.find((place) => place.id === item.location_id)?.name || "")}</small></button>
       </div>
     `;
     }).join("") + listEnd("menu", rows, "行き先はありません。");
@@ -793,6 +793,7 @@ function field(label, html, full = false) {
 function commandAt(path) {
   if (path === "mission") return currentMission();
   if (path === "menu") return currentMenuEntry();
+  if (path.startsWith("road/")) return state.data.connections[Number(path.slice(5))];
   let commands = currentEvent().commands;
   let command = null;
   const parts = path.split("/").filter(Boolean);
@@ -874,6 +875,10 @@ function renderCondition(condition, commandPath, path) {
     ["any_member_spell_level_9", "呪文レベルが9のメンバーがいる"],
     ["item_at_least"], ["launch_mode", "起動モード"], ["all"], ["any"], ["not"],
   ];
+  if (isPlaythrough && state.data.format_version === 2) types.push(["playthrough_location", "現在地・ダンジョンの入場口"]);
+  if (type === "playthrough_location") {
+    fields = field("地点", `<select ${attr("location_id")}>${locationOptions(condition.location_id)}</select>`);
+  }
   const typeOptions = types.map(([value, label = value]) => `<option value="${value}" ${value === type ? "selected" : ""}>${label}</option>`).join("");
   return `<div class="condition">
     <div class="condition-fields">${field("条件", `<select ${attr("type")}>${typeOptions}</select>`)}${fields}</div>
@@ -950,6 +955,8 @@ function renderCommand(command, path, listPath, index) {
     fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`);
   } else if (type === "choose_facility" && isPlaythrough) {
     details = renderFacilities(command, path);
+  } else if (type === "force_field_move" && isPlaythrough && state.data.format_version === 2) {
+    fields = field("帰着地点", `<select ${attr("location_id")}>${locationOptions(command.location_id, "入場口・現在地")}</select>`);
   } else if (type === "force_field_move" && !isPlaythrough) {
     const maps = state.catalogs.map_arrival_ids || {};
     const mapIds = Object.keys(maps).filter((id) => maps[id].length);
@@ -1077,6 +1084,49 @@ function renderFacilities(command, path) {
   return `<div class="branch">${rows}<button data-action="add-facility" data-command-path="${path}">施設を追加</button></div>`;
 }
 
+function locationOptions(selected, empty = "地点を選択", locations = state.data.locations) {
+  const names = new Map(locations.map((place) => [place.id, place.name || place.id]));
+  return options([...names.keys()], selected, empty, (key) => names.get(key) || key);
+}
+
+function renderTravelEditor(entry) {
+  const data = state.data;
+  const place = data.locations.find(({id}) => id === entry.location_id);
+  const select = field("所属地点", `<select data-menu-field="location_id">${locationOptions(entry.location_id)}</select>`);
+  const create = '<button type="button" data-action="new-location">地点を新規作成</button>';
+  const start = field("開始地点", `<select data-start-location>${locationOptions(data.start_location_id)}</select>`);
+  const top = `<div class="event-meta">${select}${create}${start}</div>`;
+  if (!place) return top;
+  const other = data.locations.filter(({id}) => id !== place.id);
+  const pair = data.passages.find((ends) => ends.includes(place.id));
+  const opposite = pair?.find((id) => id !== place.id);
+  const partners = other.filter(({id}) => data.menu.some(
+    (candidate) => candidate.location_id === id && candidate.type === "dungeon" && candidate.target_id === entry.target_id
+  ) && !data.passages.some((ends) => ends !== pair && ends.includes(id)));
+  const roads = data.connections.map((road, index) => ({road, index}))
+    .filter(({road}) => road.ends.includes(place.id));
+  const adjacent = roads.map(({road}) => road.ends.find((id) => id !== place.id));
+  const available = other.filter(({id}) => !adjacent.includes(id) && id !== opposite);
+  const enabled = (key, label) => `<label class="teleport-option"><input type="checkbox" data-place-field="${key}" ${place[key] ? "checked" : ""}>${label}</label>`;
+  return top + `<div class="event-meta">
+    ${field("地点名", `<input data-place-field="name" maxlength="24" value="${esc(place.name)}">`)}
+    <div class="location-options">
+    ${enabled("pass_through", "イベントがない時も通過可")}
+    ${enabled("arrival_only", "強制移動の到着専用")}
+    <label class="teleport-option"><input type="checkbox" data-menu-field="local_only" ${entry.local_only ? "checked" : ""}>この地点にいる時だけ表示</label>
+    </div>
+    <button type="button" class="danger" data-action="delete-location">地点を削除</button>
+  </div>
+  ${entry.type === "dungeon" ? field("反対側の出入口", `<select data-passage>${locationOptions(opposite, "単入口", partners)}</select>`) : ""}
+  <div class="heading"><h2>隣接する行き先</h2></div>
+  ${roads.map(({road, index}, i) => `<div class="branch">
+    <strong>${esc(data.locations.find(({id}) => id === adjacent[i])?.name || adjacent[i])}</strong>
+    <button type="button" data-action="remove-road" data-index="${index}">接続を解除</button>
+    <details ${road.condition ? "open" : ""}><summary>通行条件（${topLevelConditions(road).length}件）</summary>${renderTopLevelConditions(road, "road/" + index, "通行条件")}</details>
+  </div>`).join("")}
+  ${field("隣接先を追加", `<select data-add-road>${locationOptions("", "追加する地点を選択", available)}</select>`)}`;
+}
+
 function renderMenuEditor() {
   const entry = currentMenuEntry();
   $("event-editor").className = entry ? "" : "empty";
@@ -1098,6 +1148,7 @@ function renderMenuEditor() {
       ${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}
       ${teleport}
     </div>
+    ${state.data.format_version === 2 ? renderTravelEditor(entry) : '<button data-action="enable-travel">地点と隣接先を設定する</button>'}
     ${renderTopLevelConditions(entry, "menu", "選択条件")}
   `;
 }
@@ -1232,6 +1283,7 @@ function addEvent(linkToPendingActor = false) {
 
 function defaultCondition(type = "flag_set") {
   if (type === "launch_mode") return {type, mode: isPlaythrough ? "playthrough" : "normal"};
+  if (type === "playthrough_location") return {type, location_id: state.data.locations[0]?.id || ""};
   if (type === "any_member_dead") return {type};
   if (type === "any_member_spell_level_9") return {type, spell_type: "mystic"};
   if (type === "flag_set" || type === "flag_not_set") return {type, flag_id: fullFlags()[0] || ""};
@@ -1435,10 +1487,46 @@ document.body.addEventListener("click", (event) => {
   if (action === "select-list-tab") {
     state.mode = target.dataset.listTab;
     render();
+  } else if (action === "enable-travel") {
+    commit(() => {
+      const data = state.data;
+      data.format_version = 2;
+      data.locations = data.menu.map((entry) => {
+        entry.location_id = entry.id;
+        const target = menuTargets(entry.type).find(({id}) => id === entry.target_id);
+        return {id: entry.id, name: target?.name || entry.id};
+      });
+      data.start_location_id = data.locations[0]?.id || "";
+      data.connections = [];
+      data.passages = [];
+    });
+  } else if (action === "new-location") {
+    commit(() => {
+      const entry = currentMenuEntry();
+      const id = "location_" + crypto.randomUUID().replaceAll("-", "");
+      const target = menuTargets(entry.type).find((item) => item.id === entry.target_id);
+      state.data.locations.push({id, name: target?.name || "新しい地点"});
+      entry.location_id = id;
+      if (!state.data.start_location_id) state.data.start_location_id = id;
+    });
+  } else if (action === "delete-location") {
+    commit(() => {
+      const id = currentMenuEntry().location_id;
+      state.data.locations = state.data.locations.filter((place) => place.id !== id);
+      state.data.connections = state.data.connections.filter((road) => !road.ends.includes(id));
+      state.data.passages = state.data.passages.filter((pair) => !pair.includes(id));
+      for (const entry of state.data.menu) {
+        if (entry.location_id === id) entry.location_id = "";
+      }
+      if (state.data.start_location_id === id) state.data.start_location_id = "";
+    });
+  } else if (action === "remove-road") {
+    commit(() => state.data.connections.splice(Number(target.dataset.index), 1));
   } else if (action === "add-menu") {
     commit(() => {
       const type = "simple_event";
-      insertListItem("menu", {id: uniqueId("menu", state.data.menu), type, target_id: menuTargets(type)[0]?.id || ""});
+      insertListItem("menu", {id: uniqueId("menu", state.data.menu), type, target_id: menuTargets(type)[0]?.id || "",
+        ...(state.data.format_version === 2 ? {location_id: ""} : {})});
       state.mode = "menu";
     });
   } else if (action === "select-menu") {
@@ -1595,13 +1683,30 @@ $("event-editor").addEventListener("change", (event) => {
   } else if (target.dataset.flagField && !state.selectedReservedFlag) {
     if (target.dataset.flagField === "flag_id") changeFlagId(target);
     else commit(() => { currentFlag().note = target.value; });
+  } else if (target.dataset.startLocation !== undefined) {
+    commit(() => { state.data.start_location_id = target.value; });
+  } else if (target.dataset.placeField) {
+    commit(() => {
+      const place = state.data.locations.find(({id}) => id === currentMenuEntry().location_id);
+      if (target.dataset.placeField === "name") place.name = target.value;
+      else if (target.checked) place[target.dataset.placeField] = true;
+      else delete place[target.dataset.placeField];
+    });
+  } else if (target.dataset.addRoad !== undefined && target.value) {
+    commit(() => state.data.connections.push({ends: [currentMenuEntry().location_id, target.value]}));
+  } else if (target.dataset.passage !== undefined) {
+    commit(() => {
+      const id = currentMenuEntry().location_id;
+      state.data.passages = state.data.passages.filter((ends) => !ends.includes(id));
+      if (target.value) state.data.passages.push([id, target.value]);
+    });
   } else if (target.dataset.menuField) {
     commit(() => {
       const entry = currentMenuEntry();
       const fieldName = target.dataset.menuField;
-      if (fieldName === "teleport_enabled") {
-        if (target.checked) entry.teleport_enabled = true;
-        else delete entry.teleport_enabled;
+      if (["teleport_enabled", "local_only"].includes(fieldName)) {
+        if (target.checked) entry[fieldName] = true;
+        else delete entry[fieldName];
         return;
       }
       entry[fieldName] = target.value;
@@ -1654,8 +1759,8 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
-      if (fieldName === "limit_message_id" && !target.value) {
-        delete command.limit_message_id;
+      if (["limit_message_id", "location_id"].includes(fieldName) && !target.value) {
+        delete command[fieldName];
         return;
       }
       command[fieldName] = ["show_message", "optional", "locked", "eligible"].includes(fieldName) ? target.checked
@@ -1681,7 +1786,7 @@ $("event-editor").addEventListener("change", (event) => {
         if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
           replacement.flag_id = condition.flag_id;
         }
-        const topLevelOwner = condCommand === "menu" || condCommand === "mission" || /\/facilities\/\d+$/.test(condCommand);
+        const topLevelOwner = condCommand.startsWith("road/") || condCommand === "menu" || condCommand === "mission" || /\/facilities\/\d+$/.test(condCommand);
         if (topLevelOwner && condPath === "condition" && replacement.type === "all") {
           command.condition = {type: "all", conditions: [replacement]};
         } else {

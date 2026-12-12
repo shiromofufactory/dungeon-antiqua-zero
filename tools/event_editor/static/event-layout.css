@@ -578,3 +578,8 @@
 }
 
 .sidebar-tab[data-list-tab="battle"] { grid-column: 1 / -1; }
+
+.location-options {
+  display: grid;
+  gap: 6px;
+}

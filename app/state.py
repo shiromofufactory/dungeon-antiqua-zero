@@ -333,6 +333,7 @@ class SaveData:
     party_member_limit: int = MAX_PARTY_MEMBER_COUNT
     hideout_eligible_character_keys: set[str] = field(default_factory=set)
     encounter_half_point: bool = False
+    playthrough_location_id: str | None = None
 
     def __post_init__(self) -> None:
         for name in (

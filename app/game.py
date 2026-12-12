@@ -744,7 +744,7 @@ class Game:
         self.pending_target_map = None
         self.pending_target_arrival = None
         self.pending_teleport_source: str | None = None
-        self.pending_playthrough_teleport_event_id: str | None = None
+        self.pending_playthrough_teleport_entry: PlaythroughEntry | None = None
         self.pending_loaded_state: LoadedGameState | None = None
         self.pending_loaded_map = None
         self.pending_loaded_field: FieldMovement | None = None
@@ -2549,27 +2549,45 @@ class Game:
             simple_event_ids=self.playthrough_catalog.events.keys(),
         )
 
+    def _playthrough_field_entries(self):
+        def allowed(condition):
+            return condition is None or evaluate_condition(
+                condition, save_data=self.save_data, party=self.party_system,
+                inventory=self.inventory_system, launch_mode=self.launch_mode,
+            )
+        return self.playthrough_catalog.field_entries(self.save_data.playthrough_location_id, allowed)
+
     def _refresh_playthrough_menu(self) -> None:
         scene = getattr(self, "playthrough_scene", None)
-        if scene is not None:
-            scene.refresh(tuple(
-                (
-                    entry,
-                    self.playthrough_dungeons[entry.target_id].name if entry.type == "dungeon"
-                    else self.playthrough_catalog.events[entry.target_id].name,
-                )
-                for entry in self.playthrough_catalog.entries
-                if entry.condition is None or evaluate_condition(
-                    entry.condition, save_data=self.save_data, party=self.party_system,
-                    inventory=self.inventory_system, launch_mode=self.launch_mode,
-                )
-            ))
+        if scene is None:
+            return
+        catalog = self.playthrough_catalog
+        entries = []
+        for entry in self._playthrough_field_entries():
+            if entry.type == "walk" or (catalog.travel and entry.location_id in catalog.travel.opposite):
+                name = catalog.travel.locations[entry.location_id].name
+            elif entry.type == "dungeon":
+                name = self.playthrough_dungeons[entry.target_id].name
+            else:
+                name = catalog.events[entry.target_id].name
+            entries.append((entry, name))
+        current = self.save_data.playthrough_location_id
+        scene.refresh(tuple(entries), catalog.travel.locations[current].name if catalog.travel else None)
 
     def _select_playthrough_entry(self, entry: PlaythroughEntry) -> None:
-        if entry.type == "dungeon":
+        if entry not in self._playthrough_field_entries():
+            return
+        previous = self.save_data.playthrough_location_id
+        self.save_data.playthrough_location_id = entry.location_id
+        if entry.type == "walk":
+            self._refresh_playthrough_menu()
+        elif entry.type == "dungeon":
             self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]
             self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
-        elif self._start_simple_event(entry.target_id) and entry.teleport_enabled:
+        elif not self._start_simple_event(entry.target_id):
+            self.save_data.playthrough_location_id = previous
+            self._refresh_playthrough_menu()
+        elif entry.teleport_enabled:
             self.save_data.remember_site(entry.id)
 
     def _apply_debug_dungeon(self) -> None:
@@ -2577,10 +2595,14 @@ class Game:
             raise RuntimeError("simple dungeons require playthrough mode")
         if self.pending_debug_dungeon is None:
             raise RuntimeError("debug dungeon transition has no selected dungeon")
+        travel = self.playthrough_catalog.travel
+        entrance = self.save_data.playthrough_location_id
         self.debug_dungeon_scene = DebugDungeonScene(
             dungeon=self.pending_debug_dungeon, party=self.party, settings=self.settings,
             save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
+            exit_location_name=(lambda done: travel.locations[travel.exit_location(entrance, done)].name)
+            if travel and entrance in travel.opposite else None,
             on_battle=self._start_debug_dungeon_battle,
             on_npc_battle=self._start_debug_dungeon_npc_battle,
             on_event=self._start_field_event,
@@ -2656,10 +2678,16 @@ class Game:
     ) -> tuple[PlaythroughEntry, ...]:
         if self.playthrough_catalog is None:
             return ()
+        def is_origin(entry):
+            if origin_event_id is None:
+                return False
+            if self.playthrough_catalog.travel:
+                return entry.location_id == self.save_data.playthrough_location_id
+            return entry.target_id == origin_event_id
+
         return tuple(
             entry for entry in self.playthrough_catalog.entries
-            if entry.teleport_enabled and entry.id in self.save_data.visited_site_ids
-            and entry.target_id != origin_event_id
+            if entry.teleport_enabled and entry.id in self.save_data.visited_site_ids and not is_origin(entry)
         )
 
     def _playthrough_teleport_targets(
@@ -2783,7 +2811,7 @@ class Game:
             )
             if entry is None:
                 return False
-            self.pending_playthrough_teleport_event_id = entry.target_id
+            self.pending_playthrough_teleport_entry = entry
             change = GameScreenChange.PLAYTHROUGH_TELEPORT
         else:
             if source == "magic_circle" or getattr(self, "debug_dungeon_scene", None) is not None:
@@ -2832,13 +2860,18 @@ class Game:
             self._finish_event()
         else:
             raise RuntimeError("teleport has no pending source")
-        if getattr(self, "pending_playthrough_teleport_event_id", None) is None:
+        entry = getattr(self, "pending_playthrough_teleport_entry", None)
+        if entry is None:
             self._apply_pending_map_destination()
-        elif self.debug_dungeon_scene is not None:
-            self._apply_world_map_recovery()
-            self._finish_debug_dungeon()
-        elif source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
-            self.bgm.play(PLAYTHROUGH_BGM_ID)
+        else:
+            self.save_data.playthrough_location_id = entry.location_id
+            if self.debug_dungeon_scene is not None:
+                self._apply_world_map_recovery()
+                self._finish_debug_dungeon()
+            else:
+                self._refresh_playthrough_menu()
+                if source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
+                    self.bgm.play(PLAYTHROUGH_BGM_ID)
         self.showing_field = True
         self.pending_teleport_source = None
 
@@ -3112,6 +3145,8 @@ class Game:
         elif change is GameScreenChange.CHANGE_MAP:
             self._apply_pending_site_change()
         elif change is GameScreenChange.FORCE_FIELD_MOVE:
+            if isinstance(self.event_effect, ForceFieldMoveEffect) and self.event_effect.location_id is not None:
+                self.save_data.playthrough_location_id = self.event_effect.location_id
             self._finish_event()
             if self.launch_mode is not LaunchMode.PLAYTHROUGH:
                 self._apply_pending_map_destination()
@@ -3128,6 +3163,11 @@ class Game:
         elif change is GameScreenChange.START_DEBUG_DUNGEON:
             self._apply_debug_dungeon()
         elif change is GameScreenChange.EXIT_DEBUG_DUNGEON:
+            travel = self.playthrough_catalog.travel
+            if travel:
+                self.save_data.playthrough_location_id = travel.exit_location(
+                    self.save_data.playthrough_location_id, self.debug_dungeon_scene.progress.current is None,
+                )
             self._apply_world_map_recovery()
             self._finish_debug_dungeon()
         elif change is GameScreenChange.SHOW_START_MENU:
@@ -3200,11 +3240,11 @@ class Game:
                     ValueError,
                 ) as error:
                     self._abort_event(error)
-            event_id = getattr(self, "pending_playthrough_teleport_event_id", None)
-            if event_id is not None:
+            entry = getattr(self, "pending_playthrough_teleport_entry", None)
+            if entry is not None:
                 # The destination event can start its own fade, for example to open a shop.
-                self.pending_playthrough_teleport_event_id = None
-                self._start_simple_event(event_id)
+                self.pending_playthrough_teleport_entry = None
+                self._start_simple_event(entry.target_id)
         return True
 
     def _start_spell(self) -> None:
@@ -3326,6 +3366,10 @@ class Game:
                 DungeonProgress.from_checkpoint(dungeon, checkpoint)
             elif checkpoint is not None and self.launch_mode is not LaunchMode.NORMAL:
                 return False
+            if playthrough:
+                self.playthrough_catalog.validate_saved_location(
+                    loaded.save_data.playthrough_location_id, checkpoint.dungeon_id if checkpoint else None,
+                )
             target_map = target_field = target_renderer = None
             if not playthrough:
                 target_map = self.map_resources.map(loaded.map_id)
@@ -3432,6 +3476,8 @@ class Game:
         self.showing_field = True
         self._reset_field_fade()
         if playthrough:
+            if is_new_game and self.playthrough_catalog.travel:
+                self.save_data.playthrough_location_id = self.playthrough_catalog.travel.start
             self.playthrough_scene = PlaythroughScene(
                 fonts=self.fonts, on_select=self._select_playthrough_entry,
                 on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),

@@ -23,6 +23,8 @@ def evaluate_condition(
     if not isinstance(condition, Mapping):
         raise TypeError("condition must be a mapping")
     condition_type = condition["type"]
+    if condition_type == "playthrough_location":
+        return save_data.playthrough_location_id == condition["location_id"]
     if condition_type == "launch_mode":
         return launch_mode == LaunchMode(condition["mode"])
     if condition_type == "flag_set":

@@ -383,8 +383,10 @@ def restore_save_document(
     playthrough = location.get("type") == "playthrough"
     map_id = position = facing = None
     if playthrough:
-        if format_version < 5 or set(location) != {"type"}:
+        if format_version < 5 or set(location) - {"type", "location_id"}:
             raise SaveSystemError("invalid playthrough location")
+        if "location_id" in location:
+            save_data.playthrough_location_id = _required_string(location, "location_id", "location")
     else:
         map_id = _required_string(location, "map_id", "location")
         position = FieldPosition(
@@ -915,6 +917,8 @@ def create_save_document(
         if any(value is not None for value in (map_id, position, facing)):
             raise ValueError("a playthrough save has no field location")
         location = {"type": "playthrough"}
+        if save_data.playthrough_location_id is not None:
+            location["location_id"] = save_data.playthrough_location_id
     else:
         if not isinstance(map_id, str) or not map_id:
             raise ValueError("map_id must be a non-empty string")

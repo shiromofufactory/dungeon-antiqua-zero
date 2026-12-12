@@ -146,6 +146,7 @@ class ResetGameEffect:
 @dataclass(frozen=True)
 class ForceFieldMoveEffect:
     destination: MapDestination | None
+    location_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -616,7 +617,7 @@ class EventRunner:
                 destination = None if self.definition.simple else MapDestination(
                     map_id=command["map_id"], arrival_id=command["arrival_id"],
                 )
-                return ForceFieldMoveEffect(destination)
+                return ForceFieldMoveEffect(destination, command.get("location_id"))
             if self.definition.simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
                 raise ValueError(f"{command_type} is unavailable in simple events")
             if command_type == "message":

@@ -27,6 +27,7 @@ class DebugDungeonScene:
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
                  on_simple_event: Callable[[str], bool] | None = None,
+                 exit_location_name: Callable[[bool], str | None] | None = None,
                  on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None) -> None:
         self.progress = DungeonProgress(dungeon)
         self.party = party
@@ -42,6 +43,7 @@ class DebugDungeonScene:
         self.on_simple_event = on_simple_event
         self.on_spell_unsealed = on_spell_unsealed
         self.on_menu = on_menu
+        self.exit_location_name = exit_location_name
         self.on_exit = on_exit
         self.alert = alert
         self.message: MessageOverlay | SpellLearnedPopup | None = None
@@ -107,7 +109,9 @@ class DebugDungeonScene:
             placements.extend((member_texts.create(name, 4, y),
                                self.placements.create(str(member.hp), 32, y),
                                self.placements.create(str(member.mp), 47, y)))
-        choices = (("next", DEBUG_TEXT.dungeon_next), ("exit", DEBUG_TEXT.dungeon_exit),
+        location = self.exit_location_name(step is None) if self.exit_location_name else None
+        exit_label = DEBUG_TEXT.dungeon_exit_to.format(name=location) if location else DEBUG_TEXT.dungeon_exit
+        choices = (("next", DEBUG_TEXT.dungeon_next), ("exit", exit_label),
                    ("menu", DEBUG_TEXT.dungeon_menu))
         for index, (key, label) in enumerate(choices):
             placements.append(self.placements.create(label, 6, 47 + index * 4,

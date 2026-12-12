@@ -774,6 +774,78 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(rear.hp, 1)
         self.assertTrue(rear.is_front_row)
 
+    @patch("game.play_se")
+    def test_playthrough_roads_exit_save_restore_forced_return_and_teleport(self, _play):
+        from tests.test_playthrough_travel import sample_field
+
+        game = self.playthrough()
+        data = sample_field()
+        data["events"].append({"id": "test.cross", "name": "通過", "commands": [
+            {"command": "branch", "condition": {"type": "playthrough_location", "location_id": "forest_izayoi"},
+             "then": [{"command": "set_flag", "flag_id": "test.reverse"}], "else": []}
+        ]})
+        game.playthrough_catalog = parse_playthrough(data)
+        game.playthrough_dungeons["trial"] = DebugDungeon("trial", "森", "da3-dungeon1", (
+            DungeonStep("last", "simple_event", event_id="test.cross"),
+        ))
+        game._apply_start_game()
+
+        def finish_fade():
+            while game.fade.is_active:
+                game._update_fade()
+
+        def select(key):
+            entry = next(e for e, _ in game.playthrough_scene.entries if e.id == key)
+            game._select_playthrough_entry(entry)
+            finish_fade()
+
+        def pos():
+            return game.save_data.playthrough_location_id
+
+        self.assertEqual(pos(), "town")
+        select("town")
+        select("west")
+        game.debug_dungeon_scene.on_exit()
+        finish_fade()
+        self.assertEqual(pos(), "forest_halwell")
+        select("west")
+        game.debug_dungeon_scene.advance()
+        game.input_reader.poll.return_value = InputState()
+        game.update()
+        self.assertIsNone(game.debug_dungeon_scene.progress.current)
+        with tempfile.TemporaryDirectory() as directory:
+            game.save_repository = SaveRepository(Path(directory))
+            self.assertIsNotNone(game._save_to_slot(1))
+            self.assertTrue(game._load_from_slot(1))
+            finish_fade()
+            self.assertEqual(pos(), "forest_halwell")
+            self.assertIsNone(game.debug_dungeon_scene.progress.current)
+        game.debug_dungeon_scene.on_exit()
+        finish_fade()
+        self.assertEqual(pos(), "forest_izayoi")
+        select("village")
+        self.assertEqual(pos(), "village")
+        self.assertEqual([e.id for e in game._visited_playthrough_teleport_entries(origin_event_id="visit.town")],
+                         ["town"])
+        select("east")
+        game.debug_dungeon_scene.advance()
+        game.update()
+        self.assertIn("test.reverse", game.save_data.event_flags)
+        self.assertTrue(game._start_teleport("town", source="item"))
+        finish_fade()
+        self.assertEqual(pos(), "town")
+        self.assertIsNone(game.debug_dungeon_scene)
+
+        data["events"][-1]["commands"] = [{"command": "force_field_move", "location_id": "forest_izayoi"}]
+        game.playthrough_catalog = parse_playthrough(data)
+        select("west")
+        game.debug_dungeon_scene.advance()
+        game.update()
+        finish_fade()
+        self.assertIsNone(game.debug_dungeon_scene)
+        self.assertEqual(pos(), "forest_izayoi")
+        self.assertEqual([e.id for e, _ in game.playthrough_scene.entries], ["east", "village"])
+
     def test_playthrough_starts_at_menu_and_updates_conditions_from_simple_event(self):
         game = self.playthrough()
         self.assertFalse(hasattr(game, "current_map"))

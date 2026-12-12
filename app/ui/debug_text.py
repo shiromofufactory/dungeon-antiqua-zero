@@ -85,6 +85,8 @@ class DebugText:
     dungeon_warp_available: str = "ワープを利用できます"
     dungeon_warp_confirm: str = "ワープしますか？"
     dungeon_warp_completed: str = "ワープしました"
+    playthrough_location: str = "現在地：{name}"
+    dungeon_exit_to: str = "{name}へ出る"
     playthrough_menu: str = "簡易フィールド"
     playthrough_empty: str = "選べる行き先・イベントがありません"
     facility_recovery: str = "きゅうごしせつ"

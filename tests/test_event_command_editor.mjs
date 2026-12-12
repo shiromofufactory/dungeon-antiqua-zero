@@ -17,7 +17,7 @@ const names = [
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
-  'currentMenuEntry', 'menuTargets', 'topLevelConditions', 'renderTopLevelConditions', 'renderFacilities', 'renderMenuEditor', 'renderEventEditor',
+  'currentMenuEntry', 'menuTargets', 'renderTravelEditor', 'locationOptions', 'topLevelConditions', 'renderTopLevelConditions', 'renderFacilities', 'renderMenuEditor', 'renderEventEditor',
 ];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
@@ -1012,4 +1012,42 @@ test('branch commands also default to message and can change type', () => {
 
   assert.equal(state.data.events[0].commands[0].then[0].command, 'end_event');
   assert.equal(state.data.events[0].commands[0].else.length, 0);
+});
+
+test('playthrough roads, passage partners and forced arrivals keep location IDs through undo and save', () => {
+  const {context, handlers, state, editorNode} = editor(true);
+  state.catalogs.dungeons = [{id: 'cave', name: '洞窟'}];
+  Object.assign(state.data, {
+    format_version: 2, start_location_id: 'town',
+    locations: ['town', 'west', 'east'].map(id => ({id, name: id})), connections: [], passages: [],
+    menu: [{id: 'town', type: 'simple_event', target_id: 'sample.run', location_id: 'town'},
+      ...['west', 'east'].map(id => ({id, type: 'dungeon', target_id: 'cave', location_id: id}))],
+  });
+  const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
+  const click = (action, dataset) => handlers.get('click')({target: {closest: () => ({dataset: {action, ...dataset}})}});
+  const saved = () => JSON.parse(context.requestBody()).data;
+  change({addRoad: ''}, 'west');
+  state.selectedMenu = 1;
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /<strong>town<\/strong>/);
+  click('add-top-level-condition', {commandPath: 'road/0'});
+  assert.equal(saved().connections[0].condition.conditions[0].type, 'flag_set');
+  change({passage: ''}, 'east');
+  state.selectedMenu = 2;
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="west" selected>west/);
+  context.undo();
+  assert.deepEqual(saved().passages, []);
+  context.redo();
+  assert.deepEqual(saved().passages, [['west', 'east']]);
+  click('remove-road', {index: '0'});
+  assert.deepEqual(saved().connections, []);
+  context.undo();
+  assert.deepEqual(saved().connections[0].ends, ['town', 'west']);
+
+  state.data.events[0].commands = [{command: 'force_field_move'}];
+  change({commandPath: '0', commandField: 'location_id'}, 'east');
+  assert.equal(saved().events[0].commands[0].location_id, 'east');
+  change({commandPath: '0', commandField: 'location_id'}, '');
+  assert.deepEqual(saved().events[0].commands[0], {command: 'force_field_move'});
 });

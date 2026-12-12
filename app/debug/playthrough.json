@@ -1,10 +1,346 @@
 {
-  "format_version": 1,
+  "format_version": 2,
+  "start_location_id": "fairy_village",
+  "locations": [
+    {
+      "id": "fairy_village",
+      "name": "妖精の里",
+      "pass_through": true
+    },
+    {
+      "id": "nectar_forest",
+      "name": "ネクターの森"
+    },
+    {
+      "id": "hydra_fairy",
+      "name": "ヒュドラの洞窟・妖精の里側"
+    },
+    {
+      "id": "hydra_silvalia",
+      "name": "ヒュドラの洞窟・シルヴァリア側",
+      "arrival_only": true
+    },
+    {
+      "id": "silvalia",
+      "name": "シルヴァリア"
+    },
+    {
+      "id": "lorewick",
+      "name": "ローンウィック"
+    },
+    {
+      "id": "sages_shrine",
+      "name": "賢者の祠"
+    },
+    {
+      "id": "riannor",
+      "name": "リアンノル"
+    },
+    {
+      "id": "halwell",
+      "name": "ハルウェル"
+    },
+    {
+      "id": "forest_halwell",
+      "name": "漆黒の森・ハルウェル側"
+    },
+    {
+      "id": "forest_izayoi",
+      "name": "漆黒の森・イザヨイ側"
+    },
+    {
+      "id": "izayoi",
+      "name": "イザヨイの村"
+    },
+    {
+      "id": "snow_east_halwell",
+      "name": "大雪原（東）・ハルウェル側"
+    },
+    {
+      "id": "snow_east_eisental",
+      "name": "大雪原（東）・アイゼンタール側"
+    },
+    {
+      "id": "eisental",
+      "name": "アイゼンタール"
+    },
+    {
+      "id": "mine_red",
+      "name": "アイゼンタール鉱山（赤）"
+    },
+    {
+      "id": "mine_white",
+      "name": "アイゼンタール鉱山（白）"
+    },
+    {
+      "id": "mine_black",
+      "name": "アイゼンタール鉱山（黒）"
+    },
+    {
+      "id": "mine_gold",
+      "name": "アイゼンタール鉱山（金）"
+    },
+    {
+      "id": "steingard",
+      "name": "スタインガルド"
+    },
+    {
+      "id": "snow_west_eisental",
+      "name": "大雪原（西）・アイゼンタール側"
+    },
+    {
+      "id": "snow_west_frostheim",
+      "name": "大雪原（西）・フロストハイム側"
+    },
+    {
+      "id": "frostheim",
+      "name": "フロストハイム"
+    },
+    {
+      "id": "stoneborough",
+      "name": "ストーンバラ"
+    },
+    {
+      "id": "linden",
+      "name": "リンデン"
+    },
+    {
+      "id": "valens",
+      "name": "ヴァレンス"
+    },
+    {
+      "id": "pass_fairy",
+      "name": "峠の道・妖精の里側"
+    },
+    {
+      "id": "pass_linden",
+      "name": "峠の道・リンデン側"
+    },
+    {
+      "id": "serenos",
+      "name": "セレノス"
+    },
+    {
+      "id": "waterway",
+      "name": "地下水路"
+    },
+    {
+      "id": "tower",
+      "name": "試練の塔"
+    },
+    {
+      "id": "pandemonium",
+      "name": "パンデモニウム"
+    },
+    {
+      "id": "chaos_cave",
+      "name": "混沌の洞窟"
+    }
+  ],
+  "connections": [
+    {
+      "ends": [
+        "fairy_village",
+        "nectar_forest"
+      ]
+    },
+    {
+      "ends": [
+        "fairy_village",
+        "hydra_fairy"
+      ]
+    },
+    {
+      "ends": [
+        "hydra_silvalia",
+        "silvalia"
+      ]
+    },
+    {
+      "ends": [
+        "fairy_village",
+        "pass_fairy"
+      ]
+    },
+    {
+      "ends": [
+        "pass_linden",
+        "linden"
+      ]
+    },
+    {
+      "ends": [
+        "silvalia",
+        "lorewick"
+      ]
+    },
+    {
+      "ends": [
+        "lorewick",
+        "sages_shrine"
+      ]
+    },
+    {
+      "ends": [
+        "silvalia",
+        "riannor"
+      ]
+    },
+    {
+      "ends": [
+        "riannor",
+        "linden"
+      ]
+    },
+    {
+      "ends": [
+        "lorewick",
+        "halwell"
+      ]
+    },
+    {
+      "ends": [
+        "halwell",
+        "stoneborough"
+      ]
+    },
+    {
+      "ends": [
+        "stoneborough",
+        "linden"
+      ]
+    },
+    {
+      "ends": [
+        "halwell",
+        "forest_halwell"
+      ]
+    },
+    {
+      "ends": [
+        "forest_izayoi",
+        "izayoi"
+      ]
+    },
+    {
+      "ends": [
+        "halwell",
+        "snow_east_halwell"
+      ]
+    },
+    {
+      "ends": [
+        "snow_east_eisental",
+        "eisental"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "snow_west_eisental"
+      ]
+    },
+    {
+      "ends": [
+        "snow_west_frostheim",
+        "frostheim"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "steingard"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "mine_red"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "mine_white"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "mine_black"
+      ]
+    },
+    {
+      "ends": [
+        "eisental",
+        "mine_gold"
+      ]
+    },
+    {
+      "ends": [
+        "lorewick",
+        "valens"
+      ]
+    },
+    {
+      "ends": [
+        "valens",
+        "serenos"
+      ]
+    },
+    {
+      "ends": [
+        "valens",
+        "waterway"
+      ]
+    },
+    {
+      "ends": [
+        "waterway",
+        "tower"
+      ]
+    },
+    {
+      "ends": [
+        "linden",
+        "chaos_cave"
+      ]
+    },
+    {
+      "ends": [
+        "linden",
+        "pandemonium"
+      ]
+    }
+  ],
+  "passages": [
+    [
+      "hydra_fairy",
+      "hydra_silvalia"
+    ],
+    [
+      "forest_halwell",
+      "forest_izayoi"
+    ],
+    [
+      "snow_east_halwell",
+      "snow_east_eisental"
+    ],
+    [
+      "snow_west_eisental",
+      "snow_west_frostheim"
+    ],
+    [
+      "pass_fairy",
+      "pass_linden"
+    ]
+  ],
   "menu": [
     {
       "id": "menu_1",
       "type": "simple_event",
       "target_id": "dry_run.event_1",
+      "location_id": "fairy_village",
       "condition": {
         "type": "flag_not_set",
         "flag_id": "hydra_cave.event_3"
@@ -14,6 +350,7 @@
       "id": "menu_2",
       "type": "dungeon",
       "target_id": "dungeon_068f8bed83a8401297966b9ff7efd6ac",
+      "location_id": "nectar_forest",
       "condition": {
         "type": "all",
         "conditions": [
@@ -32,25 +369,36 @@
       "id": "menu_3",
       "type": "dungeon",
       "target_id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
+      "location_id": "hydra_fairy",
       "condition": {
-        "type": "all",
+        "type": "any",
         "conditions": [
           {
-            "type": "any",
-            "conditions": [
-              {
-                "type": "flag_set",
-                "flag_id": "fairy_village.event_2"
-              },
-              {
-                "type": "flag_set",
-                "flag_id": "hydra_cave.event_3"
-              }
-            ]
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_2"
           },
           {
             "type": "flag_set",
-            "flag_id": "moutain_pass.test_1"
+            "flag_id": "hydra_cave.event_3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "menu_hydra_silvalia",
+      "type": "dungeon",
+      "target_id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
+      "location_id": "hydra_silvalia",
+      "condition": {
+        "type": "any",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_2"
+          },
+          {
+            "type": "flag_set",
+            "flag_id": "hydra_cave.event_3"
           }
         ]
       }
@@ -60,22 +408,10 @@
       "type": "simple_event",
       "target_id": "dry_run.event_4",
       "teleport_enabled": true,
+      "location_id": "silvalia",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "hydra_cave.event_3"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "hydra_cave.event_3"
       }
     },
     {
@@ -83,66 +419,30 @@
       "type": "simple_event",
       "target_id": "dry_run.event_5",
       "teleport_enabled": true,
+      "location_id": "lorewick",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "silvalia.event_1"
       }
     },
     {
       "id": "menu_6",
       "type": "dungeon",
       "target_id": "dungeon_b8071247a1f64307980f6f768c338410",
+      "location_id": "sages_shrine",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "silvalia.event_1"
       }
     },
     {
       "id": "menu_9",
       "type": "simple_event",
       "target_id": "dry_run.event_7",
+      "location_id": "riannor",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
       }
     },
     {
@@ -150,71 +450,56 @@
       "type": "simple_event",
       "target_id": "dry_run.event_8",
       "teleport_enabled": true,
+      "location_id": "halwell",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
       }
     },
     {
       "id": "menu_8",
       "type": "dungeon",
       "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
+      "location_id": "forest_halwell",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "silvalia.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
+      }
+    },
+    {
+      "id": "menu_forest_izayoi",
+      "type": "dungeon",
+      "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
+      "location_id": "forest_izayoi",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "silvalia.event_2"
       }
     },
     {
       "id": "menu_10",
       "type": "simple_event",
       "target_id": "dry_run.event_10",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "forest_black.test_1"
-      }
+      "location_id": "izayoi"
     },
     {
       "id": "menu_11",
       "type": "dungeon",
       "target_id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
+      "location_id": "snow_east_halwell",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "lorewick.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "lorewick.event_1"
+      }
+    },
+    {
+      "id": "menu_snow_east_eisental",
+      "type": "dungeon",
+      "target_id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
+      "location_id": "snow_east_eisental",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "lorewick.event_1"
       }
     },
     {
@@ -222,154 +507,80 @@
       "type": "simple_event",
       "target_id": "dry_run.event_13",
       "teleport_enabled": true,
+      "location_id": "eisental",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "snowfield.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "snowfield.event_1"
       }
     },
     {
       "id": "menu_15",
       "type": "dungeon",
       "target_id": "dungeon_8398dc7b8a87473481aad37e33213d05",
+      "location_id": "mine_red",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "eisental.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "eisental.event_1"
       }
     },
     {
       "id": "menu_16",
       "type": "dungeon",
       "target_id": "dungeon_367fd9f2203249e4add0029b051b536a",
+      "location_id": "mine_white",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "eisental_mine.boss_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "eisental_mine.boss_1"
       }
     },
     {
       "id": "menu_23",
       "type": "dungeon",
       "target_id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
+      "location_id": "mine_black",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "eisental_mine.boss_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "eisental_mine.boss_2"
       }
     },
     {
       "id": "menu_28",
       "type": "dungeon",
       "target_id": "dungeon_8c13c314ff0042008fe8ca26b78e2f52",
+      "location_id": "mine_gold",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "eisental_mine.boss_3"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "eisental_mine.boss_3"
       }
     },
     {
       "id": "menu_14",
       "type": "simple_event",
       "target_id": "dry_run.event_14",
+      "location_id": "steingard",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "snowfield.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "snowfield.event_1"
       }
     },
     {
       "id": "menu_13",
       "type": "dungeon",
       "target_id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
+      "location_id": "snow_west_eisental",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "snowfield.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "snowfield.event_1"
+      }
+    },
+    {
+      "id": "menu_snow_west_frostheim",
+      "type": "dungeon",
+      "target_id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
+      "location_id": "snow_west_frostheim",
+      "condition": {
+        "type": "flag_set",
+        "flag_id": "snowfield.event_1"
       }
     },
     {
@@ -377,22 +588,10 @@
       "type": "simple_event",
       "target_id": "dry_run.event_15",
       "teleport_enabled": true,
+      "location_id": "frostheim",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "snowfield.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "snowfield.event_2"
       }
     },
     {
@@ -400,57 +599,30 @@
       "type": "simple_event",
       "target_id": "dry_run.event_16",
       "teleport_enabled": true,
+      "location_id": "stoneborough",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "sages_shrine.event_4"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "sages_shrine.event_4"
       }
     },
     {
       "id": "menu_19",
       "type": "dungeon",
       "target_id": "dungeon_b40b88c112da45b093dea86e82ffb113",
+      "location_id": "linden",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "stoneborough.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "stoneborough.event_2"
       }
     },
     {
       "id": "menu_20",
       "type": "simple_event",
       "target_id": "dry_run.event_18",
+      "location_id": "lorewick",
       "condition": {
         "type": "all",
         "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
           {
             "type": "flag_set",
             "flag_id": "linden.event_1"
@@ -460,65 +632,34 @@
             "flag_id": "lorewick.seaarea_unlocked"
           }
         ]
-      }
+      },
+      "local_only": true
     },
     {
       "id": "menu_21",
       "type": "simple_event",
       "target_id": "dry_run.event_19",
       "teleport_enabled": true,
+      "location_id": "valens",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "lorewick.seaarea_unlocked"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "lorewick.seaarea_unlocked"
       }
     },
     {
       "id": "menu_25",
       "type": "dungeon",
       "target_id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
+      "location_id": "pass_fairy"
+    },
+    {
+      "id": "menu_pass_linden",
+      "type": "dungeon",
+      "target_id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
+      "location_id": "pass_linden",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "any",
-            "conditions": [
-              {
-                "type": "flag_set",
-                "flag_id": "moutain_pass.test_1"
-              },
-              {
-                "type": "all",
-                "conditions": [
-                  {
-                    "type": "flag_set",
-                    "flag_id": "riannor.event_2"
-                  },
-                  {
-                    "type": "flag_not_set",
-                    "flag_id": "moutain_pass.test_1"
-                  },
-                  {
-                    "type": "flag_not_set",
-                    "flag_id": "forest_black.test_1"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "riannor.event_2"
       }
     },
     {
@@ -526,35 +667,20 @@
       "type": "simple_event",
       "target_id": "dry_run.event_20",
       "teleport_enabled": true,
+      "location_id": "serenos",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "lorewick.seaarea_unlocked"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "lorewick.seaarea_unlocked"
       }
     },
     {
       "id": "menu_24",
       "type": "simple_event",
       "target_id": "dry_run.event_23",
+      "location_id": "fairy_village",
       "condition": {
         "type": "all",
         "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "moutain_pass.test_1"
-          },
           {
             "type": "flag_not_set",
             "flag_id": "fairy_village.event_3"
@@ -570,88 +696,40 @@
       "id": "menu_26",
       "type": "dungeon",
       "target_id": "dungeon_bee5f3b36af64e0eba5721dd2edeb123",
+      "location_id": "waterway",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "valens.event_2"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "valens.event_2"
       }
     },
     {
       "id": "menu_27",
       "type": "dungeon",
       "target_id": "dungeon_ca5c26c00e3747f28c6349740a240d36",
+      "location_id": "tower",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "underground_passage.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "underground_passage.event_1"
       }
     },
     {
       "id": "menu_29",
       "type": "dungeon",
       "target_id": "dungeon_d94501c6c961496c8d5755361f681920",
+      "location_id": "pandemonium",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "stoneborough.event_3"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "stoneborough.event_3"
       }
     },
     {
       "id": "menu_30",
       "type": "dungeon",
       "target_id": "dungeon_d2f4bc631d42484681d7f734ca7de44d",
+      "location_id": "chaos_cave",
       "condition": {
-        "type": "all",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "linden.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "forest_black.test_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "moutain_pass.test_1"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "linden.event_1"
       }
     }
   ],
@@ -829,11 +907,8 @@
               ]
             },
             {
-              "command": "clear_flag",
-              "flag_id": "moutain_pass.test_1"
-            },
-            {
-              "command": "force_field_move"
+              "command": "force_field_move",
+              "location_id": "hydra_silvalia"
             }
           ],
           "else": []
@@ -1450,7 +1525,8 @@
               ]
             },
             {
-              "command": "force_field_move"
+              "command": "force_field_move",
+              "location_id": "frostheim"
             }
           ],
           "else": []
@@ -1620,7 +1696,8 @@
               "flag_id": "riannor.event_2"
             },
             {
-              "command": "force_field_move"
+              "command": "force_field_move",
+              "location_id": "silvalia"
             }
           ],
           "else": []
@@ -1693,14 +1770,10 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
-            "flag_id": "forest_black.test_1"
+            "type": "playthrough_location",
+            "location_id": "forest_izayoi"
           },
           "then": [
-            {
-              "command": "clear_flag",
-              "flag_id": "forest_black.test_1"
-            },
             {
               "command": "branch",
               "condition": {
@@ -1725,12 +1798,7 @@
               "optional": true
             }
           ],
-          "else": [
-            {
-              "command": "set_flag",
-              "flag_id": "forest_black.test_1"
-            }
-          ]
+          "else": []
         }
       ]
     },
@@ -2470,14 +2538,10 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
-            "flag_id": "moutain_pass.test_1"
+            "type": "playthrough_location",
+            "location_id": "pass_linden"
           },
           "then": [
-            {
-              "command": "clear_flag",
-              "flag_id": "moutain_pass.test_1"
-            },
             {
               "command": "branch",
               "condition": {
@@ -2509,12 +2573,7 @@
               "else": []
             }
           ],
-          "else": [
-            {
-              "command": "set_flag",
-              "flag_id": "moutain_pass.test_1"
-            }
-          ]
+          "else": []
         }
       ]
     },
@@ -2835,7 +2894,8 @@
               ]
             },
             {
-              "command": "force_field_move"
+              "command": "force_field_move",
+              "location_id": "stoneborough"
             }
           ],
           "else": []
@@ -3108,7 +3168,8 @@
           "level": 8
         },
         {
-          "command": "force_field_move"
+          "command": "force_field_move",
+          "location_id": "lorewick"
         }
       ]
     },

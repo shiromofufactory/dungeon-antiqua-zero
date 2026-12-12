@@ -132,6 +132,7 @@ def _validate_condition(
     character_keys: set[str],
     item_keys: set[str],
     depth: int = 0,
+    simple_context: bool = False,
 ) -> None:
     if not isinstance(value, Mapping):
         _diagnostic(diagnostics, "error", "invalid_condition", path, "conditionはobjectで指定してください。")
@@ -140,7 +141,9 @@ def _validate_condition(
         _diagnostic(diagnostics, "error", "condition_too_deep", path, f"条件の入れ子は{MAX_BRANCH_DEPTH}段までです。")
         return
     condition_type = value.get("type")
-    if condition_type == "launch_mode":
+    if simple_context and condition_type == "playthrough_location":
+        _known_fields(value, {"type", "location_id"}, diagnostics, path)
+    elif condition_type == "launch_mode":
         _known_fields(value, {"type", "mode"}, diagnostics, path)
         mode = value.get("mode")
         if not isinstance(mode, str) or mode not in LAUNCH_MODES:
@@ -187,7 +190,7 @@ def _validate_condition(
                     flag_ids=flag_ids,
                     character_keys=character_keys,
                     item_keys=item_keys,
-                    depth=depth + 1,
+                    depth=depth + 1, simple_context=simple_context,
                 )
     elif condition_type == "not":
         _known_fields(value, {"type", "condition"}, diagnostics, path)
@@ -198,7 +201,7 @@ def _validate_condition(
             flag_ids=flag_ids,
             character_keys=character_keys,
             item_keys=item_keys,
-            depth=depth + 1,
+            depth=depth + 1, simple_context=simple_context,
         )
     else:
         _diagnostic(diagnostics, "error", "unknown_condition", f"{path}.type", f"未対応のconditionです: {condition_type}")
@@ -322,7 +325,7 @@ def _validate_command_list(
             if depth >= MAX_BRANCH_DEPTH:
                 _diagnostic(diagnostics, "error", "branch_too_deep", command_path, f"branchの入れ子は{MAX_BRANCH_DEPTH}段までです。")
                 continue
-            _validate_condition(command.get("condition"), diagnostics, f"{command_path}.condition", flag_ids=flag_ids, character_keys=character_keys, item_keys=item_keys)
+            _validate_condition(command.get("condition"), diagnostics, f"{command_path}.condition", simple_context=simple_context, flag_ids=flag_ids, character_keys=character_keys, item_keys=item_keys)
             for branch_name in ("then", "else"):
                 branch = command.get(branch_name)
                 if branch_name == "else" and branch == []:
@@ -429,7 +432,7 @@ def _validate_command_list(
                 _known_fields(facility, fields, diagnostics, facility_path)
                 if "condition" in facility:
                     _validate_condition(
-                        facility["condition"], diagnostics, f"{facility_path}.condition",
+                        facility["condition"], diagnostics, f"{facility_path}.condition", simple_context=True,
                         flag_ids=flag_ids, character_keys=character_keys, item_keys=item_keys,
                     )
         elif command_type == "start_battle":
@@ -441,7 +444,7 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_battle", command_path, f"未登録のイベントバトルです: {battle_id}")
         elif command_type == "force_field_move":
             if simple_context:
-                _known_fields(command, {"command"}, diagnostics, command_path)
+                _known_fields(command, {"command", "location_id"}, diagnostics, command_path)
                 continue
             _known_fields(command, {"command", "map_id", "arrival_id"}, diagnostics, command_path)
             map_id = command.get("map_id")
