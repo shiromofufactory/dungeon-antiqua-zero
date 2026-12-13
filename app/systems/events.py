@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Collection, Mapping
+from typing import Callable, Collection, Mapping
 
 if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
@@ -91,11 +91,6 @@ class LeavePartyChoiceEffect:
     member: Member
     command_path: str
     can_leave: bool
-
-
-@dataclass(frozen=True)
-class RecoverPartyChoiceEffect:
-    command_path: str
 
 
 @dataclass(frozen=True)
@@ -221,7 +216,6 @@ EventEffect = (
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
-    | RecoverPartyChoiceEffect
     | FacilityChoiceEffect
     | TrialPartyChoiceEffect
     | LearnSkillChoiceEffect
@@ -250,6 +244,22 @@ class _Frame:
     commands: tuple[Mapping[str, object], ...]
     path: str
     index: int = 0
+
+
+def event_has_action(
+    definition: EventDefinition, matches: Callable[[Mapping[str, object]], bool],
+) -> bool:
+    """Follow only control flow, stopping before the first command with an effect."""
+    pending = list(reversed(definition.commands))
+    while pending:
+        command = pending.pop()
+        if command["command"] == "end_event":
+            return False
+        if command["command"] != "branch":
+            return True
+        branch = "then" if matches(command["condition"]) else "else"
+        pending.extend(reversed(command[branch]))
+    return False
 
 
 class EventRunner:
@@ -409,13 +419,6 @@ class EventRunner:
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
-        self.complete_effect(effect)
-
-    def complete_recover_party_choice(self, effect: RecoverPartyChoiceEffect, *, accepted: bool) -> None:
-        if effect is not self._waiting_effect:
-            raise ValueError("effect is not the active event effect")
-        if accepted:
-            self.party.recover_all()
         self.complete_effect(effect)
 
     def pause_facility_choice(self, effect: FacilityChoiceEffect) -> None:
@@ -629,7 +632,7 @@ class EventRunner:
             if self.definition.simple and command_type in SIMPLE_EVENT_EXCLUDED_COMMANDS:
                 raise ValueError(f"{command_type} is unavailable in simple events")
             if command_type == "message":
-                if self.definition.simple:
+                if self.definition.simple and "message_id" not in command:
                     return SimpleMessageEffect(command["text_ja"])
                 return MessageEffect(str(command["message_id"]))
             if command_type == "set_monster_level" and self.definition.simple:
@@ -666,8 +669,6 @@ class EventRunner:
                 return ChangeBrightnessEffect(int(command["percent"]))
             if command_type == "shake_screen":
                 return ShakeScreenEffect(int(command["frames"]))
-            if command_type == "recover_party" and self.definition.simple:
-                return RecoverPartyChoiceEffect(path)
             if command_type in ("recover_party", "recover_party_without_revive"):
                 self.party.recover_all(revive=command_type == "recover_party")
                 return None
@@ -738,6 +739,7 @@ __all__ = [
     "EventContext",
     "EventEffect",
     "EventRunner",
+    "event_has_action",
     "EventRuntimeError",
     "FaceActorEffect",
     "FacePartyEffect",

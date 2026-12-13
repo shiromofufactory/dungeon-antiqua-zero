@@ -29,7 +29,7 @@ from ui.auto_recovery import AutoRecoveryOverlay
 from ui.spell_learned import SpellLearnedPopup
 from ui.debug_text import DEBUG_TEXT
 from ui.debug_encounter import DebugEncounterState
-from ui.event_message import RecoverPartyOverlay, wrap_japanese_message
+from ui.event_message import wrap_japanese_message
 from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.blacksmith import BlacksmithOverlay
 from ui.join_party import JoinPartyOverlay, JoinPartyReplacementOverlay, LeavePartyOverlay
@@ -50,7 +50,7 @@ from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     ElvenArcanumMerchantEffect, FacilityChoiceEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect,
     LeavePartyChoiceEffect, OpenBlacksmithEffect,
-    RecoverPartyChoiceEffect, SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect,
+    SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect, event_has_action,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
 from ui.teleport_menu import TeleportMenuOverlay, TeleportTarget
@@ -661,7 +661,7 @@ class Game:
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
-            | LearnSkillOverlay | BlacksmithOverlay | RecoverPartyOverlay | TrialPartyOverlay | SpellLearnedPopup
+            | LearnSkillOverlay | BlacksmithOverlay | TrialPartyOverlay | SpellLearnedPopup
             | MerchantOfferOverlay | FacilityChoiceOverlay | None
         ) = None
         self.treasure_message: MessageOverlay | None = None
@@ -2560,13 +2560,21 @@ class Game:
             simple_event_ids=self.playthrough_catalog.events.keys(),
         )
 
+    def _playthrough_condition_matches(self, condition) -> bool:
+        return condition is None or evaluate_condition(
+            condition, save_data=self.save_data, party=self.party_system,
+            inventory=self.inventory_system, launch_mode=self.launch_mode,
+        )
+
     def _playthrough_field_entries(self):
-        def allowed(condition):
-            return condition is None or evaluate_condition(
-                condition, save_data=self.save_data, party=self.party_system,
-                inventory=self.inventory_system, launch_mode=self.launch_mode,
-            )
-        return self.playthrough_catalog.field_entries(self.save_data.playthrough_location_id, allowed)
+        return self.playthrough_catalog.field_entries(
+            self.save_data.playthrough_location_id, self._playthrough_condition_matches,
+        )
+
+    def _simple_event_has_action(self, event_id: str) -> bool:
+        event = self.playthrough_catalog.events.get(event_id)
+        # A missing reference must still reach the normal event start error handler.
+        return event is None or event_has_action(event.definition, self._playthrough_condition_matches)
 
     def _refresh_playthrough_menu(self, *, select_current: bool = False) -> None:
         scene = getattr(self, "playthrough_scene", None)
@@ -2621,8 +2629,11 @@ class Game:
             raise RuntimeError("simple dungeons require playthrough mode")
         if self.pending_debug_dungeon is None:
             raise RuntimeError("debug dungeon transition has no selected dungeon")
+        travel = self.playthrough_catalog.travel
+        entrance = self.save_data.playthrough_location_id
         self.debug_dungeon_scene = DebugDungeonScene(
             dungeon=self.pending_debug_dungeon, party=self.party, settings=self.settings,
+            can_exit_at_end=travel is not None and travel.exit_location(entrance, completed=True) != entrance,
             background=self.images.image(DUNGEON_IMAGE_ID),
             save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
@@ -2630,6 +2641,7 @@ class Game:
             on_npc_battle=self._start_debug_dungeon_npc_battle,
             on_event=self._start_field_event,
             on_simple_event=self._start_simple_event,
+            simple_event_has_action=self._simple_event_has_action,
             on_spell_unsealed=self._create_unsealed_spell_popup,
             on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
             on_exit=lambda: self._begin_screen_change(GameScreenChange.EXIT_DEBUG_DUNGEON),
@@ -4087,9 +4099,6 @@ class Game:
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
-            if isinstance(effect, RecoverPartyChoiceEffect):
-                self.event_message = RecoverPartyOverlay(fonts=self.fonts, in_town=self._in_playthrough_town())
-                return
             if isinstance(effect, TrialPartyChoiceEffect):
                 self.event_message = TrialPartyOverlay(
                     fixed_members=effect.fixed_members, candidates=effect.candidates,
@@ -4324,7 +4333,7 @@ class Game:
                 return
             if isinstance(effect, (
                 JoinPartyChoiceEffect, JoinPartyReplacementEffect, LeavePartyChoiceEffect, LearnSkillChoiceEffect,
-                RecoverPartyChoiceEffect, TrialPartyChoiceEffect, FacilityChoiceEffect,
+                TrialPartyChoiceEffect, FacilityChoiceEffect,
             )):
                 overlay = self.event_message
                 if isinstance(effect, JoinPartyChoiceEffect) and isinstance(overlay, JoinPartyOverlay):
@@ -4344,11 +4353,6 @@ class Game:
                     if accepted is None:
                         return
                     runner.complete_leave_choice(effect, accepted=accepted)
-                elif isinstance(effect, RecoverPartyChoiceEffect) and isinstance(overlay, RecoverPartyOverlay):
-                    accepted = overlay.update(input_state)
-                    if accepted is None:
-                        return
-                    runner.complete_recover_party_choice(effect, accepted=accepted)
                 elif isinstance(effect, FacilityChoiceEffect) and isinstance(overlay, FacilityChoiceOverlay):
                     if input_state.menu.triggered and overlay.teleport_menu is None and self._in_playthrough_town():
                         self._begin_screen_change(GameScreenChange.SHOW_MENU)

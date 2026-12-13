@@ -285,6 +285,18 @@
   align-items: start;
 }
 
+.command-controls > .field:has([data-message-source]) {
+  flex: 0 1 14rem;
+}
+
+.command-controls:has([data-message-source]) > .field:has([data-command-field="message_id"]) {
+  flex-basis: 18rem;
+}
+
+.command-controls:has([data-message-source]) > .field:has(.message-preview) {
+  flex-basis: 100%;
+}
+
 .command-controls > .field:has(textarea, .message-preview) > label {
   padding-top: 6px;
 }
@@ -363,11 +375,14 @@
   text-transform: uppercase;
 }
 
+.branch > .add-row,
 .branch-heading .add-row {
-  display: block;
+  display: flex;
+  justify-content: flex-end;
   margin: 0;
 }
 
+.branch > .add-row button,
 .branch-heading button {
   padding: 3px 7px;
   font-size: 12px;

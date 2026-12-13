@@ -358,7 +358,7 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_item", command_path,
                             f"エルフの秘薬商人の販売品が登録されていません: {ELVEN_ARCANUM_KEY}")
         elif command_type == "message":
-            if simple_context:
+            if simple_context and "message_id" not in command:
                 _known_fields(command, {"command", "text_ja"}, diagnostics, command_path)
                 if not simple_message_is_valid(command.get("text_ja")):
                     _diagnostic(diagnostics, "error", "invalid_simple_message", f"{command_path}.text_ja",

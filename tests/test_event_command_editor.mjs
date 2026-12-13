@@ -12,7 +12,7 @@ assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
-  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds',
+  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessagePreview',
   'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
@@ -43,7 +43,7 @@ function editor(isPlaythrough = false) {
     document: { body: editorNode, querySelector: () => ({ focus: () => { focused += 1; } }) },
     $: () => editorNode,
     CSS: { escape: (value) => value },
-    render() {}, schedule() {}, renderMessagePreview: () => '', esc: (value) => String(value ?? ''),
+    render() {}, schedule() {}, esc: (value) => String(value ?? ''),
   });
   vm.runInContext(`${source.slice(optionStart, optionEnd)}\n${declarations}`, context);
   vm.runInContext(source.slice(handlerStart, handlerEnd), context);
@@ -211,6 +211,45 @@ test('both event editors render a single command heading and group the branch co
     assert.match(html, /data-drop-list-path="0\/else" data-drop-index="0"/);
     assert.doesNotMatch(html, /<code>|<label>コマンド<\/label>|後続のコマンドを実行しません/);
   }
+});
+
+test('populated THEN and ELSE sections place one add button after their own last drop zone', () => {
+  for (const isPlaythrough of [false, true]) {
+    const { context } = editor(isPlaythrough);
+    for (const name of ['then', 'else']) {
+      const commands = [{command: 'end_event'}, {command: 'end_event'}];
+      const html = context.renderBranch(commands, '0/then/1', name);
+      const path = `0/then/1/${name}`;
+      const lastDrop = html.indexOf(`data-drop-list-path="${path}" data-drop-index="2"`);
+      assert.ok(lastDrop >= 0);
+      assert.ok(html.indexOf(`data-action="add-command" data-list-path="${path}"`) > lastDrop);
+      assert.equal(html.match(/data-action="add-command"/g).length, 1);
+    }
+  }
+});
+
+test('simple messages switch between direct text and a main event reference with undo', () => {
+  const { context, handlers, state } = editor(true);
+  state.messages = [{message_id: 'sample.welcome', text_ja: ['ようこそ']}];
+  const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
+  const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+  context.addDefaultCommand('');
+  change({commandField: 'text_ja', commandPath: '0'}, '案内');
+  assert.match(context.renderCommand(command(), '0', '', 0), /data-message-source="0"/);
+  change({messageSource: '0'}, 'shared');
+  assert.match(context.renderCommand(command(), '0', '', 0), /value="sample.welcome"/);
+  change({commandField: 'message_id', commandPath: '0'}, 'sample.welcome');
+  assert.deepEqual(command(), {command: 'message', message_id: 'sample.welcome'});
+  const html = context.renderCommand(command(), '0', '', 0);
+  assert.match(html, /value="shared" selected/);
+  assert.match(html, /data-message-preview[^>]*><p>ようこそ<\/p>/);
+  change({messageSource: '0'}, 'direct');
+  assert.deepEqual(command(), {command: 'message', text_ja: []});
+  context.undo();
+  assert.equal(command().message_id, 'sample.welcome');
+  context.undo();
+  context.undo();
+  assert.deepEqual(command(), {command: 'message', text_ja: ['案内']});
 });
 
 test('simple events enter Japanese text directly and edit the dynamic monster level', () => {

@@ -173,11 +173,13 @@ class DebugDungeonDataTest(unittest.TestCase):
         self.assertEqual(dungeon.total_steps, 6)
         progress = DungeonProgress(dungeon)
         for number in range(1, 7):
+            self.assertEqual(progress.completed_steps, number - 1)
             self.assertEqual(progress.step_number, number)
             restored = DungeonProgress.from_checkpoint(dungeon, progress.checkpoint())
             self.assertEqual(restored.step_number, number)
             progress.complete()
         self.assertIsNone(progress.current)
+        self.assertEqual(progress.completed_steps, 6)
         self.assertEqual(progress.step_number, 6)
 
     def test_healing_spring_has_one_step_and_no_custom_event_or_count(self):
@@ -341,11 +343,10 @@ class DebugDungeonSceneTest(unittest.TestCase):
         rng.choice.return_value = (500, 5000)
         rng.randint.return_value = 700
         scene.progress.activate_fade()
-        scene.advance()
-        self.assertEqual(scene.progress.step_number, 2)
-        self.battle.assert_not_called()
         with patch("scenes.debug_dungeon.play_se") as play_se:
             scene.advance()
+            self.assertEqual(scene.progress.step_number, 3)
+            self.battle.assert_not_called()
             scene.advance()
             self.assertEqual(self.save_data.gold, 700)
             self.acknowledge_chaos_message(scene)
@@ -434,9 +435,11 @@ class DebugDungeonSceneTest(unittest.TestCase):
 
     def test_progress_display_counts_individual_battles_without_separate_battle_counter(self):
         scene = self.scene()
-        scene.resume(DungeonCheckpoint(scene.dungeon.id, "random_1", 1, False))
+        self.assertEqual(scene.window.texts[1].text, "進行度　０％")
+        scene.advance()
+        scene.complete_battle(victory=True)
         texts = [text.text for text in scene.window.texts]
-        self.assertEqual(texts, [f"【{scene.dungeon.name}】", "進行度　５０％", "進む", "戻る"])
+        self.assertEqual(texts, [f"【{scene.dungeon.name}】", "進行度　２５％", "進む", "戻る"])
         self.assertEqual((scene.window.pixel_y, scene.window.pixel_height), (144, 96))
         self.assertEqual([line.y for line in scene.window.texts], [3, 7, 14, 18])
         self.assertEqual([target.y for target in scene.cursor.targets], [14, 18])
@@ -445,8 +448,27 @@ class DebugDungeonSceneTest(unittest.TestCase):
         data = source()
         data["dungeons"][0]["steps"][0]["count"] = 23
         scene = self.scene(data)
-        scene.resume(DungeonCheckpoint("trial", "random_1", 15, False))
+        scene.resume(DungeonCheckpoint("trial", "random_1", 16, False))
         self.assertEqual(scene.window.texts[1].text, "進行度　６４％")
+        scene.resume(DungeonCheckpoint("trial", "boss_1", 0, False))
+        self.assertEqual(scene.window.texts[1].text, "進行度　９６％")
+        scene.advance()
+        scene.complete_battle(victory=True)
+        self.assertEqual(scene.window.texts[1].text, "進行度　１００％")
+        with patch("scenes.debug_dungeon.play_se"):
+            scene.update(InputState(confirm=InputButton(triggered=True)))
+        self.assertIsNotNone(scene.message)
+        self.assertEqual(scene.window.texts[1].text, "進行度　９２％")
+        self.assertFalse(scene.waiting_for_battle)
+        self.assertEqual(self.battle.call_count, 2)
+
+    def test_empty_dungeon_at_entrance_can_return_without_dividing_by_zero(self):
+        data = source()
+        data["dungeons"][0]["steps"] = []
+        scene = self.scene(data)
+        self.assertEqual([line.text for line in scene.window.texts][1:], ["進行度　０％", "外に出る"])
+        scene.update(InputState(confirm=InputButton(triggered=True)))
+        self.exit.assert_called_once_with()
 
     def test_back_repeats_one_battle_at_a_time_then_exits_at_the_entrance(self):
         scene = self.scene()
@@ -471,50 +493,51 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
         scene = self.scene(data)
         scene.resume(DungeonCheckpoint("trial", None, 0, True))
-        self.assertEqual([text.text for text in scene.window.texts][-2:], ["フィールドへ", "戻る"])
-        scene.cursor.select_key("back")
+        self.assertEqual([target.key for target in scene.cursor.targets], ["back"])
+        self.assertEqual([line.text for line in scene.window.texts if line.y >= 14], ["戻る"])
         confirm = InputState(confirm=InputButton(triggered=True))
+        scene.progress.random = Mock(randrange=Mock(side_effect=[0, 1]))
         scene.update(confirm)
-        self.assertEqual(scene.progress.current.id, "boss_1")
-        scene.update(confirm)
-        self.assertEqual(scene.progress.current.id, "chest_1")
         self.assertIsNone(scene.message)
         self.assertEqual(self.save_data.gold, 0)
-        scene.progress.random = Mock(randrange=Mock(return_value=0))
-        scene.update(confirm)
-        checkpoint = DungeonCheckpoint("trial", "random_1", 1, True)
+        self.assertTrue(scene.waiting_for_battle)
+        self.battle.assert_called_once_with(scene.dungeon.steps[0])
+        scene.complete_battle(victory=True)
+        checkpoint = DungeonCheckpoint("trial", "random_1", 0, True)
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
-        self.battle.assert_not_called()
         self.exit.assert_not_called()
         restored = self.scene(data)
         restored.resume(scene.progress.checkpoint())
         restored.progress.random = Mock(randrange=Mock(return_value=0))
         restored.update(confirm)
-        self.assertEqual(restored.progress.current.id, "chest_1")
+        self.assertIsNone(restored.progress.current)
+        self.assertEqual(self.battle.call_count, 1)
 
     def test_failed_reverse_actions_restore_position_including_after_cancel(self):
-        scene = self.scene()
-        end = DungeonCheckpoint("trial", None, 0, False)
-        scene.resume(end)
+        data = source()
+        data["dungeons"][0]["steps"].append({"id": "last", "type": "healing_spring"})
+        scene = self.scene(data)
+        before_last = DungeonCheckpoint("trial", "last", 0, False)
+        scene.resume(before_last)
         scene.advance(backward=True)
         scene.cancel_battle()
-        self.assertEqual(scene.progress.checkpoint(), end)
+        self.assertEqual(scene.progress.checkpoint(), before_last)
         self.battle.return_value = False
         scene.advance(backward=True)
-        self.assertEqual(scene.progress.checkpoint(), end)
-        data = source()
-        data["dungeons"][0]["steps"].append({"id": "spring", "type": "healing_spring"})
+        self.assertEqual(scene.progress.checkpoint(), before_last)
+        data["dungeons"][0]["steps"].insert(-1, {"id": "spring", "type": "healing_spring"})
         scene = self.scene(data)
-        scene.resume(end)
+        scene.resume(before_last)
         scene.advance(backward=True)
         scene.complete_event(succeeded=False)
-        self.assertEqual(scene.progress.checkpoint(), end)
+        self.assertEqual(scene.progress.checkpoint(), before_last)
         scene.advance(backward=True)
         scene.complete_event(succeeded=True)
         self.assertEqual(scene.progress.current.id, "spring")
 
     def test_exit_selection_leaves_before_the_first_step(self):
         scene = self.scene()
+        self.assertEqual([line.text for line in scene.window.texts][2:], ["進む", "外に出る"])
         checkpoint = scene.progress.checkpoint()
         scene.update(InputState(navigation=Direction.DOWN))
         scene.update(InputState(confirm=InputButton(True, True)))
@@ -552,6 +575,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         checkpoint = scene.progress.checkpoint()
         self.assertEqual(checkpoint, DungeonCheckpoint("trial", "random_1", 1, True))
         self.assertEqual(scene.progress.step_number, 5)
+        self.assertEqual(scene.window.texts[1].text, "進行度　８０％")
         self.assertEqual(self.save_data.battle_count, 0)
         self.assertEqual(self.save_data.gold, 0)
         self.assertEqual(self.save_data.opened_treasures, set())
@@ -567,9 +591,8 @@ class DebugDungeonSceneTest(unittest.TestCase):
     def test_field_warp_on_return_only_plays_teleport_sound_and_exits_when_accepted(self, play_se):
         confirm = InputState(confirm=InputButton(triggered=True))
         scene = self.scene(field_warp_source())
-        scene.update(confirm)
-        self.assertEqual(scene.progress.current.id, "chest_1")
         self.save_data.event_flags.add("trial.guard")
+        scene.resume(DungeonCheckpoint("trial", "chest_1", 0, False))
         scene.cursor.select_key("back")
         scene.update(confirm)
         self.assertEqual([line.text for line in scene.warp_confirmation.texts][:2],
@@ -586,25 +609,30 @@ class DebugDungeonSceneTest(unittest.TestCase):
         play_se.assert_called_once_with(TELEPORT_SE_ID)
 
     @patch("scenes.debug_dungeon.play_se")
-    def test_locked_declined_and_canceled_warp_advance_one_step(self, play_se):
+    def test_locked_warp_continues_to_chest_but_declining_or_canceling_stops(self, play_se):
         confirm = InputState(confirm=InputButton(triggered=True))
-        for response in (None, confirm, InputState(cancel=InputButton(triggered=True))):
+        self.save_data.event_flags.add("trial.guard")
+        for response in (confirm, InputState(cancel=InputButton(triggered=True))):
             with self.subTest(response=response):
-                self.save_data.event_flags = {"trial.guard"} if response is not None else {"other.flag"}
                 scene = self.scene(warp_source())
                 scene.update(confirm)
-                if response is not None:
-                    self.assertIsNotNone(scene.warp_confirmation)
-                    if response is confirm:
-                        scene.update(InputState(navigation=Direction.DOWN))
-                        self.assertEqual(scene.warp_confirmation.cursor.selected_key, "no")
-                    scene.update(response)
+                self.assertIsNotNone(scene.warp_confirmation)
+                if response is confirm:
+                    scene.update(InputState(navigation=Direction.DOWN))
+                    self.assertEqual(scene.warp_confirmation.cursor.selected_key, "no")
+                scene.update(response)
                 self.assertIsNone(scene.warp_confirmation)
                 self.assertEqual(scene.progress.current.id, "chest_1")
         play_se.assert_not_called()
         self.battle.assert_not_called()
         self.event.assert_not_called()
         self.assertEqual(self.save_data.opened_treasures, set())
+        self.save_data.event_flags.clear()
+        scene = self.scene(warp_source())
+        scene.update(confirm)
+        self.assertEqual(scene.progress.current.id, "boss_1")
+        self.assertEqual(self.save_data.gold, 100)
+        play_se.assert_called_once_with("treasure_open")
 
     def test_healing_spring_calls_common_event_and_waits_before_completing(self):
         data = source()
@@ -731,7 +759,59 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene.update(InputState(cancel=InputButton(True, True)))
         self.assertIsNone(scene.message)
 
-    def test_cleared_event_battle_skips_one_step_when_confirmed_on_entry_and_resume(self):
+    def test_warning_and_movement_skip_open_chest_and_cleared_battle_in_both_directions(self):
+        confirm = InputState(confirm=InputButton(triggered=True))
+        for backward in (False, True):
+            with self.subTest(backward=backward):
+                data = source()
+                random, chest, boss = data["dungeons"][0]["steps"]
+                cleared = {**boss, "id": "cleared", "flag_id": "trial.guard"}
+                steps = [boss, chest, cleared, random] if backward else [random, cleared, chest, boss]
+                data["dungeons"][0]["steps"] = steps
+                self.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
+                self.save_data.event_flags.add("trial.guard")
+                scene = self.scene(data)
+                scene.resume(DungeonCheckpoint("trial", "random_1" if backward else "cleared", 0, False))
+                checkpoint = scene.progress.checkpoint()
+                scene.progress.random = Mock()
+                for direction in (None, Direction.DOWN, Direction.UP, Direction.DOWN):
+                    scene.update(InputState(navigation=direction))
+                    warnings = [line for line in scene.window.texts if line.text == "次はイベントです"]
+                    if scene.cursor.selected_key == ("back" if backward else "next"):
+                        self.assertEqual([line.y for line in warnings], [scene.cursor.selected_target.y])
+                    else:
+                        self.assertFalse(warnings)
+                self.assertEqual(scene.progress.checkpoint(), checkpoint)
+                scene.progress.random.randrange.assert_not_called()
+                if not backward:
+                    scene.update(InputState(navigation=Direction.UP))
+                self.battle.reset_mock()
+                scene.update(confirm)
+                self.battle.assert_called_once_with(scene.progress.current)
+                self.assertEqual(scene.progress.current.id, "boss_1")
+                self.assertIsNone(scene.message)
+                self.assertEqual(self.save_data.gold, 0)
+                scene.complete_battle(victory=True)
+                self.assertEqual(scene.progress.completed_steps, 0 if backward else scene.dungeon.total_steps)
+                self.exit.assert_not_called()
+
+    def test_fade_revealing_a_boss_stops_for_warning_before_battle(self):
+        scene = self.scene()
+        self.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
+        scene.progress.random = Mock(randrange=Mock(return_value=0))
+        scene.progress.activate_fade()
+        scene.refresh()
+        scene.progress.random.randrange.assert_not_called()
+        self.assertNotIn("次はイベントです", [line.text for line in scene.window.texts])
+        scene.advance()
+        self.assertEqual(scene.progress.current.id, "boss_1")
+        self.assertEqual(scene.progress.random.randrange.call_count, 2)
+        self.battle.assert_not_called()
+        self.assertIn("次はイベントです", [line.text for line in scene.window.texts])
+        scene.advance()
+        self.battle.assert_called_once_with(scene.progress.current)
+
+    def test_cleared_event_battles_skip_together_when_confirmed_on_entry_and_resume(self):
         data = source()
         boss = data["dungeons"][0]["steps"][2]
         boss["flag_id"] = "trial.guard"
@@ -740,14 +820,14 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene = self.scene(data)
         scene.update(InputState())
         self.assertEqual(scene.progress.current.id, "boss_1")
-        scene.update(InputState(confirm=InputButton(True, True)))
-        self.assertEqual(scene.progress.current.id, "boss_2")
-        self.assertEqual(scene.progress.step_number, 2)
+        self.assertNotIn(DEBUG_TEXT.dungeon_event_warning, [line.text for line in scene.window.texts])
         checkpoint = scene.progress.checkpoint()
+        scene.update(InputState(confirm=InputButton(True, True)))
+        self.assertIsNone(scene.progress.current)
         restored = self.scene(data)
         restored.resume(checkpoint)
         restored.update(InputState())
-        self.assertEqual(restored.progress.current.id, "boss_2")
+        self.assertEqual(restored.progress.current.id, "boss_1")
         restored.update(InputState(confirm=InputButton(True, True)))
         self.assertIsNone(restored.progress.current)
         self.assertNotIn("next", [target.key for target in restored.cursor.targets])
@@ -810,13 +890,14 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertIsNotNone(scene.message)
         self.battle.assert_not_called()
 
-    def test_skipped_battle_consumes_one_count_without_rewards(self):
+    def test_fade_skips_to_next_battle_without_rewards(self):
         scene = self.scene()
         scene.progress.activate_fade()
-        scene.progress.random = Mock(randrange=Mock(return_value=0))
+        scene.progress.random = Mock(randrange=Mock(side_effect=[0, 1]))
         scene.update(InputState(confirm=InputButton(True, True)))
         self.assertEqual(scene.progress.completed_in_step, 1)
-        self.battle.assert_not_called()
+        self.assertTrue(scene.waiting_for_battle)
+        self.battle.assert_called_once_with(scene.dungeon.steps[0])
         self.assertEqual(self.save_data.battle_count, 0)
 
     def test_empty_formation_keeps_position_for_retry(self):

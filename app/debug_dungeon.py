@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import random
 import re
-from typing import Collection
+from typing import Callable, Collection
 
 if __package__:
     from .chaos_cave import ADVENTURERS, MANTLE_KEY, encounter_settings, treasure_item_keys
@@ -298,13 +298,30 @@ class DungeonProgress:
         return self.dungeon.steps[self.index] if self.index < len(self.dungeon.steps) else None
 
     @property
+    def completed_steps(self) -> int:
+        return sum(step.count for step in self.dungeon.steps[:self.index]) + self.completed_in_step
+
+    @property
     def step_number(self) -> int:
-        completed = sum(step.count for step in self.dungeon.steps[:self.index]) + self.completed_in_step
-        return min(completed + 1, self.dungeon.total_steps)
+        return min(self.completed_steps + 1, self.dungeon.total_steps)
 
     @property
     def at_entrance(self) -> bool:
         return self.index == 0 and self.completed_in_step == 0
+
+    def select_step(self, *, backward: bool, skip: Callable[[DungeonStep], bool]) -> DungeonStep | None:
+        """Pass silent steps and stop at the next action or the dungeon boundary."""
+        leaving_end = backward and self.current is None
+        while True:
+            if backward:
+                if self.at_entrance:
+                    return None
+                self.begin_backtrack()
+            step = self.current
+            if step is None or not (leaving_end or skip(step)):
+                return step
+            self.complete()
+            leaving_end = False
 
     def begin_backtrack(self) -> None:
         """Select the preceding encounter for the same processing as a forward step."""

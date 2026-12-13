@@ -927,7 +927,14 @@ function renderCommand(command, path, listPath, index) {
       fields += field("入手メッセージを表示", `<input type="checkbox" ${attr("show_message")} ${command.show_message === true ? "checked" : ""}>`);
     }
   } else if (type === "message") {
-    fields = isPlaythrough
+    const direct = isPlaythrough && !Object.hasOwn(command, "message_id");
+    if (isPlaythrough) {
+      fields = field("メッセージの種類", `<select data-message-source="${path}">
+        <option value="direct" ${direct ? "selected" : ""}>直接入力</option>
+        <option value="shared" ${direct ? "" : "selected"}>本編メッセージ</option>
+      </select>`);
+    }
+    fields += direct
       ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`)
       : field("メッセージID", `<select ${attr("message_id")}>${options(messageIds(), command.message_id)}</select>`)
         + renderMessagePreview(command.message_id);
@@ -1003,7 +1010,12 @@ function renderCommand(command, path, listPath, index) {
 
 function renderBranch(commands, parentPath, name) {
   const path = `${parentPath}/${name}`;
-  return `<div class="branch"><div class="branch-heading"><h3>${name}</h3>${addCommand(path)}</div>${renderCommandList(commands, path)}</div>`;
+  const add = addCommand(path);
+  return `<div class="branch">
+    <div class="branch-heading"><h3>${name}</h3>${commands.length ? "" : add}</div>
+    ${renderCommandList(commands, path)}
+    ${commands.length ? add : ""}
+  </div>`;
 }
 
 function renderDropZone(listPath, index, emptyMessage = "") {
@@ -1782,6 +1794,17 @@ $("event-editor").addEventListener("change", (event) => {
       currentMessage()[fieldName] = fieldName.startsWith("text_")
         ? linesFromTextarea(target.value)
         : target.value;
+    });
+  } else if (target.dataset.messageSource) {
+    commit(() => {
+      const command = commandAt(target.dataset.messageSource);
+      if (target.value === "shared") {
+        delete command.text_ja;
+        command.message_id = "";
+      } else {
+        delete command.message_id;
+        command.text_ja = [];
+      }
     });
   } else if (target.dataset.commandField) {
     commit(() => {

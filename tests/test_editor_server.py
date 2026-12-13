@@ -183,6 +183,30 @@ class EditorServerTest(unittest.TestCase):
                 self.assertTrue(saved["saved"])
                 self.assertIn("invalid_skill_character", {item["code"] for item in saved["diagnostics"]})
 
+    def test_playthrough_message_references_use_main_event_catalog(self):
+        messages = [{"message_id": "sample.welcome", "text_ja": ["ようこそ"], "text_en": [], "text_zhcn": []}]
+        source = self.content_root / "events" / "messages.json"
+        source.write_text(json.dumps(messages), encoding="utf-8")
+        command = {"command": "message", "message_id": "sample.welcome"}
+        data = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.visit", "name": "訪問", "commands": [command]},
+        ]}
+
+        def diagnostics():
+            result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
+            return {item["code"] for item in result["diagnostics"]}
+
+        self.assertEqual(diagnostics(), set())
+        document = self.get_json("/playthrough/api/document?token=shared-token")
+        self.assertEqual(document["messages"], messages)
+        self.assertEqual(document["data"], data)
+        command["text_ja"] = ["重複"]
+        self.assertIn("unknown_field", diagnostics())
+        del command["text_ja"]
+        command["message_id"] = "sample.missing"
+        self.assertIn("unknown_message", diagnostics())
+        self.assertEqual(json.loads(source.read_text(encoding="utf-8")), messages)
+
     def test_playthrough_editor_saves_separate_data_and_validates_dungeon_references(self):
         self.assertIn('data-list-tab="menu"', self.get_text("/playthrough/"))
         base = "/playthrough/api"

@@ -828,7 +828,10 @@ class LaunchModeGameTest(unittest.TestCase):
             finish_fade()
             self.assertEqual(pos(), "forest_halwell")
             self.assertIsNone(game.debug_dungeon_scene.progress.current)
-        game.debug_dungeon_scene.on_exit()
+        scene = game.debug_dungeon_scene
+        self.assertEqual([target.key for target in scene.cursor.targets], ["exit", "back"])
+        self.assertEqual([line.text for line in scene.window.texts][-2:], ["外に出る", "戻る"])
+        scene.update(InputState(confirm=InputButton(triggered=True)))
         finish_fade()
         self.assertEqual(pos(), "forest_izayoi")
         select("village")
@@ -1485,7 +1488,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertIsNone(game.event_runner)
         self.assertIsNone(game.encounter_transition)
 
-    def test_skipped_dungeon_event_draws_the_next_step_on_the_confirm_frame(self):
+    def test_skipped_dungeon_events_reach_the_end_on_the_confirm_frame(self):
         game = self.playthrough()
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{
@@ -1503,6 +1506,7 @@ class LaunchModeGameTest(unittest.TestCase):
         ))
         game._apply_debug_dungeon()
         scene = game.debug_dungeon_scene
+        self.assertNotIn("次はイベントです", [line.text for line in scene.window.texts])
         game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
         game.update()
         self.assertIsNone(game.event_runner)
@@ -1510,12 +1514,14 @@ class LaunchModeGameTest(unittest.TestCase):
             game._draw_playthrough_scene()
             draw_window.assert_called_once_with()
         self.assertFalse(scene.waiting_for_event)
-        self.assertEqual(scene.progress.current.id, "second")
+        self.assertIsNone(scene.progress.current)
         game.input_reader.poll.return_value = InputState(confirm=InputButton(held=True))
         game.update()
-        self.assertEqual(scene.progress.current.id, "second")
+        self.assertIsNone(scene.progress.current)
 
         game.save_data.event_flags.remove("test.visited")
+        scene.resume(DungeonCheckpoint("trial", "second", 0, False))
+        self.assertIn("次はイベントです", [line.text for line in scene.window.texts])
         game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
         game.update()
         self.assertTrue(scene.waiting_for_event)
@@ -1528,6 +1534,44 @@ class LaunchModeGameTest(unittest.TestCase):
         game.update()
         self.assertFalse(scene.waiting_for_event)
         self.assertIsNone(scene.progress.current)
+
+    def test_dungeon_warning_looks_through_empty_branches_without_running_commands(self):
+        game = self.playthrough()
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "test.empty", "name": "条件不成立", "commands": [
+                    {"command": "branch", "condition": {"type": "flag_set", "flag_id": "test.visited"},
+                     "then": [{"command": "message", "text_ja": ["再訪"]}], "else": []},
+                ]},
+                {"id": "test.visit", "name": "初回", "commands": [
+                    {"command": "branch", "condition": {"type": "flag_not_set", "flag_id": "test.visited"},
+                     "then": [{"command": "branch", "condition": {"type": "member_in_party", "character_key": "Fiora"},
+                               "then": [], "else": [{"command": "end_event"}]}],
+                     "else": [{"command": "end_event"}]},
+                    {"command": "set_flag", "flag_id": "test.visited"},
+                    {"command": "message", "text_ja": ["初回"]},
+                ]},
+            ],
+        })
+        game.pending_debug_dungeon = DebugDungeon("trial", "森", "da3-dungeon1", (
+            DungeonStep("empty", "simple_event", event_id="test.empty"),
+            DungeonStep("guard", "event_battle", battle_id="guard", flag_id="test.won"),
+            DungeonStep("active", "simple_event", event_id="test.visit"),
+        ))
+        game.save_data.event_flags.add("test.won")
+        game._apply_debug_dungeon()
+        scene = game.debug_dungeon_scene
+        self.assertIn("次はイベントです", [line.text for line in scene.window.texts])
+        self.assertNotIn("test.visited", game.save_data.event_flags)
+        self.assertEqual(scene.progress.completed_steps, 0)
+        self.assertIsNone(game.event_runner)
+        game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
+        with patch.object(scene, "on_simple_event", wraps=scene.on_simple_event) as start:
+            game.update()
+            start.assert_called_once_with("test.visit")
+        self.assertIn("test.visited", game.save_data.event_flags)
+        self.assertIsNotNone(game.event_message)
+        self.assertEqual(scene.progress.current.id, "active")
 
     def test_playthrough_dungeon_event_resumes_after_registered_battle(self):
         game = self.playthrough()
@@ -1651,8 +1695,41 @@ class LaunchModeGameTest(unittest.TestCase):
                     self.assertEqual([member.definition.key for member in game.party if member.is_front_row], [front_key])
                     self.assertIsNotNone(game.character_states["Dain"].departure_level)
 
+    def test_dead_end_or_closed_passage_only_allows_back_without_replaying_the_last_event(self):
+        from tests.test_playthrough_travel import sample_field
+
+        for paired in (False, True):
+            with self.subTest(paired=paired):
+                game = self.playthrough()
+                data = sample_field()
+                data["events"][0]["commands"] = [{"command": "set_flag", "flag_id": "test.visited"}]
+                if paired:
+                    data["locations"][2]["arrival_only"] = True
+                else:
+                    data["passages"] = []
+                    del data["menu"][2]
+                game.playthrough_catalog = parse_playthrough(data)
+                game.save_data.playthrough_location_id = "forest_halwell"
+                game.pending_debug_dungeon = DebugDungeon("trial", "森", "da3-dungeon1", (
+                    DungeonStep("last", "simple_event", event_id="visit.town"),
+                ))
+                game._apply_debug_dungeon()
+                scene = game.debug_dungeon_scene
+                game.input_reader.poll.return_value = InputState(confirm=InputButton(triggered=True))
+                with patch.object(scene, "on_simple_event", wraps=scene.on_simple_event) as start:
+                    game.update()
+                    self.assertIsNone(scene.progress.current)
+                    self.assertEqual([target.key for target in scene.cursor.targets], ["back"])
+                    game.update()
+                    start.assert_called_once_with("visit.town")
+                self.assertTrue(scene.progress.at_entrance)
+                self.assertIsNone(game.pending_screen_change)
+                self.assertEqual(scene.window.texts[1].text, "進行度　０％")
+                game.update()
+                self.assertIs(game.pending_screen_change, GameScreenChange.EXIT_DEBUG_DUNGEON)
+
     @patch("scenes.debug_dungeon.play_se")
-    def test_field_warp_from_last_step_returns_to_entrance_even_when_backtracking(self, play_se):
+    def test_back_skips_last_warp_then_field_warp_returns_to_entrance(self, play_se):
         from tests.test_playthrough_travel import sample_field
 
         game = self.playthrough()
@@ -1661,6 +1738,7 @@ class LaunchModeGameTest(unittest.TestCase):
         game.save_data.event_flags.add("test.opened")
         game.pending_debug_dungeon = DebugDungeon("trial", "森", "da3-dungeon1", (
             DungeonStep("device", "warp", flag_id="test.opened", target_step_id="@field"),
+            DungeonStep("last", "warp", flag_id="test.opened", target_step_id="@field"),
         ))
         game._apply_debug_dungeon()
         scene = game.debug_dungeon_scene
@@ -1669,6 +1747,9 @@ class LaunchModeGameTest(unittest.TestCase):
         scene.cursor.select_key("back")
         confirm = InputState(confirm=InputButton(triggered=True))
         scene.update(confirm)
+        play_se.assert_not_called()
+        self.assertIsNotNone(scene.warp_confirmation)
+        self.assertEqual(scene.progress.current.id, "device")
         scene.update(confirm)
         play_se.assert_called_once_with(TELEPORT_SE_ID)
         self.assertIs(game.pending_screen_change, GameScreenChange.EXIT_DEBUG_DUNGEON)

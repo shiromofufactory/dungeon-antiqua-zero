@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from copy import copy
 
 import pyxel
 
@@ -19,7 +20,7 @@ from resources.maps import MapTreasureContents
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
-from ui import CursorTarget, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
+from ui import NEGATIVE_COLOR, CursorTarget, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.chaos_cave_npc import ChaosCaveNpcOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.destination_map import PLAYTHROUGH_ROW_STEP, PLAYTHROUGH_WINDOW_GRID
@@ -31,6 +32,7 @@ DUNGEON_IMAGE_ID = "background/playthrough_hyudora"
 TITLE_Y = 3
 FIRST_CHOICE_Y = 14
 SECOND_CHOICE_Y = FIRST_CHOICE_Y + PLAYTHROUGH_ROW_STEP
+EVENT_STEPS = ("simple_event", "event_battle")
 
 
 class DebugDungeonScene:
@@ -39,7 +41,9 @@ class DebugDungeonScene:
                  on_npc_battle: Callable[[tuple[str, ...]], bool],
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
+                 can_exit_at_end: bool = False,
                  on_simple_event: Callable[[str], bool] | None = None,
+                 simple_event_has_action: Callable[[str], bool] | None = None,
                  on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None) -> None:
         self.background = background
         self.progress = DungeonProgress(dungeon)
@@ -54,9 +58,11 @@ class DebugDungeonScene:
         self.on_npc_battle = on_npc_battle
         self.on_event = on_event
         self.on_simple_event = on_simple_event
+        self.simple_event_has_action = simple_event_has_action
         self.on_spell_unsealed = on_spell_unsealed
         self.on_menu = on_menu
         self.on_exit = on_exit
+        self.can_exit_at_end = can_exit_at_end
         self.alert = alert
         self.message: MessageOverlay | SpellLearnedPopup | None = None
         self.chaos_npc: ChaosCaveNpcOverlay | None = None
@@ -72,13 +78,16 @@ class DebugDungeonScene:
     def dungeon(self) -> DebugDungeon:
         return self.progress.dungeon
 
-    def _event_battle_cleared(self) -> bool:
-        step = self.progress.current
-        return bool(step is not None and step.type == "event_battle"
-                    and step.flag_id is not None and step.flag_id in self.save_data.event_flags)
-
-    def _warp_available(self, step: DungeonStep) -> bool:
-        return step.flag_id in self.save_data.event_flags
+    def _skip_step(self, step: DungeonStep) -> bool:
+        if step.type == "simple_event" and self.simple_event_has_action is not None:
+            return not self.simple_event_has_action(step.event_id)
+        if step.type == "event_battle":
+            return step.flag_id is not None and step.flag_id in self.save_data.event_flags
+        if step.type == "treasure":
+            return (self.dungeon.treasure_map_id, step.id) in self.save_data.opened_treasures
+        if step.type == "warp":
+            return step.flag_id not in self.save_data.event_flags
+        return False
 
     def resume(self, checkpoint: DungeonCheckpoint) -> None:
         self.progress = DungeonProgress.from_checkpoint(self.dungeon, checkpoint)
@@ -87,16 +96,25 @@ class DebugDungeonScene:
 
     def refresh(self) -> None:
         finished = self.progress.current is None
-        progress = DEBUG_TEXT.dungeon_finished if finished else DEBUG_TEXT.dungeon_progress.format(
-            percent=self.progress.step_number * 100 // self.dungeon.total_steps,
-        )
+        total = self.dungeon.total_steps
+        percent = self.progress.completed_steps * 100 // total if total else 0
+        progress = DEBUG_TEXT.dungeon_progress.format(percent=percent)
         title = DEBUG_TEXT.location_heading.format(name=self.dungeon.name)
         lines = wrap_japanese_message((title,))
         placements = [self.placements.create(line, 4, TITLE_Y + 3 * i) for i, line in enumerate(lines)]
-        placements.append(self.placements.create(progress, 4, placements[-1].y + PLAYTHROUGH_ROW_STEP))
-        choices = [("exit", DEBUG_TEXT.dungeon_exit) if finished else ("next", DEBUG_TEXT.dungeon_next)]
-        if self.dungeon.steps:
-            choices.append(("exit" if self.progress.at_entrance else "back", DEBUG_TEXT.dungeon_back))
+        progress_y = placements[-1].y + PLAYTHROUGH_ROW_STEP
+        placements.append(self.placements.create(progress, 4, progress_y))
+        if finished and total:
+            placements.append(self.placements.create(DEBUG_TEXT.dungeon_finished, 31, progress_y))
+        choices = []
+        if not finished:
+            choices.append(("next", DEBUG_TEXT.dungeon_next))
+        elif self.can_exit_at_end and total:
+            choices.append(("exit", DEBUG_TEXT.dungeon_exit))
+        if self.progress.at_entrance:
+            choices.append(("exit", DEBUG_TEXT.dungeon_exit))
+        else:
+            choices.append(("back", DEBUG_TEXT.dungeon_back))
         targets = []
         for i, (key, label) in enumerate(choices):
             y = FIRST_CHOICE_Y + i * PLAYTHROUGH_ROW_STEP
@@ -106,21 +124,50 @@ class DebugDungeonScene:
         self.cursor = self.window.set_cursor(targets)
         if self._back_selected:
             self.cursor.select_key(choices[-1][0])
+        self._event_warning = None
+        self._update_event_warning()
+
+    def _update_event_warning(self) -> None:
+        if self._event_warning is not None:
+            self.window.remove_text(self._event_warning)
+            self._event_warning = None
+        key = self.cursor.selected_key
+        if key not in ("next", "back") or self.waiting_for_event or self.waiting_for_battle:
+            return
+        # Only the position of the copy changes. Never roll encounters during preview.
+        step = copy(self.progress).select_step(backward=key == "back", skip=self._skip_step)
+        if step is not None and step.type in EVENT_STEPS:
+            self._event_warning = self.window.add_text(
+                DEBUG_TEXT.dungeon_event_warning, 24, self.cursor.selected_target.y, color=NEGATIVE_COLOR,
+            )
 
     def advance(self, *, backward: bool = False) -> None:
         if (self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None
                 or self.message is not None or self.chaos_npc is not None):
             return
-        if backward:
-            self.progress.begin_backtrack()
-        step = self.progress.current
-        if step is None:
-            return
         self._back_selected = backward
-        if self._event_battle_cleared():
+        skipped_battle = False
+        while True:
+            step = self.progress.select_step(backward=backward, skip=self._skip_step)
+            if step is None:
+                self.refresh()
+                return
+            if skipped_battle and step.type in EVENT_STEPS:
+                # FADE revealed an event that could not be announced before the roll.
+                self.progress.cancel_step()
+                self.refresh()
+                return
+            if step.type == "chaos_cave":
+                outcome = roll_outcome(self.progress.random)
+                if outcome is not ChaosCaveOutcome.BATTLE:
+                    self._advance_chaos_cave(step, outcome)
+                    return
+            if not self.progress.skip_random_battle():
+                break
             self.progress.complete()
-            self.refresh()
-        elif step.type in ("healing_spring", "simple_event"):
+            skipped_battle = True
+
+        if step.type in ("healing_spring", "simple_event"):
             event_id = HEALING_SPRING_EVENT_ID if step.type == "healing_spring" else step.event_id
             start = self.on_event if step.type == "healing_spring" else self.on_simple_event
             if start is not None and start(event_id):
@@ -133,22 +180,13 @@ class DebugDungeonScene:
             self._open_treasure(step)
             self.progress.complete()
             self.refresh()
-        elif step.type == "chaos_cave":
-            self._advance_chaos_cave(step)
         elif step.type == "warp":
-            if self._warp_available(step):
-                self._show_warp_confirmation()
-            else:
-                self.progress.complete()
-                self.refresh()
+            self._show_warp_confirmation()
         else:
-            self._start_step_battle(step)
+            self._set_battle_started(self.on_battle(step))
 
-    def _advance_chaos_cave(self, step: DungeonStep) -> None:
-        outcome = roll_outcome(self.progress.random)
-        if outcome is ChaosCaveOutcome.BATTLE:
-            self._start_step_battle(step)
-        elif outcome is ChaosCaveOutcome.TREASURE:
+    def _advance_chaos_cave(self, step: DungeonStep, outcome: ChaosCaveOutcome) -> None:
+        if outcome is ChaosCaveOutcome.TREASURE:
             contents = roll_treasure(step.encounter.monster_level, self.progress.random)
             status = self.treasure_system.grant(contents, members=self.party)
             self._show_treasure(contents, status)
@@ -161,13 +199,6 @@ class DebugDungeonScene:
                 random_source=self.progress.random,
             )
             self.window.clear_cursor()
-
-    def _start_step_battle(self, step: DungeonStep) -> None:
-        if self.progress.skip_random_battle():
-            self.progress.complete()
-            self.refresh()
-        else:
-            self._set_battle_started(self.on_battle(step))
 
     def _set_battle_started(self, started: bool) -> None:
         if started:
@@ -292,8 +323,8 @@ class DebugDungeonScene:
                 self.advance(backward=key == "back")
             elif key == "exit":
                 self.on_exit()
-        else:
-            self.window.update(input_state.navigation)
+        elif self.window.update(input_state.navigation):
+            self._update_event_warning()
 
     def draw(self) -> None:
         pyxel.blt(0, 0, self.background, 0, 0, 256, 240)

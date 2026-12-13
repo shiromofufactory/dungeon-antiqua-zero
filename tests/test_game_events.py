@@ -46,7 +46,6 @@ from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
 from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
-from ui.event_message import RecoverPartyOverlay
 from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
@@ -509,53 +508,35 @@ class GameEventTriggerTest(unittest.TestCase):
             game._update_fade()
         game._save_to_slot.assert_called_once()
 
-    def test_simple_event_full_recovery_waits_for_the_players_choice(self) -> None:
-        confirm = InputState(confirm=InputButton(triggered=True, held=True))
-        for choice in ("recover", "skip", "cancel"):
-            with self.subTest(choice=choice):
+    def test_simple_event_recovery_completes_without_player_input(self) -> None:
+        for command in ("recover_party", "recover_party_without_revive"):
+            with self.subTest(command=command):
                 game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
                 game.debug_dungeon_scene = Mock(waiting_for_event=True)
                 game.showing_field = True
-                game.fonts = FontResources()
-                game.input_reader = Mock()
+                game.input_reader = Mock(poll=Mock(return_value=InputState()))
                 game.playthrough_catalog = parse_playthrough({
                     "format_version": 1, "menu": [], "events": [{
                         "id": "sample.recover", "name": "全快", "commands": [
-                            {"command": "recover_party"},
+                            {"command": command},
                             {"command": "set_flag", "flag_id": "sample.done"},
                         ],
                     }],
                 })
                 living, dead = game.party[:2]
                 living.hp = 1
+                living.mp = 0
                 living.poisoned = True
                 dead.hp = dead.mp = 0
 
                 self.assertTrue(game._start_simple_event("sample.recover"))
-                overlay = game.event_message
-                self.assertIsInstance(overlay, RecoverPartyOverlay)
-                self.assertEqual([text.text for text in overlay.window.texts][1:], ["回復する", "回復しない"])
-                self.assertEqual(overlay.cursor.selected_key, "recover")
-                game.input_reader.poll.return_value = InputState(confirm=InputButton(held=True))
-                game.update()
-                self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (1, True, 0, 0))
-                self.assertNotIn("sample.done", game.save_data.event_flags)
-                game.debug_dungeon_scene.complete_event.assert_not_called()
-
-                if choice == "skip":
-                    game.input_reader.poll.return_value = InputState(navigation=Direction.DOWN)
-                    game.update()
-                    self.assertEqual(overlay.cursor.selected_key, "skip")
-                game.input_reader.poll.return_value = (
-                    InputState(cancel=InputButton(triggered=True)) if choice == "cancel" else confirm
-                )
-                game.update()
-
-                expected = (living.max_hp, False, dead.max_hp, dead.max_mp) if choice == "recover" else (1, True, 0, 0)
-                self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), expected)
+                self.assertEqual((living.hp, living.mp, living.poisoned), (living.max_hp, living.max_mp, False))
+                expected = (dead.max_hp, dead.max_mp) if command == "recover_party" else (0, 0)
+                self.assertEqual((dead.hp, dead.mp), expected)
                 self.assertIn("sample.done", game.save_data.event_flags)
                 self.assertIsNone(game.event_runner)
                 self.assertIsNone(game.event_message)
+                game.update()
                 game.debug_dungeon_scene.complete_event.assert_called_once_with(succeeded=True)
 
     def test_simple_forced_field_move_exits_without_advancing_dungeon_step(self) -> None:
@@ -596,6 +577,33 @@ class GameEventTriggerTest(unittest.TestCase):
         game.bgm.play.assert_called_once_with(game._exploration_bgm_id())
         game._save_to_slot.assert_not_called()
         simulation.complete_event.assert_not_called()
+
+    def test_simple_event_shows_main_message_then_direct_text(self):
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.character_face_positions = {}
+        game.event_messages = EventMessageCatalog.from_records([{
+            "message_id": "sample.welcome", "text_ja": ["ようこそ"], "text_en": [], "text_zhcn": [],
+            "portrait_x": 0, "portrait_y": 0,
+        }])
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.visit", "name": "訪問", "commands": [
+                    {"command": "message", "message_id": "sample.welcome"},
+                    {"command": "message", "text_ja": ["次の案内"]},
+                ],
+            }],
+        })
+        self.assertTrue(game._start_simple_event("sample.visit"))
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "ようこそ")
+        self.assertIsNotNone(game.event_message.face_position)
+        game._update_event(InputState(confirm=InputButton(triggered=True)))
+        self.assertEqual(game.event_effect.lines, ("次の案内",))
+        self.assertEqual(game.save_data.logs, [{"message_id": "sample.welcome", "arguments": {}}])
 
     def test_simple_dungeon_event_waits_for_battle_then_resumes_until_field_exit(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)

@@ -39,7 +39,7 @@ class PlaythroughEditorApplication:
             "data": data,
             "flags": self.event_editor.load_flags(),
             "reserved_flags": reserved_event_flag_options(),
-            "messages": [],
+            "messages": self.event_editor.load_messages(),
             "battles": load_event_battles(self.event_editor.content_root),
             "catalogs": {
                 key: ({slot: sorted(items) for slot, items in values.items()}

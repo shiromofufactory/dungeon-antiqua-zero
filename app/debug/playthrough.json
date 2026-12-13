@@ -749,7 +749,16 @@
       "id": "menu_25",
       "type": "dungeon",
       "target_id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
-      "location_id": "pass_fairy"
+      "location_id": "pass_fairy",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "fairy_village.event_1"
+          }
+        ]
+      }
     },
     {
       "id": "menu_pass_linden",
@@ -847,17 +856,22 @@
               "flag_id": "fairy_village.event_1"
             },
             {
+              "command": "message",
+              "message_id": "fairy_village.message_2_1"
+            },
+            {
+              "command": "message",
+              "message_id": "fairy_village.message_2_2"
+            },
+            {
+              "command": "message",
+              "message_id": "fairy_village.message_2_3"
+            },
+            {
               "command": "give_item",
               "item_key": "POTION",
               "quantity": 3,
               "show_message": true
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "長老にネクターの森からネクターを",
-                "取ってくるよう依頼されました"
-              ]
             }
           ],
           "else": []
@@ -880,16 +894,41 @@
           "then": [
             {
               "command": "message",
-              "text_ja": [
-                "長老にネクターを届けました",
-                "悪魔が襲ってきたので",
-                "ヒュドラの洞窟を向けてエルフに",
-                "救援要請するよう指示されました"
-              ]
+              "message_id": "fairy_village.message_7_1"
+            },
+            {
+              "command": "message",
+              "message_id": "fairy_village.message_7_2"
+            },
+            {
+              "command": "take_item",
+              "item_key": "NECTOR",
+              "quantity": 1
+            },
+            {
+              "command": "message",
+              "message_id": "fairy_village.message_7_3"
             },
             {
               "command": "set_flag",
               "flag_id": "fairy_village.event_2"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "突然立ち込める暗雲。",
+                "ざわめく村の妖精たち。"
+              ]
+            },
+            {
+              "command": "message",
+              "message_id": "fairy_village.message_8_1"
+            },
+            {
+              "command": "give_item",
+              "item_key": "REMEDY",
+              "quantity": 3,
+              "show_message": true
             }
           ],
           "else": []
@@ -933,10 +972,17 @@
           },
           "then": [
             {
+              "command": "message",
+              "message_id": "forest_nector.message_5_1"
+            },
+            {
               "command": "give_item",
               "item_key": "NECTOR",
               "quantity": 3,
               "show_message": false
+            },
+            {
+              "command": "recover_party"
             },
             {
               "command": "join_party",
@@ -945,9 +991,25 @@
             {
               "command": "message",
               "text_ja": [
-                "アルヴァンが追いつきました",
-                "大樹が襲ってきました"
+                "心配したアルヴァンが",
+                "追いかけてきました"
               ]
+            },
+            {
+              "command": "message",
+              "message_id": "forest_nector.message_5_2"
+            },
+            {
+              "command": "message",
+              "message_id": "forest_nector.message_5_3"
+            },
+            {
+              "command": "message",
+              "message_id": "forest_nector.message_5_4"
+            },
+            {
+              "command": "message",
+              "message_id": "forest_nector.message_5_5"
             },
             {
               "command": "set_flag",
@@ -963,6 +1025,25 @@
         {
           "command": "set_flag",
           "flag_id": "forest_nector.event_6"
+        },
+        {
+          "command": "message",
+          "message_id": "forest_nector.message_5_6"
+        },
+        {
+          "command": "message",
+          "message_id": "forest_nector.message_5_7"
+        },
+        {
+          "command": "message",
+          "message_id": "forest_nector.message_5_8"
+        },
+        {
+          "command": "message",
+          "text_ja": [
+            "この先に回復の泉があります",
+            "傷を癒してから帰りましょう"
+          ]
         }
       ],
       "name": "ネクターの森 アルヴァン加入"
@@ -2595,45 +2676,46 @@
       ]
     },
     {
-      "id": "dry_run.event_21",
-      "name": "峠の道を抜ける",
+      "id": "dry_run.event_12",
+      "name": "峠の道へ行くのを止められる",
       "commands": [
         {
           "command": "branch",
           "condition": {
-            "type": "playthrough_location",
-            "location_id": "pass_linden"
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_3"
           },
           "then": [
+            {
+              "command": "message",
+              "message_id": "worldmap.message_1_2"
+            },
             {
               "command": "branch",
               "condition": {
                 "type": "all",
                 "conditions": [
                   {
-                    "type": "member_in_party",
-                    "character_key": "Elika"
+                    "type": "flag_set",
+                    "flag_id": "forest_nector.event_5"
                   },
                   {
                     "type": "flag_not_set",
-                    "flag_id": "fairy_village.event_3"
+                    "flag_id": "fairy_village.event_2"
                   }
                 ]
               },
               "then": [
                 {
-                  "command": "leave_party",
-                  "character_key": "Elika"
-                },
-                {
                   "command": "message",
-                  "text_ja": [
-                    "エリカが抜けました",
-                    "シルヴァリアで待っています"
-                  ]
+                  "message_id": "worldmap.message_1_3"
                 }
               ],
-              "else": []
+              "else": [
+                {
+                  "command": "force_field_move"
+                }
+              ]
             }
           ],
           "else": []
@@ -2660,6 +2742,46 @@
             },
             {
               "command": "force_field_move"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_21",
+      "name": "峠の道を抜ける",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "member_in_party",
+                "character_key": "Elika"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "fairy_village.event_3"
+              },
+              {
+                "type": "playthrough_location",
+                "location_id": "pass_linden"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "leave_party",
+              "character_key": "Elika"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "エリカが抜けました",
+                "シルヴァリアで待っています"
+              ]
             }
           ],
           "else": []

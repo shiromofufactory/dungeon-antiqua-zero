@@ -1,4 +1,4 @@
-"""Blocking event message and confirmation overlays."""
+"""Blocking event message overlays."""
 
 from __future__ import annotations
 
@@ -22,9 +22,8 @@ else:
     from ..resources.event_messages import EventMessageCatalog
     from ..state import Language, Settings
 
-from .debug_text import DEBUG_TEXT
 from .localized_text import LocalizedWindowTextFactory
-from .window import TEXT_GRID_Y, CursorTarget, WindowFactory, WindowText
+from .window import TEXT_GRID_Y, WindowFactory, WindowText
 
 EVENT_MESSAGE_WINDOW_GRID = (0, 0, 64, 12)
 EVENT_MESSAGE_TEXT_X = 4
@@ -311,36 +310,6 @@ class EventMessageOverlay(MessageOverlay):
         )
 
 
-class RecoverPartyOverlay:
-    """Ask whether to recover the party during a simple event."""
-
-    def __init__(self, *, fonts: FontResources, in_town: bool = False) -> None:
-        text = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
-        self.window = WindowFactory(text.font).create(
-            8, 16 if in_town else 22, 48, 16,
-            (
-                text.create(DEBUG_TEXT.recover_party_prompt, 4, 2),
-                text.create(DEBUG_TEXT.recover_party_accept, 7, 7),
-                text.create(DEBUG_TEXT.recover_party_decline, 7, 11),
-            ),
-        )
-        self.cursor = self.window.set_cursor((
-            CursorTarget(4, 7, key="recover"),
-            CursorTarget(4, 11, key="skip"),
-        ))
-
-    def update(self, input_state: InputState) -> bool | None:
-        if input_state.cancel.triggered:
-            return False
-        if input_state.confirm.triggered:
-            return self.cursor.selected_key == "recover"
-        self.window.update(input_state.navigation)
-        return None
-
-    def draw(self) -> None:
-        self.window.draw()
-
-
 __all__ = [
     "EVENT_MESSAGE_CJK_LINE_STEP",
     "EVENT_MESSAGE_CJK_MAX_LINES",
@@ -357,5 +326,4 @@ __all__ = [
     "EventMessageDataError",
     "EventMessageOverlay",
     "MessageOverlay",
-    "RecoverPartyOverlay",
 ]

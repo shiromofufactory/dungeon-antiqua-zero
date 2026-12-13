@@ -245,7 +245,7 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
             if set(command) != {"command"}:
                 return False
         elif command_type == "message":
-            if simple:
+            if simple and "message_id" not in command:
                 if set(command) != {"command", "text_ja"} or not simple_message_is_valid(command["text_ja"]):
                     return False
                 continue

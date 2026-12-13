@@ -99,13 +99,13 @@
           }
         },
         {
-          "id": "healing_spring_1e2ff74f5a66473c86f172ad430fd4e7",
-          "type": "healing_spring"
-        },
-        {
           "id": "simple_event_a81c7d6db80e42618cb0687ef1c459cc",
           "type": "simple_event",
           "event_id": "dry_run.event_2"
+        },
+        {
+          "id": "healing_spring_1e2ff74f5a66473c86f172ad430fd4e7",
+          "type": "healing_spring"
         }
       ]
     },
@@ -1056,6 +1056,11 @@
       "name": "峠の道",
       "bgm_id": "da3-mountain",
       "steps": [
+        {
+          "id": "simple_event_11221aecc37748a4a1bce2d5fb6d8700",
+          "type": "simple_event",
+          "event_id": "dry_run.event_12"
+        },
         {
           "id": "random_encounter_de49aa49b4bc4032950ab3d748a5a626",
           "type": "random_encounter",
