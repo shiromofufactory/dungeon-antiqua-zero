@@ -7,16 +7,19 @@ from collections.abc import Callable, Iterable
 import pyxel
 
 from chaos_cave import MANTLE_KEY, ChaosCaveOutcome, roll_outcome, roll_treasure
-from debug_dungeon import HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoint, DungeonProgress, DungeonStep
+from debug_dungeon import (
+    FIELD_WARP_TARGET, HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoint, DungeonProgress, DungeonStep,
+)
 from input import InputState
 from localization import Localizer, format_number
 from member import Member
 from resources import FontRole, play_se
+from resources.audio import TELEPORT_SE_ID
 from resources.maps import MapTreasureContents
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
-from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
+from ui import CursorTarget, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.chaos_cave_npc import ChaosCaveNpcOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.destination_map import PLAYTHROUGH_ROW_STEP, PLAYTHROUGH_WINDOW_GRID
@@ -60,6 +63,7 @@ class DebugDungeonScene:
         self.warp_confirmation: Window | None = None
         self.waiting_for_battle = False
         self.waiting_for_event = False
+        self._back_selected = False
         self.placements = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE, role=FontRole.LARGE)
         self.windows = WindowFactory(self.placements.font)
         self.refresh()
@@ -78,33 +82,41 @@ class DebugDungeonScene:
 
     def resume(self, checkpoint: DungeonCheckpoint) -> None:
         self.progress = DungeonProgress.from_checkpoint(self.dungeon, checkpoint)
+        self._back_selected = False
         self.refresh()
 
     def refresh(self) -> None:
         finished = self.progress.current is None
         progress = DEBUG_TEXT.dungeon_finished if finished else DEBUG_TEXT.dungeon_progress.format(
-            current=self.progress.step_number, total=self.dungeon.total_steps,
+            percent=self.progress.step_number * 100 // self.dungeon.total_steps,
         )
         title = DEBUG_TEXT.location_heading.format(name=self.dungeon.name)
         lines = wrap_japanese_message((title,))
         placements = [self.placements.create(line, 4, TITLE_Y + 3 * i) for i, line in enumerate(lines)]
-        placements.extend((
-            self.placements.create(progress, 4, placements[-1].y + PLAYTHROUGH_ROW_STEP),
-            self.placements.create(DEBUG_TEXT.dungeon_next, 6, FIRST_CHOICE_Y,
-                                   color=DISABLED_COLOR if finished else DEFAULT_TEXT_COLOR),
-            self.placements.create(DEBUG_TEXT.dungeon_exit, 6, SECOND_CHOICE_Y),
-        ))
+        placements.append(self.placements.create(progress, 4, placements[-1].y + PLAYTHROUGH_ROW_STEP))
+        choices = [("exit", DEBUG_TEXT.dungeon_exit) if finished else ("next", DEBUG_TEXT.dungeon_next)]
+        if self.dungeon.steps:
+            choices.append(("exit" if self.progress.at_entrance else "back", DEBUG_TEXT.dungeon_back))
+        targets = []
+        for i, (key, label) in enumerate(choices):
+            y = FIRST_CHOICE_Y + i * PLAYTHROUGH_ROW_STEP
+            placements.append(self.placements.create(label, 6, y))
+            targets.append(CursorTarget(3, y, key=key))
         self.window = self.windows.create(*PLAYTHROUGH_WINDOW_GRID, placements)
-        targets = [CursorTarget(3, SECOND_CHOICE_Y, key="exit")]
-        if not finished:
-            targets.insert(0, CursorTarget(3, FIRST_CHOICE_Y, key="next"))
         self.cursor = self.window.set_cursor(targets)
+        if self._back_selected:
+            self.cursor.select_key(choices[-1][0])
 
-    def advance(self) -> None:
-        step = self.progress.current
-        if (step is None or self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None
+    def advance(self, *, backward: bool = False) -> None:
+        if (self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None
                 or self.message is not None or self.chaos_npc is not None):
             return
+        if backward:
+            self.progress.begin_backtrack()
+        step = self.progress.current
+        if step is None:
+            return
+        self._back_selected = backward
         if self._event_battle_cleared():
             self.progress.complete()
             self.refresh()
@@ -114,6 +126,7 @@ class DebugDungeonScene:
             if start is not None and start(event_id):
                 self.waiting_for_event = True
             else:
+                self.progress.cancel_step()
                 self.alert.start()
                 self.refresh()
         elif step.type == "treasure":
@@ -160,15 +173,19 @@ class DebugDungeonScene:
         if started:
             self.waiting_for_battle = True
         else:
+            self.progress.cancel_step()
             self.alert.start()
             self.refresh()
 
     def _show_warp_confirmation(self) -> None:
         localizer = Localizer(Language.JAPANESE)
+        device = (DEBUG_TEXT.dungeon_escape_device if self.progress.current.target_step_id == FIELD_WARP_TARGET
+                  else DEBUG_TEXT.dungeon_warp_device)
         choices = (("yes", FIRST_CHOICE_Y), ("no", SECOND_CHOICE_Y))
         self.warp_confirmation = self.windows.create(
             *PLAYTHROUGH_WINDOW_GRID,
-            (self.placements.create(DEBUG_TEXT.dungeon_warp_confirm, 4, TITLE_Y),
+            (self.placements.create(device, 4, TITLE_Y),
+             self.placements.create(DEBUG_TEXT.dungeon_warp_confirm, 4, TITLE_Y + PLAYTHROUGH_ROW_STEP),
              *(self.placements.create(self.texts.text(f"settings.{key}", localizer), 6, y)
                for key, y in choices)),
             opened=True,
@@ -183,11 +200,16 @@ class DebugDungeonScene:
         if not (input_state.cancel.triggered or input_state.confirm.triggered):
             confirmation.update(input_state.navigation)
             return
+        self.warp_confirmation = None
         if not input_state.cancel.triggered and confirmation.cursor.selected_key == "yes":
+            play_se(TELEPORT_SE_ID)
+            if self.progress.current.target_step_id == FIELD_WARP_TARGET:
+                self.on_exit()
+                return
             self.progress.warp()
+            self._back_selected = False
         else:
             self.progress.complete()
-        self.warp_confirmation = None
         self.refresh()
 
     def complete_battle(self, *, victory: bool) -> None:
@@ -206,6 +228,7 @@ class DebugDungeonScene:
         """Return to preparation after canceling a battle before it starts."""
 
         self.waiting_for_battle = False
+        self.progress.cancel_step()
         self.refresh()
 
     def complete_event(self, *, succeeded: bool) -> None:
@@ -215,6 +238,7 @@ class DebugDungeonScene:
         if succeeded:
             self.progress.complete()
         else:
+            self.progress.cancel_step()
             self.alert.start()
         self.refresh()
 
@@ -264,8 +288,8 @@ class DebugDungeonScene:
             self.on_menu()
         elif input_state.confirm.triggered:
             key = self.cursor.selected_key
-            if key == "next":
-                self.advance()
+            if key in ("next", "back"):
+                self.advance(backward=key == "back")
             elif key == "exit":
                 self.on_exit()
         else:

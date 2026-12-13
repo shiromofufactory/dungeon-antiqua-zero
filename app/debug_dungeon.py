@@ -21,6 +21,7 @@ else:
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "debug" / "dungeons.json"
 HEALING_SPRING_EVENT_ID = "common.event_1"
+FIELD_WARP_TARGET = "@field"  # Outside the step ID alphabet.
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 DEFAULT_ENCOUNTER = {
     "monster_level": 1, "danger": "low", "polarity": "neutral",
@@ -226,7 +227,9 @@ def parse_dungeons(
                 flag_id = step["flag_id"]
                 _require(isinstance(flag_id, str) and FLAG_ID_PATTERN.fullmatch(flag_id) is not None
                          and flag_id in flag_ids, f"{current}.flag_id", "登録済みのフラグを指定してください")
-                target_id = _id(step["target_step_id"], f"{current}.target_step_id")
+                target_id = step["target_step_id"]
+                if target_id != FIELD_WARP_TARGET:
+                    _id(target_id, f"{current}.target_step_id")
                 target_battle = _integer(step.get("target_battle", 1), 1, 9999, f"{current}.target_battle")
                 steps.append(DungeonStep(step_id, kind, flag_id=flag_id,
                                          target_step_id=target_id, target_battle=target_battle))
@@ -237,9 +240,13 @@ def parse_dungeons(
             if step.type != "warp":
                 continue
             current = f"{path}.steps[{step_index}]"
+            if step.target_step_id == FIELD_WARP_TARGET:
+                _require(step.target_battle == 1, f"{current}.target_battle",
+                         "フィールドには戦闘番号を指定できません")
+                continue
             target = targets.get(step.target_step_id)
             _require(target is not None and target is not step, f"{current}.target_step_id",
-                     "同じダンジョン内の別のステップを指定してください")
+                     "フィールドまたは同じダンジョン内の別のステップを指定してください")
             _require(step.target_battle <= target.count, f"{current}.target_battle",
                      "指定した戦闘番号が移動先の範囲外です")
         result.append(DebugDungeon(dungeon_id, raw["name"], bgm, tuple(steps)))
@@ -262,6 +269,7 @@ class DungeonProgress:
         self.dungeon = dungeon
         self.index = 0
         self.completed_in_step = 0
+        self._backtrack_from: tuple[int, int] | None = None
         self.fade_active = False
         self.random = random_source or random.Random()
 
@@ -295,6 +303,25 @@ class DungeonProgress:
         return min(completed + 1, self.dungeon.total_steps)
 
     @property
+    def at_entrance(self) -> bool:
+        return self.index == 0 and self.completed_in_step == 0
+
+    def begin_backtrack(self) -> None:
+        """Select the preceding encounter for the same processing as a forward step."""
+        if self.at_entrance or self._backtrack_from is not None:
+            raise RuntimeError("cannot backtrack here")
+        self._backtrack_from = self.index, self.completed_in_step
+        if self.completed_in_step == 0:
+            self.index -= 1
+            self.completed_in_step = self.current.count
+        self.completed_in_step -= 1
+
+    def cancel_step(self) -> None:
+        if self._backtrack_from is not None:
+            self.index, self.completed_in_step = self._backtrack_from
+            self._backtrack_from = None
+
+    @property
     def remaining_battles(self) -> int:
         battles = sum(step.count if step.type == "random_encounter" else int(step.type == "event_battle")
                       for step in self.dungeon.steps[self.index:])
@@ -303,6 +330,10 @@ class DungeonProgress:
         return battles
 
     def complete(self) -> None:
+        if self._backtrack_from is not None:
+            # The next forward step is the one we just crossed in reverse.
+            self._backtrack_from = None
+            return
         step = self.current
         if step is None:
             raise RuntimeError("dungeon is already finished")
@@ -313,11 +344,12 @@ class DungeonProgress:
 
     def warp(self) -> None:
         step = self.current
-        if step is None or step.type != "warp":
-            raise RuntimeError("dungeon is not at a warp step")
+        if step is None or step.type != "warp" or step.target_step_id == FIELD_WARP_TARGET:
+            raise RuntimeError("dungeon is not at an internal warp step")
         self.index = next(index for index, target in enumerate(self.dungeon.steps)
                           if target.id == step.target_step_id)
         self.completed_in_step = step.target_battle - 1
+        self._backtrack_from = None
 
     def activate_fade(self) -> bool:
         if self.fade_active:

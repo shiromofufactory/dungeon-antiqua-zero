@@ -2875,6 +2875,29 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertFalse(game.event_resume_after_fade)
         game._continue_event.assert_called_once_with()
 
+    def test_dungeon_step_finishes_on_the_shop_return_frame(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.debug_dungeon_scene = Mock(waiting_for_event=True)
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.shop", "name": "商人",
+                "commands": [{"command": "open_shop", "shop_key": "TEST_SHOP"}],
+            }],
+        })
+        game.shops = (Shop("TEST_SHOP", (), name_ja="道具屋", personality=1),)
+        game._begin_screen_change = Mock()
+        game._finish_shop = Mock()
+        game._refresh_playthrough_menu = Mock()
+        game.fade = FadeThroughBlack(1)
+        self.assertTrue(game._start_simple_event("sample.shop"))
+        game.pending_screen_change = GameScreenChange.CLOSE_SHOP
+        game.fade.start()
+        game._update_fade()
+        game.debug_dungeon_scene.complete_event.assert_not_called()
+        game._update_fade()
+        self.assertIsNone(game.event_runner)
+        game.debug_dungeon_scene.complete_event.assert_called_once_with(succeeded=True)
+
 
 class GameEventAnimationTest(unittest.TestCase):
     def game(self) -> Game:

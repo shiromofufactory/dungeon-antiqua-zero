@@ -15,6 +15,7 @@ else:
 
 
 SE_CHANNEL = 0
+TELEPORT_SE_ID = "teleport"
 SE_VOLUME_GAINS = (0.0, 0.05, 0.10, 0.15, 0.20)
 # ゲーム内のWAV効果音だけに適用する倍率。4.0で各音量のゲインをBGMと揃える。
 WAV_SE_VOLUME_MULTIPLIER = 4.0

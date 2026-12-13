@@ -9,6 +9,7 @@ let listDrag = null;
 const state = () => history.value;
 const dungeon = () => state().data.dungeons.find((entry) => entry.id === state().dungeonId);
 const step = () => dungeon()?.steps.find((entry) => entry.id === state().stepId);
+const fieldWarpTarget = "@field";
 const labels = { random_encounter: "ランダムエンカウント", chaos_cave: "混沌の洞窟", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント", warp: "ワープ" };
 
 async function api(path, data) {
@@ -55,7 +56,8 @@ function summary(entry, steps, ranges) {
   if (entry.type === "warp") {
     const range = ranges[steps.findIndex((candidate) => candidate.id === entry.target_step_id)];
     const number = range && range.first + (entry.target_battle ?? 1) - 1;
-    const target = range && range.first <= number && number <= range.last ? `ステップ ${number}` : "移動先未設定";
+    const target = entry.target_step_id === fieldWarpTarget ? "フィールド"
+      : range && range.first <= number && number <= range.last ? `ステップ ${number}` : "移動先未設定";
     return entry.flag_id ? `${target} · ${entry.flag_id}` : target;
   }
   return entry.contents.type === "gold" ? `${entry.contents.amount} Gold` : entry.contents.item_key;
@@ -93,11 +95,12 @@ function detail(entry, steps, ranges) {
   } else if (entry.type === "warp") {
     const targets = steps.flatMap((candidate, index) => candidate.id === entry.id ? []
       : [[candidate.id, `${stepLabel(ranges[index])}. ${labels[candidate.type]}`]]);
+    targets.unshift([fieldWarpTarget, "フィールド"]);
     if (entry.target_step_id && !targets.some(([id]) => id === entry.target_step_id)) {
       targets.push([entry.target_step_id, `${entry.target_step_id}（無効な移動先）`]);
     }
     html = selectField("flag_id", "利用条件フラグ", [["", "選択してください"], ...flagOptions(entry.flag_id)], entry.flag_id)
-      + selectField("target_step_id", "移動先ステップ", [["", "選択してください"], ...targets], entry.target_step_id);
+      + selectField("target_step_id", "移動先", [["", "選択してください"], ...targets], entry.target_step_id);
     const target = steps.find((candidate) => candidate.id === entry.target_step_id);
     if (target?.count !== undefined && (target.count > 1 || entry.target_battle > 1)) {
       const label = target.type === "chaos_cave" ? "移動先の繰り返し番号（行内）" : "移動先の戦闘番号（行内）";

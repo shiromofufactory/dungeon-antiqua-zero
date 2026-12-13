@@ -125,6 +125,7 @@ from resources import (
     play_se,
     set_se_volume,
 )
+from resources.audio import TELEPORT_SE_ID
 from systems.conditions import evaluate_condition
 from resources.event_messages import (
     EventMessageCatalog,
@@ -402,7 +403,6 @@ PARTY_CURSOR_X = 3
 PARTY_CURSOR_Y = 5
 RESERVE_MEMBER_Y_OFFSET_GRID = 2
 SORT_SOURCE_CURSOR_X_OFFSET = 1
-TELEPORT_SE_ID = "teleport"
 ALERT_SE_ID = "alert"
 ALERT_FRAME_COUNT = 3
 ALERT_CAMERA_X = (0, 0, 1, -1)
@@ -1273,6 +1273,7 @@ class Game:
             AudioResourceError, ValueError,
         ) as error:
             self._abort_event(error)
+        self._complete_dungeon_event_if_finished()
 
     def _show_hint_once(self, hint_id: str) -> bool:
         """Open one progression hint once per save after its trigger occurs."""
@@ -2615,6 +2616,16 @@ class Game:
         self._build_main_windows(animate=False)
         self.bgm.play(self.debug_dungeon_scene.dungeon.bgm_id)
 
+    def _complete_dungeon_event_if_finished(self) -> None:
+        """Resolve the step before drawing, including events that never paused for input."""
+        scene = getattr(self, "debug_dungeon_scene", None)
+        if scene is None or not scene.waiting_for_event:
+            return
+        if self.event_runner is not None or getattr(self, "suspended_field_event", None) is not None:
+            return
+        scene.party = self.party
+        scene.complete_event(succeeded=self.last_event_error is None)
+
     def _start_debug_dungeon_battle(self, step: DungeonStep) -> bool:
         if step.type == "event_battle" and self.event_catalog.is_knockout_battle(step.battle_id) is True:
             self._open_knockout_order(step.battle_id)
@@ -3251,6 +3262,7 @@ class Game:
                     ValueError,
                 ) as error:
                     self._abort_event(error)
+                self._complete_dungeon_event_if_finished()
             entry = getattr(self, "pending_playthrough_teleport_entry", None)
             if entry is not None:
                 # The destination event can start its own fade, for example to open a shop.
@@ -4847,14 +4859,9 @@ class Game:
                 if simulation.waiting_for_event:
                     if getattr(self, "event_runner", None) is not None:
                         self._update_event(input_state)
-                    if (
-                        self.event_runner is None
-                        and getattr(self, "suspended_field_event", None) is None
-                    ):
-                        simulation.party = self.party
-                        simulation.complete_event(succeeded=self.last_event_error is None)
-                    return
-                simulation.update(input_state)
+                else:
+                    simulation.update(input_state)
+                self._complete_dungeon_event_if_finished()
                 return
             playthrough = getattr(self, "playthrough_scene", None)
             if playthrough is not None:

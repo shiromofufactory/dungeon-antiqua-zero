@@ -175,6 +175,38 @@ test("warp counts as one step and keeps its destination through reordering and u
   assert.equal(warp().target_step_id, battles.id);
 });
 
+test("field warp is selectable and clears the battle number with undo and redo", () => {
+  const app = readFileSync(new URL("../tools/debug_dungeon_editor/static/app.js", import.meta.url), "utf8");
+  const d = dungeon();
+  const battles = addStep(d, "random_encounter", catalogs);
+  const warp = addStep(d, "warp", catalogs);
+  Object.assign(warp, {flag_id: "trial.guard", target_step_id: battles.id, target_battle: 3});
+  const h = new History({format_version: 1, dungeons: [d]});
+  h.value.stepId = warp.id;
+  let change;
+  const ui = vm.runInNewContext(`
+    ${app.slice(app.indexOf("const byId"), app.indexOf("function renderDragHandle"))}
+    history = h;
+    catalogs = { flags: [{flag_id: "trial.guard"}] };
+    ${app.slice(app.indexOf('document.addEventListener("change"'), app.indexOf('document.addEventListener("input"'))}
+    ({detail, summary, step, dungeon})
+  `, {
+    document: { addEventListener: (_, listener) => { change = listener; } },
+    h, changed: (edit) => h.change(edit), stepLabel, URL, location: {href: "http://localhost/"},
+  });
+  const render = (fn) => fn(ui.step(), ui.dungeon().steps, stepRanges(ui.dungeon()));
+  assert.match(render(ui.detail), /<option value="@field"[^>]*>フィールド<\/option>/);
+  change({target: {dataset: {field: "target_step_id"}, value: "@field"}});
+  assert.equal(render(ui.summary), "フィールド · trial.guard");
+  assert.doesNotMatch(render(ui.detail), /target_battle|無効な移動先/);
+  assert.equal("target_battle" in ui.step(), false);
+  h.undo();
+  assert.equal(ui.step().target_battle, 3);
+  assert.equal(ui.step().target_step_id, battles.id);
+  h.redo();
+  assert.equal(ui.step().target_step_id, "@field");
+});
+
 test("random settings inherit the preceding encounter at the insertion position as an independent copy", () => {
   const d = dungeon();
   const first = addStep(d,"random_encounter",catalogs);

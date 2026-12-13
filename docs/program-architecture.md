@@ -1701,7 +1701,8 @@ Gameは開始・退出Transition、既存BattleSceneと通常メニューへの�
 更新・メッセージ描画と終了通知を調停する。
 イベント戦闘の勝利フラグはSceneへ注入した `SaveData.event_flags` を参照・更新し、
 Gameから渡される勝敗で確定する。個々のフラグIDをGameの分岐へ埋め込まない。
-ワープはSceneが同じフラグ集合を参照して確認画面を開き、承諾時に `DungeonProgress` が移動先の安定IDと行内の戦闘番号から進行位置を更新する。
+`DungeonProgress` が前進・逆行の位置を管理し、逆行中の戦闘開始やイベントが失敗したら移動前の位置を復元する。
+ワープはSceneが同じフラグ集合を参照して確認画面を開き、承諾時にダンジョン内の位置更新を `DungeonProgress` に、フィールド退出をGameに委ねる。
 宝箱は既存TreasureSystemとSaveDataの取得済み記録を専用名前空間で再利用し、
 進行位置やFADE状態は `DungeonProgress` が所有し、手動保存時に安定IDを持つ不変の `DungeonCheckpoint` を渡す。
 SaveSystemはこれを省略可能な保存属性へ変換し、LoadedGameStateを通して返す。
