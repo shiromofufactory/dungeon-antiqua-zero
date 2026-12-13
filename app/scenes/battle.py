@@ -2908,7 +2908,7 @@ class BattleScene:
             self._release_palette_variant(UNSELECTABLE_TARGET_PALETTE)
         self._update_inner_steel_palette()
         self._sync_monster_inner_steel_palette()
-        if is_targeting:
+        if is_targeting and not getattr(self, "auto_battle_active", False):
             self._sync_unselectable_target_palette()
 
     def _update_battle(self, input_state: InputState) -> None:
@@ -14788,6 +14788,7 @@ class BattleScene:
                         self._draw_monster_image(monster, x, y)
                 elif (
                     self.phase is BattlePhase.TARGET
+                    and not getattr(self, "auto_battle_active", False)
                     and not monster.is_front_row
                     and index not in self.selectable_target_indexes
                 ):

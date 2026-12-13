@@ -634,6 +634,30 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertEqual(self.save_data.gold, 100)
         play_se.assert_called_once_with("treasure_open")
 
+    def test_spring_notice_follows_selected_direction_past_an_open_chest(self):
+        data = source()
+        steps = data["dungeons"][0]["steps"]
+        steps.insert(1, {"id": "spring", "type": "healing_spring"})
+        self.save_data.opened_treasures.add(("debug_dungeon.trial", "chest_1"))
+        scene = self.scene(data)
+        scene.resume(DungeonCheckpoint("trial", "spring", 0, False))
+
+        def notices():
+            return [(line.text, line.y) for line in scene.window.texts if line.x == 24]
+
+        self.assertEqual(notices(), [("回復の泉があります", 14)])
+        scene.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(notices(), [])
+        scene.resume(DungeonCheckpoint("trial", "boss_1", 0, False))
+        self.assertEqual(notices(), [("次はイベントです", 14)])
+        scene.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(notices(), [("回復の泉があります", 18)])
+        self.assertEqual(scene.progress.current.id, "boss_1")
+        self.event.assert_not_called()
+        scene.update(InputState(confirm=InputButton(triggered=True)))
+        self.event.assert_called_once_with("common.event_1")
+        self.assertEqual(scene.progress.current.id, "spring")
+
     def test_healing_spring_calls_common_event_and_waits_before_completing(self):
         data = source()
         data["dungeons"][0]["steps"].insert(0, {"id": "spring", "type": "healing_spring"})

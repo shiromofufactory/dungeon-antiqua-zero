@@ -20,7 +20,7 @@ from resources.maps import MapTreasureContents
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
-from ui import NEGATIVE_COLOR, CursorTarget, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
+from ui import NEGATIVE_COLOR, POSITIVE_COLOR, CursorTarget, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.chaos_cave_npc import ChaosCaveNpcOverlay
 from ui.debug_text import DEBUG_TEXT
 from ui.destination_map import PLAYTHROUGH_ROW_STEP, PLAYTHROUGH_WINDOW_GRID
@@ -124,22 +124,27 @@ class DebugDungeonScene:
         self.cursor = self.window.set_cursor(targets)
         if self._back_selected:
             self.cursor.select_key(choices[-1][0])
-        self._event_warning = None
-        self._update_event_warning()
+        self._step_notice = None
+        self._update_step_notice()
 
-    def _update_event_warning(self) -> None:
-        if self._event_warning is not None:
-            self.window.remove_text(self._event_warning)
-            self._event_warning = None
+    def _update_step_notice(self) -> None:
+        if self._step_notice is not None:
+            self.window.remove_text(self._step_notice)
+            self._step_notice = None
         key = self.cursor.selected_key
         if key not in ("next", "back") or self.waiting_for_event or self.waiting_for_battle:
             return
         # Only the position of the copy changes. Never roll encounters during preview.
         step = copy(self.progress).select_step(backward=key == "back", skip=self._skip_step)
-        if step is not None and step.type in EVENT_STEPS:
-            self._event_warning = self.window.add_text(
-                DEBUG_TEXT.dungeon_event_warning, 24, self.cursor.selected_target.y, color=NEGATIVE_COLOR,
-            )
+        if step is None:
+            return
+        if step.type == "healing_spring":
+            text, color = DEBUG_TEXT.dungeon_spring_notice, POSITIVE_COLOR
+        elif step.type in EVENT_STEPS:
+            text, color = DEBUG_TEXT.dungeon_event_warning, NEGATIVE_COLOR
+        else:
+            return
+        self._step_notice = self.window.add_text(text, 24, self.cursor.selected_target.y, color=color)
 
     def advance(self, *, backward: bool = False) -> None:
         if (self.waiting_for_battle or self.waiting_for_event or self.warp_confirmation is not None
@@ -324,7 +329,7 @@ class DebugDungeonScene:
             elif key == "exit":
                 self.on_exit()
         elif self.window.update(input_state.navigation):
-            self._update_event_warning()
+            self._update_step_notice()
 
     def draw(self) -> None:
         pyxel.blt(0, 0, self.background, 0, 0, 256, 240)

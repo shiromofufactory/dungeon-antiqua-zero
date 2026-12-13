@@ -167,10 +167,9 @@
           }
         },
         {
-          "id": "event_battle_8595a8ddb7f34919a511b5e96f8ba360",
-          "type": "event_battle",
-          "battle_id": "battle_3",
-          "flag_id": "hydra_cave.event_1"
+          "id": "simple_event_b2dccf85ff5849f0a5ff689e417b423a",
+          "type": "simple_event",
+          "event_id": "dry_run.event_25"
         },
         {
           "id": "healing_spring_05cf16a1a1cb4ccbb59dfadff64ab977",

@@ -4931,7 +4931,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertTrue(rear_monster.is_alive)
         self.assertFalse(rear_monster.is_front_row)
 
-    def test_unselectable_rear_monster_uses_gray_palette_during_target_selection(
+    def test_unselectable_rear_monster_uses_gray_palette_only_during_manual_target_selection(
         self,
     ) -> None:
         monsters = (
@@ -4971,11 +4971,14 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.palette_shifter = Mock()
         mock.palette_shifter.shifted.return_value = nullcontext()
 
-        for has_target_palette, expected_palette in (
-            (True, UNSELECTABLE_TARGET_PALETTE),
-            (False, MONOCHROME_PALETTE),
+        for auto, has_target_palette, expected_palette in (
+            (True, True, None),
+            (True, False, None),
+            (False, True, UNSELECTABLE_TARGET_PALETTE),
+            (False, False, MONOCHROME_PALETTE),
         ):
-            with self.subTest(has_target_palette=has_target_palette):
+            with self.subTest(auto=auto, has_target_palette=has_target_palette):
+                mock.auto_battle_active = auto
                 mock.palette_shifter.has_variant.return_value = has_target_palette
                 mock.palette_shifter.shifted.reset_mock()
                 with (
@@ -4984,7 +4987,10 @@ class BattleScreenMockTest(unittest.TestCase):
                 ):
                     mock._draw_monsters()
 
-                mock.palette_shifter.shifted.assert_called_once_with(expected_palette)
+                if expected_palette is None:
+                    mock.palette_shifter.shifted.assert_not_called()
+                else:
+                    mock.palette_shifter.shifted.assert_called_once_with(expected_palette)
                 dither.assert_not_called()
                 self.assertEqual(blt.call_count, 2)
 

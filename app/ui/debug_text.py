@@ -87,6 +87,7 @@ class DebugText:
     location_heading: str = "【{name}】"
     dungeon_progress: str = "進行度 {percent}%"
     dungeon_event_warning: str = "次はイベントです"
+    dungeon_spring_notice: str = "回復の泉があります"
     dungeon_chaos_npc: str = "NPCと遭遇しました"
     dungeon_warp_device: str = "ワープ装置があります"
     dungeon_escape_device: str = "脱出装置があります"

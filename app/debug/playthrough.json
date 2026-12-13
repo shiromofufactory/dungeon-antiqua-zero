@@ -1049,6 +1049,38 @@
       "name": "ネクターの森 アルヴァン加入"
     },
     {
+      "id": "dry_run.event_25",
+      "name": "ヒュドラの洞窟 悪魔に遭遇",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "hydra_cave.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_2_1"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_2_2"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_3"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "hydra_cave.event_1"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
       "id": "dry_run.event_3",
       "commands": [
         {
@@ -1058,6 +1090,41 @@
             "flag_id": "hydra_cave.event_3"
           },
           "then": [
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_1"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_2"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "そこに現れる巨大な蛇",
+                "フィオラは驚いて動けません"
+              ]
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_3"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_4"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_5"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_6"
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_1_7"
+            },
             {
               "command": "leave_party",
               "character_key": "Alvan"
@@ -1069,13 +1136,6 @@
             {
               "command": "set_monster_level",
               "level": 3
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "ヒュドラと遭遇！",
-                "アルヴァンがパーティから離脱しました"
-              ]
             },
             {
               "command": "force_field_move",
