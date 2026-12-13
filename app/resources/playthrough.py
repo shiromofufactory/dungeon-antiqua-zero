@@ -29,6 +29,7 @@ class PlaythroughEntry:
     location_id: str | None = None
     local_only: bool = False
     map_point: tuple[int, int] | None = None
+    bgm_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,7 @@ def normalize_playthrough_source(document: object) -> object:
     return normalized
 
 
-def parse_playthrough(document: object) -> PlaythroughCatalog:
+def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> PlaythroughCatalog:
     document = normalize_playthrough_source(document)
     graph = isinstance(document, dict) and document.get("format_version") == 2
     fields = {"format_version", "menu", "events"}
@@ -163,7 +164,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
     required = {"id", "type", "target_id"}
     if graph:
         required.add("location_id")
-    optional = {"condition", "teleport_enabled"}
+    optional = {"condition", "teleport_enabled", "bgm_id"}
     if graph:
         optional.update(("local_only", "map_point"))
     for index, entry in enumerate(document["menu"]):
@@ -194,10 +195,17 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
             kind != "simple_event" or type(teleport_enabled) is not bool
         ):
             raise ValueError(f"{path}.teleport_enabled: 簡易イベントに真偽値を指定してください。")
+        bgm_id = entry.get("bgm_id")
+        if "bgm_id" in entry:
+            if kind != "simple_event" or not isinstance(bgm_id, str) or not bgm_id.strip():
+                raise ValueError(f"{path}.bgm_id: 簡易イベントにBGM IDを指定してください。")
+            if bgm_ids is not None and bgm_id not in bgm_ids:
+                raise ValueError(f"{path}.bgm_id: 存在しないBGM IDです: {bgm_id}")
         if graph and (not isinstance(entry["location_id"], str) or type(entry.get("local_only", False)) is not bool):
             raise ValueError(f"{path}: 所属地点と現在地限定の設定を確認してください。")
         entries.append(PlaythroughEntry(entry_id, kind, target, _freeze(condition), teleport_enabled,
-                                        entry.get("location_id"), entry.get("local_only", False), read_map_point(entry)))
+                                        entry.get("location_id"), entry.get("local_only", False), read_map_point(entry),
+                                        bgm_id=bgm_id))
         entry_ids.add(entry_id)
     travel = parse_travel(document, entries) if graph else None
     known_locations = travel.locations if travel else {}

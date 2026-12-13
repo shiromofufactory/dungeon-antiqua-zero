@@ -125,7 +125,7 @@ from resources import (
     play_se,
     set_se_volume,
 )
-from resources.audio import TELEPORT_SE_ID
+from resources.audio import TELEPORT_SE_ID, list_bgm_ids
 from systems.conditions import evaluate_condition
 from resources.event_messages import (
     EventMessageCatalog,
@@ -625,8 +625,9 @@ class Game:
         self.playthrough_dungeons: dict[str, DebugDungeon] = {}
         if launch_mode is LaunchMode.PLAYTHROUGH:
             try:
-                self.playthrough_catalog = parse_playthrough(read_playthrough_source())
-                self.playthrough_dungeons = {dungeon.id: dungeon for dungeon in self._load_debug_dungeons()}
+                bgm_ids = set(list_bgm_ids())
+                self.playthrough_catalog = parse_playthrough(read_playthrough_source(), bgm_ids=bgm_ids)
+                self.playthrough_dungeons = {dungeon.id: dungeon for dungeon in self._load_debug_dungeons(bgm_ids)}
                 validate_menu_dungeons(self.playthrough_catalog, set(self.playthrough_dungeons))
             except (OSError, ValueError) as error:
                 raise GameDataError(f"通しテストの制作データを読み込めません: {error}") from error
@@ -1547,11 +1548,13 @@ class Game:
             self.battle_scene = None
             if result is BattleResult.DEFEAT:
                 self.paused_town = None
+                if self.playthrough_scene is not None:
+                    self.playthrough_scene.town_entry = None
                 self.party_system.recover_all(revive=True)
                 self._finish_debug_dungeon()
                 self.bgm.set_fade_rate(0.0)
             elif battle_scene is not None:
-                self.bgm.transition_to(PLAYTHROUGH_BGM_ID, start_sec=battle_scene.return_bgm_start_sec)
+                self.bgm.transition_to(self._exploration_bgm_id(), start_sec=battle_scene.return_bgm_start_sec)
                 self._resume_town_menu()
             return
         if result is BattleResult.DEFEAT:
@@ -2542,15 +2545,18 @@ class Game:
         if simulation is not None:
             return simulation.dungeon.bgm_id
         if self.launch_mode is LaunchMode.PLAYTHROUGH:
+            scene = getattr(self, "playthrough_scene", None)
+            if scene is not None and scene.town_entry is not None:
+                return scene.town_entry.bgm_id or PLAYTHROUGH_BGM_ID
             return PLAYTHROUGH_BGM_ID
         return self.current_map.bgm_id
 
-    def _load_debug_dungeons(self) -> tuple[DebugDungeon, ...]:
+    def _load_debug_dungeons(self, bgm_ids: set[str]) -> tuple[DebugDungeon, ...]:
         return load_dungeons(
             item_keys=self.items, battle_ids=self.event_catalog.battle_ids,
             monster_keys={monster.key for monster in self.monsters},
             flag_ids=self.event_catalog.flag_ids,
-            bgm_ids={path.stem for path in (APP_ROOT / "audio").glob("*.ogg")},
+            bgm_ids=bgm_ids,
             simple_event_ids=self.playthrough_catalog.events.keys(),
         )
 
@@ -2589,10 +2595,26 @@ class Game:
         if entry.type == "dungeon":
             self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]
             self._begin_screen_change(GameScreenChange.START_DEBUG_DUNGEON)
-        elif not self._start_simple_event(entry.target_id):
+            return
+        self._prepare_playthrough_town(entry)
+        if not self._start_simple_event(entry.target_id):
+            self._leave_playthrough_town()
             self._refresh_playthrough_menu()
         elif entry.teleport_enabled:
             self.save_data.remember_site(entry.id)
+
+    def _prepare_playthrough_town(self, entry: PlaythroughEntry) -> None:
+        self.playthrough_scene.prepare_town(entry, self.playthrough_catalog.events[entry.target_id].name)
+        bgm_id = self._exploration_bgm_id()
+        if self.bgm.current_id != bgm_id:
+            self.bgm.play(bgm_id)
+
+    def _leave_playthrough_town(self) -> None:
+        scene = getattr(self, "playthrough_scene", None)
+        if scene is not None and scene.town_entry is not None:
+            scene.town_entry = None
+            if self.bgm.current_id != PLAYTHROUGH_BGM_ID:
+                self.bgm.play(PLAYTHROUGH_BGM_ID)
 
     def _apply_debug_dungeon(self) -> None:
         if self.launch_mode is not LaunchMode.PLAYTHROUGH:
@@ -2664,7 +2686,8 @@ class Game:
             self.screen_brightness = ScreenBrightness()
             self.palette_shifter.set_brightness(self.screen_brightness.rate)
             self._refresh_playthrough_menu(select_current=True)
-        self.bgm.play(self._exploration_bgm_id())
+        if getattr(self, "pending_playthrough_teleport_entry", None) is None:
+            self.bgm.play(self._exploration_bgm_id())
 
     def _teleport_targets(self) -> tuple[TeleportTarget, ...]:
         """Build localized choices accepted by the real teleport rules."""
@@ -2887,7 +2910,6 @@ class Game:
         if entry is None:
             self._apply_pending_map_destination()
         else:
-            leaving_town = source == "magic_circle" or self.paused_town is not None
             self.paused_town = None
             self.save_data.playthrough_location_id = entry.location_id
             if self.debug_dungeon_scene is not None:
@@ -2895,9 +2917,7 @@ class Game:
                 self._finish_debug_dungeon()
             else:
                 self._refresh_playthrough_menu(select_current=True)
-                if leaving_town and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
-                    self.bgm.play(PLAYTHROUGH_BGM_ID)
-            self.playthrough_scene.prepare_town(self.playthrough_catalog.events[entry.target_id].name)
+            self._prepare_playthrough_town(entry)
         self.showing_field = True
         self.pending_teleport_source = None
 
@@ -3079,9 +3099,7 @@ class Game:
             map_change and self.bgm.current_id != self.pending_target_map.bgm_id
         ) or (
             playthrough_teleport
-            and (self.debug_dungeon_scene is not None or self.pending_teleport_source == "magic_circle"
-                 or self.paused_town is not None)
-            and self.bgm.current_id != PLAYTHROUGH_BGM_ID
+            and self.bgm.current_id != (self.pending_playthrough_teleport_entry.bgm_id or PLAYTHROUGH_BGM_ID)
         )
         if change in (
             GameScreenChange.SHOW_FIELD,
@@ -3187,6 +3205,7 @@ class Game:
                 if self.debug_dungeon_scene is not None:
                     self._finish_debug_dungeon()
                 else:
+                    self._leave_playthrough_town()
                     self._refresh_playthrough_menu(select_current=True)
         elif change in (GameScreenChange.TELEPORT, GameScreenChange.PLAYTHROUGH_TELEPORT):
             self._apply_pending_teleport()
@@ -3868,8 +3887,6 @@ class Game:
                 inventory=self.inventory_system,
                 launch_mode=self.launch_mode,
             )
-            if simple and getattr(self, "playthrough_scene", None) and self._in_playthrough_town():
-                self.playthrough_scene.prepare_town(self.playthrough_catalog.events[event_id].name)
             self.event_release_direction = release_direction
             self.event_release_confirm = release_confirm
             self.last_event_error = None
@@ -3919,6 +3936,7 @@ class Game:
                             runner.definition.simple
                             and getattr(self, "debug_dungeon_scene", None) is None
                         ):
+                            self._leave_playthrough_town()
                             self._apply_world_map_recovery()
                         self._refresh_playthrough_menu(select_current=True)
                 return
@@ -4449,6 +4467,9 @@ class Game:
         self.selected_member_index = min(self.selected_member_index, len(self.party) - 1)
 
     def _abort_event(self, error: BaseException) -> None:
+        runner = getattr(self, "event_runner", None)
+        if runner is not None and runner.definition.simple and self._in_playthrough_town():
+            self._leave_playthrough_town()
         self.event_screen_shake = None
         brightness = getattr(self, "screen_brightness", None)
         if brightness is not None:

@@ -1149,8 +1149,9 @@ function renderMenuEditor() {
   }
   const targets = menuTargets(entry.type);
   const targetNames = new Map(targets.map(({id, name}) => [id, name]));
-  const teleport = entry.type === "simple_event"
-    ? `<label class="full teleport-option"><input type="checkbox" data-menu-field="teleport_enabled" ${entry.teleport_enabled === true ? "checked" : ""}>テレポートの行き先とする</label>`
+  const eventSettings = entry.type === "simple_event"
+    ? `${field("BGM", `<select data-menu-field="bgm_id">${options(state.catalogs.bgm_ids || [], entry.bgm_id, "未設定（フィールド曲）")}</select>`, true)}
+      <label class="full teleport-option"><input type="checkbox" data-menu-field="teleport_enabled" ${entry.teleport_enabled === true ? "checked" : ""}>テレポートの行き先とする</label>`
     : "";
   $("event-editor").innerHTML = `
     <div class="event-meta">
@@ -1159,7 +1160,7 @@ function renderMenuEditor() {
     <button class="danger" data-action="delete-menu">項目を削除</button></div>
     <div class="event-meta">
       ${field("行き先", `<select data-menu-field="target_id">${options([...targetNames.keys()], entry.target_id, "選択してください", (id) => targetNames.get(id) || id)}</select>`, true)}
-      ${teleport}
+      ${eventSettings}
     </div>
     ${state.data.format_version === 2 ? renderTravelEditor(entry) : '<button data-action="enable-travel">地点と隣接先を設定する</button>'}
     ${renderTopLevelConditions(entry, "menu", "選択条件")}
@@ -1724,6 +1725,10 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const entry = currentMenuEntry();
       const fieldName = target.dataset.menuField;
+      if (fieldName === "bgm_id" && !target.value) {
+        delete entry.bgm_id;
+        return;
+      }
       if (["teleport_enabled", "local_only"].includes(fieldName)) {
         if (target.checked) entry[fieldName] = true;
         else delete entry[fieldName];
@@ -1732,7 +1737,10 @@ $("event-editor").addEventListener("change", (event) => {
       entry[fieldName] = target.value;
       if (fieldName === "type") {
         entry.target_id = menuTargets(entry.type)[0]?.id || "";
-        if (entry.type !== "simple_event") delete entry.teleport_enabled;
+        if (entry.type !== "simple_event") {
+          delete entry.teleport_enabled;
+          delete entry.bgm_id;
+        }
       }
     });
   } else if (target.dataset.missionField) {

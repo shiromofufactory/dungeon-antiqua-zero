@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from tests.game_data_fixtures import FIXTURE_DIR, create_fixture_party, use_fixture_game_data
 from tools._bootstrap import APP_ROOT as _APP_ROOT
@@ -882,6 +882,90 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual([entry.id for entry, _ in game.playthrough_scene.entries], ["open", "trial"])
 
     @patch("game.play_se")
+    def test_town_bgm_follows_entry_on_foot_and_through_magic_circle(self, _play):
+        from tests.test_playthrough_travel import sample_field
+
+        for destination in ("theme-a", "theme-b", None):
+            with self.subTest(destination=destination):
+                game = self.playthrough()
+                game.fonts = FontResources()
+                data = sample_field()
+                data["menu"][0]["bgm_id"] = "theme-a"
+                if destination:
+                    data["menu"][-1]["bgm_id"] = destination
+                data["events"][0]["commands"] = [
+                    {"command": "choose_facility", "facilities": [{"command": "open_magic_circle"}]},
+                ]
+                game.playthrough_catalog = parse_playthrough(data)
+                game._apply_start_game()
+                game.bgm.current_id = PLAYTHROUGH_BGM_ID
+                game.bgm.play.side_effect = lambda bgm_id: setattr(game.bgm, "current_id", bgm_id)
+                game.bgm.play.reset_mock()
+                game.save_data.playthrough_location_id = "forest_halwell"
+                town = game.playthrough_catalog.entries[0]
+                game._select_playthrough_entry(town)
+                game.bgm.play.assert_not_called()
+                game._select_playthrough_entry(town)
+                game.bgm.play.assert_called_once_with("theme-a")
+                game._play_field_level_up_jingle()
+                game.bgm.play_once_then.assert_called_with("da3-lvup", "theme-a", restart=False)
+                game.save_data.visited_site_ids.add("village")
+                game.bgm.play.reset_mock()
+                self.assertTrue(game._start_teleport("village", source="magic_circle"))
+                self.assertEqual(game.fade_bgm, destination != "theme-a")
+                while game.fade.is_active:
+                    game._update_fade()
+                expected = destination or PLAYTHROUGH_BGM_ID
+                self.assertEqual(game.bgm.current_id, expected)
+                self.assertEqual(game.bgm.play.call_args_list, [] if destination == "theme-a" else [call(expected)])
+                game._update_event(InputState(cancel=InputButton(triggered=True)))
+                self.assertEqual(game.bgm.current_id, PLAYTHROUGH_BGM_ID)
+                self.assertIsNone(game.playthrough_scene.town_entry)
+
+    def test_town_bgm_allows_event_override_and_resets_on_forced_exit(self):
+        from tests.test_playthrough_travel import sample_field
+
+        game = self.playthrough()
+        data = sample_field()
+        data["menu"][0]["bgm_id"] = "theme"
+        data["events"][0]["commands"] = [
+            {"command": "change_bgm", "bgm_id": "scene"},
+            {"command": "force_field_move", "location_id": "village"},
+        ]
+        game.playthrough_catalog = parse_playthrough(data)
+        game._apply_start_game()
+        game.bgm.play.reset_mock()
+        game._select_playthrough_entry(game.playthrough_catalog.entries[0])
+        game._update_event(InputState())
+        while game.fade.is_active:
+            game._update_fade()
+        self.assertEqual(game.save_data.playthrough_location_id, "village")
+        self.assertEqual(game.bgm.play.call_args_list, [call("theme"), call("scene"), call(PLAYTHROUGH_BGM_ID)])
+        self.assertIsNone(game.playthrough_scene.town_entry)
+
+    def test_town_battle_resumes_destination_music_until_exit_or_defeat(self):
+        from tests.test_playthrough_travel import sample_field
+
+        for result in (BattleResult.VICTORY, BattleResult.DEFEAT):
+            with self.subTest(result=result):
+                game = self.playthrough()
+                data = sample_field()
+                data["menu"][0]["bgm_id"] = "theme"
+                data["events"][0]["commands"] = [{"command": "start_battle", "battle_id": "guard"}]
+                game.playthrough_catalog = parse_playthrough(data)
+                game._apply_start_game()
+                game._select_playthrough_entry(game.playthrough_catalog.entries[0])
+                self.assertEqual(game._exploration_bgm_id(), "theme")
+                game.battle_scene = Mock(return_bgm_start_sec=1.25)
+                game.battle_return_result = result
+                game._apply_battle_return()
+                if result is BattleResult.VICTORY:
+                    game.bgm.transition_to.assert_called_with("theme", start_sec=1.25)
+                game._resume_event_after_battle(result)
+                game.bgm.play.assert_called_with(PLAYTHROUGH_BGM_ID)
+                self.assertEqual(game._exploration_bgm_id(), PLAYTHROUGH_BGM_ID)
+
+    @patch("game.play_se")
     def test_playthrough_magic_circle_uses_other_visited_towns_without_spell_or_item(self, play_se):
         game = self.playthrough()
         game.fonts = FontResources()
@@ -1011,7 +1095,7 @@ class LaunchModeGameTest(unittest.TestCase):
                     "format_version": 1,
                     "menu": [
                         {"id": "town", "type": "simple_event", "target_id": "test.town",
-                         "teleport_enabled": True,
+                         "teleport_enabled": True, "bgm_id": "theme",
                          "condition": {"type": "flag_not_set", "flag_id": "test.opened"}},
                         {"id": "other", "type": "simple_event", "target_id": "test.town"},
                         {"id": "unvisited", "type": "simple_event", "target_id": "test.town",
@@ -1073,6 +1157,7 @@ class LaunchModeGameTest(unittest.TestCase):
                     self.assertEqual(game.inventory_system.quantity(ring), 0)
                 play_se.assert_called_once_with(TELEPORT_SE_ID)
                 self.assertEqual(game.save_data.monster_level, 7)
+                game.bgm.play.reset_mock()
                 while game.fade.is_active:
                     game._update_fade()
 
@@ -1082,7 +1167,7 @@ class LaunchModeGameTest(unittest.TestCase):
                 self.assertIsNone(game.debug_dungeon_scene)
                 self.assertEqual(game.save_data.monster_level, 6)
                 self.assertEqual(game.party[0].hp, game.party[0].max_hp)
-                game.bgm.play.assert_called_with(PLAYTHROUGH_BGM_ID)
+                self.assertEqual(game.bgm.play.call_args_list, [call("theme"), call(PLAYTHROUGH_BGM_ID)])
                 self.assertFalse(game.save_repository.summary(AUTO_SAVE_SLOT).occupied)
 
     def test_playthrough_field_shows_two_columns_and_wraps_long_names(self):

@@ -19,6 +19,7 @@ class PlaythroughScene(DestinationMap):
                  on_select: Callable[[PlaythroughEntry], None], on_menu: Callable[[], None]):
         super().__init__(fonts, map_image)
         self.town_image = town_image
+        self.town_entry: PlaythroughEntry | None = None
         self.town_window = self.windows.create(*PLAYTHROUGH_WINDOW_GRID)
         self.locations = locations
         self.on_select = on_select
@@ -56,8 +57,9 @@ class PlaythroughScene(DestinationMap):
         else:
             self.navigate(input_state.navigation)
 
-    def prepare_town(self, event_name: str) -> None:
-        location = self.locations.get(self.current_id)
+    def prepare_town(self, entry: PlaythroughEntry, event_name: str) -> None:
+        self.town_entry = entry
+        location = self.locations.get(entry.location_id)
         name = location.name if location else event_name
         self.town_window = self._heading_window(DEBUG_TEXT.location_heading.format(name=name))
 

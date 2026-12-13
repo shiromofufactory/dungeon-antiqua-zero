@@ -33,7 +33,7 @@ def validate_playthrough_sources(data, dungeons, *, catalogs, battle_ids):
                         entry["condition"], diagnostics, f"menu[{index}].condition", simple_context=True, **condition_refs,
                     )
     try:
-        catalog = parse_playthrough(data)
+        catalog = parse_playthrough(data, bgm_ids=catalogs["bgm_ids"])
         validate_menu_dungeons(catalog, {
             dungeon["id"] for dungeon in dungeons
             if isinstance(dungeon, Mapping) and isinstance(dungeon.get("id"), str)

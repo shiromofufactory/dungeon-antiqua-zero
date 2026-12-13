@@ -483,6 +483,7 @@
       "id": "menu_1",
       "type": "simple_event",
       "target_id": "dry_run.event_1",
+      "bgm_id": "da3-town",
       "location_id": "fairy_village",
       "condition": {
         "type": "flag_not_set",
@@ -525,12 +526,14 @@
       "type": "simple_event",
       "target_id": "dry_run.event_4",
       "teleport_enabled": true,
-      "location_id": "silvalia"
+      "location_id": "silvalia",
+      "bgm_id": "da3-town"
     },
     {
       "id": "menu_5",
       "type": "simple_event",
       "target_id": "dry_run.event_5",
+      "bgm_id": "da3-city",
       "teleport_enabled": true,
       "location_id": "lorewick",
       "condition": {
@@ -567,7 +570,8 @@
       "condition": {
         "type": "flag_set",
         "flag_id": "silvalia.event_2"
-      }
+      },
+      "bgm_id": "da3-city"
     },
     {
       "id": "menu_8",
@@ -585,7 +589,8 @@
       "id": "menu_10",
       "type": "simple_event",
       "target_id": "dry_run.event_10",
-      "location_id": "izayoi"
+      "location_id": "izayoi",
+      "bgm_id": "da3-town"
     },
     {
       "id": "menu_11",
@@ -612,7 +617,8 @@
       "condition": {
         "type": "flag_set",
         "flag_id": "snowfield.event_1"
-      }
+      },
+      "bgm_id": "da3-tower"
     },
     {
       "id": "menu_15",
@@ -658,7 +664,8 @@
       "id": "menu_14",
       "type": "simple_event",
       "target_id": "dry_run.event_14",
-      "location_id": "steingard"
+      "location_id": "steingard",
+      "bgm_id": "da3-snowtown"
     },
     {
       "id": "menu_13",
@@ -676,6 +683,7 @@
       "id": "menu_17",
       "type": "simple_event",
       "target_id": "dry_run.event_15",
+      "bgm_id": "da3-snowtown",
       "teleport_enabled": true,
       "location_id": "frostheim"
     },
@@ -688,7 +696,8 @@
       "condition": {
         "type": "flag_set",
         "flag_id": "sages_shrine.event_4"
-      }
+      },
+      "bgm_id": "da3-city"
     },
     {
       "id": "menu_19",
@@ -733,7 +742,8 @@
       "condition": {
         "type": "flag_set",
         "flag_id": "lorewick.seaarea_unlocked"
-      }
+      },
+      "bgm_id": "da3-city"
     },
     {
       "id": "menu_25",
@@ -756,7 +766,8 @@
       "type": "simple_event",
       "target_id": "dry_run.event_20",
       "teleport_enabled": true,
-      "location_id": "serenos"
+      "location_id": "serenos",
+      "bgm_id": "da3-town"
     },
     {
       "id": "menu_24",
@@ -824,10 +835,6 @@
     {
       "id": "dry_run.event_1",
       "commands": [
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-town"
-        },
         {
           "command": "branch",
           "condition": {
@@ -898,10 +905,6 @@
               "shop_key": "FAIRY_HAMLET_ITEMS"
             }
           ]
-        },
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-field"
         }
       ],
       "name": "妖精の里"
@@ -1322,10 +1325,6 @@
       "name": "ローンウィック",
       "commands": [
         {
-          "command": "change_bgm",
-          "bgm_id": "da3-city"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "all",
@@ -1432,10 +1431,6 @@
               "command": "open_magic_circle"
             }
           ]
-        },
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-field"
         }
       ]
     },
@@ -2094,10 +2089,6 @@
       "name": "フロストハイム",
       "commands": [
         {
-          "command": "change_bgm",
-          "bgm_id": "da3-snowtown"
-        },
-        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
@@ -2170,10 +2161,6 @@
               "command": "open_magic_circle"
             }
           ]
-        },
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-field"
         }
       ]
     },
@@ -2274,10 +2261,6 @@
               "command": "open_magic_circle"
             }
           ]
-        },
-        {
-          "command": "change_bgm",
-          "bgm_id": "da3-field"
         }
       ]
     },

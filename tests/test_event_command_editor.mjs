@@ -413,6 +413,31 @@ test('simple field shows destination names and keeps the referenced ID when an e
   assert.match(editorNode.innerHTML, /value="wood" selected>北の森<\/option>/);
 });
 
+test('simple field selects and clears the destination BGM only for simple events', () => {
+  const { context, handlers, state, editorNode } = editor(true);
+  state.catalogs.bgm_ids = ['theme-a', 'theme-b'];
+  state.catalogs.dungeons = [{id: 'wood', name: '北の森'}];
+  state.data.menu.push({id: 'visit', type: 'simple_event', target_id: 'sample.run'});
+  const saved = () => JSON.parse(context.requestBody()).data.menu[0];
+  const change = (menuField, value) => handlers.get('change')({target: {dataset: {menuField}, value}});
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /data-menu-field="bgm_id"><option value="" selected>未設定（フィールド曲）/);
+  change('bgm_id', 'theme-b');
+  assert.equal(saved().bgm_id, 'theme-b');
+  context.renderMenuEditor();
+  assert.match(editorNode.innerHTML, /value="theme-b" selected/);
+  change('bgm_id', '');
+  assert.equal(Object.hasOwn(saved(), 'bgm_id'), false);
+  context.undo();
+  assert.equal(saved().bgm_id, 'theme-b');
+  change('type', 'dungeon');
+  assert.equal(Object.hasOwn(saved(), 'bgm_id'), false);
+  context.renderMenuEditor();
+  assert.doesNotMatch(editorNode.innerHTML, /data-menu-field="bgm_id"/);
+  context.undo();
+  assert.equal(saved().bgm_id, 'theme-b');
+});
+
 test('simple field edits and undoes teleport registration for simple events', () => {
   const { context, handlers, state, editorNode } = editor(true);
   state.catalogs.dungeons = [{id: 'wood', name: '北の森'}];

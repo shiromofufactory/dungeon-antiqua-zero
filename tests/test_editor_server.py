@@ -239,6 +239,26 @@ class EditorServerTest(unittest.TestCase):
             item["code"] for item in invalid_commands["diagnostics"]
         })
 
+    def test_playthrough_editor_validates_and_round_trips_menu_bgm(self):
+        data = {
+            "format_version": 1,
+            "events": [{"id": "trial.intro", "name": "出発の案内", "commands": [
+                {"command": "message", "text_ja": ["出発します。"]},
+            ]}],
+            "menu": [{"id": "intro", "type": "simple_event", "target_id": "trial.intro", "bgm_id": "da3-field"}],
+        }
+
+        def save():
+            return self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
+
+        self.assertEqual(save()["diagnostics"], [])
+        self.assertEqual(self.get_json("/playthrough/api/document?token=shared-token")["data"], data)
+        for kind, bgm_id in (("simple_event", "missing"), ("simple_event", ""), ("dungeon", "da3-field")):
+            with self.subTest(kind=kind, bgm_id=bgm_id):
+                data["menu"][0].update(type=kind, target_id="trial" if kind == "dungeon" else "trial.intro",
+                                       bgm_id=bgm_id)
+                self.assertTrue(any("menu[0].bgm_id" in item["message"] for item in save()["diagnostics"]))
+
     def test_playthrough_editor_saves_and_validates_teleport_settings(self):
         save_url = "/playthrough/api/save"
         header = "X-Event-Editor-Token"
