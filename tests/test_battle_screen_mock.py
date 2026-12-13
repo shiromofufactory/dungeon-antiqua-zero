@@ -1877,14 +1877,10 @@ class BattleScreenMockTest(unittest.TestCase):
 
         mock._begin_action_return(jump=True)
         self.assertEqual(mock.action_return_frame, 1)
-        self.assertEqual(mock._party_draw_position(0), (142, 61))
-        for _frame in range(ATTACK_RETURN_JUMP_FRAME_COUNT // 2 - 1):
-            mock._update_action_motion()
-
-        self.assertEqual(mock._party_draw_position(0), (148, 56))
-        for _frame in range(ATTACK_RETURN_JUMP_FRAME_COUNT // 2):
-            mock._update_action_motion()
-        self.assertEqual(mock._party_draw_position(0), (156, 64))
+        for frame, y in enumerate((60, 57, 56, 57, 58, 59, 61, 64), start=1):
+            if frame > 1:
+                mock._update_action_motion()
+            self.assertEqual(mock._party_draw_position(0), (140 + frame * 2, y))
         self.assertEqual(
             mock.action_landing_guard_frames_remaining,
             ATTACK_LANDING_GUARD_FRAME_COUNT,
@@ -1911,13 +1907,11 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.action_motion_frame = 0
         mock._begin_action_motion(use_cast_pose=False, jump=True)
 
-        for _frame in range(4):
+        for frame, y in enumerate((61, 59, 58, 57, 56, 57, 60, 64), start=1):
             mock._update_action_motion()
-        self.assertEqual(mock._party_draw_position(0), (148, 56))
-        self.assertEqual(mock._party_sprite_source_x(0), 0)
-        for _frame in range(4):
-            mock._update_action_motion()
-        self.assertEqual(mock._party_draw_position(0), (140, 64))
+            self.assertEqual(mock._party_draw_position(0), (156 - frame * 2, y))
+            if frame == 4:
+                self.assertEqual(mock._party_sprite_source_x(0), 0)
 
         mock._begin_action_return()
         for frame in range(1, 9):
@@ -3467,9 +3461,9 @@ class BattleScreenMockTest(unittest.TestCase):
                                     mock._update_attack_presentation()
                                     self.assertEqual(presentation.elapsed_frame, 0)
                                     self.assertIsNone(mock._party_attack_pose(0))
-                                    if frame == 4:
+                                    if frame == 5:
                                         self.assertEqual(
-                                            mock._party_draw_position(0), (start_x - 8, start_y - 8)
+                                            mock._party_draw_position(0), (start_x - 10, start_y - 8)
                                         )
                                 mock._update_action_motion()
                                 self.assertEqual(mock._party_draw_position(0), (start_x - 16, start_y))

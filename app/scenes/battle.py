@@ -691,9 +691,10 @@ ATTACK_HIT_PATTERN_FRAME_COUNT = 5
 ATTACK_HIT_FRAME_COUNT = ATTACK_HIT_PATTERN_COUNT * ATTACK_HIT_PATTERN_FRAME_COUNT
 ATTACK_HIT_START_FRAME = ATTACK_POSE_RAISE_FRAME_COUNT
 ATTACK_DAMAGE_FRAME_COUNT = DAMAGE_POPUP_FRAME_COUNT
-ATTACK_RETURN_JUMP_FRAME_COUNT = 8
-ATTACK_RETURN_JUMP_HEIGHT = 8
-ATTACK_FORWARD_JUMP_HEIGHT = 8
+# Height in pixels from the party position toward the attack position.
+# Read backward on return so the faster three frames always face the attack.
+ATTACK_JUMP_HEIGHTS = (0, 3, 5, 6, 7, 8, 7, 4, 0)
+ATTACK_RETURN_JUMP_FRAME_COUNT = len(ATTACK_JUMP_HEIGHTS) - 1
 JUMP_ATTACK_RETURN_WAIT_FRAME_COUNT = 6
 FOCUSED_ATTACK_RETURN_WAIT_FRAME_COUNT = 18
 ATTACK_LANDING_GUARD_FRAME_COUNT = 6
@@ -14137,29 +14138,16 @@ class BattleScene:
                 if not self.action_returning and getattr(
                     self, "action_forward_jump", False
                 ):
-                    target_y -= (
-                        4
-                        * ATTACK_FORWARD_JUMP_HEIGHT
-                        * self.action_offset_x
-                        * (ACTION_MOVE_DISTANCE - self.action_offset_x)
-                        // (ACTION_MOVE_DISTANCE**2)
+                    frame = (
+                        self.action_offset_x * (len(ATTACK_JUMP_HEIGHTS) - 1)
+                        // ACTION_MOVE_DISTANCE
                     )
+                    target_y -= ATTACK_JUMP_HEIGHTS[frame]
                 elif self.action_returning and getattr(
                     self, "action_return_jump", False
                 ):
-                    elapsed = min(
-                        self.action_return_frame,
-                        ATTACK_RETURN_JUMP_FRAME_COUNT,
-                    )
-                    remaining = ATTACK_RETURN_JUMP_FRAME_COUNT - elapsed
-                    jump = (
-                        4
-                        * ATTACK_RETURN_JUMP_HEIGHT
-                        * elapsed
-                        * remaining
-                        // (ATTACK_RETURN_JUMP_FRAME_COUNT**2)
-                    )
-                    target_y -= jump
+                    frame = max(0, ATTACK_RETURN_JUMP_FRAME_COUNT - self.action_return_frame)
+                    target_y -= ATTACK_JUMP_HEIGHTS[frame]
             return target_x, target_y
 
         delay = index * PARTY_ENTRANCE_STAGGER_FRAME_COUNT
