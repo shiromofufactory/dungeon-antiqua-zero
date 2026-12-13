@@ -1202,6 +1202,92 @@ class LaunchModeGameTest(unittest.TestCase):
         )
         self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
 
+    def town_with_facilities(self):
+        from tests.test_playthrough_travel import sample_field
+
+        game = self.playthrough()
+        game.fonts = FontResources()
+        data = sample_field()
+        data["menu"][-1]["target_id"] = "visit.village"
+        data["events"][0]["commands"] = [
+            {"command": "set_flag", "flag_id": "test.entered"},
+            {"command": "choose_facility", "facilities": [
+                {"command": "recover_party", "condition": {"type": "flag_not_set", "flag_id": "test.closed"}},
+                {"command": "open_magic_circle"},
+            ]},
+            {"command": "set_flag", "flag_id": "test.left"},
+        ]
+        data["events"].append({"id": "visit.village", "name": "村", "commands": [
+            {"command": "set_flag", "flag_id": "test.arrived"},
+        ]})
+        game.playthrough_catalog = parse_playthrough(data)
+        game._apply_start_game()
+        game.save_data.visited_site_ids.add("village")
+        game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
+        return game
+
+    def test_town_party_menu_resumes_same_facility_without_replaying_event(self):
+        game = self.town_with_facilities()
+        runner = game.event_runner
+        def update(state):
+            game.input_reader.poll.return_value = state
+            game.update()
+            while game.fade.is_active:
+                game._update_fade()
+
+        menu = InputState(menu=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+        update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(game.event_message.cursor.selected_key, 1)
+        update(menu)
+        self.assertFalse(game.showing_field)
+        self.assertIsNone(game.event_runner)
+        self.assertNotIn("test.left", game.save_data.event_flags)
+        game.save_data.event_flags.remove("test.entered")
+        game.party = tuple(reversed(game.party))
+        sorted_party = game.party
+        update(cancel)
+        self.assertTrue(game.showing_field)
+        self.assertIs(game.event_runner, runner)
+        self.assertEqual(game.event_message.cursor.selected_key, 1)
+        self.assertEqual(game.party, sorted_party)
+        self.assertNotIn("test.entered", game.save_data.event_flags)
+        update(InputState(confirm=InputButton(triggered=True)))
+        update(menu)
+        self.assertTrue(game.showing_field)
+        self.assertIsNotNone(game.event_message.teleport_menu)
+        update(cancel)
+        update(menu)
+        game.save_data.event_flags.add("test.closed")
+        update(cancel)
+        self.assertEqual(game.event_message.cursor.selected_key, 0)
+        self.assertEqual(game.event_message.choices[0].name, "魔法陣")
+        update(InputState(navigation=Direction.DOWN))
+        update(menu)
+        update(cancel)
+        self.assertEqual(game.event_message.cursor.selected_key, game.event_message.EXIT)
+        update(cancel)
+        self.assertIn("test.left", game.save_data.event_flags)
+        self.assertEqual(game.party, sorted_party)
+
+    @patch("game.play_se")
+    def test_teleport_from_town_menu_discards_paused_visit(self, _play):
+        for source in ("spell", "item"):
+            with self.subTest(source=source):
+                game = self.town_with_facilities()
+                game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
+                game.update()
+                while game.fade.is_active:
+                    game._update_fade()
+                self.assertFalse(game.showing_field)
+                self.assertTrue(game._start_teleport("village", source=source))
+                while game.fade.is_active:
+                    game._update_fade()
+                self.assertIsNone(game.paused_town)
+                self.assertEqual(game.save_data.playthrough_location_id, "village")
+                self.assertIn("test.arrived", game.save_data.event_flags)
+                self.assertNotIn("test.left", game.save_data.event_flags)
+
     def test_town_header_uses_location_through_message_and_facilities_until_exit(self):
         from tests.test_playthrough_travel import sample_field
 
@@ -1220,6 +1306,9 @@ class LaunchModeGameTest(unittest.TestCase):
         header = game.playthrough_scene.town_window
         self.assertEqual((header.pixel_x, header.pixel_y, header.pixel_width, header.pixel_height), (0, 144, 256, 96))
         self.assertEqual([(line.text, line.y) for line in header.texts], [("【港町】", 2)])
+        game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
+        game.update()
+        self.assertIsNone(game.pending_screen_change)
         confirm = InputState(confirm=InputButton(triggered=True))
         for _ in range(30):
             game._update_event(InputState())

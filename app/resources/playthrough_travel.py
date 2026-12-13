@@ -1,9 +1,9 @@
 """The outdoor roads and paired dungeon entrances of the playthrough field."""
 
 from dataclasses import dataclass
-from typing import ClassVar, Mapping
+from typing import ClassVar
 
-from .events import LOCAL_ID_PATTERN, _condition_is_valid, _freeze
+from .events import LOCAL_ID_PATTERN
 
 
 @dataclass(frozen=True)
@@ -18,7 +18,7 @@ class FieldLocation:
 class PlaythroughTravel:
     start: ClassVar[str] = "fairy_village"
     locations: dict[str, FieldLocation]
-    roads: dict[str, dict[str, Mapping | None]]
+    roads: dict[str, set[str]]
     opposite: dict[str, str]
 
     def exit_location(self, entrance, completed):
@@ -67,14 +67,15 @@ def parse_travel(data, entries):
             raise ValueError(f"{entry.id}: 未登録の所属地点です。")
         if entry.type == "dungeon":
             dungeon_targets[entry.location_id].append(entry.target_id)
-    roads = {key: {} for key in locations}
+    roads = {key: set() for key in locations}
     for row in data["connections"]:
-        if not isinstance(row, dict) or set(row) - {"ends", "condition"}:
-            raise ValueError("隣接する行き先の設定を確認してください。")
+        if not isinstance(row, dict) or set(row) != {"ends"}:
+            raise ValueError("隣接する行き先には両端の地点ID（ends）だけを指定してください。")
         a, b = _ends(row.get("ends"), locations, "隣接する行き先")
-        if b in roads[a] or ("condition" in row and not _condition_is_valid(row["condition"], simple=True)):
-            raise ValueError(f"{a} ↔ {b}: 道の重複または通行条件を確認してください。")
-        roads[a][b] = roads[b][a] = _freeze(row.get("condition"))
+        if b in roads[a]:
+            raise ValueError(f"{a} ↔ {b}: 隣接する行き先が重複しています。")
+        roads[a].add(b)
+        roads[b].add(a)
     opposite = {}
     for pair in data["passages"]:
         a, b = _ends(pair, locations, "反対側の出入口")

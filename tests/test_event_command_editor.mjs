@@ -1052,8 +1052,11 @@ test('playthrough roads, passage partners and forced arrivals keep location IDs 
   state.selectedMenu = 1;
   context.renderMenuEditor();
   assert.match(editorNode.innerHTML, /<strong>town<\/strong>/);
-  click('add-top-level-condition', {commandPath: 'road/0'});
-  assert.equal(saved().connections[0].condition.conditions[0].type, 'flag_set');
+  assert.doesNotMatch(editorNode.innerHTML, /通行条件|road\//);
+  assert.match(editorNode.innerHTML, /選択条件/);
+  click('add-top-level-condition', {commandPath: 'menu'});
+  assert.equal(saved().menu[1].condition.conditions[0].type, 'flag_set');
+  assert.deepEqual(saved().connections, [{ends: ['town', 'west']}]);
   change({passage: ''}, 'east');
   state.selectedMenu = 2;
   context.renderMenuEditor();

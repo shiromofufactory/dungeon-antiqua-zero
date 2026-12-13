@@ -38,6 +38,11 @@ class FacilityChoiceOverlay(DestinationList):
         self.rows = rows
         self._set_rows(rows)
 
+    def restore_selection(self, key: int) -> None:
+        if key == self.EXIT or self.choices[key].enabled:
+            self.cursor.select_key(key)
+            self._show_selected_row()
+
     def _move_vertical(self, distance: int) -> None:
         # Keep every row reachable even when one column is disabled or missing.
         row, column = self.target_cells[self.cursor.selected_index]

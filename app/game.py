@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from enum import Enum, auto
 from pathlib import Path
 
@@ -656,6 +656,7 @@ class Game:
         self.field_treasure_image = None
         self._reset_field_actors()
         self.event_runner: EventRunner | None = None
+        self.paused_town: tuple[EventRunner, Mapping[str, object] | None] | None = None
         self.event_effect = None
         self.event_message: (
             MessageOverlay | JoinPartyOverlay | JoinPartyReplacementOverlay | LeavePartyOverlay
@@ -1545,11 +1546,13 @@ class Game:
         if self.launch_mode is LaunchMode.PLAYTHROUGH:
             self.battle_scene = None
             if result is BattleResult.DEFEAT:
+                self.paused_town = None
                 self.party_system.recover_all(revive=True)
                 self._finish_debug_dungeon()
                 self.bgm.set_fade_rate(0.0)
             elif battle_scene is not None:
                 self.bgm.transition_to(PLAYTHROUGH_BGM_ID, start_sec=battle_scene.return_bgm_start_sec)
+                self._resume_town_menu()
             return
         if result is BattleResult.DEFEAT:
             for member in self.party:
@@ -2884,13 +2887,15 @@ class Game:
         if entry is None:
             self._apply_pending_map_destination()
         else:
+            leaving_town = source == "magic_circle" or self.paused_town is not None
+            self.paused_town = None
             self.save_data.playthrough_location_id = entry.location_id
             if self.debug_dungeon_scene is not None:
                 self._apply_world_map_recovery()
                 self._finish_debug_dungeon()
             else:
                 self._refresh_playthrough_menu(select_current=True)
-                if source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
+                if leaving_town and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
                     self.bgm.play(PLAYTHROUGH_BGM_ID)
             self.playthrough_scene.prepare_town(self.playthrough_catalog.events[entry.target_id].name)
         self.showing_field = True
@@ -3074,7 +3079,8 @@ class Game:
             map_change and self.bgm.current_id != self.pending_target_map.bgm_id
         ) or (
             playthrough_teleport
-            and (self.debug_dungeon_scene is not None or self.pending_teleport_source == "magic_circle")
+            and (self.debug_dungeon_scene is not None or self.pending_teleport_source == "magic_circle"
+                 or self.paused_town is not None)
             and self.bgm.current_id != PLAYTHROUGH_BGM_ID
         )
         if change in (
@@ -3101,11 +3107,15 @@ class Game:
             simulation = getattr(self, "debug_dungeon_scene", None)
             if simulation is not None:
                 self._refresh_debug_dungeon(simulation)
+            else:
+                self._resume_town_menu()
             if simulation is None and getattr(self, "field_fade_active", False):
                 self._sync_field_fade_palette()
             else:
                 self._restore_dimmed_palette()
         elif change is GameScreenChange.SHOW_MENU:
+            if isinstance(getattr(self, "event_message", None), FacilityChoiceOverlay):
+                self._pause_town_menu()
             self.showing_field = False
             self._restore_dimmed_palette()
             self.selected_member_index = 0
@@ -3434,6 +3444,7 @@ class Game:
         is_new_game = loaded is None
         playthrough = self.launch_mode is LaunchMode.PLAYTHROUGH
         self.debug_dungeon_scene = None
+        self.paused_town = None
         if loaded is not None:
             if self.pending_load_slot is None or (not playthrough and (
                 self.pending_loaded_map is None
@@ -4162,6 +4173,33 @@ class Game:
     def _in_playthrough_town(self) -> bool:
         return self.launch_mode is LaunchMode.PLAYTHROUGH and getattr(self, "debug_dungeon_scene", None) is None
 
+    def _pause_town_menu(self) -> None:
+        index = self.event_message.cursor.selected_key
+        selected = None if index == FacilityChoiceOverlay.EXIT else self.event_effect.facilities[index]
+        self.event_runner.pause_facility_choice(self.event_effect)
+        self.paused_town = (self.event_runner, selected)
+        self.event_runner = self.event_effect = self.event_message = None
+
+    def _resume_town_menu(self) -> None:
+        if getattr(self, "paused_town", None) is None:
+            return
+        self.event_runner, selected = self.paused_town
+        self.paused_town = None
+        self.party_system.replace(self.party, character_states=self.character_states)
+        try:
+            self._continue_event()
+        except (KeyError, EventRuntimeError, ValueError) as error:
+            self._abort_event(error)
+            return
+        # Menu actions can change which facilities are visible or usable.
+        if selected is None:
+            self.event_message.restore_selection(FacilityChoiceOverlay.EXIT)
+        else:
+            for index, facility in enumerate(self.event_effect.facilities):
+                if facility is selected:
+                    self.event_message.restore_selection(index)
+                    break
+
     def _create_facility_choice(self, runner: EventRunner, effect: FacilityChoiceEffect) -> FacilityChoiceOverlay:
         choices = []
         for facility in effect.facilities:
@@ -4294,6 +4332,9 @@ class Game:
                         return
                     runner.complete_recover_party_choice(effect, accepted=accepted)
                 elif isinstance(effect, FacilityChoiceEffect) and isinstance(overlay, FacilityChoiceOverlay):
+                    if input_state.menu.triggered and overlay.teleport_menu is None and self._in_playthrough_town():
+                        self._begin_screen_change(GameScreenChange.SHOW_MENU)
+                        return
                     selection = overlay.update(input_state)
                     if selection is None:
                         return

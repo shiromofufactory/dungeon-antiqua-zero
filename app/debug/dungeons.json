@@ -106,38 +106,6 @@
           "id": "simple_event_a81c7d6db80e42618cb0687ef1c459cc",
           "type": "simple_event",
           "event_id": "dry_run.event_2"
-        },
-        {
-          "id": "healing_spring_5db35ca682314609b478e49329385d2e",
-          "type": "healing_spring"
-        },
-        {
-          "id": "random_encounter_0439ea60114e49a5a87e21cc02def373",
-          "type": "random_encounter",
-          "count": 6,
-          "encounter": {
-            "monster_level": 1,
-            "danger": "high",
-            "polarity": "neutral",
-            "allow_demons": false,
-            "allow_humans": false,
-            "allow_giants": false,
-            "allow_large_animals": true
-          }
-        },
-        {
-          "id": "random_encounter_454672ce15c24401a7ce1d60607849a9",
-          "type": "random_encounter",
-          "count": 2,
-          "encounter": {
-            "monster_level": 1,
-            "danger": "low",
-            "polarity": "neutral",
-            "allow_demons": false,
-            "allow_humans": false,
-            "allow_giants": false,
-            "allow_large_animals": true
-          }
         }
       ]
     },
@@ -413,6 +381,12 @@
           "id": "simple_event_d453bf8b68ba4fa2b817ae9f2272cdfa",
           "type": "simple_event",
           "event_id": "dry_run.event_6"
+        },
+        {
+          "id": "warp_378f6e40c3a744ef87d16b038b24f3d5",
+          "type": "warp",
+          "flag_id": "sages_shrine.event_2",
+          "target_step_id": "@field"
         }
       ]
     },
@@ -586,11 +560,6 @@
             "allow_giants": true,
             "allow_large_animals": true
           }
-        },
-        {
-          "id": "simple_event_b3944a25debc471d81362c22d39d7eeb",
-          "type": "simple_event",
-          "event_id": "dry_run.event_12"
         }
       ]
     },
@@ -692,7 +661,7 @@
           "type": "treasure",
           "contents": {
             "type": "item",
-            "item_key": "DIVINE TEAR"
+            "item_key": "TELEPORT RING"
           }
         },
         {
@@ -1242,11 +1211,6 @@
             "type": "item",
             "item_key": "TELEPORT RING"
           }
-        },
-        {
-          "id": "simple_event_c90e1806f68e456dab1dfecc02662ca5",
-          "type": "simple_event",
-          "event_id": "dry_run.event_25"
         }
       ]
     },
@@ -1383,6 +1347,12 @@
           "id": "simple_event_877081aa643a4c85b820286a96a9f31c",
           "type": "simple_event",
           "event_id": "dry_run.event_35"
+        },
+        {
+          "id": "warp_4dfe6ade3ba346fbb7ea0979e29545d0",
+          "type": "warp",
+          "flag_id": "tower_of_trial.event_3",
+          "target_step_id": "@field"
         }
       ]
     },

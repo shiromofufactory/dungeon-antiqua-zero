@@ -795,7 +795,6 @@ function field(label, html, full = false) {
 function commandAt(path) {
   if (path === "mission") return currentMission();
   if (path === "menu") return currentMenuEntry();
-  if (path.startsWith("road/")) return state.data.connections[Number(path.slice(5))];
   let commands = currentEvent().commands;
   let command = null;
   const parts = path.split("/").filter(Boolean);
@@ -1134,10 +1133,9 @@ function renderTravelEditor(entry) {
   ${entry.local_only || entry.map_point ? mapPointFields(entry, "entry", "行き先の地図座標（空欄は所属地点）") : ""}
   ${entry.type === "dungeon" ? field("反対側の出入口", `<select data-passage>${locationOptions(opposite, "単入口", partners)}</select>`) : ""}
   <div class="heading"><h2>隣接する行き先</h2></div>
-  ${roads.map(({road, index}, i) => `<div class="branch">
+  ${roads.map(({index}, i) => `<div class="branch">
     <strong>${esc(data.locations.find(({id}) => id === adjacent[i])?.name || adjacent[i])}</strong>
     <button type="button" data-action="remove-road" data-index="${index}">接続を解除</button>
-    <details ${road.condition ? "open" : ""}><summary>通行条件（${topLevelConditions(road).length}件）</summary>${renderTopLevelConditions(road, "road/" + index, "通行条件")}</details>
   </div>`).join("")}
   ${field("隣接先を追加", `<select data-add-road>${locationOptions("", "追加する地点を選択", available)}</select>`)}`;
 }
@@ -1808,7 +1806,7 @@ $("event-editor").addEventListener("change", (event) => {
         if (replacement.flag_id !== undefined && condition.flag_id !== undefined) {
           replacement.flag_id = condition.flag_id;
         }
-        const topLevelOwner = condCommand.startsWith("road/") || condCommand === "menu" || condCommand === "mission" || /\/facilities\/\d+$/.test(condCommand);
+        const topLevelOwner = condCommand === "menu" || condCommand === "mission" || /\/facilities\/\d+$/.test(condCommand);
         if (topLevelOwner && condPath === "condition" && replacement.type === "all") {
           command.condition = {type: "all", conditions: [replacement]};
         } else {

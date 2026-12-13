@@ -57,8 +57,7 @@ class PlaythroughCatalog:
     def field_entries(self, current, allowed):
         if self.travel is None:
             return tuple(entry for entry in self.entries if allowed(entry.condition))
-        reachable = {current}
-        reachable.update(key for key, condition in self.travel.roads[current].items() if allowed(condition))
+        reachable = self.travel.roads[current] | {current}
         visible = []
         for entry in self.entries:
             place = entry.location_id
@@ -202,7 +201,7 @@ def parse_playthrough(document: object) -> PlaythroughCatalog:
         entry_ids.add(entry_id)
     travel = parse_travel(document, entries) if graph else None
     known_locations = travel.locations if travel else {}
-    for key in ("menu", "events", "connections"):
+    for key in ("menu", "events"):
         validate_location_references(document.get(key), known_locations)
     return PlaythroughCatalog(tuple(entries), MappingProxyType(events), travel)
 

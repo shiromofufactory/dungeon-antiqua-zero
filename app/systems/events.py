@@ -418,6 +418,11 @@ class EventRunner:
             self.party.recover_all()
         self.complete_effect(effect)
 
+    def pause_facility_choice(self, effect: FacilityChoiceEffect) -> None:
+        """Reevaluate this list on resume without replaying the town's earlier commands."""
+        self.complete_effect(effect)
+        self._stack[-1].index -= 1
+
     def complete_facility_choice(self, effect: FacilityChoiceEffect, *, selection: int | None) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")

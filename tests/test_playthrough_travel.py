@@ -40,7 +40,7 @@ class PlaythroughTravelTest(unittest.TestCase):
         data["locations"][0]["pass_through"] = True
         data["menu"][0]["condition"] = {"type": "flag_set", "flag_id": "test.story"}
         data["menu"].append({**data["menu"][0], "id": "harbor", "local_only": True})
-        data["connections"][0]["condition"] = {"type": "flag_set", "flag_id": "test.road"}
+        data["menu"][1]["condition"] = {"type": "flag_set", "flag_id": "test.open"}
         catalog = parse_playthrough(data)
 
         def ids(current, *flags):
@@ -48,10 +48,36 @@ class PlaythroughTravelTest(unittest.TestCase):
                 current, lambda c: c is None or c["flag_id"] in flags)]
 
         self.assertEqual(ids("fairy_village", "test.story"), [("town", "simple_event"), ("harbor", "simple_event")])
-        self.assertEqual(ids("fairy_village", "test.road"), [("west", "dungeon")])
-        self.assertEqual(ids("forest_halwell", "test.road"), [("west", "dungeon"), ("fairy_village", "walk")])
-        self.assertEqual(ids("forest_halwell", "test.road", "test.story"),
+        self.assertEqual(ids("fairy_village", "test.open"), [("west", "dungeon")])
+        self.assertEqual(ids("forest_halwell", "test.open"), [("west", "dungeon"), ("fairy_village", "walk")])
+        self.assertEqual(ids("forest_halwell", "test.open", "test.story"),
                          [("town", "simple_event"), ("west", "dungeon")])
+
+    def test_roads_only_connect_locations_and_cannot_have_conditions(self):
+        data = sample_field()
+        data["connections"][0]["condition"] = {"type": "flag_set", "flag_id": "test.open"}
+        with self.assertRaisesRegex(ValueError, "ends"):
+            parse_playthrough(data)
+
+    def test_paired_passage_must_be_crossed_to_move_between_town_and_tower(self):
+        data = sample_field()
+        data["menu"][1]["condition"] = {"type": "flag_set", "flag_id": "test.open"}
+        data["menu"][-1] = {"id": "tower", "type": "dungeon", "target_id": "tower", "location_id": "village"}
+        catalog = parse_playthrough(data)
+
+        def options(location, unlocked=True):
+            return [entry.id for entry in catalog.field_entries(location, lambda c: c is None or unlocked)]
+
+        self.assertEqual(options("fairy_village", False), ["town"])
+        self.assertEqual(options("fairy_village"), ["town", "west"])
+        for entrance, opposite, local in (
+            ("forest_halwell", "forest_izayoi", ["town", "west"]),
+            ("forest_izayoi", "forest_halwell", ["east", "tower"]),
+        ):
+            self.assertEqual(options(entrance), local)
+            self.assertEqual(catalog.travel.exit_location(entrance, False), entrance)
+            self.assertEqual(catalog.travel.exit_location(entrance, True), opposite)
+        self.assertEqual(options("village"), ["east", "tower"])
 
     def test_map_coordinates_allow_edges_and_check_location_and_entry_bounds(self):
         data = sample_field()

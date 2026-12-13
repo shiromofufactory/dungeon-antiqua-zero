@@ -26,13 +26,11 @@ def validate_playthrough_sources(data, dungeons, *, catalogs, battle_ids):
                         event.get("commands"), diagnostics, f"events[{index}].commands",
                         **command_refs, battle_ids=battle_ids, simple_context=True,
                     )
-        for key in ("menu", "connections"):
-            if not isinstance(data.get(key), list):
-                continue
-            for index, entry in enumerate(data[key]):
+        if isinstance(data.get("menu"), list):
+            for index, entry in enumerate(data["menu"]):
                 if isinstance(entry, dict) and "condition" in entry:
                     _validate_condition(
-                        entry["condition"], diagnostics, f"{key}[{index}].condition", simple_context=True, **condition_refs,
+                        entry["condition"], diagnostics, f"menu[{index}].condition", simple_context=True, **condition_refs,
                     )
     try:
         catalog = parse_playthrough(data)

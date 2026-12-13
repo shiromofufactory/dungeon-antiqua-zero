@@ -244,6 +244,14 @@
       ]
     },
     {
+      "id": "waterway_tower",
+      "name": "地下水路",
+      "map_point": [
+        226,
+        41
+      ]
+    },
+    {
       "id": "tower",
       "name": "試練の塔",
       "map_point": [
@@ -427,7 +435,7 @@
     },
     {
       "ends": [
-        "waterway",
+        "waterway_tower",
         "tower"
       ]
     },
@@ -464,6 +472,10 @@
     [
       "pass_fairy",
       "pass_linden"
+    ],
+    [
+      "waterway",
+      "waterway_tower"
     ]
   ],
   "menu": [
@@ -488,10 +500,6 @@
           {
             "type": "flag_set",
             "flag_id": "fairy_village.event_1"
-          },
-          {
-            "type": "flag_not_set",
-            "flag_id": "hydra_cave.event_3"
           }
         ]
       }
@@ -502,48 +510,22 @@
       "target_id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
       "location_id": "hydra_fairy",
       "condition": {
-        "type": "any",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "fairy_village.event_2"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "hydra_cave.event_3"
-          }
-        ]
+        "type": "flag_set",
+        "flag_id": "fairy_village.event_2"
       }
     },
     {
       "id": "menu_hydra_silvalia",
       "type": "dungeon",
       "target_id": "dungeon_1ac4aaa0106c4f19a0cd471f59fcfe88",
-      "location_id": "hydra_silvalia",
-      "condition": {
-        "type": "any",
-        "conditions": [
-          {
-            "type": "flag_set",
-            "flag_id": "fairy_village.event_2"
-          },
-          {
-            "type": "flag_set",
-            "flag_id": "hydra_cave.event_3"
-          }
-        ]
-      }
+      "location_id": "hydra_silvalia"
     },
     {
       "id": "menu_4",
       "type": "simple_event",
       "target_id": "dry_run.event_4",
       "teleport_enabled": true,
-      "location_id": "silvalia",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "hydra_cave.event_3"
-      }
+      "location_id": "silvalia"
     },
     {
       "id": "menu_5",
@@ -591,21 +573,13 @@
       "id": "menu_8",
       "type": "dungeon",
       "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
-      "location_id": "forest_halwell",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "silvalia.event_2"
-      }
+      "location_id": "forest_halwell"
     },
     {
       "id": "menu_forest_izayoi",
       "type": "dungeon",
       "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
-      "location_id": "forest_izayoi",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "silvalia.event_2"
-      }
+      "location_id": "forest_izayoi"
     },
     {
       "id": "menu_10",
@@ -627,11 +601,7 @@
       "id": "menu_snow_east_eisental",
       "type": "dungeon",
       "target_id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
-      "location_id": "snow_east_eisental",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "lorewick.event_1"
-      }
+      "location_id": "snow_east_eisental"
     },
     {
       "id": "menu_12",
@@ -688,42 +658,26 @@
       "id": "menu_14",
       "type": "simple_event",
       "target_id": "dry_run.event_14",
-      "location_id": "steingard",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "snowfield.event_1"
-      }
+      "location_id": "steingard"
     },
     {
       "id": "menu_13",
       "type": "dungeon",
       "target_id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
-      "location_id": "snow_west_eisental",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "snowfield.event_1"
-      }
+      "location_id": "snow_west_eisental"
     },
     {
       "id": "menu_snow_west_frostheim",
       "type": "dungeon",
       "target_id": "dungeon_2dbf202b2578423fac5b2a6b2750f390",
-      "location_id": "snow_west_frostheim",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "snowfield.event_1"
-      }
+      "location_id": "snow_west_frostheim"
     },
     {
       "id": "menu_17",
       "type": "simple_event",
       "target_id": "dry_run.event_15",
       "teleport_enabled": true,
-      "location_id": "frostheim",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "snowfield.event_2"
-      }
+      "location_id": "frostheim"
     },
     {
       "id": "menu_18",
@@ -802,11 +756,7 @@
       "type": "simple_event",
       "target_id": "dry_run.event_20",
       "teleport_enabled": true,
-      "location_id": "serenos",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "lorewick.seaarea_unlocked"
-      }
+      "location_id": "serenos"
     },
     {
       "id": "menu_24",
@@ -838,14 +788,16 @@
       }
     },
     {
+      "id": "menu_waterway_tower",
+      "type": "dungeon",
+      "target_id": "dungeon_bee5f3b36af64e0eba5721dd2edeb123",
+      "location_id": "waterway_tower"
+    },
+    {
       "id": "menu_27",
       "type": "dungeon",
       "target_id": "dungeon_ca5c26c00e3747f28c6349740a240d36",
-      "location_id": "tower",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "underground_passage.event_1"
-      }
+      "location_id": "tower"
     },
     {
       "id": "menu_29",
@@ -2110,16 +2062,6 @@
       ]
     },
     {
-      "id": "dry_run.event_12",
-      "name": "大雪原（西）走破",
-      "commands": [
-        {
-          "command": "set_flag",
-          "flag_id": "snowfield.event_2"
-        }
-      ]
-    },
-    {
       "id": "dry_run.event_14",
       "name": "スタインガルド",
       "commands": [
@@ -2399,6 +2341,9 @@
             }
           ],
           "else": []
+        },
+        {
+          "command": "force_field_move"
         }
       ]
     },
@@ -2869,23 +2814,6 @@
             }
           ],
           "else": []
-        }
-      ]
-    },
-    {
-      "id": "dry_run.event_25",
-      "name": "地下水路踏破",
-      "commands": [
-        {
-          "command": "set_flag",
-          "flag_id": "underground_passage.event_1"
-        },
-        {
-          "command": "message",
-          "text_ja": [
-            "地下水路を踏破しました",
-            "試練の塔に行けるようになります"
-          ]
         }
       ]
     },
