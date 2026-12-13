@@ -11,6 +11,16 @@ else:
 
 _FULLWIDTH_DIGITS = str.maketrans("0123456789", "０１２３４５６７８９")
 
+# Shop dialogs use kana. Only the large-font town directory uses these spellings.
+FACILITY_SHOP_NAMES = {
+    "ぶきや": "武器屋",
+    "ぼうぐや": "防具屋",
+    "ぶきぼうぐや": "武器防具屋",
+    "どうぐや": "道具屋",
+    "まほうや": "魔法屋",
+    "よろずや": "よろず屋",
+}
+
 DEBUG_PROFICIENCY_NAMES = {
     ProficiencyKind.SWORD: "けん",
     ProficiencyKind.KATANA: "かたな",
@@ -71,36 +81,22 @@ class DebugText:
     encounter: str = "エンカウント"
     dungeon: str = "簡易ダンジョン"
     dungeon_next: str = "進む"
-    dungeon_exit: str = "ダンジョンを出る"
-    dungeon_menu: str = "メニューを開く"
-    dungeon_warning: str = "注意：次はイベント戦闘です"
+    dungeon_exit: str = "戻る"
     dungeon_finished: str = "最奥部に到達しました"
-    dungeon_skipped: str = "ＦＡＤＥで戦闘を回避しました"
-    dungeon_opened: str = "この宝箱は取得済みです"
-    dungeon_fade_active: str = "ＦＡＤＥ有効"
+    location_heading: str = "【{name}】"
     dungeon_progress: str = "ステップ {current}／{total}"
-    dungeon_healing_spring: str = "次は回復の泉です"
-    dungeon_simple_event: str = "次は簡易イベントです"
     dungeon_chaos_npc: str = "NPCと遭遇しました"
-    dungeon_warp_available: str = "ワープを利用できます"
     dungeon_warp_confirm: str = "ワープしますか？"
-    dungeon_warp_completed: str = "ワープしました"
-    dungeon_exit_to: str = "{name}へ出る"
     playthrough_menu: str = "簡易フィールド"
     destination_prompt: str = "どこへ移動しますか？"
     playthrough_empty: str = "選べる行き先・イベントがありません"
-    facility_recovery: str = "きゅうごしせつ"
-    facility_blacksmith: str = "かじや"
-    facility_magic_circle: str = "まほうじん"
-    facility_exit: str = "もどる"
+    facility_recovery: str = "救護施設"
+    facility_blacksmith: str = "鍛冶屋"
+    facility_magic_circle: str = "魔法陣"
+    facility_exit: str = "外に出る"
     recover_party_prompt: str = "パーティを全快しますか？"
     recover_party_accept: str = "回復する"
     recover_party_decline: str = "回復しない"
-    dungeon_event_error: str = "イベントを実行できません。設定を確認してください"
-    dungeon_battle_finished: str = "戦闘が終了しました"
-    dungeon_battle_cleared: str = "次のイベント戦闘はクリア済みです"
-    dungeon_battle_skipped: str = "クリア済みのイベント戦闘を回避しました"
-    dungeon_error: str = "敵編成を生成できません。設定を確認してください"
     encounter_settings: str = "エンカウント設定"
     monster_level: str = "モンスターレベル"
     danger: str = "危険度"

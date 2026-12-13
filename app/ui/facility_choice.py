@@ -4,9 +4,9 @@ from dataclasses import dataclass
 
 from input import Direction, InputState
 from resources import FontResources
-from state import Language
-from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR, CursorTarget, LocalizedWindowTextFactory, WindowFactory
-from ui.debug_text import DEBUG_TEXT
+from ui import DEFAULT_TEXT_COLOR, DISABLED_COLOR
+from ui.debug_text import DEBUG_TEXT, FACILITY_SHOP_NAMES
+from ui.destination_map import DestinationList, ListChoice
 from ui.teleport_menu import TeleportMenuOverlay
 
 
@@ -16,40 +16,38 @@ class FacilityChoice:
     enabled: bool = True
 
 
-class FacilityChoiceOverlay:
+class FacilityChoiceOverlay(DestinationList):
     EXIT = -1
-    ROWS_PER_PAGE = 12
 
-    def __init__(self, choices: tuple[FacilityChoice, ...], *, fonts: FontResources) -> None:
+    def __init__(self, choices: tuple[FacilityChoice, ...], *, fonts: FontResources,
+                 dungeon_name: str | None = None) -> None:
+        super().__init__(fonts)
         self.choices = choices
-        self.texts = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
-        self.windows = WindowFactory(self.texts.font)
-        self.page = 0
-        self.page_count = max(1, (len(choices) + self.ROWS_PER_PAGE - 1) // self.ROWS_PER_PAGE)
+        # Dungeon events hide the dungeon controls, so there is no town frame behind the list.
+        self.dungeon_window = (
+            self._heading_window(DEBUG_TEXT.location_heading.format(name=dungeon_name)) if dungeon_name else None
+        )
         self.teleport_menu: TeleportMenuOverlay | None = None
-        self._build_window()
+        items = [
+            ListChoice(index, FACILITY_SHOP_NAMES.get(choice.name, choice.name),
+                       DEFAULT_TEXT_COLOR if choice.enabled else DISABLED_COLOR, choice.enabled)
+            for index, choice in enumerate(choices)
+        ]
+        rows = [items[i:i + 2] for i in range(0, len(items), 2)]
+        rows.append([ListChoice(self.EXIT, DEBUG_TEXT.facility_exit)])
+        self.rows = rows
+        self._set_rows(rows)
 
-    def _build_window(self) -> None:
-        first = self.page * self.ROWS_PER_PAGE
-        choices = self.choices[first:first + self.ROWS_PER_PAGE]
-        first_y = 2
-        placements = []
-
-        targets = []
-        for index, choice in enumerate(choices, start=first):
-            y = first_y + (index - first) * 3
-            color = DEFAULT_TEXT_COLOR if choice.enabled else DISABLED_COLOR
-            placements.append(self.texts.create(choice.name, 6, y, color=color))
-            targets.append(CursorTarget(3, y, key=index, selectable=choice.enabled))
-
-        exit_y = first_y + len(choices) * 3
-        placements.append(self.texts.create(DEBUG_TEXT.facility_exit, 6, exit_y))
-        targets.append(CursorTarget(3, exit_y, key=self.EXIT))
-        if self.page_count > 1:
-            placements.append(self.texts.create(f"← {self.page + 1}/{self.page_count} →", 30, exit_y))
-        height = exit_y + 5
-        self.window = self.windows.create(8, (60 - height) // 2, 48, height, tuple(placements), opened=True)
-        self.cursor = self.window.set_cursor(targets)
+    def _move_vertical(self, distance: int) -> None:
+        # Keep every row reachable even when one column is disabled or missing.
+        row, column = self.target_cells[self.cursor.selected_index]
+        for step in range(1, len(self.rows)):
+            options = self.rows[(row + step * distance) % len(self.rows)]
+            for choice in options[column:] + options[:column]:
+                if choice.enabled:
+                    self.cursor.select_key(choice.key)
+                    self._show_selected_row()
+                    return
 
     def update(self, input_state: InputState) -> int | None:
         if self.teleport_menu is not None:
@@ -60,15 +58,15 @@ class FacilityChoiceOverlay:
             return self.EXIT
         if input_state.confirm.triggered:
             return self.cursor.selected_key
-        if self.page_count > 1 and input_state.navigation in (Direction.LEFT, Direction.RIGHT):
-            distance = -1 if input_state.navigation is Direction.LEFT else 1
-            self.page = (self.page + distance) % self.page_count
-            self._build_window()
+        if input_state.navigation in (Direction.UP, Direction.DOWN):
+            self._move_vertical(input_state.navigation.dy)
         else:
-            self.window.update(input_state.navigation)
+            self.navigate(input_state.navigation)
         return None
 
     def draw(self) -> None:
-        self.window.draw()
+        if self.dungeon_window is not None:
+            self.dungeon_window.draw()
+        self.draw_list()
         if self.teleport_menu is not None:
             self.teleport_menu.draw()

@@ -31,16 +31,18 @@ from .window import TEXT_GRID_X, CursorTarget, Window, WindowCursor, WindowFacto
 
 def _create_choice_window(
     dialog_text: LocalizedWindowTextFactory, labels: Mapping[object, str],
-    *, horizontal_navigation: bool = False,
+    *, in_town: bool, horizontal_navigation: bool = False,
 ) -> tuple[Window, WindowCursor]:
     label_width = max(dialog_text.text_width(label) for label in labels.values())
     text_x = 6
     width = (label_width + TEXT_GRID_X - 1) // TEXT_GRID_X + text_x + 3
     width += width % 2
     height = 16
+    # Between the upper message (0–48px) and the town window (144–240px).
+    center_y = 24 if in_town else 30
     window = WindowFactory(dialog_text.font).create(
         (EVENT_MESSAGE_WINDOW_GRID[2] - width) // 2,
-        (60 - height) // 2,
+        center_y - height // 2,
         width,
         height,
         tuple(
@@ -74,6 +76,7 @@ class JoinPartyOverlay:
         fonts: FontResources,
         faces: object,
         palette_shifter: PaletteShifter | None = None,
+        in_town: bool = False,
     ) -> None:
         self._preview_options = dict(
             member=candidate, spells=spells, event_spell_keys=event_spell_keys,
@@ -99,7 +102,7 @@ class JoinPartyOverlay:
             (dialog_text.create(question, EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_FIRST_TEXT_Y),),
         )
         labels = {choice: texts.text(choice.value, localizer) for choice in _JoinChoice}
-        self.choice_window, self.cursor = _create_choice_window(dialog_text, labels)
+        self.choice_window, self.cursor = _create_choice_window(dialog_text, labels, in_town=in_town)
 
     @property
     def preview(self) -> StatusMenuOverlay | SpellMenuOverlay | None:
@@ -139,9 +142,10 @@ class JoinPartyReplacementOverlay:
 
     def __init__(
         self, *, message: MessageOverlay, candidates: tuple[Member, ...],
-        settings: Settings, texts: TextCatalog, fonts: FontResources,
+        settings: Settings, texts: TextCatalog, fonts: FontResources, in_town: bool = False,
     ) -> None:
         self.message = message
+        self._in_town = in_town
         localizer = Localizer(settings.language)
         self._dialog_text = LocalizedWindowTextFactory.from_language(
             fonts, settings.language, role=EVENT_MESSAGE_FONT_ROLE,
@@ -164,7 +168,7 @@ class JoinPartyReplacementOverlay:
         members = self._members[start : start + self._CANDIDATES_PER_PAGE]
         labels = {False: self._abandon_label, **dict(members)}
         self.choice_window, self.cursor = _create_choice_window(
-            self._dialog_text, labels, horizontal_navigation=self._page_count > 1,
+            self._dialog_text, labels, in_town=self._in_town, horizontal_navigation=self._page_count > 1,
         )
 
     def update(self, input_state: InputState) -> str | Literal[False] | None:
@@ -197,7 +201,7 @@ class LeavePartyOverlay:
 
     def __init__(
         self, *, member: Member, can_leave: bool,
-        settings: Settings, texts: TextCatalog, fonts: FontResources,
+        settings: Settings, texts: TextCatalog, fonts: FontResources, in_town: bool = False,
     ) -> None:
         localizer = Localizer(settings.language)
         if can_leave:
@@ -211,7 +215,7 @@ class LeavePartyOverlay:
             self.choice_window, self.cursor = _create_choice_window(dialog_text, {
                 False: texts.text("event.leave_party.stay", localizer),
                 True: texts.text("event.leave_party.dismiss", localizer),
-            })
+            }, in_town=in_town)
         else:
             line = texts.text("event.leave_party.locked", localizer)
             self.choice_window = self.cursor = None

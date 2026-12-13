@@ -37,8 +37,8 @@ from ui.learn_skill import LearnSkillOverlay
 from ui.merchant_offer import MerchantOfferOverlay
 from ui.trial_party import TrialPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
-from scenes.debug_dungeon import DebugDungeonScene
-from scenes.playthrough import PlaythroughScene
+from scenes.debug_dungeon import DUNGEON_IMAGE_ID, DebugDungeonScene
+from scenes.playthrough import TOWN_IMAGE_ID, PlaythroughScene
 from ui.destination_map import WORLD_MAP_IMAGE_ID, WorldMapPosition
 from resources.maps import MapRandomEncounter
 from systems.encounter import EncounterGenerationError
@@ -2595,14 +2595,11 @@ class Game:
             raise RuntimeError("simple dungeons require playthrough mode")
         if self.pending_debug_dungeon is None:
             raise RuntimeError("debug dungeon transition has no selected dungeon")
-        travel = self.playthrough_catalog.travel
-        entrance = self.save_data.playthrough_location_id
         self.debug_dungeon_scene = DebugDungeonScene(
             dungeon=self.pending_debug_dungeon, party=self.party, settings=self.settings,
+            background=self.images.image(DUNGEON_IMAGE_ID),
             save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
-            exit_location_name=(lambda done: travel.locations[travel.exit_location(entrance, done)].name)
-            if travel and entrance in travel.opposite else None,
             on_battle=self._start_debug_dungeon_battle,
             on_npc_battle=self._start_debug_dungeon_npc_battle,
             on_event=self._start_field_event,
@@ -2884,6 +2881,7 @@ class Game:
                 self._refresh_playthrough_menu(select_current=True)
                 if source == "magic_circle" and self.bgm.current_id != PLAYTHROUGH_BGM_ID:
                     self.bgm.play(PLAYTHROUGH_BGM_ID)
+            self.playthrough_scene.prepare_town(self.playthrough_catalog.events[entry.target_id].name)
         self.showing_field = True
         self.pending_teleport_source = None
 
@@ -3494,6 +3492,7 @@ class Game:
                 self.save_data.playthrough_location_id = self.playthrough_catalog.travel.start
             self.playthrough_scene = PlaythroughScene(
                 map_image=self.images.image(WORLD_MAP_IMAGE_ID),
+                town_image=self.images.image(TOWN_IMAGE_ID),
                 locations=self.playthrough_catalog.travel.locations if self.playthrough_catalog.travel else {},
                 fonts=self.fonts, on_select=self._select_playthrough_entry,
                 on_menu=lambda: self._begin_screen_change(GameScreenChange.SHOW_MENU),
@@ -3846,6 +3845,8 @@ class Game:
                 inventory=self.inventory_system,
                 launch_mode=self.launch_mode,
             )
+            if simple and getattr(self, "playthrough_scene", None) and self._in_playthrough_town():
+                self.playthrough_scene.prepare_town(self.playthrough_catalog.events[event_id].name)
             self.event_release_direction = release_direction
             self.event_release_confirm = release_confirm
             self.last_event_error = None
@@ -4027,6 +4028,7 @@ class Game:
                 return
             if isinstance(effect, JoinPartyChoiceEffect):
                 self.event_message = JoinPartyOverlay(
+                    in_town=self._in_playthrough_town(),
                     candidate=effect.candidate,
                     spells=self.spells,
                     event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
@@ -4039,12 +4041,13 @@ class Game:
                 return
             if isinstance(effect, LeavePartyChoiceEffect):
                 self.event_message = LeavePartyOverlay(
+                    in_town=self._in_playthrough_town(),
                     member=effect.member, can_leave=effect.can_leave,
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
             if isinstance(effect, RecoverPartyChoiceEffect):
-                self.event_message = RecoverPartyOverlay(fonts=self.fonts)
+                self.event_message = RecoverPartyOverlay(fonts=self.fonts, in_town=self._in_playthrough_town())
                 return
             if isinstance(effect, TrialPartyChoiceEffect):
                 self.event_message = TrialPartyOverlay(
@@ -4110,6 +4113,7 @@ class Game:
                     )
                 )
                 self.event_message = JoinPartyReplacementOverlay(
+                    in_town=self._in_playthrough_town(),
                     message=message, candidates=effect.candidates,
                     settings=settings, texts=self.texts, fonts=self.fonts,
                 )
@@ -4143,6 +4147,9 @@ class Game:
     def _event_blacksmith(self) -> BlacksmithSystem:
         return BlacksmithSystem(self.inventory_system, self.save_data, self.character_states.values())
 
+    def _in_playthrough_town(self) -> bool:
+        return self.launch_mode is LaunchMode.PLAYTHROUGH and getattr(self, "debug_dungeon_scene", None) is None
+
     def _create_facility_choice(self, runner: EventRunner, effect: FacilityChoiceEffect) -> FacilityChoiceOverlay:
         choices = []
         for facility in effect.facilities:
@@ -4159,7 +4166,10 @@ class Game:
                 shop = self._event_shop(runner, str(facility["shop_key"]), effect.command_path)
                 choice = FacilityChoice(shop.name_ja or shop.key, self._can_open_shop(shop))
             choices.append(choice)
-        return FacilityChoiceOverlay(tuple(choices), fonts=self.fonts)
+        dungeon = getattr(self, "debug_dungeon_scene", None)
+        return FacilityChoiceOverlay(
+            tuple(choices), fonts=self.fonts, dungeon_name=dungeon.dungeon.name if dungeon else None,
+        )
 
     def _create_event_message(self, message_id: str) -> EventMessageOverlay:
         message = EventMessageOverlay(
@@ -5112,9 +5122,7 @@ class Game:
                 shop_screen.draw()
                 return
             if getattr(self, "showing_field", False):
-                exploration_scene = getattr(self, "debug_dungeon_scene", None) or getattr(self, "playthrough_scene", None)
-                if exploration_scene is not None:
-                    exploration_scene.draw()
+                if self._draw_playthrough_scene():
                     event_message = getattr(self, "event_message", None)
                     if event_message is not None:
                         event_message.draw()
@@ -5199,6 +5207,22 @@ class Game:
         finally:
             pyxel.camera()
 
+    def _draw_playthrough_scene(self) -> bool:
+        dungeon = getattr(self, "debug_dungeon_scene", None)
+        if dungeon is not None:
+            dungeon.draw()
+            return True
+        field = getattr(self, "playthrough_scene", None)
+        if field is None:
+            return False
+        # An event battle suspends the town event before taking its transition snapshot.
+        if (self.event_runner is not None or self.suspended_field_event is not None
+                or self.pending_playthrough_teleport_entry is not None):
+            field.draw_town()
+        else:
+            field.draw()
+        return True
+
     def _draw_field_screen(self, *, draw_player: bool = True) -> None:
         """Draw the current field and any field-owned overlays."""
 
@@ -5272,10 +5296,7 @@ class Game:
             return
         snapshot = self.encounter_snapshot
         if snapshot is None:
-            exploration_scene = getattr(self, "debug_dungeon_scene", None) or getattr(self, "playthrough_scene", None)
-            if exploration_scene is not None:
-                exploration_scene.draw()
-            else:
+            if not self._draw_playthrough_scene():
                 self._draw_field_screen(draw_player=False)
             snapshot = pyxel.Image(SCREEN_WIDTH, SCREEN_HEIGHT)
             snapshot.blt(

@@ -21,6 +21,7 @@ from member import (
     EquipmentSlot, FormationRow, ProficiencyAptitude, ProficiencyKind,
     required_experience_for_level,
 )
+from resources.event_messages import EventMessageCatalog
 from resources.events import EventDefinition
 from resources.maps import MapVisibilityCondition
 from resources import (
@@ -46,7 +47,7 @@ from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
 from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
 from ui.event_message import RecoverPartyOverlay
-from ui.facility_choice import FacilityChoiceOverlay
+from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
@@ -675,6 +676,38 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNone(game.event_runner)
         game.alert.start.assert_called_once()
 
+    def test_town_facilities_follow_event_order_and_leave_on_the_last_row(self) -> None:
+        fonts = FontResources()
+        choices = tuple(FacilityChoice(name) for name in (
+            "救護施設", "ぶきや", "どうぐや", "ぼうぐや", "マシンショップ", "魔法陣",
+        ))
+        menu = FacilityChoiceOverlay(choices, fonts=fonts)
+        self.assertEqual([(row.text, row.x, row.y) for row in menu.list_window.texts], [
+            ("救護施設", 5, 0), ("武器屋", 36, 0),
+            ("道具屋", 5, 4), ("防具屋", 36, 4),
+            ("マシンショップ", 5, 8), ("魔法陣", 36, 8),
+            ("外に出る", 5, 12),
+        ])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        self.assertEqual(menu.update(confirm), 0)
+        for direction, key in ((Direction.RIGHT, 1), (Direction.DOWN, 3), (Direction.DOWN, 5),
+                               (Direction.DOWN, menu.EXIT), (Direction.UP, 4)):
+            menu.update(InputState(navigation=direction))
+            self.assertEqual(menu.update(confirm), key)
+        self.assertEqual(FacilityChoiceOverlay((), fonts=fonts).update(confirm), menu.EXIT)
+
+    def test_town_facilities_skip_unavailable_choices_and_scroll_to_exit(self) -> None:
+        choices = (FacilityChoice("鍛冶屋", False), FacilityChoice("まほうや")) * 7
+        menu = FacilityChoiceOverlay(choices, fonts=FontResources())
+        self.assertEqual(menu.cursor.selected_key, 1)
+        for _ in range(7):
+            menu.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(menu.cursor.selected_key, menu.EXIT)
+        self.assertLessEqual(menu.list_window.y + menu.cursor.selected_target.y + 3, 59)
+        menu.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(menu.cursor.selected_key, 1)
+        self.assertEqual(menu.list_window.y, 42)
+
     def test_facility_choice_returns_after_recovery_and_shop_before_continuing_event(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game.fonts = FontResources()
@@ -682,6 +715,12 @@ class GameEventTriggerTest(unittest.TestCase):
         game._begin_screen_change = Mock()
         game._finish_shop = Mock()
         game.fade = FadeThroughBlack(1)
+        game.settings = Settings()
+        game.faces = object()
+        game.character_face_positions = {}
+        game.event_messages = EventMessageCatalog.from_records([{
+            "message_id": "common.message_1", "text_ja": ["回復完了"], "text_en": [], "text_zhcn": [],
+        }])
         shop = Shop("TEST_SHOP", (), name_ja="くすりや", name_en="Pharmacy", personality=1)
         game.shops = (shop,)
         game.playthrough_catalog = parse_playthrough({
@@ -704,18 +743,24 @@ class GameEventTriggerTest(unittest.TestCase):
         cancel = InputState(cancel=InputButton(triggered=True))
 
         self.assertTrue(game._start_simple_event("sample.town"))
-        window = game.event_message.window
-        self.assertIs(window.font, game.fonts.font_for(Language.JAPANESE, role=FontRole.STANDARD))
-        self.assertEqual([row.text for row in window.texts], ["きゅうごしせつ", "もどる"])
+        window = game.event_message.list_window
+        self.assertIs(window.font, game.fonts.font_for(Language.JAPANESE, role=FontRole.LARGE))
+        self.assertEqual([row.text for row in window.texts], ["救護施設", "外に出る"])
         self.assertEqual(dead.hp, 0)
 
+        game._update_event(confirm)
+        self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
+        self.assertEqual(game.event_effect, MessageEffect("common.message_1"))
+        for _ in range(30):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "回復完了")
+        self.assertNotIn("sample.done", game.save_data.event_flags)
         game.save_data.event_flags.add("sample.open")
         game._update_event(confirm)
         self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
-        self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
         self.assertNotIn("sample.done", game.save_data.event_flags)
-        self.assertEqual([row.text for row in game.event_message.window.texts], ["きゅうごしせつ", "くすりや", "もどる"])
-        game._update_event(InputState(navigation=Direction.DOWN))
+        self.assertEqual([row.text for row in game.event_message.list_window.texts], ["救護施設", "くすりや", "外に出る"])
+        game._update_event(InputState(navigation=Direction.RIGHT))
         game._update_event(confirm)
         self.assertIs(game.pending_shop, shop)
         self.assertIsNone(game.event_message)
@@ -798,7 +843,7 @@ class GameEventTriggerTest(unittest.TestCase):
         cancel = InputState(cancel=InputButton(triggered=True))
         self.assertTrue(game._start_simple_event("sample.facilities"))
         self.assertEqual([target.selectable for target in game.event_message.cursor.targets], [False, False, True])
-        self.assertEqual([row.color for row in game.event_message.window.texts[:2]], [DISABLED_COLOR, DISABLED_COLOR])
+        self.assertEqual([row.color for row in game.event_message.list_window.texts[:2]], [DISABLED_COLOR, DISABLED_COLOR])
         game._update_event(cancel)
         game.save_data.event_flags.clear()
 
@@ -1541,7 +1586,7 @@ class GameEventTriggerTest(unittest.TestCase):
                     for placement in window.texts:
                         self.assertIs(placement.font, dialog_font)
                 self.assertEqual(overlay.choice_window.pixel_x + overlay.choice_window.pixel_width / 2, 128)
-                self.assertEqual(overlay.choice_window.pixel_y + overlay.choice_window.pixel_height / 2, 120)
+                self.assertEqual(overlay.choice_window.pixel_y + overlay.choice_window.pixel_height / 2, 96 if simple else 120)
                 confirm = InputState(confirm=InputButton(triggered=True, held=True))
                 cancel = InputState(cancel=InputButton(triggered=True, held=True))
                 down = InputState(navigation=Direction.DOWN)

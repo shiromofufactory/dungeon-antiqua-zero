@@ -2,16 +2,24 @@
 
 from collections.abc import Callable, Mapping
 
+import pyxel
+
 from input import InputState
 from resources.playthrough import PlaythroughEntry
 from resources.playthrough_travel import FieldLocation
-from ui.destination_map import DestinationMap, MapChoice
+from ui.debug_text import DEBUG_TEXT
+from ui.destination_map import PLAYTHROUGH_WINDOW_GRID, DestinationMap, MapChoice
+
+
+TOWN_IMAGE_ID = "background/playthrough_town"
 
 
 class PlaythroughScene(DestinationMap):
-    def __init__(self, *, fonts, map_image, locations: Mapping[str, FieldLocation],
+    def __init__(self, *, fonts, map_image, town_image, locations: Mapping[str, FieldLocation],
                  on_select: Callable[[PlaythroughEntry], None], on_menu: Callable[[], None]):
         super().__init__(fonts, map_image)
+        self.town_image = town_image
+        self.town_window = self.windows.create(*PLAYTHROUGH_WINDOW_GRID)
         self.locations = locations
         self.on_select = on_select
         self.on_menu = on_menu
@@ -47,6 +55,15 @@ class PlaythroughScene(DestinationMap):
                 self.on_select(selected)
         else:
             self.navigate(input_state.navigation)
+
+    def prepare_town(self, event_name: str) -> None:
+        location = self.locations.get(self.current_id)
+        name = location.name if location else event_name
+        self.town_window = self._heading_window(DEBUG_TEXT.location_heading.format(name=name))
+
+    def draw_town(self) -> None:
+        pyxel.blt(0, 0, self.town_image, 0, 0, 256, 240)
+        self.town_window.draw()
 
     def _point(self, location_id):
         place = self.locations.get(location_id)

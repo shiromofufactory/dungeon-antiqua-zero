@@ -314,10 +314,10 @@ class EventMessageOverlay(MessageOverlay):
 class RecoverPartyOverlay:
     """Ask whether to recover the party during a simple event."""
 
-    def __init__(self, *, fonts: FontResources) -> None:
+    def __init__(self, *, fonts: FontResources, in_town: bool = False) -> None:
         text = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
         self.window = WindowFactory(text.font).create(
-            8, 22, 48, 16,
+            8, 16 if in_town else 22, 48, 16,
             (
                 text.create(DEBUG_TEXT.recover_party_prompt, 4, 2),
                 text.create(DEBUG_TEXT.recover_party_accept, 7, 7),

@@ -914,7 +914,11 @@ class LaunchModeGameTest(unittest.TestCase):
 
         update(confirm)
         facilities = game.event_message
-        self.assertEqual(facilities.window.texts[0].text, "まほうじん")
+        self.assertEqual(game.playthrough_scene.town_window.texts[0].text, "【出発の街】")
+        self.assertEqual(facilities.list_window.texts[0].text, "魔法陣")
+        with patch.object(game.playthrough_scene, "draw_town") as draw_town:
+            game._draw_playthrough_scene()
+            draw_town.assert_called_once_with()
         self.assertTrue(facilities.choices[0].enabled)
         self.assertEqual(game.save_data.visited_site_ids, {"origin"})
         update(confirm)
@@ -951,7 +955,8 @@ class LaunchModeGameTest(unittest.TestCase):
             game._update_fade()
 
         self.assertEqual(game.event_runner.event_id, "test.destination")
-        self.assertEqual(game.event_message.window.texts[0].text, "まほうじん")
+        self.assertEqual(game.playthrough_scene.town_window.texts[0].text, "【到着の街】")
+        self.assertEqual(game.event_message.list_window.texts[0].text, "魔法陣")
         self.assertEqual(game.save_data.event_flags, {"test.arrived"})
         self.assertEqual(game.save_data.visited_site_ids, {"origin", "destination"})
         self.assertEqual(game.bgm.current_id, PLAYTHROUGH_BGM_ID)
@@ -983,6 +988,17 @@ class LaunchModeGameTest(unittest.TestCase):
                 menu.draw()
                 px.circb.assert_any_call(10, 20, 3, 17)
                 px.rectb.assert_any_call(65, 55, 11, 11, 37)
+                for _ in range(30):
+                    menu.update(InputState())
+                px.reset_mock()
+                menu.draw()
+                px.circb.assert_not_called()
+                px.rectb.assert_any_call(65, 55, 11, 11, 37)
+                self.assertEqual([label.color for label in view.list_window.texts], expected_colors)
+                for _ in range(30):
+                    menu.update(InputState())
+                menu.draw()
+                px.circb.assert_any_call(10, 20, 3, 17)
 
     @patch("game.play_se")
     def test_playthrough_spell_and_ring_teleport_to_a_visited_simple_event(self, play_se):
@@ -1085,6 +1101,7 @@ class LaunchModeGameTest(unittest.TestCase):
         entries = game.playthrough_catalog.entries
         game.fonts.font_for.assert_any_call(Language.JAPANESE, role=FontRole.LARGE)
         self.assertEqual((scene.window.pixel_y, scene.window.pixel_height), (144, 96))
+        self.assertEqual(scene.window.texts[0].y, 2)
         self.assertEqual(tuple(target.key for target in scene.cursor.targets), entries)
         self.assertEqual([(label.x, label.y, label.text) for label in scene.list_window.texts[:4]], [
             (5, 0, "アイゼンタール鉱山"), (5, 3, "（赤）"),
@@ -1098,7 +1115,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertLessEqual(scene.list_window.text_position(last_label)[1] + 12, 236)
         scene.update(InputState(navigation=Direction.DOWN))
         self.assertEqual(scene.cursor.selected_key, entries[1])
-        self.assertEqual(scene.list_window.pixel_y, 164)
+        self.assertEqual(scene.list_window.pixel_y, 168)
 
     def test_map_cursor_opens_on_current_location_and_marks_selected_destination(self):
         from tests.test_playthrough_travel import sample_field
@@ -1126,6 +1143,12 @@ class LaunchModeGameTest(unittest.TestCase):
             scene.draw()
             px.blt.assert_called_once_with(0, 0, scene.map_image, 0, 0, 256, 240)
             px.circb.assert_any_call(50, 60, 3, 17)
+            px.rectb.assert_any_call(45, 55, 11, 11, 37)
+            for _ in range(30):
+                scene.update(InputState())
+            px.reset_mock()
+            scene.draw()
+            px.circb.assert_not_called()
             px.rectb.assert_any_call(45, 55, 11, 11, 37)
             scene.cursor.move_up()
             game._refresh_playthrough_menu()
@@ -1179,6 +1202,70 @@ class LaunchModeGameTest(unittest.TestCase):
         )
         self.assertEqual((dead.hp, dead.mp), (0, dead.max_mp))
 
+    def test_town_header_uses_location_through_message_and_facilities_until_exit(self):
+        from tests.test_playthrough_travel import sample_field
+
+        game = self.playthrough()
+        game.fonts = FontResources()
+        data = sample_field()
+        data["locations"][0]["name"] = "港町"
+        data["events"][0]["commands"] = [
+            {"command": "message", "text_ja": ["ようこそ"]},
+            {"command": "choose_facility", "facilities": [{"command": "recover_party"}]},
+            {"command": "set_flag", "flag_id": "test.left"},
+        ]
+        game.playthrough_catalog = parse_playthrough(data)
+        game._apply_start_game()
+        game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
+        header = game.playthrough_scene.town_window
+        self.assertEqual((header.pixel_x, header.pixel_y, header.pixel_width, header.pixel_height), (0, 144, 256, 96))
+        self.assertEqual([(line.text, line.y) for line in header.texts], [("【港町】", 2)])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        for _ in range(30):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "ようこそ")
+        game._update_event(confirm)
+        self.assertIs(game.playthrough_scene.town_window, header)
+        self.assertEqual(game.event_message.list_window.pixel_y, 168)
+        self.assertEqual([line.text for line in game.event_message.list_window.texts], ["救護施設", "外に出る"])
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertIn("test.left", game.save_data.event_flags)
+        self.assertIsNone(game.event_runner)
+        with patch.object(game.playthrough_scene, "draw") as draw_map:
+            game._draw_playthrough_scene()
+            draw_map.assert_called_once_with()
+
+    def test_playthrough_draws_town_for_visits_and_keeps_dungeon_for_nested_events(self):
+        game = self.playthrough()
+        field = game.playthrough_scene
+        game.images.image.assert_any_call("background/playthrough_town")
+        with patch.object(field, "draw") as draw_map, patch("scenes.playthrough.pyxel") as town:
+            game._draw_playthrough_scene()
+            draw_map.assert_called_once_with()
+            self.assertTrue(game._start_simple_event("test.challenge"))
+            self.assertIsNotNone(game.suspended_field_event)
+            with patch.object(field.town_window, "draw") as draw_window:
+                game._draw_playthrough_scene()
+                draw_window.assert_called_once_with()
+            town.blt.assert_called_once_with(0, 0, field.town_image, 0, 0, 256, 240)
+            draw_map.assert_called_once_with()
+
+        game = self.playthrough()
+        game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+        game._apply_debug_dungeon()
+        dungeon = game.debug_dungeon_scene
+        game.images.image.assert_any_call("background/playthrough_hyudora")
+        with patch("scenes.debug_dungeon.pyxel") as cave, patch.object(dungeon.window, "draw") as draw_window:
+            game._draw_playthrough_scene()
+            draw_window.assert_called_once_with()
+            dungeon.advance()
+            self.assertTrue(dungeon.waiting_for_event)
+            game._draw_playthrough_scene()
+            cave.blt.assert_called_with(0, 0, dungeon.background, 0, 0, 256, 240)
+            self.assertEqual(cave.blt.call_count, 2)
+            draw_window.assert_called_once_with()
+
     def test_playthrough_dungeon_entry_allows_menu_and_exit_before_first_step(self):
         game = self.playthrough()
         game._start_simple_event("test.open")
@@ -1197,8 +1284,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertIsNone(game.event_runner)
         self.assertIsNone(game.encounter_transition)
 
-        scene.cursor.select_key("menu")
-        game.input_reader.poll.return_value = InputState(confirm=InputButton(True, True))
+        game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
         game.update()
         self.assertIs(game.pending_screen_change, GameScreenChange.SHOW_MENU)
         while game.fade.is_active:

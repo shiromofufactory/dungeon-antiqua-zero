@@ -4,31 +4,41 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+import pyxel
+
 from chaos_cave import MANTLE_KEY, ChaosCaveOutcome, roll_outcome, roll_treasure
 from debug_dungeon import HEALING_SPRING_EVENT_ID, DebugDungeon, DungeonCheckpoint, DungeonProgress, DungeonStep
 from input import InputState
 from localization import Localizer, format_number
 from member import Member
-from resources import play_se
+from resources import FontRole, play_se
 from resources.maps import MapTreasureContents
 from state import Language, SaveData
 from systems.event_progression import set_event_flag
 from systems.treasure import TreasureOpenStatus
-from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, NEGATIVE_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
+from ui import CursorTarget, DEFAULT_TEXT_COLOR, DISABLED_COLOR, LocalizedWindowTextFactory, MessageOverlay, Window, WindowFactory
 from ui.chaos_cave_npc import ChaosCaveNpcOverlay
 from ui.debug_text import DEBUG_TEXT
+from ui.destination_map import PLAYTHROUGH_ROW_STEP, PLAYTHROUGH_WINDOW_GRID
+from ui.event_message import wrap_japanese_message
 from ui.spell_learned import SpellLearnedPopup
 
 
+DUNGEON_IMAGE_ID = "background/playthrough_hyudora"
+TITLE_Y = 3
+FIRST_CHOICE_Y = 14
+SECOND_CHOICE_Y = FIRST_CHOICE_Y + PLAYTHROUGH_ROW_STEP
+
+
 class DebugDungeonScene:
-    def __init__(self, *, dungeon: DebugDungeon, party, save_data: SaveData, settings, fonts, texts, items,
+    def __init__(self, *, dungeon: DebugDungeon, background, party, save_data: SaveData, settings, fonts, texts, items,
                  treasure_system, on_battle: Callable[[DungeonStep], bool],
                  on_npc_battle: Callable[[tuple[str, ...]], bool],
                  on_event: Callable[[str], bool],
                  on_menu: Callable[[], None], on_exit: Callable[[], None], alert,
                  on_simple_event: Callable[[str], bool] | None = None,
-                 exit_location_name: Callable[[bool], str | None] | None = None,
                  on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None) -> None:
+        self.background = background
         self.progress = DungeonProgress(dungeon)
         self.party = party
         self.save_data = save_data
@@ -43,17 +53,15 @@ class DebugDungeonScene:
         self.on_simple_event = on_simple_event
         self.on_spell_unsealed = on_spell_unsealed
         self.on_menu = on_menu
-        self.exit_location_name = exit_location_name
         self.on_exit = on_exit
         self.alert = alert
         self.message: MessageOverlay | SpellLearnedPopup | None = None
         self.chaos_npc: ChaosCaveNpcOverlay | None = None
         self.warp_confirmation: Window | None = None
-        self.notice = ""
         self.waiting_for_battle = False
         self.waiting_for_event = False
-        self.placements = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE)
-        self.windows = WindowFactory(fonts.font_for(Language.JAPANESE))
+        self.placements = LocalizedWindowTextFactory.from_language(fonts, Language.JAPANESE, role=FontRole.LARGE)
+        self.windows = WindowFactory(self.placements.font)
         self.refresh()
 
     @property
@@ -73,54 +81,24 @@ class DebugDungeonScene:
         self.refresh()
 
     def refresh(self) -> None:
-        p = self.progress
-        step = p.current
-        placements = [
-            self.placements.create(self.dungeon.name, 4, 3),
-            self.placements.create(DEBUG_TEXT.dungeon_progress.format(
-                current=p.step_number, total=self.dungeon.total_steps), 4, 8),
-        ]
-        if p.fade_active:
-            placements.append(self.placements.create(DEBUG_TEXT.dungeon_fade_active, 4, 12))
-        if self._event_battle_cleared():
-            summary = DEBUG_TEXT.dungeon_battle_cleared
-        elif step is not None and step.type == "event_battle":
-            summary = DEBUG_TEXT.dungeon_warning
-        elif step is None:
-            summary = DEBUG_TEXT.dungeon_finished
-        elif step.type == "healing_spring":
-            summary = DEBUG_TEXT.dungeon_healing_spring
-        elif step.type == "simple_event":
-            summary = DEBUG_TEXT.dungeon_simple_event
-        elif step.type == "warp" and self._warp_available(step):
-            summary = DEBUG_TEXT.dungeon_warp_available
-        else:
-            summary = ""
-        placements.extend((self.placements.create(summary, 4, 17,
-                               color=NEGATIVE_COLOR if step is not None and step.type == "event_battle"
-                               and not self._event_battle_cleared() else DEFAULT_TEXT_COLOR),
-                           self.placements.create(self.notice, 4, 21)))
-        localizer = Localizer(self.settings.language)
-        member_texts = LocalizedWindowTextFactory.from_language(self.fonts, self.settings.language)
-        placements.extend((self.placements.create("HP", 32, 25), self.placements.create("MP", 47, 25)))
-        for index, member in enumerate(self.party):
-            name = member.definition.localized_name(localizer)
-            y = 28 + index * 3
-            placements.extend((member_texts.create(name, 4, y),
-                               self.placements.create(str(member.hp), 32, y),
-                               self.placements.create(str(member.mp), 47, y)))
-        location = self.exit_location_name(step is None) if self.exit_location_name else None
-        exit_label = DEBUG_TEXT.dungeon_exit_to.format(name=location) if location else DEBUG_TEXT.dungeon_exit
-        choices = (("next", DEBUG_TEXT.dungeon_next), ("exit", exit_label),
-                   ("menu", DEBUG_TEXT.dungeon_menu))
-        for index, (key, label) in enumerate(choices):
-            placements.append(self.placements.create(label, 6, 47 + index * 4,
-                color=DISABLED_COLOR if key == "next" and step is None else DEFAULT_TEXT_COLOR))
-        self.window = self.windows.create(0, 0, 64, 60, tuple(placements), opened=True)
-        self.cursor = self.window.set_cursor(tuple(
-            CursorTarget(3, 47 + index * 4, key=key)
-            for index, (key, _) in enumerate(choices) if key != "next" or step is not None
+        finished = self.progress.current is None
+        progress = DEBUG_TEXT.dungeon_finished if finished else DEBUG_TEXT.dungeon_progress.format(
+            current=self.progress.step_number, total=self.dungeon.total_steps,
+        )
+        title = DEBUG_TEXT.location_heading.format(name=self.dungeon.name)
+        lines = wrap_japanese_message((title,))
+        placements = [self.placements.create(line, 4, TITLE_Y + 3 * i) for i, line in enumerate(lines)]
+        placements.extend((
+            self.placements.create(progress, 4, placements[-1].y + PLAYTHROUGH_ROW_STEP),
+            self.placements.create(DEBUG_TEXT.dungeon_next, 6, FIRST_CHOICE_Y,
+                                   color=DISABLED_COLOR if finished else DEFAULT_TEXT_COLOR),
+            self.placements.create(DEBUG_TEXT.dungeon_exit, 6, SECOND_CHOICE_Y),
         ))
+        self.window = self.windows.create(*PLAYTHROUGH_WINDOW_GRID, placements)
+        targets = [CursorTarget(3, SECOND_CHOICE_Y, key="exit")]
+        if not finished:
+            targets.insert(0, CursorTarget(3, FIRST_CHOICE_Y, key="next"))
+        self.cursor = self.window.set_cursor(targets)
 
     def advance(self) -> None:
         step = self.progress.current
@@ -129,7 +107,6 @@ class DebugDungeonScene:
             return
         if self._event_battle_cleared():
             self.progress.complete()
-            self.notice = DEBUG_TEXT.dungeon_battle_skipped
             self.refresh()
         elif step.type in ("healing_spring", "simple_event"):
             event_id = HEALING_SPRING_EVENT_ID if step.type == "healing_spring" else step.event_id
@@ -137,7 +114,7 @@ class DebugDungeonScene:
             if start is not None and start(event_id):
                 self.waiting_for_event = True
             else:
-                self.notice = DEBUG_TEXT.dungeon_event_error
+                self.alert.start()
                 self.refresh()
         elif step.type == "treasure":
             self._open_treasure(step)
@@ -150,7 +127,6 @@ class DebugDungeonScene:
                 self._show_warp_confirmation()
             else:
                 self.progress.complete()
-                self.notice = ""
                 self.refresh()
         else:
             self._start_step_battle(step)
@@ -176,7 +152,6 @@ class DebugDungeonScene:
     def _start_step_battle(self, step: DungeonStep) -> None:
         if self.progress.skip_random_battle():
             self.progress.complete()
-            self.notice = DEBUG_TEXT.dungeon_skipped
             self.refresh()
         else:
             self._set_battle_started(self.on_battle(step))
@@ -185,22 +160,21 @@ class DebugDungeonScene:
         if started:
             self.waiting_for_battle = True
         else:
-            self.notice = DEBUG_TEXT.dungeon_error
             self.alert.start()
             self.refresh()
 
     def _show_warp_confirmation(self) -> None:
         localizer = Localizer(Language.JAPANESE)
-        choices = (("yes", 7), ("no", 11))
+        choices = (("yes", FIRST_CHOICE_Y), ("no", SECOND_CHOICE_Y))
         self.warp_confirmation = self.windows.create(
-            8, 22, 48, 16,
-            (self.placements.create(DEBUG_TEXT.dungeon_warp_confirm, 4, 2),
-             *(self.placements.create(self.texts.text(f"settings.{key}", localizer), 7, y)
+            *PLAYTHROUGH_WINDOW_GRID,
+            (self.placements.create(DEBUG_TEXT.dungeon_warp_confirm, 4, TITLE_Y),
+             *(self.placements.create(self.texts.text(f"settings.{key}", localizer), 6, y)
                for key, y in choices)),
             opened=True,
         )
         self.warp_confirmation.set_cursor(
-            CursorTarget(4, y, key=key) for key, y in choices
+            CursorTarget(3, y, key=key) for key, y in choices
         ).select_key("yes")
         self.cursor.active = False
 
@@ -211,10 +185,8 @@ class DebugDungeonScene:
             return
         if not input_state.cancel.triggered and confirmation.cursor.selected_key == "yes":
             self.progress.warp()
-            self.notice = DEBUG_TEXT.dungeon_warp_completed
         else:
             self.progress.complete()
-            self.notice = ""
         self.warp_confirmation = None
         self.refresh()
 
@@ -228,7 +200,6 @@ class DebugDungeonScene:
             if spell_key is not None and self.on_spell_unsealed is not None:
                 self.message = self.on_spell_unsealed(spell_key, self.party)
         self.progress.complete()
-        self.notice = DEBUG_TEXT.dungeon_battle_finished
         self.refresh()
 
     def cancel_battle(self) -> None:
@@ -243,15 +214,13 @@ class DebugDungeonScene:
         self.waiting_for_event = False
         if succeeded:
             self.progress.complete()
-            self.notice = ""
         else:
-            self.notice = DEBUG_TEXT.dungeon_event_error
+            self.alert.start()
         self.refresh()
 
     def _open_treasure(self, step: DungeonStep) -> None:
         status = self.treasure_system.open(self.dungeon.treasure_map_id, step.treasure_actor(), members=self.party)
         if status is TreasureOpenStatus.ALREADY_OPENED:
-            self.notice = DEBUG_TEXT.dungeon_opened
             return
         self._show_treasure(step.contents, status)
 
@@ -269,7 +238,6 @@ class DebugDungeonScene:
             play_se("treasure_open")
         else:
             lines.append(self.texts.text("treasure.capacity_exceeded", localizer))
-        self.notice = ""
         self.message = MessageOverlay(lines=tuple(lines), settings=self.settings, fonts=self.fonts)
 
     def update(self, input_state: InputState) -> None:
@@ -281,7 +249,6 @@ class DebugDungeonScene:
                     self._set_battle_started(self.on_npc_battle(monster_keys))
                 else:
                     self.progress.complete()
-                    self.notice = ""
                     self.refresh()
             return
         if self.message is not None:
@@ -301,16 +268,16 @@ class DebugDungeonScene:
                 self.advance()
             elif key == "exit":
                 self.on_exit()
-            elif key == "menu":
-                self.on_menu()
         else:
             self.window.update(input_state.navigation)
 
     def draw(self) -> None:
-        self.window.draw()
+        pyxel.blt(0, 0, self.background, 0, 0, 256, 240)
         if self.message is not None:
             self.message.draw()
-        if self.warp_confirmation is not None:
+        elif self.warp_confirmation is not None:
             self.warp_confirmation.draw()
-        if self.chaos_npc is not None:
+        elif self.chaos_npc is not None:
             self.chaos_npc.draw()
+        elif not self.waiting_for_event:
+            self.window.draw()
