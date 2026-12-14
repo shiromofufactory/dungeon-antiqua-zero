@@ -12,7 +12,7 @@ assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
-  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessagePreview',
+  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessageSequence', 'renderMessagePreview',
   'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
@@ -1140,3 +1140,38 @@ test('playthrough roads, passage partners and forced arrivals keep location IDs 
   change({commandPath: '0', commandField: 'location_id'}, '');
   assert.deepEqual(saved().events[0].commands[0], {command: 'force_field_move'});
 });
+
+for (const simple of [false, true]) {
+  test(`${simple ? 'simple' : 'story'} messages support sequences, previews and undo`, () => {
+    const {context, handlers, state} = editor(simple);
+    state.messages = [
+      {message_id: 'sample.a', text_ja: ['質問']},
+      {message_id: 'sample.b', text_ja: ['返事']},
+    ];
+    const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const click = (action, index, offset) => handlers.get('click')({target: {
+      closest: () => ({dataset: {action, commandPath: '0', index, offset}}),
+    }});
+    const change = (dataset, value) => handlers.get('change')({target: {dataset, value}});
+    context.addDefaultCommand('');
+    if (simple) change({messageSource: '0'}, 'shared');
+    change({commandPath: '0', commandField: 'message_id', index: '0'}, 'sample.a');
+    click('add-line');
+    change({commandPath: '0', commandField: 'message_id', index: '1'}, 'sample.b');
+    assert.deepEqual(command(), {command: 'message', message_ids: ['sample.a', 'sample.b']});
+    assert.match(context.renderCommand(command(), '0', '', 0), /質問[\s\S]*返事/);
+    click('move-line', '1', '-1');
+    assert.deepEqual(command().message_ids, ['sample.b', 'sample.a']);
+    click('delete-line', '0');
+    assert.deepEqual(command(), {command: 'message', message_id: 'sample.a'});
+    context.undo();
+    assert.deepEqual(command().message_ids, ['sample.b', 'sample.a']);
+    context.redo();
+    assert.equal(command().message_id, 'sample.a');
+    if (simple) {
+      context.undo();
+      change({messageSource: '0'}, 'direct');
+      assert.deepEqual(command(), {command: 'message', text_ja: []});
+    }
+  });
+}

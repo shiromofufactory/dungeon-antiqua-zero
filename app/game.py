@@ -49,7 +49,7 @@ from resources.playthrough import (
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     ElvenArcanumMerchantEffect, FacilityChoiceEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect,
-    LeavePartyChoiceEffect, OpenBlacksmithEffect,
+    LeavePartyChoiceEffect, OpenBlacksmithEffect, PartyJoinedEffect,
     SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect, event_has_action,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
@@ -3898,6 +3898,7 @@ class Game:
                 party=self.party_system,
                 inventory=self.inventory_system,
                 launch_mode=self.launch_mode,
+                message_ids=self.event_messages.ids if hasattr(self, "event_messages") else (),
             )
             self.event_release_direction = release_direction
             self.event_release_confirm = release_confirm
@@ -4117,6 +4118,16 @@ class Game:
                     member=effect.member, skills=effect.skills,
                     learnable_skill_keys=effect.learnable_skill_keys, on_invalid_action=self.alert.start,
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
+                )
+                return
+            if isinstance(effect, PartyJoinedEffect):
+                localizer = Localizer(self.settings.language)
+                self.event_message = MessageOverlay(
+                    lines=(self.texts.formatted_text(
+                        "event.join_party.joined", localizer,
+                        {"MEMBER": effect.member.definition.localized_name(localizer)},
+                    ),),
+                    settings=self.settings, fonts=self.fonts,
                 )
                 return
             if isinstance(effect, ItemReceivedEffect):
@@ -4398,7 +4409,7 @@ class Game:
                 self._continue_event()
                 return
             if isinstance(effect, (
-                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, SpellUnsealedEffect,
+                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, PartyJoinedEffect, SpellUnsealedEffect,
                 OpenBlacksmithEffect, ElvenArcanumMerchantEffect,
             )):
                 if self.event_message is not None and self.event_message.update(

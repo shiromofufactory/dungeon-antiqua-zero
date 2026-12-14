@@ -49,21 +49,32 @@ def _freeze(value: object) -> object:
     return value
 
 
-def normalize_event_commands(commands: object, *, depth: int = 0) -> object:
-    """Discard the authored skill on commands saved before player selection."""
+def normalize_event_commands(commands: object, *, depth: int = 0, expand_messages: bool = False) -> object:
+    """Normalize legacy commands and optionally expand dialogue for EventRunner."""
 
     if not isinstance(commands, list) or depth > 16:
         return commands
     normalized = []
     for command in commands:
         if isinstance(command, dict):
+            if (
+                expand_messages and command.get("command") == "message"
+                and set(command) == {"command", "message_ids"}
+                and isinstance(command["message_ids"], list) and command["message_ids"]
+            ):
+                normalized.extend(
+                    {"command": "message", "message_id": key} for key in command["message_ids"]
+                )
+                continue
             if command.get("command") == "add_skill" and "skill_key" in command:
                 command = {key: value for key, value in command.items() if key != "skill_key"}
             elif command.get("command") == "branch":
                 command = dict(command)
                 for key in ("then", "else"):
                     if key in command:
-                        command[key] = normalize_event_commands(command[key], depth=depth + 1)
+                        command[key] = normalize_event_commands(
+                            command[key], depth=depth + 1, expand_messages=expand_messages
+                        )
         normalized.append(command)
     return normalized
 

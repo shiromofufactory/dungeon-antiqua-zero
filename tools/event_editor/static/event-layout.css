@@ -289,12 +289,21 @@
   flex: 0 1 14rem;
 }
 
-.command-controls:has([data-message-source]) > .field:has([data-command-field="message_id"]) {
-  flex-basis: 18rem;
+.message-sequence {
+  display: grid;
+  flex: 1 1 100%;
+  min-width: 0;
+  gap: 8px;
 }
 
-.command-controls:has([data-message-source]) > .field:has(.message-preview) {
-  flex-basis: 100%;
+.message-sequence > button {
+  justify-self: start;
+}
+
+.message-entry {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
 }
 
 .command-controls > .field:has(textarea, .message-preview) > label {

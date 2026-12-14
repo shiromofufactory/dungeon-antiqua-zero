@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Callable, Collection, Mapping
@@ -10,7 +11,7 @@ if __package__ == "systems":
     from event_flags import HIDEOUT_ENABLED
     from input import Direction
     from item import EquipmentSlot
-    from member import FIORA_CHARACTER_KEY, Member
+    from member import CharacterType, FIORA_CHARACTER_KEY, Member
     from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from resources.maps import MapDestination
     from skill import Skill
@@ -22,7 +23,7 @@ else:
     from ..event_flags import HIDEOUT_ENABLED
     from ..input import Direction
     from ..item import EquipmentSlot
-    from ..member import FIORA_CHARACTER_KEY, Member
+    from ..member import CharacterType, FIORA_CHARACTER_KEY, Member
     from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
     from ..resources.maps import MapDestination
     from ..skill import Skill
@@ -72,6 +73,11 @@ class SpellUnsealedEffect:
 
 
 @dataclass(frozen=True)
+class PartyJoinedEffect:
+    member: Member
+
+
+@dataclass(frozen=True)
 class JoinPartyChoiceEffect:
     candidate: Member
     command_path: str
@@ -84,6 +90,7 @@ class JoinPartyReplacementEffect:
     candidates: tuple[Member, ...]
     command_path: str
     message_id: str | None
+    optional_candidate: Member | None = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +220,7 @@ EventEffect = (
     | SimpleMessageEffect
     | ItemReceivedEffect
     | SpellUnsealedEffect
+    | PartyJoinedEffect
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
@@ -274,6 +282,7 @@ class EventRunner:
         party: PartySystem,
         inventory: InventorySystem,
         launch_mode: LaunchMode = LaunchMode.NORMAL,
+        message_ids: Collection[str] = (),
     ) -> None:
         if not isinstance(definition, EventDefinition):
             raise TypeError("definition must be an EventDefinition")
@@ -287,6 +296,8 @@ class EventRunner:
         self.party = party
         self.inventory = inventory
         self.launch_mode = launch_mode
+        self._message_ids = message_ids
+        self._party_messages: deque[MessageEffect | PartyJoinedEffect] = deque()
         self._stack = [_Frame(definition.commands, "commands")]
         self._waiting_effect: EventEffect | None = None
         self._complete = False
@@ -317,6 +328,9 @@ class EventRunner:
             return None
         if self._waiting_effect is not None:
             return self._waiting_effect
+        if self._party_messages:
+            self._waiting_effect = self._party_messages.popleft()
+            return self._waiting_effect
         while self._stack:
             frame = self._stack[-1]
             if frame.index >= len(frame.commands):
@@ -340,6 +354,16 @@ class EventRunner:
             raise EventRuntimeError(self.event_id, "effect", "event effect failed")
         self._waiting_effect = None
 
+    def _queue_sub_pc_line(self, member: Member, action: str) -> None:
+        if member.definition.character_type is not CharacterType.SUB:
+            return
+        if action == "leave" and HIDEOUT_ENABLED in self.save_data.event_flags:
+            return
+        key = member.definition.key.lower().replace("-", "_")
+        message_id = f"sub_pc.{key}.{action}"
+        if message_id in self._message_ids:
+            self._party_messages.append(MessageEffect(message_id))
+
     def complete_join_choice(self, effect: JoinPartyChoiceEffect, *, accepted: bool) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
@@ -348,9 +372,12 @@ class EventRunner:
             try:
                 next_effect = self._join_party(
                     effect.candidate.definition.key, effect.command_path, effect.limit_message_id,
+                    optional_candidate=effect.candidate,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+        else:
+            self._queue_sub_pc_line(effect.candidate, "decline")
         self.complete_effect(effect)
         self._waiting_effect = next_effect
 
@@ -359,21 +386,25 @@ class EventRunner:
     ) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
+        next_effect = None
         if replace_character_key is None:
             self._stack.clear()
+            if effect.optional_candidate is not None:
+                self._queue_sub_pc_line(effect.optional_candidate, "decline")
         else:
             try:
-                self._join_party(
+                next_effect = self._join_party(
                     effect.character_key, effect.command_path, effect.message_id,
-                    replace_character_key=replace_character_key,
+                    optional_candidate=effect.optional_candidate, replace_character_key=replace_character_key,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
         self.complete_effect(effect)
+        self._waiting_effect = next_effect
 
     def _join_party(
         self, character_key: str, path: str, limit_message_id: str | None,
-        *, replace_character_key: str | None = None,
+        *, optional_candidate: Member | None = None, replace_character_key: str | None = None,
     ) -> JoinPartyReplacementEffect | None:
         party_member_limit = self.save_data.party_member_limit
         hideout_enabled = HIDEOUT_ENABLED in self.save_data.event_flags
@@ -397,14 +428,20 @@ class EventRunner:
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                 ),
                 command_path=path,
+                optional_candidate=optional_candidate,
                 message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
             )
         if joined:
             if hideout_enabled:
                 self.save_data.hideout_eligible_character_keys.add(character_key)
-            self.inventory.record_equipment(
-                (self.party.character_states[character_key],)
-            )
+            member = self.party.character_states[character_key]
+            self.inventory.record_equipment((member,))
+            if replace_character_key is not None:
+                self._queue_sub_pc_line(self.party.character_states[replace_character_key], "leave")
+            if optional_candidate is not None and member.definition.character_type is CharacterType.SUB:
+                self._queue_sub_pc_line(member, "join")
+                if self.party.contains(character_key):
+                    self._party_messages.append(PartyJoinedEffect(member))
         return None
 
     def complete_leave_choice(self, effect: LeavePartyChoiceEffect, *, accepted: bool) -> None:
@@ -412,13 +449,15 @@ class EventRunner:
             raise ValueError("effect is not the active event effect")
         if accepted:
             try:
-                self.party.leave(
+                left = self.party.leave(
                     effect.member.definition.key,
                     inventory=self.inventory,
                     departure_locked_character_keys=self.save_data.departure_locked_character_keys,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+            if left:
+                self._queue_sub_pc_line(effect.member, "leave")
         self.complete_effect(effect)
 
     def pause_facility_choice(self, effect: FacilityChoiceEffect) -> None:
@@ -748,6 +787,7 @@ __all__ = [
     "MessageEffect",
     "ItemReceivedEffect",
     "SpellUnsealedEffect",
+    "PartyJoinedEffect",
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
     "LeavePartyChoiceEffect",

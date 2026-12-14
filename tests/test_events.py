@@ -39,7 +39,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, TrialPartyChoiceEffect
+from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, PartyJoinedEffect, TrialPartyChoiceEffect
 from app.systems.save import create_save_document, restore_save_document
 
 
@@ -440,6 +440,7 @@ class EventRunnerTest(unittest.TestCase):
 
     def runner(
         self, commands: list[dict[str, object]], *, launch_mode: LaunchMode = LaunchMode.NORMAL,
+        message_ids: tuple[str, ...] = (),
     ) -> EventRunner:
         catalog = EventCatalog.from_document(runtime_document(commands))
         return EventRunner.from_catalog(
@@ -450,7 +451,75 @@ class EventRunnerTest(unittest.TestCase):
             party=self.party,
             inventory=self.inventory,
             launch_mode=launch_mode,
+            message_ids=message_ids,
         )
+
+    def test_replacement_dialogue_precedes_notice_and_abandon_ends_after_decline(self):
+        self.party = PartySystem(
+            character_records=(*self.records, character_record("TKG-48", "SUB")),
+            items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Alvan")
+        self.save_data.party_member_limit = 2
+        commands = [
+            {"command": "join_party", "character_key": "TKG-48", "optional": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ]
+        ids = ("sub_pc.alvan.leave", "sub_pc.tkg_48.join", "sub_pc.tkg_48.decline")
+        runner = self.runner(commands, message_ids=ids)
+        runner.complete_join_choice(runner.advance(), accepted=True)
+        runner.complete_join_replacement(runner.advance(), replace_character_key=None)
+        decline = runner.advance()
+        self.assertEqual(decline, MessageEffect(ids[2]))
+        runner.complete_effect(decline)
+        self.assertIsNone(runner.advance())
+        self.assertNotIn("sample.done", self.save_data.event_flags)
+        self.assertTrue(self.party.contains("Alvan"))
+
+        runner = self.runner(commands, message_ids=ids)
+        runner.complete_join_choice(runner.advance(), accepted=True)
+        runner.complete_join_replacement(runner.advance(), replace_character_key="Alvan")
+        for key in ids[:2]:
+            line = runner.advance()
+            self.assertEqual(line, MessageEffect(key))
+            self.assertIs(runner.advance(), line)
+            runner.complete_effect(line)
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        self.assertNotIn("sample.done", self.save_data.event_flags)
+        runner.complete_effect(notice)
+        self.assertIsNone(runner.advance())
+        self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_optional_leave_line_only_before_hideout_and_on_actual_departure(self):
+        ids = ("sub_pc.alvan.leave", "sub_pc.alvan.join")
+        join = {"command": "join_party", "character_key": "Alvan"}
+        leave = {"command": "leave_party", "character_key": "Alvan"}
+        self.assertIsNone(self.runner([join, leave, join], message_ids=ids).advance())
+        for accepted, hideout in ((False, False), (True, False), (True, True)):
+            if hideout:
+                self.save_data.event_flags.add(HIDEOUT_ENABLED)
+            runner = self.runner([join, {**leave, "optional": True}], message_ids=ids)
+            runner.complete_leave_choice(runner.advance(), accepted=accepted)
+            if accepted and not hideout:
+                line = runner.advance()
+                self.assertEqual(line, MessageEffect(ids[0]))
+                runner.complete_effect(line)
+            self.assertIsNone(runner.advance())
+            self.assertEqual(self.party.contains("Alvan"), not accepted)
+
+    def test_hideout_overflow_plays_join_without_party_notice(self):
+        self.save_data.party_member_limit = 1
+        self.save_data.event_flags.add(HIDEOUT_ENABLED)
+        runner = self.runner([
+            {"command": "join_party", "character_key": "Alvan", "optional": True},
+        ], message_ids=("sub_pc.alvan.join", "sub_pc.alvan.leave"))
+        runner.complete_join_choice(runner.advance(), accepted=True)
+        line = runner.advance()
+        self.assertEqual(line, MessageEffect("sub_pc.alvan.join"))
+        runner.complete_effect(line)
+        self.assertIsNone(runner.advance())
+        self.assertFalse(self.party.contains("Alvan"))
 
     def test_sub_pc_limit_counts_active_subs_and_can_be_changed_by_events(self) -> None:
         records = (*self.records, *(
@@ -510,6 +579,12 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(replacement.message_id)
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
+        runner.complete_join_replacement(replacement, replace_character_key="A")
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        self.assertIs(notice.member, departed)
+        runner.complete_effect(notice)
+        self.assertIsNone(runner.advance())
 
     def test_total_party_limit_offers_sub_pc_replacement_for_an_npc_and_can_be_raised(self) -> None:
         records = (*self.records, *(character_record(key, "NPC") for key in ("Guest", "Another")))
@@ -1030,6 +1105,10 @@ class EventRunnerTest(unittest.TestCase):
         runner = self.runner([join, join])
         offer = runner.advance()
         runner.complete_join_choice(offer, accepted=True)
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        self.assertIs(notice.member, alvan)
+        runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
         self.assertIs(self.party.active_party[-1], alvan)
         self.assertIsNone(alvan.departure_level)

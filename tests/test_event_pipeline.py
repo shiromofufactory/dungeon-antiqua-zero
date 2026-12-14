@@ -7,6 +7,7 @@ from app.event_flags import FIORA_AWAKENED, ITEM_INDEX_SHOW_ALL
 from app.item import ELVEN_ARCANUM_KEY
 from scripts.event_pipeline import compile_event_flags, compile_event_sources, validate_event_sources
 from app.resources.events import EventCatalog, EventResourceError
+from app.resources.playthrough import parse_playthrough
 
 
 CATALOGS = {
@@ -53,6 +54,33 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_message_sequences_expand_in_order_in_both_event_types(self):
+        source = sample_source()
+        branch = source["events"][0]["commands"][0]
+        ids = ["sample.a", "sample.b", "sample.a"]
+        sequence = {"command": "message", "message_ids": ids}
+        branch["else"] = [sequence, {"command": "end_event"}]
+        expected = [{"command": "message", "message_id": key} for key in ids]
+        expected.append({"command": "end_event"})
+        refs = {**CATALOGS, "message_ids": set(ids)}
+        compiled = compile_event_sources({"sample": source}, **refs)
+        self.assertEqual(compiled["events"]["sample.greeting"]["commands"][0]["else"], expected)
+        simple = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.test", "name": "会話", "commands": [branch]},
+        ]}
+        commands = parse_playthrough(simple).events["sample.test"].definition.commands
+        self.assertEqual(commands[0]["else"], tuple(expected))
+        self.assertIs(branch["else"][0], sequence)
+        for invalid in ([], "sample.a", ["sample.a", ""], ["sample.a", None]):
+            sequence["message_ids"] = invalid
+            self.assertTrue(validate_event_sources({"sample": source}, **refs))
+            with self.assertRaises(ValueError):
+                parse_playthrough(simple)
+        sequence["message_ids"] = ["sample.a", "sample.unknown"]
+        errors = validate_event_sources({"sample": source}, **refs)
+        self.assertEqual(errors[0].code, "unknown_message")
+        self.assertTrue(errors[0].path.endswith(".message_ids[1]"))
+
     def test_full_item_index_is_a_clearable_reserved_flag(self) -> None:
         flags = compile_event_flags([])
         self.assertIn(ITEM_INDEX_SHOW_ALL, flags)

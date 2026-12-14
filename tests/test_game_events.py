@@ -18,6 +18,7 @@ from input import Direction, InputButton, InputState
 from item import ELVEN_ARCANUM_KEY
 from item_detail import item_detail_lines
 from member import (
+    FacePosition,
     EquipmentSlot, FormationRow, ProficiencyAptitude, ProficiencyKind,
     required_experience_for_level,
 )
@@ -1540,51 +1541,107 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertTrue(game.party_system.contains("Cress"))
         self.assertIsNone(game.event_runner)
 
+    def _start_recruitment_event(self, simple: bool, character_key: str, *, lines=()) -> Game:
+        game = game_for(None)
+        game.launch_mode = LaunchMode.PLAYTHROUGH if simple else LaunchMode.NORMAL
+        game.selected_member_index = 0
+        game.alert = Mock()
+        game._refresh_playthrough_menu = Mock()
+        items, skills = load_mock_items(), load_mock_skills()
+        game.items = items
+        game.party = load_mock_party(items, skills, character_keys=("Fiora",))
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(),
+            items=items, skills=skills, active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        game.inventory_system = InventorySystem(items)
+        game.spells = load_mock_spells()
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.palette_shifter = None
+        game.character_face_positions = {character_key: FacePosition(0, 0)}
+        game.event_messages = EventMessageCatalog.from_records([
+            {"message_id": key, "portrait_character_key": character_key,
+             "text_ja": ["テスト"], "text_en": [], "text_zhcn": []}
+            for key in lines
+        ])
+        game.texts = TextCatalog.from_records([
+            *load_fixture_records("texts.json"),
+            {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
+            {"text_key": "event.join_party.joined", "text_ja": "$MEMBER$がパーティに加わった！"},
+            {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
+            {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
+            {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
+        ])
+        commands = [
+            {"command": "join_party", "character_key": character_key, "optional": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ]
+        if simple:
+            game.playthrough_catalog = parse_playthrough({
+                "format_version": 1, "menu": [],
+                "events": [{"id": "sample.join", "name": "任意加入", "commands": commands}],
+            })
+            self.assertTrue(game._start_simple_event("sample.join"))
+        else:
+            game.event_catalog = EventCatalog.from_document({
+                "format_version": 1, "source_sha256": "0" * 64, "flags": ["sample.done"],
+                "events": {"sample.join": {"commands": commands}},
+            })
+            self.assertTrue(Game._start_field_event(game, "sample.join"))
+
+        return game
+
+    def test_sub_pc_lines_use_event_portrait_and_log_before_resuming(self):
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+        for simple in (False, True):
+            for accepted in (True, False):
+                with self.subTest(simple=simple, accepted=accepted):
+                    ids = ("sub_pc.sylpha.join", "sub_pc.sylpha.decline")
+                    game = self._start_recruitment_event(simple, "Sylpha", lines=ids)
+                    game._update_event(confirm if accepted else cancel)
+                    expected = ids[0] if accepted else ids[1]
+                    self.assertEqual(game.event_message.message_id, expected)
+                    self.assertEqual(game.event_message.portrait_character_key, "Sylpha")
+                    self.assertEqual(game.save_data.logs[0]["message_id"], expected)
+                    self.assertEqual(game.party_system.contains("Sylpha"), accepted)
+                    self.assertNotIn("sample.done", game.save_data.event_flags)
+                    for _ in range(60):
+                        game._update_event(InputState())
+                    game._update_event(confirm)
+                    if accepted:
+                        self.assertNotIn("sample.done", game.save_data.event_flags)
+                        for _ in range(60):
+                            game._update_event(InputState())
+                        self.assertEqual(game.event_message.window.texts[0].text, "シルファがパーティに加わった！")
+                        game._update_event(confirm)
+                    self.assertIn("sample.done", game.save_data.event_flags)
+                    self.assertIsNone(game.event_runner)
+
+    def test_optional_sub_pc_join_waits_for_confirmation_before_next_command(self) -> None:
+        for simple in (False, True):
+            with self.subTest(simple=simple):
+                game = self._start_recruitment_event(simple, "Sylpha")
+                confirm = InputState(confirm=InputButton(triggered=True, held=True))
+                game._update_event(confirm)
+                self.assertTrue(game.party_system.contains("Sylpha"))
+                for _ in range(60):
+                    game._update_event(InputState())
+                self.assertEqual(game.event_message.window.texts[0].text, "シルファがパーティに加わった！")
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+                game._update_event(confirm)
+                self.assertIn("sample.done", game.save_data.event_flags)
+                self.assertIsNone(game.event_runner)
+
     def test_optional_recruitment_previews_and_resumes_field_and_simple_events(self) -> None:
         for simple in (False, True):
             with self.subTest(simple=simple):
-                game = game_for(None)
-                game.launch_mode = LaunchMode.PLAYTHROUGH if simple else LaunchMode.NORMAL
-                game.selected_member_index = 0
-                game.alert = Mock()
-                game._refresh_playthrough_menu = Mock()
-                items, skills = load_mock_items(), load_mock_skills()
-                game.party = load_mock_party(items, skills, character_keys=("Fiora",))
-                game.party_system = PartySystem(
-                    character_records=load_mock_character_records(),
-                    items=items, skills=skills, active_party=game.party,
+                game = self._start_recruitment_event(
+                    simple, "Alvan", lines=("sub_pc.alvan.join", "sub_pc.alvan.decline"),
                 )
-                game.character_states = game.party_system.character_states
-                game.inventory_system = InventorySystem(items)
-                game.spells = load_mock_spells()
-                game.settings = Settings()
-                game.fonts = FontResources()
-                game.faces = object()
-                game.palette_shifter = None
-                game.texts = TextCatalog.from_records([
-                    *load_fixture_records("texts.json"),
-                    {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
-                    {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
-                    {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
-                    {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
-                ])
-                commands = [
-                    {"command": "join_party", "character_key": "Alvan", "optional": True},
-                    {"command": "set_flag", "flag_id": "sample.done"},
-                ]
-                if simple:
-                    game.playthrough_catalog = parse_playthrough({
-                        "format_version": 1, "menu": [],
-                        "events": [{"id": "sample.join", "name": "任意加入", "commands": commands}],
-                    })
-                    self.assertTrue(game._start_simple_event("sample.join"))
-                else:
-                    game.event_catalog = EventCatalog.from_document({
-                        "format_version": 1, "source_sha256": "0" * 64, "flags": ["sample.done"],
-                        "events": {"sample.join": {"commands": commands}},
-                    })
-                    self.assertTrue(Game._start_field_event(game, "sample.join"))
-
                 overlay = game.event_message
                 self.assertEqual(overlay.message_window.texts[0].text, "アルヴァンをパーティに加えますか？")
                 self.assertEqual(
@@ -1673,7 +1730,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertIsNone(game.event_message)
                 self.assertEqual(game.save_data.event_flags, {"sample.done"})
                 self.assertEqual(game.party_system.contains("Alvan"), not simple)
-                self.assertEqual(items["GREAT SWORD"] in game.inventory_system.recorded_items, not simple)
+                self.assertEqual(game.items["GREAT SWORD"] in game.inventory_system.recorded_items, not simple)
 
     def test_field_event_equips_rejoining_npc_and_preserves_join_on_capacity_failure(self) -> None:
         items = load_mock_items()

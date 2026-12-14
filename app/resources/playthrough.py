@@ -87,7 +87,7 @@ def _valid_name(name: object) -> bool:
     )
 
 
-def normalize_playthrough_source(document: object) -> object:
+def normalize_playthrough_source(document: object, *, expand_messages: bool = False) -> object:
     """Migrate legacy menu labels and omit obsolete event notes."""
 
     if (
@@ -112,7 +112,9 @@ def normalize_playthrough_source(document: object) -> object:
         if isinstance(event, dict):
             event = {key: value for key, value in event.items() if key != "note"}
             if "commands" in event:
-                event["commands"] = normalize_event_commands(event["commands"])
+                event["commands"] = normalize_event_commands(
+                    event["commands"], expand_messages=expand_messages
+                )
             if "name" not in event and isinstance(event.get("id"), str):
                 event_id = event["id"]
                 event["name"] = legacy_names.get(event_id, event_id[:PLAYTHROUGH_NAME_MAX_LENGTH])
@@ -124,7 +126,7 @@ def normalize_playthrough_source(document: object) -> object:
 
 
 def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> PlaythroughCatalog:
-    document = normalize_playthrough_source(document)
+    document = normalize_playthrough_source(document, expand_messages=True)
     graph = isinstance(document, dict) and document.get("format_version") == 2
     fields = {"format_version", "menu", "events"}
     if graph:

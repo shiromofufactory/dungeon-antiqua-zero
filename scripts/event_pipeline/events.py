@@ -358,16 +358,27 @@ def _validate_command_list(
                 _diagnostic(diagnostics, "error", "unknown_item", command_path,
                             f"エルフの秘薬商人の販売品が登録されていません: {ELVEN_ARCANUM_KEY}")
         elif command_type == "message":
-            if simple_context and "message_id" not in command:
+            if "message_ids" in command:
+                _known_fields(command, {"command", "message_ids"}, diagnostics, command_path)
+                ids = command["message_ids"]
+                if not isinstance(ids, list) or not ids:
+                    _diagnostic(diagnostics, "error", "invalid_message_ids", f"{command_path}.message_ids",
+                                "メッセージIDを1件以上指定してください。")
+                    continue
+                references = ((f"message_ids[{i}]", key) for i, key in enumerate(ids))
+            elif simple_context and "message_id" not in command:
                 _known_fields(command, {"command", "text_ja"}, diagnostics, command_path)
                 if not simple_message_is_valid(command.get("text_ja")):
                     _diagnostic(diagnostics, "error", "invalid_simple_message", f"{command_path}.text_ja",
                                 "日本語の本文を入力してください。")
                 continue
-            _known_fields(command, {"command", "message_id"}, diagnostics, command_path)
-            message_id = command.get("message_id")
-            if not isinstance(message_id, str) or message_id not in message_ids:
-                _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.message_id", f"存在しないイベントメッセージです: {message_id}")
+            else:
+                _known_fields(command, {"command", "message_id"}, diagnostics, command_path)
+                references = [("message_id", command.get("message_id"))]
+            for field, message_id in references:
+                if not isinstance(message_id, str) or message_id not in message_ids:
+                    _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.{field}",
+                                f"存在しないイベントメッセージです: {message_id}")
         elif simple_context and command_type == "set_monster_level":
             _known_fields(command, {"command", "level"}, diagnostics, command_path)
             if not valid_monster_level(command.get("level")):
@@ -612,7 +623,9 @@ def compile_event_sources(
         source = sources[filename]
         for event in source["events"]:
             full_id = event["id"]
-            events[full_id] = {"commands": event["commands"]}
+            events[full_id] = {
+                "commands": normalize_event_commands(event["commands"], expand_messages=True)
+            }
             if "battle_start_id" in event:
                 battle_start_events[event["battle_start_id"]] = full_id
     canonical = json.dumps(

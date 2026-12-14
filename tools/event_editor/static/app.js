@@ -487,6 +487,27 @@ function messageIds() {
     .sort();
 }
 
+function renderMessageSequence(command, path) {
+  const ids = command.message_ids ?? [command.message_id];
+  const choices = messageIds();
+  const rows = ids.map((id, index) => {
+    const owner = `data-command-path="${esc(path)}" data-index="${index}"`;
+    return `<div class="message-entry">
+      <div class="command-controls">
+        ${field(`メッセージID ${index + 1}`, `<select ${owner} data-command-field="message_id">${options(choices, id)}</select>`)}
+        ${ids.length > 1 ? `
+          <button data-action="move-line" ${owner} data-offset="-1" ${index === 0 ? "disabled" : ""}>↑</button>
+          <button data-action="move-line" ${owner} data-offset="1" ${index === ids.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="danger" data-action="delete-line" ${owner}>行削除</button>` : ""}
+      </div>
+      ${renderMessagePreview(id)}
+    </div>`;
+  });
+  return `<div class="message-sequence">${rows.join("")}
+    <button data-action="add-line" data-command-path="${esc(path)}">＋ メッセージを追加</button>
+  </div>`;
+}
+
 function renderMessagePreview(messageId) {
   const message = state.messages.find((item) => item?.message_id === messageId);
   let content = '<p class="message-preview-status">メッセージを選択してください。</p>';
@@ -927,7 +948,7 @@ function renderCommand(command, path, listPath, index) {
       fields += field("入手メッセージを表示", `<input type="checkbox" ${attr("show_message")} ${command.show_message === true ? "checked" : ""}>`);
     }
   } else if (type === "message") {
-    const direct = isPlaythrough && !Object.hasOwn(command, "message_id");
+    const direct = isPlaythrough && Object.hasOwn(command, "text_ja");
     if (isPlaythrough) {
       fields = field("メッセージの種類", `<select data-message-source="${path}">
         <option value="direct" ${direct ? "selected" : ""}>直接入力</option>
@@ -936,8 +957,7 @@ function renderCommand(command, path, listPath, index) {
     }
     fields += direct
       ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`)
-      : field("メッセージID", `<select ${attr("message_id")}>${options(messageIds(), command.message_id)}</select>`)
-        + renderMessagePreview(command.message_id);
+      : renderMessageSequence(command, path);
   } else if (type === "set_monster_level") {
     fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
   } else if (type === "set_party_member_limit") {
@@ -1664,6 +1684,25 @@ document.body.addEventListener("click", (event) => {
     addDefaultCommand(target.dataset.listPath);
   } else if (action === "delete-command") {
     commit(() => listAt(target.dataset.listPath).splice(Number(target.dataset.index), 1));
+  } else if (["add-line", "move-line", "delete-line"].includes(action)) {
+    commit(() => {
+      const command = commandAt(target.dataset.commandPath);
+      const ids = command.message_ids ?? [command.message_id];
+      const index = Number(target.dataset.index);
+      if (action === "add-line") ids.push("");
+      if (action === "delete-line") ids.splice(index, 1);
+      if (action === "move-line") {
+        const next = index + Number(target.dataset.offset);
+        if (next >= 0 && next < ids.length) [ids[index], ids[next]] = [ids[next], ids[index]];
+      }
+      if (ids.length === 1) {
+        delete command.message_ids;
+        command.message_id = ids[0];
+      } else {
+        delete command.message_id;
+        command.message_ids = ids;
+      }
+    });
   } else if (action === "add-facility") {
     commit(() => (commandAt(target.dataset.commandPath).facilities ??= []).push({command: "recover_party"}));
   } else if (action === "delete-facility") {
@@ -1803,6 +1842,7 @@ $("event-editor").addEventListener("change", (event) => {
         command.message_id = "";
       } else {
         delete command.message_id;
+        delete command.message_ids;
         command.text_ja = [];
       }
     });
@@ -1810,6 +1850,10 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
+      if (fieldName === "message_id" && command.message_ids) {
+        command.message_ids[Number(target.dataset.index)] = target.value;
+        return;
+      }
       if (["limit_message_id", "location_id"].includes(fieldName) && !target.value) {
         delete command[fieldName];
         return;
