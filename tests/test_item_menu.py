@@ -1174,7 +1174,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(mock.selected_item.key, item.key)
         self.assertEqual(mock.item_cursor.selected_key, item.key)
         self.assertEqual(mock.party_window.texts[4].text, "ＭＰ　２７")
-        play_se.assert_called_once_with(HEALING_SE_ID)
+        play_se.assert_called_once_with("item_mana_drop")
 
         mock.update(InputState(cancel=InputButton(True, True)))
         self.assertIs(mock.phase, ItemSelectionPhase.ITEM)

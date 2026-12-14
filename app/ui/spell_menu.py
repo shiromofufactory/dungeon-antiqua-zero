@@ -84,6 +84,7 @@ SPELL_CURSOR_X = (2, 22, 42)
 SPELL_FIRST_Y = 2
 SPELL_ROW_HEIGHT = 3
 HEALING_SE_ID = "spell_healing1"
+RECOVERY_SPELL_SE_IDS = {"CURE": "spell_cure", "HEALING2": "spell_healing2"}
 PROFICIENCY_WINDOW_GRID = (50, 38, *PROFICIENCY_WINDOW_SIZE_GRID)
 
 
@@ -791,7 +792,7 @@ class SpellMenuOverlay:
             for index in target_indexes:
                 self.party[index].revive(spell.intensity, boosted=self.party_magic_boosted)
         self.member.mp -= spell.mp
-        play_se(HEALING_SE_ID)
+        play_se(RECOVERY_SPELL_SE_IDS.get(spell.key, HEALING_SE_ID))
         kind = SPELL_PROFICIENCY_BY_TYPE[spell.type]
         growth = apply_menu_spell_proficiency_growth(
             self.member,

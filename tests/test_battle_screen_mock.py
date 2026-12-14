@@ -4443,7 +4443,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     mock._open_global_command_menu.assert_not_called()
                     mock._update_inner_steel_recovery()
 
-                play_se.assert_called_once_with("spell_healing1")
+                play_se.assert_called_once_with("spell_cure")
                 self.assertIsNone(mock.action_presentation)
                 mock.palette_shifter.remove_variant.assert_called_with(SPELL_EFFECT_FLASH_PALETTE)
                 mock._apply_turn_start_hp_change.assert_called_once_with(visual)
@@ -6609,7 +6609,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     scene._refresh_party_hp_text.assert_not_called()
                     scene.progression.record_spell_use.assert_not_called()
                     if succeeded:
-                        play_se.assert_called_once_with("spell_healing1")
+                        play_se.assert_called_once_with("item_mana_drop")
                         self.assertEqual(actor.mp, actor.max_mp)
                         self.assertEqual(scene.healing_popups[0].amount, 25)
                     else:

@@ -113,7 +113,13 @@
       "sound": 48
     },
     "spell_healing2": {
-      "wav": "spell_healing1.wav"
+      "wav": "spell_healing2.wav"
+    },
+    "spell_cure": {
+      "wav": "spell_cure.wav"
+    },
+    "item_mana_drop": {
+      "wav": "item_mana_drop.wav"
     },
     "spell_magic_shield": {
       "sound": 38

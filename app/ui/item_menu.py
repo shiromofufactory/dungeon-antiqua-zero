@@ -745,7 +745,7 @@ class ItemMenuOverlay:
         if item.breaks_on_use and not self.inventory_system.remove(item):
             self._notify_invalid_action()
             return False
-        play_se(HEALING_SE_ID)
+        play_se("item_mana_drop" if item.key == "MANA DROP" else HEALING_SE_ID)
         self._refresh_after_target_item(item, spell, selected_target)
         return True
 

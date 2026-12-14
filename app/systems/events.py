@@ -429,21 +429,22 @@ class EventRunner:
     def complete_facility_choice(self, effect: FacilityChoiceEffect, *, selection: int | None) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
-        next_effect = None
         if selection is not None:
             if not 0 <= selection < len(effect.facilities):
                 raise ValueError(f"facility is not an offered choice: {selection}")
             facility = effect.facilities[selection]
             parent = self._stack[-1]
+            commands = (facility,)
             if facility["command"] == "recover_party":
-                self.party.recover_all()
-                next_effect = MessageEffect("common.message_1")
-            else:
-                self._stack.append(_Frame((facility,), f"{effect.command_path}.selection"))
+                commands = (
+                    facility,
+                    {"command": "play_se", "se_id": "spell_healing2"},
+                    {"command": "message", "message_id": "common.message_1"},
+                )
+            self._stack.append(_Frame(commands, f"{effect.command_path}.selection"))
             # Reevaluate the facility menu once the selected action completes.
             parent.index -= 1
         self.complete_effect(effect)
-        self._waiting_effect = next_effect
 
     def complete_skill_choice(self, effect: LearnSkillChoiceEffect, *, skill_key: str) -> None:
         if effect is not self._waiting_effect:

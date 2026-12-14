@@ -960,7 +960,7 @@ class DebugDungeonGameTest(unittest.TestCase):
             "source_sha256": "0" * 64,
             "flags": [],
             "events": {"sample.spring": {"commands": [
-                {"command": "play_se", "se_id": "spell_healing1"},
+                {"command": "play_se", "se_id": "spell_healing2"},
                 {"command": "flash_screen", "color": "white"},
                 {"command": "message", "message_id": "sample.spring_message"},
                 {"command": "recover_party_without_revive"},
@@ -988,7 +988,7 @@ class DebugDungeonGameTest(unittest.TestCase):
             member.mp = 0
             member.poisoned = True
         self.assertTrue(game._start_field_event("sample.spring"))
-        play.assert_called_once_with("spell_healing1")
+        play.assert_called_once_with("spell_healing2")
         self.assertIsNotNone(game.event_screen_flash)
         message.return_value.update.return_value = False
         for _ in range(120):

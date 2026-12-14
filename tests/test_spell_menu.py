@@ -259,6 +259,20 @@ class SpellMenuTest(unittest.TestCase):
 
     @patch("ui.spell_menu.play_se")
     @patch("ui.spell_menu.random.random", return_value=0.5)
+    def test_healing2_plays_its_own_sound(self, _random_value: Mock, play_se: Mock) -> None:
+        mock = SpellMenuHarness(member_index=1)
+        mock.member.proficiency(ProficiencyKind.SACRED).level = 7
+        mock._build_windows()
+        mock.party[0].hp = 1
+        confirm = InputState(confirm=InputButton(True, True))
+        mock.update(confirm)
+        mock.spell_cursor.select_key("HEALING2")
+        mock.update(confirm)
+        mock.update(confirm)
+        play_se.assert_called_once_with("spell_healing2")
+
+    @patch("ui.spell_menu.play_se")
+    @patch("ui.spell_menu.random.random", return_value=0.5)
     def test_healing_spell_recovers_hp_spends_mp_and_refreshes_values(
         self,
         random_value: Mock,
@@ -516,7 +530,7 @@ class SpellMenuTest(unittest.TestCase):
         self.assertEqual(mock.member.mp, initial_mp - mock.spells["CURE"].mp)
         self.assertEqual(proficiency.progress, progress_before + 4)
         random_value.assert_not_called()
-        play_se.assert_called_once_with("spell_healing1")
+        play_se.assert_called_once_with("spell_cure")
 
         for _frame in range(PROFICIENCY_ANIMATION_FRAME_COUNT + 1):
             mock.update(InputState())

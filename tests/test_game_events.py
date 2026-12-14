@@ -756,7 +756,9 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertEqual([row.text for row in window.texts], ["救護施設", "外に出る"])
         self.assertEqual(dead.hp, 0)
 
-        game._update_event(confirm)
+        with patch("game.play_se") as play_se:
+            game._update_event(confirm)
+        play_se.assert_called_once_with("spell_healing2")
         self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
         self.assertEqual(game.event_effect, MessageEffect("common.message_1"))
         for _ in range(30):

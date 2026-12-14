@@ -208,7 +208,7 @@
         ]
       },
       "flash_color": 53,
-      "se_id": "spell_healing1"
+      "se_id": "spell_cure"
     },
     "REVIVE1": {
       "kind": "target_sprite",
@@ -441,7 +441,7 @@
         ]
       },
       "flash_color": 20,
-      "se_id": "spell_healing1"
+      "se_id": "item_mana_drop"
     }
   }
 }
