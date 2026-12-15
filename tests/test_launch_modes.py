@@ -1251,6 +1251,49 @@ class LaunchModeGameTest(unittest.TestCase):
         game._refresh_playthrough_menu(select_current=True)
         self.assertEqual(scene.cursor.selected_key.id, "town")
 
+    def test_playthrough_marker_slides_to_a_neighbor_before_accepting_input(self):
+        from tests.test_playthrough_travel import sample_field
+        from ui.destination_map import CURRENT_MOVE_FRAMES
+
+        data = sample_field()
+        data["locations"][0]["map_point"] = [50, 60]
+        data["locations"][1]["map_point"] = [26, 96]
+        game = self.game(LaunchMode.PLAYTHROUGH)
+        game.playthrough_catalog = parse_playthrough(data)
+        game.playthrough_dungeons["trial"] = DebugDungeon("trial", "森", "test", ())
+        game._apply_start_game()
+        scene = game.playthrough_scene
+        scene.cursor.select_key(game.playthrough_catalog.entries[1])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        game.input_reader.poll.return_value = confirm
+        game.update()
+        self.assertEqual(game.save_data.playthrough_location_id, "forest_halwell")
+        self.assertTrue(scene.is_marker_moving)
+
+        with (patch("ui.destination_map.pyxel") as px, patch.object(scene.window, "draw"),
+              patch.object(scene.list_window, "draw")):
+            scene.draw()
+            px.circb.assert_any_call(50, 60, 3, 17)
+            for _ in range(CURRENT_MOVE_FRAMES // 2):
+                game.update()
+            px.reset_mock()
+            scene.draw()
+            px.circb.assert_any_call(38, 78, 3, 17)
+            self.assertIsNone(game.pending_screen_change)
+
+            game.input_reader.poll.return_value = InputState(menu=InputButton(triggered=True))
+            for _ in range(CURRENT_MOVE_FRAMES // 2):
+                game.update()
+            px.reset_mock()
+            scene.draw()
+            px.circb.assert_any_call(26, 96, 3, 17)
+        self.assertFalse(scene.is_marker_moving)
+        self.assertEqual(scene.cursor.selected_key.id, "west")
+        self.assertIsNone(game.pending_screen_change)
+        game.input_reader.poll.return_value = confirm
+        game.update()
+        self.assertIs(game.pending_screen_change, GameScreenChange.START_DEBUG_DUNGEON)
+
     def test_empty_playthrough_field_opens_menu_with_menu_button(self):
         game = self.game(LaunchMode.PLAYTHROUGH)
         game._apply_start_game()

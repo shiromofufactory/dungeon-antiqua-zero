@@ -259,7 +259,7 @@ def make_handler(
                 except (OSError, ValueError) as error:
                     self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(error))
                 return
-            if editor == "event" and path == "/api/face-sheet":
+            if editor in {"event", "playthrough"} and path == "/api/face-sheet":
                 if not self._authorized(editor, parsed):
                     self._error(HTTPStatus.FORBIDDEN, "認証トークンが不正です。")
                     return

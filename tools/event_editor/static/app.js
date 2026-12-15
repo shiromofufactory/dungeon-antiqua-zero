@@ -520,11 +520,13 @@ function renderMessagePreview(messageId) {
       ? message.text_ja.filter((line) => typeof line === "string")
       : [];
     if (lines.some((line) => line.trim())) {
-      content = lines.map((line) => `<p>${line.trim() ? esc(line) : "<br>"}</p>`).join("");
+      content = lines.slice(0, 2).map((line) => `<p>${line.trim() ? esc(line) : "<br>"}</p>`).join("");
       modifier = "";
     } else {
       content = '<p class="message-preview-status">日本語は未入力です。</p>';
     }
+    const face = renderFacePreview(message, 1);
+    if (face) content = `<div class="message-with-face">${face}<div>${content}</div></div>`;
   }
   return field(
     "日本語プレビュー",
@@ -576,12 +578,16 @@ function renderFacePicker(message) {
   </div>`;
 }
 
-function renderFacePickerControl(message) {
+function renderFacePreview(message, scale) {
+  if (!state.faceSheet?.width || !state.faceSheet.height) return "";
   const selected = messagePortraitPosition(message);
-  const scale = 2;
-  const preview = selected
+  return selected
     ? `<span class="selected-face-preview" role="img" aria-label="選択中の顔" style="background-image:url('${esc(faceSheetUrl())}');background-position:-${selected.x * scale}px -${selected.y * scale}px;background-size:${state.faceSheet.width * scale}px ${state.faceSheet.height * scale}px"></span>`
     : "";
+}
+
+function renderFacePickerControl(message) {
+  const preview = renderFacePreview(message, 2);
   return `<div class="face-picker-control"><button type="button" data-action="open-face-picker">顔を選択</button>${preview}</div>`;
 }
 
@@ -1689,7 +1695,7 @@ document.body.addEventListener("click", (event) => {
       const command = commandAt(target.dataset.commandPath);
       const ids = command.message_ids ?? [command.message_id];
       const index = Number(target.dataset.index);
-      if (action === "add-line") ids.push("");
+      if (action === "add-line") ids.push(ids.at(-1) ?? "");
       if (action === "delete-line") ids.splice(index, 1);
       if (action === "move-line") {
         const next = index + Number(target.dataset.offset);

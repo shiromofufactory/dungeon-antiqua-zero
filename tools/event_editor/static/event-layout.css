@@ -457,10 +457,17 @@
   gap: 9px;
 }
 
+.message-with-face,
 .face-picker-control {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.message-with-face .selected-face-preview {
+  width: 32px;
+  height: 32px;
+  border: none;
 }
 
 .selected-face-preview {

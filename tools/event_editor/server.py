@@ -108,6 +108,14 @@ class EventEditorApplication:
     def face_sheet_path(self) -> Path:
         return self.content_root / "images" / "faces" / "faces.png"
 
+    def face_sheet_payload(self) -> dict[str, object]:
+        return {
+            "width": FACE_SHEET_WIDTH,
+            "height": FACE_SHEET_HEIGHT,
+            "face_size": FACE_SIZE,
+            "character_faces": self.character_faces(),
+        }
+
     def character_faces(self) -> list[dict[str, object]]:
         path = self.content_root / "data" / "characters.json"
         records = json.loads(path.read_text(encoding="utf-8"))
@@ -301,12 +309,7 @@ class EventEditorApplication:
                 )
                 for key, values in catalogs.items()
             },
-            "face_sheet": {
-                "width": FACE_SHEET_WIDTH,
-                "height": FACE_SHEET_HEIGHT,
-                "face_size": FACE_SIZE,
-                "character_faces": self.character_faces(),
-            },
+            "face_sheet": self.face_sheet_payload(),
             "event_ids": event_ids,
             "flag_ids": sorted(catalogs["flag_ids"]),
             "diagnostics": self.validate(data, flags, messages),

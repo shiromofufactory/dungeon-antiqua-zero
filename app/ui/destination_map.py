@@ -18,6 +18,7 @@ WORLD_MAP_IMAGE_ID = "background/worldmap"
 PLAYTHROUGH_WINDOW_GRID = (0, 36, 64, 24)
 CURRENT_COLOR = 17
 CURRENT_BLINK_FRAMES = 30
+CURRENT_MOVE_FRAMES = 12
 COLUMN_CHARACTERS = 9
 PLAYTHROUGH_ROW_STEP = 4
 LIST_HEADING_Y = 2
@@ -113,10 +114,17 @@ class DestinationMap(DestinationList):
         super().__init__(fonts)
         self.map_image = map_image
         self.window = self._heading_window(DEBUG_TEXT.destination_prompt)
+        self.current_point: tuple[int, int] | None = None
+        self._marker_origin: tuple[int, int] | None = None
+        self._marker_frame = 0
 
     def set_choices(self, choices: Sequence[MapChoice], current_point: tuple[int, int] | None, *,
-                    selected: object | None = None, empty: str = DEBUG_TEXT.playthrough_empty) -> None:
+                    selected: object | None = None, empty: str = DEBUG_TEXT.playthrough_empty,
+                    animate_current: bool = False) -> None:
         self.choices = tuple(choices)
+        if current_point != self.current_point:
+            self._marker_origin = self.marker_point if animate_current and current_point is not None else None
+            self._marker_frame = 0
         self.current_point = current_point
         self._blink_frame = 0
         items = [
@@ -125,14 +133,36 @@ class DestinationMap(DestinationList):
         ]
         self._set_rows([items[i:i + 2] for i in range(0, len(items), 2)], selected=selected, empty=empty)
 
+    @property
+    def is_marker_moving(self) -> bool:
+        return self._marker_origin is not None
+
+    @property
+    def marker_point(self) -> tuple[int, int] | None:
+        if self._marker_origin is None or self.current_point is None:
+            return self.current_point
+        start_x, start_y = self._marker_origin
+        end_x, end_y = self.current_point
+        progress = self._marker_frame / CURRENT_MOVE_FRAMES
+        return (
+            round(start_x + (end_x - start_x) * progress),
+            round(start_y + (end_y - start_y) * progress),
+        )
+
     def navigate(self, navigation: Direction | None) -> None:
+        if self.is_marker_moving:
+            self._marker_frame += 1
+            if self._marker_frame == CURRENT_MOVE_FRAMES:
+                self._marker_origin = None
+            return
         self._blink_frame = (self._blink_frame + 1) % (2 * CURRENT_BLINK_FRAMES)
         super().navigate(navigation)
 
     def draw(self) -> None:
         pyxel.blt(0, 0, self.map_image, 0, 0, 256, 240)
-        if self.current_point and self._blink_frame < CURRENT_BLINK_FRAMES:
-            x, y = self.current_point
+        point = self.marker_point
+        if point is not None and (self.is_marker_moving or self._blink_frame < CURRENT_BLINK_FRAMES):
+            x, y = point
             pyxel.circb(x, y, 4, 0)
             pyxel.circb(x, y, 3, CURRENT_COLOR)
             pyxel.circb(x, y, 2, 0)

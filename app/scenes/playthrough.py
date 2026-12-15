@@ -28,7 +28,7 @@ class PlaythroughScene(DestinationMap):
         self.entries = None
 
     def refresh(self, entries: tuple[tuple[PlaythroughEntry, str], ...], current_id: str | None,
-                *, select_current: bool = False) -> None:
+                *, select_current: bool = False, animate_current: bool = False) -> None:
         if self.entries == entries and self.current_id == current_id and not select_current:
             return
         previous = self.cursor.selected_key if self.entries and current_id == self.current_id else None
@@ -45,10 +45,12 @@ class PlaythroughScene(DestinationMap):
             point = entry.map_point or self._point(entry.location_id)
             current = current_id is not None and entry.location_id == current_id and point == current_point
             map_choices.append(MapChoice(entry, name, point, current))
-        self.set_choices(map_choices, current_point, selected=selected)
+        self.set_choices(map_choices, current_point, selected=selected, animate_current=animate_current)
 
     def update(self, input_state: InputState) -> None:
-        if input_state.menu.triggered:
+        if self.is_marker_moving:
+            self.navigate(None)
+        elif input_state.menu.triggered:
             self.on_menu()
         elif input_state.confirm.triggered:
             selected = self.cursor.selected_key

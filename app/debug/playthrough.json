@@ -1297,8 +1297,8 @@
             {
               "command": "message",
               "message_ids": [
-                "silvalia.message_3_1",
-                "silvalia.message_3_2"
+                "silvalia.message_2_5",
+                "silvalia.message_2_6"
               ]
             },
             {
@@ -1336,6 +1336,35 @@
           },
           "then": [
             {
+              "command": "message",
+              "message_ids": [
+                "silvalia.message_3_1",
+                "silvalia.message_3_2",
+                "silvalia.message_3_3",
+                "silvalia.message_3_4",
+                "silvalia.message_3_5",
+                "silvalia.message_3_6",
+                "silvalia.message_3_7",
+                "silvalia.message_3_8",
+                "silvalia.message_3_9",
+                "silvalia.message_3_10"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Sylpha"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "silvalia.message_3_11"
+                }
+              ],
+              "else": []
+            },
+            {
               "command": "set_flag",
               "flag_id": "silvalia.event_2"
             },
@@ -1345,12 +1374,21 @@
             },
             {
               "command": "message",
+              "message_id": "silvalia.message_3_12"
+            },
+            {
+              "command": "message",
               "text_ja": [
-                "隣のリアンノンが悪魔に攻撃されており",
-                "エルフには余裕がないそうです",
-                "エランから人間やドワーフの力を",
-                "借りるよう助言されます",
-                "ダインが離脱しました"
+                "ダインと別れた"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "silvalia.message_4_1",
+                "silvalia.message_4_2",
+                "silvalia.message_4_3",
+                "silvalia.message_4_4"
               ]
             }
           ],
@@ -1689,6 +1727,20 @@
           },
           "then": [
             {
+              "command": "message",
+              "text_ja": [
+                "小部屋の前を ドラゴンが",
+                "守るように塞いでいます"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "sages_shrine.message_1_1",
+                "sages_shrine.message_1_2"
+              ]
+            },
+            {
               "command": "start_battle",
               "battle_id": "battle_4"
             },
@@ -1713,10 +1765,36 @@
             {
               "command": "message",
               "text_ja": [
-                "クレスと会いました",
-                "魔力低下の原因がわからなくては",
-                "悪魔と対抗するのは難しいとのこと",
-                "一度シルヴァリアに帰りましょう"
+                "小部屋の中には大きな壺に向かって",
+                "ぶつぶつ呟く女エルフがいました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "sages_shrine.message_2_1",
+                "sages_shrine.message_2_2",
+                "sages_shrine.message_2_3",
+                "sages_shrine.message_2_4",
+                "sages_shrine.message_2_5",
+                "sages_shrine.message_2_6",
+                "sages_shrine.message_2_7",
+                "sages_shrine.message_2_8"
+              ]
+            },
+            {
+              "command": "give_item",
+              "item_key": "CRESS'S PENDANT",
+              "quantity": 1,
+              "show_message": true
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "sages_shrine.message_2_9",
+                "sages_shrine.message_2_10",
+                "sages_shrine.message_2_11",
+                "sages_shrine.message_2_12"
               ]
             }
           ],

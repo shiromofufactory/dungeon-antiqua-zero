@@ -2576,7 +2576,7 @@ class Game:
         # A missing reference must still reach the normal event start error handler.
         return event is None or event_has_action(event.definition, self._playthrough_condition_matches)
 
-    def _refresh_playthrough_menu(self, *, select_current: bool = False) -> None:
+    def _refresh_playthrough_menu(self, *, select_current: bool = False, animate_current: bool = False) -> None:
         scene = getattr(self, "playthrough_scene", None)
         if scene is None:
             return
@@ -2591,14 +2591,14 @@ class Game:
                 name = catalog.events[entry.target_id].name
             entries.append((entry, name))
         current = self.save_data.playthrough_location_id
-        scene.refresh(tuple(entries), current, select_current=select_current)
+        scene.refresh(tuple(entries), current, select_current=select_current, animate_current=animate_current)
 
     def _select_playthrough_entry(self, entry: PlaythroughEntry) -> None:
         if entry not in self._playthrough_field_entries():
             return
         if entry.location_id != self.save_data.playthrough_location_id:
             self.save_data.playthrough_location_id = entry.location_id
-            self._refresh_playthrough_menu(select_current=True)
+            self._refresh_playthrough_menu(select_current=True, animate_current=True)
             return
         if entry.type == "dungeon":
             self.pending_debug_dungeon = self.playthrough_dungeons[entry.target_id]

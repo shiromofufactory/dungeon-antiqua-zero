@@ -199,6 +199,9 @@ class EditorServerTest(unittest.TestCase):
         self.assertEqual(diagnostics(), set())
         document = self.get_json("/playthrough/api/document?token=shared-token")
         self.assertEqual(document["messages"], messages)
+        self.assertEqual(document["face_sheet"], self.get_json(
+            "/event/api/document?token=shared-token"
+        )["face_sheet"])
         self.assertEqual(document["data"], data)
         command["text_ja"] = ["重複"]
         self.assertIn("unknown_field", diagnostics())
@@ -506,12 +509,13 @@ class EditorServerTest(unittest.TestCase):
             self.assertEqual(response.headers.get_content_type(), "image/gif")
             self.assertTrue(response.read().startswith(b"GIF"))
 
-        with urlopen(
-            f"{self.base_url}/event/api/face-sheet?token=shared-token",
-            timeout=3,
-        ) as response:
-            self.assertEqual(response.headers.get_content_type(), "image/png")
-            self.assertTrue(response.read().startswith(b"\x89PNG\r\n\x1a\n"))
+        for editor in ("event", "playthrough"):
+            with urlopen(
+                f"{self.base_url}/{editor}/api/face-sheet?token=shared-token",
+                timeout=3,
+            ) as response:
+                self.assertEqual(response.headers.get_content_type(), "image/png")
+                self.assertTrue(response.read().startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_root_redirects_to_the_map_editor(self) -> None:
         with urlopen(

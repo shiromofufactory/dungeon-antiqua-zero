@@ -12,7 +12,7 @@ assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
-  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessageSequence', 'renderMessagePreview',
+  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessageSequence', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition',
   'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
@@ -1142,6 +1142,26 @@ test('playthrough roads, passage partners and forced arrivals keep location IDs 
 });
 
 for (const simple of [false, true]) {
+  test(`${simple ? 'simple' : 'story'} previews show the first two lines beside the portrait`, () => {
+    const {context, state} = editor(simple);
+    context.faceSheetUrl = () => '/api/face-sheet';
+    state.faceSheet = {
+      width: 128, height: 256, face_size: 32,
+      character_faces: [{character_key: 'Sylpha', x: 64, y: 128}],
+    };
+    const message = {message_id: 'sample.a', text_ja: ['一行目', '二行目', '三行目']};
+    state.messages = [message];
+    const preview = () => context.renderMessagePreview('sample.a');
+    assert.doesNotMatch(preview(), /三行目|selected-face-preview/);
+    message.portrait_character_key = 'Sylpha';
+    assert.match(preview(), /selected-face-preview.*background-position:-64px -128px.*一行目.*二行目/);
+    delete message.portrait_character_key;
+    Object.assign(message, {portrait_x: 0, portrait_y: 32});
+    assert.match(preview(), /background-position:-0px -32px/);
+    assert.doesNotMatch(preview(), /三行目/);
+    assert.equal(message.text_ja.length, 3);
+  });
+
   test(`${simple ? 'simple' : 'story'} messages support sequences, previews and undo`, () => {
     const {context, handlers, state} = editor(simple);
     state.messages = [
@@ -1157,9 +1177,16 @@ for (const simple of [false, true]) {
     if (simple) change({messageSource: '0'}, 'shared');
     change({commandPath: '0', commandField: 'message_id', index: '0'}, 'sample.a');
     click('add-line');
+    assert.deepEqual(command().message_ids, ['sample.a', 'sample.a']);
     change({commandPath: '0', commandField: 'message_id', index: '1'}, 'sample.b');
     assert.deepEqual(command(), {command: 'message', message_ids: ['sample.a', 'sample.b']});
     assert.match(context.renderCommand(command(), '0', '', 0), /質問[\s\S]*返事/);
+    click('add-line');
+    assert.deepEqual(command().message_ids, ['sample.a', 'sample.b', 'sample.b']);
+    const html = context.renderCommand(command(), '0', '', 0);
+    assert.equal(html.match(/value="sample.b" selected/g)?.length, 2);
+    assert.equal(html.match(/<p>返事<\/p>/g)?.length, 2);
+    context.undo();
     click('move-line', '1', '-1');
     assert.deepEqual(command().message_ids, ['sample.b', 'sample.a']);
     click('delete-line', '0');

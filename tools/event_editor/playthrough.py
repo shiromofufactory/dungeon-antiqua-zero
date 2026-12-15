@@ -40,6 +40,7 @@ class PlaythroughEditorApplication:
             "flags": self.event_editor.load_flags(),
             "reserved_flags": reserved_event_flag_options(),
             "messages": self.event_editor.load_messages(),
+            "face_sheet": self.event_editor.face_sheet_payload(),
             "battles": load_event_battles(self.event_editor.content_root),
             "catalogs": {
                 key: ({slot: sorted(items) for slot, items in values.items()}

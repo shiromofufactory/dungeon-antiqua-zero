@@ -8,7 +8,7 @@ const handlerStart = source.indexOf('document.body.addEventListener("click",');
 const handlerEnd = source.indexOf('\nfunction clearCommandDrag(', handlerStart + 1);
 assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
-const names = ['snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize', 'currentFlag', 'currentMission', 'currentBattle', 'currentEvent', 'currentMessage', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry', 'commandAt', 'conditionAt', 'defaultCondition', 'uniqueId', 'linesFromTextarea', 'requestBody', 'renderMissionEditor', 'topLevelConditions', 'renderTopLevelConditions', 'renderCondition', 'field', 'options', 'noteSummary', 'flagOptions', 'fullFlags', 'renderMessagePreview'];
+const names = ['snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize', 'currentFlag', 'currentMission', 'currentBattle', 'currentEvent', 'currentMessage', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry', 'commandAt', 'conditionAt', 'defaultCondition', 'uniqueId', 'linesFromTextarea', 'requestBody', 'renderMissionEditor', 'topLevelConditions', 'renderTopLevelConditions', 'renderCondition', 'field', 'options', 'noteSummary', 'flagOptions', 'fullFlags', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition'];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
   assert.notEqual(start, -1);
@@ -76,7 +76,9 @@ test('message and mission edits keep internal blank lines in save payload and un
     };
     assert.deepEqual(savedMessage().text_ja, expected);
     if (mode === 'message') {
-      assert.match(context.renderMessagePreview('event.first'), /<p>あいうえお<\/p><p><br><\/p><p>かきくけこ<\/p><p>さしすせそ<\/p>/);
+      const preview = context.renderMessagePreview('event.first');
+      assert.match(preview, /<p>あいうえお<\/p><p><br><\/p>/);
+      assert.doesNotMatch(preview, /かきくけこ|さしすせそ/);
     }
     context.undo();
     assert.equal(savedMessage().text_ja[0], '最初');
