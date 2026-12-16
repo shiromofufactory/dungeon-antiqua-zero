@@ -1,4 +1,4 @@
-import { History, addStep, moveListItem, newId, clone, stepRanges, stepLabel, setBattleFlag } from "./model.js";
+import { History, addStep, moveListItem, newId, clone, stepRanges, stepLabel, setBattleFlag, setBackground } from "./model.js";
 
 const byId = (id) => document.getElementById(id);
 const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -46,6 +46,14 @@ function flagOptions(selected) {
   const flags = catalogs.flags.map((flag) => [flag.flag_id, flag.note ? `${flag.flag_id} — ${flag.note}` : flag.flag_id]);
   if (selected && !flags.some(([id]) => id === selected)) flags.push([selected, `${selected}（未登録）`]);
   return flags;
+}
+function backgroundField(dungeon) {
+  const selected = dungeon.background_id ?? catalogs.default_background_id;
+  const options = catalogs.background_ids.map((id) => [
+    id, id.slice("background/".length) + (id === catalogs.default_background_id ? "（既定）" : ""),
+  ]);
+  if (!catalogs.background_ids.includes(selected)) options.push([selected, `${selected}（未登録）`]);
+  return selectField("background_id", "探索中の背景", options, selected);
 }
 function summary(entry, steps, ranges) {
   if (entry.type === "random_encounter") return `${entry.count}回 · LV ${entry.encounter.monster_level === "dynamic" ? "変動" : entry.encounter.monster_level} · 危険度${entry.encounter.danger === "high" ? "高" : "低"}`;
@@ -183,7 +191,12 @@ function render(rebuild = true) {
       </article>`;
   }).join("");
   byId("workspace").innerHTML = `<div class="heading"><h2>入口から最奥部まで</h2><button data-action="delete-dungeon" class="danger">ダンジョンを削除</button></div>
-    <div class="event-meta"><label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}<span class="source-id">ID: ${escapeHtml(d.id)}</span></div>
+    <div class="event-meta">
+      <label>ダンジョン名<input data-field="name" maxlength="24" value="${escapeHtml(d.name)}"></label>
+      ${selectField("bgm_id","探索中のBGM",catalogs.bgm_ids.map((key)=>[key,key]),d.bgm_id)}
+      ${backgroundField(d)}
+      <span class="source-id full">ID: ${escapeHtml(d.id)}</span>
+    </div>
     <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="chaos_cave">＋ 混沌の洞窟</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button><button data-add="warp">＋ ワープ</button></div>
     <div data-reorder-list="step">${stepRows ? stepRows + renderDropZone(d.steps.length) : '<p class="empty">戦闘や宝箱を追加してください。</p>'}</div>`;
 }
@@ -328,6 +341,7 @@ document.addEventListener("change", (event) => {
   changed(() => {
     const d = dungeon(), s = step(), value = target.value;
     if (field === "name" || field === "bgm_id") d[field] = value;
+    else if (field === "background_id") setBackground(d, value, catalogs.default_background_id);
     else if (field === "contents_type") s.contents = value === "gold" ? {type:"gold",amount:100} : {type:"item",item_key:catalogs.items[0]?.key || ""};
     else if (field === "count") s.count = Number(value);
     else if (field === "monster_level" && s.type === "chaos_cave") s.monster_level = Number(value);

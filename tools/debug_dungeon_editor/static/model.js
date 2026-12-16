@@ -59,6 +59,11 @@ export function setBattleFlag(step, flagId) {
   else delete step.flag_id;
 }
 
+export function setBackground(dungeon, id, defaultId) {
+  if (id === defaultId) delete dungeon.background_id;
+  else dungeon.background_id = id;
+}
+
 export class History {
   constructor(data) {
     this.value = { data: clone(data), dungeonId: data.dungeons[0]?.id ?? null, stepId: null };

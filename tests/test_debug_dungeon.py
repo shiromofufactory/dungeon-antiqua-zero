@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from PIL import Image
+
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
     load_mock_character_records,
@@ -74,6 +76,18 @@ def chaos_source(level=7, count=3):
 
 
 class DebugDungeonDataTest(unittest.TestCase):
+    def test_dungeon_background_defaults_and_validates_the_selected_image(self):
+        data = source()
+        default = "background/playthrough_hyudora"
+        forest = "background/playthrough_forest"
+        self.assertEqual(parse_dungeons(data)[0].background_id, default)
+        data["dungeons"][0]["background_id"] = forest
+        self.assertEqual(parse_dungeons(data, background_ids={forest})[0].background_id, forest)
+        for value in (None, 3, "", "background/worldmap", "background/playthrough_missing"):
+            data["dungeons"][0]["background_id"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(DebugDungeonDataError, "background_id"):
+                parse_dungeons(data, background_ids={default, forest})
+
     def test_random_battle_escape_option_defaults_off_and_requires_a_boolean(self):
         for document in (source(), chaos_source()):
             step = document["dungeons"][0]["steps"][0]
@@ -1314,6 +1328,9 @@ class DebugDungeonEditorTest(unittest.TestCase):
             audio = root / "app" / "audio"
             audio.mkdir(parents=True)
             (audio / "da3-dungeon1.ogg").touch()
+            backgrounds = root / "content" / "images" / "background"
+            backgrounds.mkdir(parents=True)
+            Image.new("P", (256, 240)).save(backgrounds / "playthrough_hyudora.png")
             events = root / "content" / "events"
             events.mkdir()
             (events / "battles.json").write_text(json.dumps([{"battle_id":"shrine_guard", "monster_keys":["Giant Spider"]}]))

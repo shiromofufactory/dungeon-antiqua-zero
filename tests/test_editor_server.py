@@ -45,6 +45,9 @@ class EditorServerTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+        backgrounds = self.content_root / "images" / "background"
+        backgrounds.mkdir(parents=True)
+        Image.new("P", (256, 240)).save(backgrounds / "playthrough_hyudora.png")
         image_path = self.content_root / "images" / "mapchips" / "worldmap.png"
         image_path.parent.mkdir(parents=True)
         Image.new("RGBA", (64, 96), (0, 0, 0, 255)).save(image_path)
@@ -752,19 +755,28 @@ class EditorServerTest(unittest.TestCase):
         self.assertEqual(self.event_application.runtime_path.read_bytes(), compiled)
 
     def test_dungeon_editor_shares_authentication_and_saves_only_its_debug_source(self) -> None:
+        backgrounds = self.content_root / "images" / "background"
+        Image.new("P", (256, 240)).save(backgrounds / "playthrough_forest.png")
+        Image.new("P", (16, 16)).save(backgrounds / "playthrough_small.png")
+        Image.new("P", (256, 240)).save(backgrounds / "worldmap.png")
         with self.assertRaises(HTTPError) as error:
             self.get_json("/dungeon/api/document")
         self.assertEqual(error.exception.code, 403)
         payload = self.get_json("/dungeon/api/document?token=shared-token")
         self.assertEqual(payload["data"], {"format_version": 1, "dungeons": []})
         self.assertIn("da3-field", payload["catalogs"]["bgm_ids"])
+        self.assertEqual(payload["catalogs"]["background_ids"], [
+            "background/playthrough_forest", "background/playthrough_hyudora",
+        ])
         data = {"format_version": 1, "dungeons": [{
+            "background_id": "background/playthrough_forest",
             "id": "trial", "name": "調整用", "bgm_id": "da3-field", "steps": [{
                 "id": "chest", "type": "treasure", "contents": {"type": "gold", "amount": 100},
             }],
         }]}
         result = self.post_json("/dungeon/api/save", {"data": data}, "X-Dungeon-Editor-Token")
         self.assertTrue(result["saved"])
+        self.assertFalse(result["diagnostics"])
         path = self.event_application.app_root / "debug" / "dungeons.json"
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
         data["dungeons"][0]["steps"][0]["contents"]["amount"] = 0
@@ -772,6 +784,9 @@ class EditorServerTest(unittest.TestCase):
         self.assertTrue(result["saved"])
         self.assertTrue(result["diagnostics"])
         self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["dungeons"][0]["steps"][0]["contents"]["amount"], 0)
+        (backgrounds / "playthrough_forest.png").unlink()
+        payload = self.get_json("/dungeon/api/document?token=shared-token")
+        self.assertIn("background_id", payload["diagnostics"][0]["message"])
         self.assertIn('type="module"', self.get_text("/dungeon/"))
         session = self.get_json("/dungeon/api/session-token", {"X-Dungeon-Editor-Client":"dungeon-editor-ui"})
         self.assertEqual(session["token"], "shared-token")

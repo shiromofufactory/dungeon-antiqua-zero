@@ -20,6 +20,7 @@ else:
 
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "debug" / "dungeons.json"
+DEFAULT_BACKGROUND_ID = "background/playthrough_hyudora"
 HEALING_SPRING_EVENT_ID = "common.event_1"
 FIELD_WARP_TARGET = "@field"  # Outside the step ID alphabet.
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -86,6 +87,7 @@ class DebugDungeon:
     name: str
     bgm_id: str
     steps: tuple[DungeonStep, ...]
+    background_id: str = DEFAULT_BACKGROUND_ID
 
     @property
     def total_steps(self) -> int:
@@ -125,6 +127,7 @@ def _integer(value: object, low: int, high: int, path: str) -> int:
 def parse_dungeons(
     document: object, *, item_keys: Collection[str] | None = None,
     battle_ids: Collection[str] = (), bgm_ids: Collection[str] | None = None,
+    background_ids: Collection[str] | None = None,
     flag_ids: Collection[str] = (),
     simple_event_ids: Collection[str] | None = None,
     monster_keys: Collection[str] | None = None,
@@ -137,7 +140,7 @@ def parse_dungeons(
     dungeon_ids = set()
     for index, raw in enumerate(root["dungeons"]):
         path = f"dungeons[{index}]"
-        raw = _fields(raw, {"id", "name", "bgm_id", "steps"}, path)
+        raw = _fields(raw, {"id", "name", "bgm_id", "steps"}, path, optional=frozenset({"background_id"}))
         dungeon_id = _id(raw["id"], f"{path}.id")
         _require(dungeon_id not in dungeon_ids, path, "ダンジョンIDが重複しています")
         dungeon_ids.add(dungeon_id)
@@ -147,6 +150,10 @@ def parse_dungeons(
         bgm = raw["bgm_id"]
         _require(isinstance(bgm, str) and bool(bgm) and (bgm_ids is None or bgm in bgm_ids),
                  path, "存在するBGMを指定してください")
+        background = raw.get("background_id", DEFAULT_BACKGROUND_ID)
+        _require(isinstance(background, str) and background.startswith("background/playthrough_")
+                 and (background_ids is None or background in background_ids),
+                 f"{path}.background_id", f"256×240pxの通しテスト用背景を指定してください: {background}")
         _require(isinstance(raw["steps"], list), path, "stepsには配列が必要です")
         steps = []
         step_ids = set()
@@ -249,7 +256,7 @@ def parse_dungeons(
                      "フィールドまたは同じダンジョン内の別のステップを指定してください")
             _require(step.target_battle <= target.count, f"{current}.target_battle",
                      "指定した戦闘番号が移動先の範囲外です")
-        result.append(DebugDungeon(dungeon_id, raw["name"], bgm, tuple(steps)))
+        result.append(DebugDungeon(dungeon_id, raw["name"], bgm, tuple(steps), background))
     return tuple(result)
 
 

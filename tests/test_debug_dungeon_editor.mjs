@@ -2,10 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { History, addStep, moveListItem, defaultEncounter, stepRanges, stepLabel, setBattleFlag } from "../tools/debug_dungeon_editor/static/model.js";
+import { History, addStep, moveListItem, defaultEncounter, stepRanges, stepLabel, setBattleFlag, setBackground } from "../tools/debug_dungeon_editor/static/model.js";
 
 const catalogs = { battle_ids: ["shared_guard"], monsters: [{key:"Giant Spider"}], items: [{key:"POTION"}] };
 const dungeon = () => ({id:"trial",name:"調整用",bgm_id:"da3-dungeon1",steps:[]});
+
+test("background changes are per dungeon, undoable and omitted when reset", () => {
+  const h = new History({ dungeons: [dungeon(), { ...dungeon(), id: "second" }] });
+  const defaultId = "background/playthrough_cave";
+  const forest = "background/playthrough_forest";
+  const select = (id) => h.change(({data}) => setBackground(data.dungeons[0], id, defaultId));
+  select(forest);
+  assert.equal(h.value.data.dungeons[0].background_id, forest);
+  assert.equal(h.value.data.dungeons[1].background_id, undefined);
+  h.undo();
+  assert.equal(h.dirty, false);
+  h.redo();
+  assert.equal(h.value.data.dungeons[0].background_id, forest);
+  select(defaultId);
+  assert.equal(h.dirty, false);
+});
 
 test("dungeon order is saved and undoable while retaining the selected dungeon and step", () => {
   const first = dungeon();

@@ -12,6 +12,10 @@
   gap: 8px;
 }
 
+.dungeon-workspace .event-meta {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
 .dungeon-workspace .fields label,
 .dungeon-workspace .event-meta label {
   display: grid;

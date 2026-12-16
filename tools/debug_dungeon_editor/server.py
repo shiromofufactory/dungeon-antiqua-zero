@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from app.debug_dungeon import parse_dungeons
+from PIL import Image
+
+from app.debug_dungeon import DEFAULT_BACKGROUND_ID, parse_dungeons
 from app.resources.playthrough import parse_playthrough, read_playthrough_source, validate_menu_dungeons
 from scripts.event_pipeline import load_event_battles, event_battle_ids
 from scripts.event_pipeline.events import save_event_source
@@ -27,6 +29,12 @@ class DebugDungeonEditorApplication:
             result[name] = [{"key": record["name_en"], "name": record.get("name_ja") or record["name_en"]}
                             for record in records]
         result["bgm_ids"] = sorted(path.stem for path in (self.app_root / "audio").glob("*.ogg"))
+        result["default_background_id"] = DEFAULT_BACKGROUND_ID
+        result["background_ids"] = []
+        for path in sorted((self.content_root / "images" / "background").glob("playthrough_*.png")):
+            with Image.open(path) as image:
+                if image.size == (256, 240):
+                    result["background_ids"].append(f"background/{path.stem}")
         result["battles"] = load_event_battles(self.content_root)
         result["battle_ids"] = sorted(event_battle_ids(result["battles"]))
         flags = read_authoring_json(event_flags_path(self.content_root), [])
@@ -51,6 +59,7 @@ class DebugDungeonEditorApplication:
                 battle_ids=catalogs["battle_ids"],
                 flag_ids={flag["flag_id"] for flag in catalogs["flags"]},
                 bgm_ids=catalogs["bgm_ids"],
+                background_ids=catalogs["background_ids"],
                 simple_event_ids={event["id"] for event in catalogs["simple_events"]},
             )
             playthrough = parse_playthrough(read_playthrough_source(self.source_path.with_name("playthrough.json")))

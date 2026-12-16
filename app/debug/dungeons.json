@@ -5,6 +5,7 @@
       "id": "dungeon_068f8bed83a8401297966b9ff7efd6ac",
       "name": "ネクターの森",
       "bgm_id": "da3-forest",
+      "background_id": "background/playthrough_nector",
       "steps": [
         {
           "id": "random_encounter_1d286ee5a010485a813483f74fe7439f",
@@ -448,7 +449,8 @@
           "type": "simple_event",
           "event_id": "dry_run.event_9"
         }
-      ]
+      ],
+      "background_id": "background/playthrough_nector"
     },
     {
       "id": "dungeon_611363b45e5940d09f9a94b76c04adb9",

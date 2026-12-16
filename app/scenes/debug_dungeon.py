@@ -28,7 +28,6 @@ from ui.event_message import wrap_japanese_message
 from ui.spell_learned import SpellLearnedPopup
 
 
-DUNGEON_IMAGE_ID = "background/playthrough_hyudora"
 TITLE_Y = 3
 FIRST_CHOICE_Y = 14
 SECOND_CHOICE_Y = FIRST_CHOICE_Y + PLAYTHROUGH_ROW_STEP

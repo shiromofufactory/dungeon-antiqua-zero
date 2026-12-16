@@ -1487,6 +1487,15 @@ class LaunchModeGameTest(unittest.TestCase):
             self.assertEqual(cave.blt.call_count, 2)
             draw_window.assert_called_once_with()
 
+    def test_playthrough_dungeon_uses_selected_background_on_entry(self):
+        game = self.playthrough()
+        forest = "background/playthrough_forest"
+        game.pending_debug_dungeon = DebugDungeon("trial", "森", "da3-dungeon1", (), background_id=forest)
+        game.images.image.reset_mock()
+        game._apply_debug_dungeon()
+        game.images.image.assert_called_once_with(forest)
+        self.assertIs(game.debug_dungeon_scene.background, game.images.image.return_value)
+
     def test_playthrough_dungeon_entry_allows_menu_and_exit_before_first_step(self):
         game = self.playthrough()
         game._start_simple_event("test.open")

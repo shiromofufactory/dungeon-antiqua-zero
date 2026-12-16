@@ -37,7 +37,7 @@ from ui.learn_skill import LearnSkillOverlay
 from ui.merchant_offer import MerchantOfferOverlay
 from ui.trial_party import TrialPartyOverlay
 from debug_dungeon import DebugDungeon, DungeonProgress, DungeonStep, load_dungeons
-from scenes.debug_dungeon import DUNGEON_IMAGE_ID, DebugDungeonScene
+from scenes.debug_dungeon import DebugDungeonScene
 from scenes.playthrough import TOWN_IMAGE_ID, PlaythroughScene
 from ui.destination_map import WORLD_MAP_IMAGE_ID, WorldMapPosition
 from resources.maps import MapRandomEncounter
@@ -2553,11 +2553,14 @@ class Game:
         return self.current_map.bgm_id
 
     def _load_debug_dungeons(self, bgm_ids: set[str]) -> tuple[DebugDungeon, ...]:
+        backgrounds = (self.images.entry(key) for key in self.images.ids if key.startswith("background/playthrough_"))
         return load_dungeons(
             item_keys=self.items, battle_ids=self.event_catalog.battle_ids,
             monster_keys={monster.key for monster in self.monsters},
             flag_ids=self.event_catalog.flag_ids,
             bgm_ids=bgm_ids,
+            background_ids={entry.id for entry in backgrounds
+                            if (entry.width, entry.height) == (SCREEN_WIDTH, SCREEN_HEIGHT)},
             simple_event_ids=self.playthrough_catalog.events.keys(),
         )
 
@@ -2635,7 +2638,7 @@ class Game:
         self.debug_dungeon_scene = DebugDungeonScene(
             dungeon=self.pending_debug_dungeon, party=self.party, settings=self.settings,
             can_exit_at_end=travel is not None and travel.exit_location(entrance, completed=True) != entrance,
-            background=self.images.image(DUNGEON_IMAGE_ID),
+            background=self.images.image(self.pending_debug_dungeon.background_id),
             save_data=self.save_data,
             fonts=self.fonts, texts=self.texts, items=self.items, treasure_system=self.treasure_system,
             on_battle=self._start_debug_dungeon_battle,
