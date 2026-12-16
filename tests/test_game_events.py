@@ -53,7 +53,7 @@ from ui.spell_learned import SpellLearnedPopup
 from ui.spell_menu import SpellMenuOverlay, SpellSelectionPhase
 from ui.status_menu import StatusMenuOverlay, StatusSelectionPhase
 from ui.tagged_text import split_tagged_text
-from ui.trial_party import SLOT_ICON_X, SLOT_ITEM_X
+from ui.trial_party import SLOT_ICON_X, SLOT_ITEM_X, TrialPartyOverlay
 from systems import (
     StopBgmEffect,
     ChangeBrightnessEffect,
@@ -172,6 +172,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 {"text_key": f"event.trial_party.{key}", "text_ja": label}
                 for key, label in {
                     "back": "もどる", "cancel": "キャンセル", "confirm": "かくてい",
+                    "cancel_confirm": ["元のパーティ状態に戻します", "よろしいですか？"],
                     "cancel_remove": "そうびをもどす",
                     "inspect": "ステータスをみる", "inventory_full": "所持品に装備を戻せません",
                     "join": "くわえる", "leave": "はずす", "remove": "そうびをはずす",
@@ -816,6 +817,47 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIn("sample.done", game.save_data.event_flags)
         self.assertIsNone(game.event_runner)
 
+    def test_hideout_facility_requires_unlock_and_returns_after_cancel_or_confirm(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game._refresh_playthrough_menu = Mock()
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.texts = self._trial_party_texts()
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "sample.unlock", "name": "解放", "commands": [
+                    {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
+                ]},
+                {"id": "sample.town", "name": "街", "commands": [
+                    {"command": "choose_facility", "facilities": [
+                        {"command": "recover_party"},
+                        {"command": "open_trial_party", "condition": {
+                            "type": "flag_set", "flag_id": "progress.hideout_enabled",
+                        }},
+                    ]},
+                ]},
+            ],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True))
+        cancel = InputState(cancel=InputButton(triggered=True))
+        self.assertTrue(game._start_simple_event("sample.town"))
+        self.assertEqual([row.text for row in game.event_message.list_window.texts], ["救護施設", "外に出る"])
+        game._update_event(cancel)
+
+        self.assertTrue(game._start_simple_event("sample.unlock"))
+        self.assertTrue(game._start_simple_event("sample.town"))
+        for action in ("cancel", "confirm"):
+            self.assertEqual([row.text for row in game.event_message.list_window.texts], ["救護施設", "アジト", "外に出る"])
+            game._update_event(InputState(navigation=Direction.RIGHT))
+            game._update_event(confirm)
+            self.assertIsInstance(game.event_message, TrialPartyOverlay)
+            game.event_message.cursor.select_key(action)
+            game._update_event(confirm)
+            self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        game._update_event(cancel)
+        self.assertIsNone(game.event_runner)
+
     def test_simple_blacksmith_skips_without_ore_and_unlocks_facility_shop_after_forging(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
@@ -1058,6 +1100,70 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNotNone(game.character_states["Liza"].departure_level)
         self.assertEqual(game.save_data.event_flags, {"sample.done"})
 
+    @patch("ui.trial_party.play_se")
+    def test_hideout_cancel_checks_pending_gear_and_keeps_edits_when_declined(self, _play_se: Mock) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game._refresh_playthrough_menu = Mock()
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game.faces = object()
+        game.texts = self._trial_party_texts()
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.town", "name": "街", "commands": [
+                    {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
+                    {"command": "choose_facility", "facilities": [{"command": "open_trial_party"}]},
+                ],
+            }],
+        })
+        confirm = InputState(confirm=InputButton(triggered=True))
+        back = InputState(cancel=InputButton(triggered=True))
+        self.assertTrue(game._start_simple_event("sample.town"))
+        game._update_event(confirm)
+        overlay = game.event_message
+        original_message = overlay.message_window.texts
+        original_equipment = game.party[0].equipment
+        game._update_event(confirm)
+        overlay.action_window.cursor.select_key("remove")
+        game._update_event(confirm)
+        game._update_event(back)
+        game._update_event(back)
+        self.assertEqual(overlay.cursor.selected_key, "cancel")
+        self.assertIsNone(overlay.confirmation_window)
+
+        for decline in ("no", "back"):
+            game._update_event(confirm)
+            self.assertFalse(overlay.cursor.active)
+            self.assertEqual([row.text for row in overlay.message_window.texts], [
+                "元のパーティ状態に戻します", "よろしいですか？",
+            ])
+            choice = overlay.confirmation_window
+            self.assertEqual([row.text for row in choice.texts], ["はい", "いいえ"])
+            self.assertEqual(choice.cursor.selected_key, "yes")
+            if decline == "no":
+                game._update_event(InputState(navigation=Direction.DOWN))
+                self.assertEqual(choice.cursor.selected_key, "no")
+                game._update_event(confirm)
+            else:
+                game._update_event(back)
+            self.assertIs(game.event_message, overlay)
+            self.assertIsNone(overlay.confirmation_window)
+            self.assertTrue(overlay.cursor.active)
+            self.assertEqual(overlay.cursor.selected_key, "cancel")
+            self.assertEqual(overlay.message_window.texts, original_message)
+            self.assertFalse(any(row.x == SLOT_ITEM_X for row in overlay.detail_window.texts))
+
+        overlay.cursor.select_key("Fiora")
+        game._update_event(confirm)
+        self.assertEqual(overlay.action_window.texts[1].text, "そうびをもどす")
+        overlay.action_window.cursor.select_key("remove")
+        game._update_event(confirm)
+        game._update_event(back)
+        game._update_event(back)
+        game._update_event(confirm)
+        self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        self.assertEqual(game.party[0].equipment, original_equipment)
+
     def test_trial_party_overlay_keeps_fixed_slots_and_commits_only_on_confirmation(self) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
@@ -1155,7 +1261,11 @@ class GameEventTriggerTest(unittest.TestCase):
             self.assertEqual(game.party, original_party)
             overlay.cursor.select_key(action)
             game._update_event(confirm)
-            if action != "confirm":
+            if action == "cancel":
+                self.assertIs(game.event_message, overlay)
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+                self.assertEqual(overlay.confirmation_window.cursor.selected_key, "yes")
+                game._update_event(confirm)
                 self.assertEqual(game.party, original_party)
             else:
                 self.assertEqual((game.party[-1].hp, game.party[-1].max_hp), preview_hp)
@@ -1214,6 +1324,11 @@ class GameEventTriggerTest(unittest.TestCase):
         back = InputState(cancel=InputButton(triggered=True, held=True))
         game._update_event(back)
         self.assertEqual(overlay.cursor.selected_key, "cancel")
+        game._update_event(confirm)
+        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        self.assertIs(game.event_message, overlay)
+        self.assertTrue(overlay.cursor.active)
         expected_party = (*current_party[:-1], game.character_states["Elika"])
         overlay.cursor.select_key("confirm")
         game._update_event(confirm)
@@ -1484,7 +1599,10 @@ class GameEventTriggerTest(unittest.TestCase):
             if not commit:
                 game._update_event(back)
                 game._update_event(confirm)
+                self.assertEqual(overlay.confirmation_window.cursor.selected_key, "yes")
+                game._update_event(confirm)
                 self.assertIsNone(game.event_runner)
+                self.assertEqual(game.party, original_party)
                 self.assertEqual(liza.equipment, liza_equipment)
                 self.assertIs(ragna.equipment.item_at(EquipmentSlot.HEAD), cap)
                 continue
@@ -2378,6 +2496,35 @@ class GameEventTriggerTest(unittest.TestCase):
 
         battle.defer_first_party_command.assert_called_once_with()
         self.assertTrue(game.pending_first_party_turn_hint)
+
+    def test_immediate_event_precedes_enemy_turn_and_hint_waits_for_party(self) -> None:
+        game = Game.__new__(Game)
+        game.encounter_transition = Mock(is_finished=True)
+        game.palette_shifter = Mock()
+        game.pending_event_battle_encounter = BattleEncounter(("SLIME",))
+        game.event_battle_id = "guard"
+        game.event_catalog = Mock()
+        game.event_catalog.battle_start_event.return_value = "sample.opening"
+        game.event_catalog.is_immediate_battle_start.return_value = True
+        battle = Mock(phase=BattlePhase.ENTRANCE, result=None,
+                      is_party_command_pending=False, is_party_command_ready=False)
+        game._build_battle_scene = Mock(return_value=battle)
+        game._start_battle_event = Mock()
+        game._show_hint_once = Mock()
+        game._update_encounter_transition()
+        battle.defer_first_turn.assert_called_once_with()
+        battle.defer_first_party_command.assert_not_called()
+        game._update_battle_scene(InputState())
+        game._start_battle_event.assert_not_called()
+        battle.phase = BattlePhase.FIRST_TURN_PENDING
+        game._update_battle_scene(InputState())
+        game._start_battle_event.assert_called_once_with("sample.opening")
+        game._show_hint_once.assert_not_called()
+        battle.phase = BattlePhase.COMMAND
+        battle.is_party_command_ready = True
+        game._update_battle_scene(InputState())
+        game._show_hint_once.assert_called_once()
+        game._start_battle_event.assert_called_once()
 
     def test_named_battle_suspends_field_event_until_result(self) -> None:
         game = Game.__new__(Game)

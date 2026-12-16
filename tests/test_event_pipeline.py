@@ -653,6 +653,21 @@ class EventPipelineTest(unittest.TestCase):
             ["SLIME", "SLIME"],
         )
 
+    def test_battle_start_timing_requires_a_valid_trigger(self) -> None:
+        source = sample_source()
+        event = source["events"][0]
+        event["commands"] = [{"command": "set_flag", "flag_id": "story.met_alvan"}]
+        event["battle_start_timing"] = "immediate"
+        for has_id in (False, True):
+            if has_id:
+                event.update(battle_start_id="shrine_guard", battle_start_timing="unknown")
+            diagnostics = validate_event_sources({"sample": source}, **CATALOGS)
+            self.assertIn("invalid_battle_start_timing", {item.code for item in diagnostics})
+        for timing, expected in (("immediate", ["shrine_guard"]), ("first_party_command", [])):
+            event["battle_start_timing"] = timing
+            compiled = compile_event_sources({"sample": source}, **CATALOGS)
+            self.assertEqual(compiled.get("immediate_battle_starts", []), expected)
+
     def test_rejects_duplicate_battle_trigger_and_unknown_monster(self) -> None:
         source = sample_source()
         source["events"][0]["battle_start_id"] = "shrine_guard"

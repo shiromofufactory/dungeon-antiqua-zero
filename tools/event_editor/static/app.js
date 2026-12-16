@@ -57,7 +57,7 @@ const COMMAND_OPTIONS = isPlaythrough
 const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
 const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"};
 const FACILITY_TYPES = {
-  recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ", open_magic_circle: "魔法陣",
+  recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ", open_trial_party: "アジト", open_magic_circle: "魔法陣",
 };
 const PLAYTHROUGH_START_LOCATION = "fairy_village";
 
@@ -1098,7 +1098,15 @@ function renderEventEditor() {
     : field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`);
   $("event-editor").innerHTML = `
     <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${eventLabel}<button class="danger" data-action="delete-event">イベントを削除</button></div>
-    ${isPlaythrough ? "" : `<div class="event-meta">${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}${event.battle_start_id !== undefined ? field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`) : ""}</div>`}
+    ${isPlaythrough ? "" : `<div class="event-meta">
+      ${field("バトル開始時に発動", `<input type="checkbox" data-event-battle-enabled ${event.battle_start_id !== undefined ? "checked" : ""}>`)}
+      ${event.battle_start_id === undefined ? "" : `
+        ${field("対象バトルID", `<select data-event-field="battle_start_id">${options(battleIds(), event.battle_start_id)}</select>`)}
+        ${field("発動タイミング", `<select data-event-field="battle_start_timing">
+          <option value="first_party_command" ${event.battle_start_timing !== "immediate" ? "selected" : ""}>最初の味方コマンド入力時</option>
+          <option value="immediate" ${event.battle_start_timing === "immediate" ? "selected" : ""}>戦闘開始直後（敵の先手も含む）</option>
+        </select>`)}`}
+    </div>`}
     <div class="heading"><h2>${isPlaythrough ? "コマンド" : esc(event.id)}</h2><span class="pill">${event.commands.length} commands</span></div>
     ${renderCommandList(event.commands, "", "コマンドはありません。")}
     ${addCommand()}
@@ -1854,7 +1862,10 @@ $("event-editor").addEventListener("change", (event) => {
   } else if (target.dataset.eventBattleEnabled !== undefined) {
     commit(() => {
       if (target.checked) currentEvent().battle_start_id = battleIds()[0] || "";
-      else delete currentEvent().battle_start_id;
+      else {
+        delete currentEvent().battle_start_id;
+        delete currentEvent().battle_start_timing;
+      }
     });
 
   } else if (target.dataset.commandType !== undefined) {

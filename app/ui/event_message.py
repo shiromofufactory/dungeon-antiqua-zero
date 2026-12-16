@@ -23,7 +23,7 @@ else:
     from ..state import Language, Settings
 
 from .localized_text import LocalizedWindowTextFactory
-from .window import TEXT_GRID_Y, WindowFactory, WindowText
+from .window import TEXT_GRID_Y, CursorTarget, Window, WindowFactory, WindowText
 
 EVENT_MESSAGE_WINDOW_GRID = (0, 0, 64, 12)
 EVENT_MESSAGE_TEXT_X = 4
@@ -45,6 +45,18 @@ EVENT_MESSAGE_WAIT_ARROW_SOURCE = (88, 16)
 EVENT_MESSAGE_WAIT_ARROW_SIZE = 8
 EVENT_MESSAGE_WAIT_ARROW_BLINK_FRAMES = 30
 EVENT_MESSAGE_JAPANESE_LINE_LENGTH = 19
+
+
+def create_event_confirmation_window(
+    placements: LocalizedWindowTextFactory, *, yes: str, no: str,
+) -> Window:
+    """Place a yes/no choice just below the event message."""
+    window = WindowFactory(placements.font).create(
+        48, EVENT_MESSAGE_WINDOW_GRID[3], 16, 10,
+        (placements.create(yes, 5, 2), placements.create(no, 5, 5)),
+    )
+    window.set_cursor((CursorTarget(3, 2, key="yes"), CursorTarget(3, 5, key="no")))
+    return window
 
 
 def wrap_japanese_message(lines: tuple[str, ...]) -> tuple[str, ...]:

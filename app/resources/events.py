@@ -34,7 +34,7 @@ MOVEMENT_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
 FIELD_MOVEMENT_COMMANDS = ("move_party", "move_actor", "face_party", "face_actor")
 SIMPLE_EVENT_EXCLUDED_COMMANDS = (*FIELD_MOVEMENT_COMMANDS, "flash_screen", "change_brightness", "shake_screen", "wait")
-FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop", "open_magic_circle")
+FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop", "open_trial_party", "open_magic_circle")
 
 
 class EventResourceError(RuntimeError):
@@ -422,6 +422,7 @@ class EventCatalog:
         battles: Mapping[str, tuple[str, ...]] | None = None,
         battle_defeat_events: Mapping[str, str] | None = None,
         knockout_battles: tuple[str, ...] = (),
+        immediate_battle_starts: tuple[str, ...] = (),
     ) -> None:
         normalized = {} if events is None else dict(events)
         if not all(
@@ -452,6 +453,11 @@ class EventCatalog:
         ):
             raise TypeError("battle start events must reference known events")
         self._battle_start_events = MappingProxyType(triggers)
+        if not all(
+            isinstance(key, str) and key in triggers for key in immediate_battle_starts
+        ) or len(set(immediate_battle_starts)) != len(immediate_battle_starts):
+            raise EventResourceError("戦闘開始直後のイベント指定が不正です。")
+        self._immediate_battle_starts = frozenset(immediate_battle_starts)
         definitions = {} if battles is None else dict(battles)
         if not all(isinstance(key, str) and LOCAL_ID_PATTERN.fullmatch(key)
                    and isinstance(lineup, tuple) and 1 <= len(lineup) <= 5
@@ -503,6 +509,9 @@ class EventCatalog:
     def flag_ids(self) -> frozenset[str]:
         return self._flag_ids
 
+    def is_immediate_battle_start(self, battle_id: str) -> bool:
+        return battle_id in self._immediate_battle_starts
+
     def battle_start_event(self, battle_id: str) -> str | None:
         return self._battle_start_events.get(battle_id)
 
@@ -535,7 +544,7 @@ class EventCatalog:
     def from_document(cls, document: object) -> EventCatalog:
         if not isinstance(document, dict):
             raise EventResourceError("イベントJSONのルートが不正です。")
-        if set(document) - {"missions", "battle_start_events", "battles", "battle_defeat_events", "knockout_battles"} != {"format_version", "source_sha256", "flags", "events"}:
+        if set(document) - {"missions", "battle_start_events", "immediate_battle_starts", "battles", "battle_defeat_events", "knockout_battles"} != {"format_version", "source_sha256", "flags", "events"}:
             raise EventResourceError("イベントJSONのルート属性が不正です。")
         if document.get("format_version") != EVENT_FORMAT_VERSION:
             raise EventResourceError("イベントJSONのformat_versionが不正です。")
@@ -600,6 +609,9 @@ class EventCatalog:
             for battle_id, event_id in battle_start_events.items()
         ):
             raise EventResourceError("バトル開始イベントの定義が不正です。")
+        immediate_battle_starts = document.get("immediate_battle_starts", [])
+        if not isinstance(immediate_battle_starts, list):
+            raise EventResourceError("戦闘開始直後のイベント指定が不正です。")
         battles = document.get("battles", {})
         if not isinstance(battles, dict) or not all(isinstance(lineup, list) for lineup in battles.values()):
             raise EventResourceError("イベントバトルの登録が不正です。")
@@ -611,6 +623,7 @@ class EventCatalog:
             raise EventResourceError("勝ち抜き戦の登録が不正です。")
         catalog = cls(loaded, flag_ids=frozenset(flag_values), missions=tuple(missions),
                       battle_start_events=battle_start_events,
+                      immediate_battle_starts=tuple(immediate_battle_starts),
                       battles={key: tuple(lineup) for key, lineup in battles.items()},
                       battle_defeat_events=battle_defeat_events,
                       knockout_battles=tuple(knockout_battles))

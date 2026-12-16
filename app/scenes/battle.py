@@ -845,6 +845,7 @@ class BattlePhase(StrEnum):
     BOSS_INTRO = "boss_intro"
     SURPRISE_NOTICE = "surprise_notice"
     SURPRISE_PREVENTED = "surprise_prevented"
+    FIRST_TURN_PENDING = "first_turn_pending"
     INITIAL = "initial"
     COMMAND = "command"
     GLOBAL_COMMAND = "global_command"
@@ -2880,6 +2881,11 @@ class BattleScene:
 
         return getattr(self, "_pending_first_party_command", False)
 
+    def defer_first_turn(self) -> None:
+        """Pause after the entrance, before either side starts its turn."""
+
+        self._defer_first_turn = True
+
     def defer_first_party_command(self) -> None:
         """Hold the first command menu until the battle-start event finishes."""
 
@@ -2998,6 +3004,9 @@ class BattleScene:
             return
         if self.phase not in (BattlePhase.COMMAND, BattlePhase.ITEM):
             self._hide_command_guide()
+        if self.phase is BattlePhase.FIRST_TURN_PENDING:
+            self._activate_timeline_head()
+            return
         if self.phase is BattlePhase.ENTRANCE:
             self._update_entrance_animation()
             return
@@ -3250,6 +3259,7 @@ class BattleScene:
     def _restart_battle(self) -> None:
         """Initialize or explicitly restart this scene and replay its entrance."""
 
+        self._defer_first_turn = False
         self._defer_first_party_command = False
         self._pending_first_party_command = False
         self.inner_steel_recovery_index: int | None = None
@@ -9906,6 +9916,10 @@ class BattleScene:
         )
 
     def _activate_timeline_head(self) -> None:
+        if getattr(self, "_defer_first_turn", False):
+            self._defer_first_turn = False
+            self.phase = BattlePhase.FIRST_TURN_PENDING
+            return
         self._remove_defeated_party_from_timeline()
         if self._party_is_defeated():
             if (

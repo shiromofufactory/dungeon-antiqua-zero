@@ -324,6 +324,9 @@ class EditorServerTest(unittest.TestCase):
             "id": "test.town", "name": "街", "commands": [
                 {"command": "choose_facility", "facilities": [
                     {"command": "recover_party"}, facility, {"command": "open_magic_circle"},
+                    {"command": "open_trial_party", "condition": {
+                        "type": "flag_set", "flag_id": "progress.hideout_enabled",
+                    }},
                 ]},
             ],
         }]}

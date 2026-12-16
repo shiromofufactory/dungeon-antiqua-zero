@@ -413,6 +413,17 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsNone(runner.advance())
         self.assertIn("sample.done", self.save_data.event_flags)
 
+    def test_immediate_battle_start_requires_a_registered_trigger(self) -> None:
+        document = runtime_document([])
+        document["battle_start_events"] = {"guard": "sample.run"}
+        self.assertFalse(EventCatalog.from_document(document).is_immediate_battle_start("guard"))
+        document["immediate_battle_starts"] = ["guard"]
+        self.assertTrue(EventCatalog.from_document(document).is_immediate_battle_start("guard"))
+        for value in ("guard", ["other"], ["guard", "guard"]):
+            document["immediate_battle_starts"] = value
+            with self.assertRaises(EventResourceError):
+                EventCatalog.from_document(document)
+
     def test_battle_start_trigger_resolves_event(self) -> None:
         document = runtime_document([])
         document["battle_start_events"] = {"guard": "sample.run"}

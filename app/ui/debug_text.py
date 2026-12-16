@@ -97,6 +97,7 @@ class DebugText:
     playthrough_empty: str = "選べる行き先・イベントがありません"
     facility_recovery: str = "救護施設"
     facility_blacksmith: str = "鍛冶屋"
+    facility_hideout: str = "アジト"
     facility_magic_circle: str = "魔法陣"
     facility_exit: str = "外に出る"
     encounter_settings: str = "エンカウント設定"

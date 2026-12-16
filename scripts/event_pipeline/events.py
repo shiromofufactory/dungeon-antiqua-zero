@@ -462,7 +462,7 @@ def _validate_command_list(
             for index, facility in enumerate(facilities):
                 facility_path = f"{command_path}.facilities[{index}]"
                 if not isinstance(facility, dict) or facility.get("command") not in FACILITY_COMMAND_TYPES:
-                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップ・魔法陣のいずれかを指定してください。")
+                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップ・アジト・魔法陣のいずれかを指定してください。")
                     continue
                 fields = {"command", "condition"}
                 if facility["command"] == "open_shop":
@@ -597,7 +597,13 @@ def validate_event_sources(
             path = f"{filename}.events[{index}]"
             if not isinstance(event, Mapping):
                 continue
-            _known_fields(event, {"id", "note", "commands", "battle_start_id"}, diagnostics, path)
+            _known_fields(event, {"id", "note", "commands", "battle_start_id", "battle_start_timing"}, diagnostics, path)
+            if "battle_start_timing" in event and (
+                "battle_start_id" not in event
+                or event["battle_start_timing"] not in ("first_party_command", "immediate")
+            ):
+                _diagnostic(diagnostics, "error", "invalid_battle_start_timing",
+                            f"{path}.battle_start_timing", "対象バトルIDと有効な発動タイミングを指定してください。")
             if "note" in event and not isinstance(event.get("note"), str):
                 _diagnostic(diagnostics, "error", "invalid_note", f"{path}.note", "noteは文字列で指定してください。")
             if "battle_start_id" in event:
@@ -649,6 +655,7 @@ def compile_event_sources(
     flag_ids = sorted(set(catalogs.get("flag_ids", ())))
     events: dict[str, dict[str, object]] = {}
     battle_start_events: dict[str, str] = {}
+    immediate_battle_starts: list[str] = []
     for filename in sorted(sources):
         source = sources[filename]
         for event in source["events"]:
@@ -658,6 +665,8 @@ def compile_event_sources(
             }
             if "battle_start_id" in event:
                 battle_start_events[event["battle_start_id"]] = full_id
+                if event.get("battle_start_timing") == "immediate":
+                    immediate_battle_starts.append(event["battle_start_id"])
     canonical = json.dumps(
         {"sources": sources, "flags": flag_ids, "missions": mission_values, "battles": battles or []},
         ensure_ascii=False,
@@ -682,6 +691,7 @@ def compile_event_sources(
             entry["battle_id"] for entry in battles or [] if entry.get("mode") == "knockout"
         ],
         "battle_start_events": {key: battle_start_events[key] for key in sorted(battle_start_events)},
+        **({"immediate_battle_starts": sorted(immediate_battle_starts)} if immediate_battle_starts else {}),
         "battle_defeat_events": {
             entry["battle_id"]: entry["defeat_event_id"]
             for entry in battles or [] if "defeat_event_id" in entry

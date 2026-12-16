@@ -1283,13 +1283,13 @@ class BattleTimelineRemovalTest(unittest.TestCase):
 
 
 class BattleSceneIntegrationTest(unittest.TestCase):
-    def _scene_at_global_command(self) -> BattleScene:
+    def _scene_at_entrance(self) -> BattleScene:
         items = load_mock_items()
         party = load_mock_party(items, load_mock_skills())
         fonts = FontResources()
         resources = Mock()
         resources.entry.return_value = SimpleNamespace(width=256, height=240)
-        scene = BattleScene(
+        return BattleScene(
             settings=Settings(),
             palette_shifter=Mock(base_colors=tuple(range(16))),
             bgm=Mock(current_id=None),
@@ -1310,6 +1310,26 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             spell_effects={},
             fonts=fonts,
         )
+
+    def test_immediate_event_holds_the_first_actor_before_turn_effects(self) -> None:
+        for enemy_first in (True, False):
+            with self.subTest(enemy_first=enemy_first):
+                scene = self._scene_at_entrance()
+                actor = scene.monsters[0] if enemy_first else scene.party_visuals[0]
+                scene.timeline = (actor,) + tuple(a for a in scene.timeline if a is not actor)
+                scene._apply_turn_start_hp_change = Mock(return_value=True)
+                scene.defer_first_turn()
+                for _ in range(100):
+                    scene.update(InputState())
+                    if scene.phase is not BattlePhase.ENTRANCE:
+                        break
+                self.assertIs(scene.phase, BattlePhase.FIRST_TURN_PENDING)
+                scene._apply_turn_start_hp_change.assert_not_called()
+                scene.update(InputState())
+                scene._apply_turn_start_hp_change.assert_called_once_with(actor)
+
+    def _scene_at_global_command(self) -> BattleScene:
+        scene = self._scene_at_entrance()
         scene.active_party_index = 0
         scene._open_global_command_menu()
         scene.global_command_window.open_immediately()

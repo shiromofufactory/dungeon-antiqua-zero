@@ -1256,44 +1256,6 @@
         {
           "command": "branch",
           "condition": {
-            "type": "any",
-            "conditions": [
-              {
-                "type": "flag_set",
-                "flag_id": "riannor.event_2"
-              },
-              {
-                "type": "flag_not_set",
-                "flag_id": "lorewick.event_1"
-              }
-            ]
-          },
-          "then": [
-            {
-              "command": "join_party",
-              "character_key": "Sylpha",
-              "optional": true
-            },
-            {
-              "command": "branch",
-              "condition": {
-                "type": "flag_set",
-                "flag_id": "riannor.event_2"
-              },
-              "then": [
-                {
-                  "command": "set_flag",
-                  "flag_id": "silvalia.event_3"
-                }
-              ],
-              "else": []
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "branch",
-          "condition": {
             "type": "flag_not_set",
             "flag_id": "silvalia.event_1"
           },
@@ -1494,19 +1456,6 @@
           "command": "branch",
           "condition": {
             "type": "flag_set",
-            "flag_id": "progress.hideout_enabled"
-          },
-          "then": [
-            {
-              "command": "open_trial_party"
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
             "flag_id": "riannor.event_3"
           },
           "then": [
@@ -1515,6 +1464,11 @@
             }
           ],
           "else": []
+        },
+        {
+          "command": "join_party",
+          "character_key": "Sylpha",
+          "optional": true
         },
         {
           "command": "choose_facility",
@@ -1529,6 +1483,13 @@
             {
               "command": "open_shop",
               "shop_key": "SILVALIA_ITEMS"
+            },
+            {
+              "command": "open_trial_party",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "progress.hideout_enabled"
+              }
             },
             {
               "command": "open_magic_circle"
@@ -1599,24 +1560,6 @@
               "command": "join_party",
               "character_key": "Bartholome",
               "optional": false
-            },
-            {
-              "command": "branch",
-              "condition": {
-                "type": "member_in_party",
-                "character_key": "Sylpha"
-              },
-              "then": [
-                {
-                  "command": "message",
-                  "message_id": "lorewick.message_2_5"
-                },
-                {
-                  "command": "leave_party",
-                  "character_key": "Sylpha"
-                }
-              ],
-              "else": []
             },
             {
               "command": "set_flag",
@@ -2250,8 +2193,17 @@
             {
               "command": "branch",
               "condition": {
-                "type": "flag_not_set",
-                "flag_id": "forest_black.event_1"
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "forest_black.event_1"
+                  },
+                  {
+                    "type": "member_in_party",
+                    "character_key": "Cerion"
+                  }
+                ]
               },
               "then": [
                 {

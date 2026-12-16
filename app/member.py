@@ -322,12 +322,11 @@ class Proficiency:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int):
                 raise TypeError(f"{name} must be an integer")
-        if not 0 <= self.level <= self.max_level:
-            raise ValueError(f"level must be from 0 to {self.max_level}")
+        # Saved levels can exceed the current growth cap after an aptitude change.
+        if not 0 <= self.level <= 9:
+            raise ValueError("level must be from 0 to 9")
         if not 0 <= self.progress <= 99:
             raise ValueError("progress must be from 0 to 99")
-        if self.aptitude is ProficiencyAptitude.DISABLED and self.progress != 0:
-            raise ValueError("disabled proficiency progress must be 0")
 
     @property
     def max_level(self) -> int:

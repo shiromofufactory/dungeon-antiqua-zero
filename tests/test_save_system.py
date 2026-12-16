@@ -113,22 +113,34 @@ class SaveSystemTest(unittest.TestCase):
         with self.assertRaisesRegex(SaveSystemError, "ability points are invalid"):
             restore_save_document(saved, **catalog)
 
-    def test_shield_proficiency_loads_under_current_aptitude(self):
-        key = self.all_members[1].definition.key
+    def test_saved_proficiencies_survive_lowered_aptitudes(self):
+        active, departed = (member.definition.key for member in self.all_members[1:3])
+        cases = (
+            (active, ProficiencyKind.MYSTIC, ProficiencyAptitude.DISABLED, 3, 1),
+            (active, ProficiencyKind.SHIELD, ProficiencyAptitude.NORMAL, 9, 12),
+            (departed, ProficiencyKind.MYSTIC, ProficiencyAptitude.DISABLED, 4, 46),
+            (departed, ProficiencyKind.SWORD, ProficiencyAptitude.NORMAL, 9, 99),
+        )
         for version in (6, SAVE_FORMAT_VERSION):
             with self.subTest(version=version):
                 document = self.save_document()
                 self.set_save_version(document, version)
-                saved = document["party"]["character_states"][key]["proficiencies"]
-                saved["eq_shield"] = {"level": 9, "progress": 12}
-                for aptitude, expected in ((0, (0, 0)), (1, (8, 99)), (2, (9, 12))):
-                    records = load_mock_character_records()
-                    next(row for row in records if row["name_en"] == key)["eq_shield"] = aptitude
-                    restored = restore_save_document(
-                        document, character_records=records, items=self.items, skills=self.skills,
-                    )
-                    shield = restored.character_states[key].proficiency(ProficiencyKind.SHIELD)
-                    self.assertEqual((shield.level, shield.progress), expected)
+                records = load_mock_character_records()
+                by_key = {record["name_en"]: record for record in records}
+                for key, kind, aptitude, level, progress in cases:
+                    by_key[key][kind.value] = int(aptitude)
+                    saved = document["party"]["character_states"][key]["proficiencies"]
+                    saved[kind.value] = {"level": level, "progress": progress}
+
+                restored = restore_save_document(
+                    document, character_records=records, items=self.items, skills=self.skills,
+                )
+                for key, kind, aptitude, level, progress in cases:
+                    proficiency = restored.character_states[key].proficiency(kind)
+                    self.assertIs(proficiency.aptitude, aptitude)
+                    self.assertEqual((proficiency.level, proficiency.progress), (level, progress))
+                    proficiency.add_progress(100)
+                    self.assertEqual((proficiency.level, proficiency.progress), (level, progress))
 
     def test_forged_item_history_round_trips_and_defaults_for_old_saves(self):
         items = self.items

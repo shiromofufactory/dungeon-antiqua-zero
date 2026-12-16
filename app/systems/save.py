@@ -572,10 +572,6 @@ def _restore_member(
         aptitude = definition.proficiency_aptitudes[kind]
         level = _non_negative_int(current, "level", f"member {key} proficiency")
         progress = _non_negative_int(current, "progress", f"member {key} proficiency")
-        if kind is ProficiencyKind.SHIELD and level <= 9 and progress <= 99:
-            # Older saves can carry a shield value for a character whose aptitude changed.
-            limit = aptitude.max_level * 100 + 99 if aptitude else 0
-            level, progress = divmod(min(level * 100 + progress, limit), 100)
         proficiencies[kind] = Proficiency(aptitude, level=level, progress=progress)
 
     bonuses = _required_mapping(state, "ability_bonuses", f"member {key}")

@@ -1132,7 +1132,10 @@ class Game:
             battle_id is not None
             and self.event_catalog.battle_start_event(battle_id) is not None
         ):
-            self.battle_scene.defer_first_party_command()
+            if self.event_catalog.is_immediate_battle_start(battle_id) is True:
+                self.battle_scene.defer_first_turn()
+            else:
+                self.battle_scene.defer_first_party_command()
         self.pending_first_party_turn_hint = True
 
     def _create_random_battle_encounter(
@@ -1227,7 +1230,7 @@ class Game:
             self._begin_random_encounter()
 
     def _start_battle_event(self, event_id: str) -> None:
-        """Run the event at the first playable party command of this battle."""
+        """Run the opening event while the battle scene is paused."""
 
         try:
             self.party_system.replace(
@@ -1418,6 +1421,7 @@ class Game:
         if (
             self.pending_first_party_turn_hint
             and self.event_catalog.battle_start_event(self.event_battle_id) is not None
+            and self.event_catalog.is_immediate_battle_start(self.event_battle_id) is not True
         ):
             self.battle_scene.defer_first_party_command()
         self.battle_return_fade = None
@@ -1489,13 +1493,12 @@ class Game:
                 self.event_catalog.battle_start_event(battle_id)
                 if battle_id is not None else None
             )
-            if (
-                event_id is not None
-                and battle_scene.is_party_command_pending is True
-            ):
+            if event_id is not None and battle_scene.phase is BattlePhase.FIRST_TURN_PENDING:
+                self._start_battle_event(event_id)
+            elif event_id is not None and battle_scene.is_party_command_pending is True:
                 self.pending_first_party_turn_hint = False
                 self._start_battle_event(event_id)
-            elif event_id is None and battle_scene.is_party_command_ready:
+            elif battle_scene.is_party_command_ready is True:
                 self.pending_first_party_turn_hint = False
                 self._show_hint_once(FIRST_BATTLE_HINT_ID)
         if battle_scene.phase is BattlePhase.RESULT:
@@ -3947,7 +3950,8 @@ class Game:
                     battle_event_finished = runner.context is EventContext.BATTLE
                     self._finish_event(battle=battle_event_finished)
                     if battle_event_finished:
-                        self._show_hint_once(FIRST_BATTLE_HINT_ID)
+                        if not getattr(self, "pending_first_party_turn_hint", False):
+                            self._show_hint_once(FIRST_BATTLE_HINT_ID)
                     elif self.launch_mode is LaunchMode.PLAYTHROUGH:
                         if (
                             runner.definition.simple
@@ -4259,6 +4263,8 @@ class Game:
                 choice = FacilityChoice(
                     DEBUG_TEXT.facility_blacksmith, bool(self._event_blacksmith().available_ores()),
                 )
+            elif command == "open_trial_party":
+                choice = FacilityChoice(DEBUG_TEXT.facility_hideout)
             elif command == "open_magic_circle":
                 choice = FacilityChoice(DEBUG_TEXT.facility_magic_circle)
             else:

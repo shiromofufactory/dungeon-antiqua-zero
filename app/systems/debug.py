@@ -215,6 +215,10 @@ class DebugPartyEditor:
             edited = Proficiency(current.aptitude, level=level, progress=progress)
         except ValueError as error:
             raise DebugPartyError(str(error)) from error
+        if level > current.max_level:
+            raise DebugPartyError(f"level must be from 0 to {current.max_level}")
+        if not current.aptitude and progress:
+            raise DebugPartyError("disabled proficiency progress must be 0")
         member.proficiencies[kind] = edited
 
     def toggle_member_skill(self, character_key: str, skill_key: str) -> None:

@@ -93,6 +93,10 @@ test('simple events edit, reorder and undo facilities with individual conditions
   assert.match(context.renderCommand(command(), '0', '', 0), /value="open_magic_circle" selected>魔法陣/);
   context.undo();
   assert.deepEqual(command().facilities[0], armory);
+
+  change({commandPath: '0/facilities/0', facilityField: 'command'}, 'open_trial_party');
+  assert.deepEqual(command().facilities[0], {command: 'open_trial_party', condition: armory.condition});
+  assert.match(context.renderCommand(command(), '0', '', 0), /value="open_trial_party" selected>アジト/);
 });
 
 test('reserved flags can be selected for set_flag and conditions', () => {
@@ -619,6 +623,25 @@ test('battle start sorts by Japanese display name in both editors and saves the 
     assert.equal(JSON.parse(context.requestBody()).data.events[0].commands[0].battle_id, 'boss');
     assert.match(context.renderCommand(command, '0'), /value="boss" selected>リンデン攻防戦10<\/option>/);
   }
+});
+
+test('battle start timing defaults to party input and is cleared with the trigger', () => {
+  const {context, handlers, editorNode} = editor();
+  const toggle = checked => handlers.get('change')({target: {dataset: {eventBattleEnabled: ''}, checked}});
+  const saved = () => JSON.parse(context.requestBody()).data.events[0];
+  toggle(true);
+  context.renderEventEditor();
+  assert.match(editorNode.innerHTML, /value="first_party_command" selected/);
+  handlers.get('change')({target: {dataset: {eventField: 'battle_start_timing'}, value: 'immediate'}});
+  assert.equal(saved().battle_start_timing, 'immediate');
+  toggle(false);
+  assert.equal('battle_start_timing' in saved(), false);
+  assert.equal('battle_start_id' in saved(), false);
+  context.undo();
+  context.renderEventEditor();
+  assert.match(editorNode.innerHTML, /value="immediate" selected/);
+  context.redo();
+  assert.equal('battle_start_timing' in saved(), false);
 });
 
 test('event battle defeat event selects field events, clears the reference and supports undo', () => {

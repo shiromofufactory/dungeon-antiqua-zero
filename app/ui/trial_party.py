@@ -23,14 +23,14 @@ from .equipment_menu import (
 )
 from .event_message import (
     EVENT_MESSAGE_CJK_LINE_STEP, EVENT_MESSAGE_FIRST_TEXT_Y, EVENT_MESSAGE_FONT_ROLE,
-    EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_WINDOW_GRID, MessageOverlay,
+    EVENT_MESSAGE_TEXT_X, EVENT_MESSAGE_WINDOW_GRID, MessageOverlay, create_event_confirmation_window,
 )
 from .localized_text import LocalizedWindowTextFactory
 from .member_preview import MemberPreviewOverlay
 from .party_status import draw_member_face_at
 from .text_format import pad
 from .window import (
-    DEFAULT_TEXT_COLOR, TEXT_GRID_X, CursorTarget, WindowCursor, WindowFactory,
+    DEFAULT_TEXT_COLOR, TEXT_GRID_X, CursorTarget, Window, WindowCursor, WindowFactory,
 )
 
 
@@ -91,6 +91,7 @@ class TrialPartyOverlay:
         candidate_keys = {member.definition.key for member in candidates}
         self._member_limit = member_limit
         self._selected = [key for key in active_keys if key in candidate_keys][:member_limit - len(fixed_members)]
+        self._initial_selection = tuple(self._selected)
         self._removal_keys: set[str] = set()
         self._inventory = inventory
         self._spells = spells
@@ -126,6 +127,7 @@ class TrialPartyOverlay:
         self._page_count = max(1, (len(self._roster) + CANDIDATES_PER_PAGE - 1) // CANDIDATES_PER_PAGE)
         self._member = self._roster[0] if self._roster else None
         self._action_cursor: WindowCursor | None = None
+        self.confirmation_window: Window | None = None
         self._error: MessageOverlay | None = None
         self.preview: MemberPreviewOverlay | None = None
         self._refresh_roster()
@@ -142,6 +144,11 @@ class TrialPartyOverlay:
         window = self.message_window
         window.clear_texts()
         first_y = EVENT_MESSAGE_FIRST_TEXT_Y
+        if self.confirmation_window is not None:
+            lines = self._texts.lines("event.trial_party.cancel_confirm", self._localizer)
+            for index, line in enumerate(lines):
+                window.add_text(line, EVENT_MESSAGE_TEXT_X, first_y + index * EVENT_MESSAGE_CJK_LINE_STEP)
+            return
         second_y = first_y + EVENT_MESSAGE_CJK_LINE_STEP
         limit = str(self._member_limit)
         window.add_text(self._text("prompt"), EVENT_MESSAGE_TEXT_X, first_y)
@@ -304,6 +311,16 @@ class TrialPartyOverlay:
         )
 
     def update(self, input_state: InputState) -> TrialPartySelection | Literal[False] | None:
+        if self.confirmation_window is not None:
+            if input_state.cancel.triggered or input_state.confirm.triggered:
+                if not input_state.cancel.triggered and self.confirmation_window.cursor.selected_key == "yes":
+                    return False
+                self.confirmation_window = None
+                self.cursor.active = True
+                self._refresh_message()
+            else:
+                self.confirmation_window.update(input_state.navigation)
+            return None
         if self.preview is not None:
             if self.preview.update(input_state):
                 self.preview = None
@@ -326,7 +343,15 @@ class TrialPartyOverlay:
                     return None
                 return TrialPartySelection(tuple(self._selected), frozenset(self._removal_keys))
             if key == "cancel":
-                return False
+                if tuple(self._selected) == self._initial_selection and not self._removal_keys:
+                    return False
+                self.confirmation_window = create_event_confirmation_window(
+                    self._placements, yes=self._texts.text("settings.yes", self._localizer),
+                    no=self._texts.text("settings.no", self._localizer),
+                )
+                self.cursor.active = False
+                self._refresh_message()
+                return None
             self._show_selected_member()
             self._open_actions(self._members[key])
             return None
@@ -384,6 +409,8 @@ class TrialPartyOverlay:
             self._draw_profile(self._member)
         if self._error is not None:
             self._error.draw()
+        if self.confirmation_window is not None:
+            self.confirmation_window.draw()
 
     def _draw_profile(self, member: Member) -> None:
         y = self.detail_window.pixel_y

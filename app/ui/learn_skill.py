@@ -15,14 +15,13 @@ from text_catalog import TextCatalog
 from .colors import DISABLED_COLOR
 from .event_message import (
     EVENT_MESSAGE_CJK_LINE_STEP, EVENT_MESSAGE_FIRST_TEXT_Y, EVENT_MESSAGE_FONT_ROLE, EVENT_MESSAGE_TEXT_X,
-    EVENT_MESSAGE_WINDOW_GRID,
+    EVENT_MESSAGE_WINDOW_GRID, create_event_confirmation_window,
 )
 from .localized_text import LocalizedWindowTextFactory
 from .window import DEFAULT_TEXT_COLOR, CursorTarget, Window, WindowFactory
 
 SKILL_WINDOW_GRID = (0, EVENT_MESSAGE_WINDOW_GRID[3], 64, 36)
 SKILL_GUIDE_WINDOW_GRID = (0, 48, 64, 12)
-SKILL_CONFIRM_CHOICE_WINDOW_GRID = (48, EVENT_MESSAGE_WINDOW_GRID[3], 16, 10)
 
 
 class LearnSkillOverlay:
@@ -100,14 +99,10 @@ class LearnSkillOverlay:
             {"SKILL": str(self._localizer.value(skill.names, "name"))},
         )
         self._set_message(lines)
-        choices = (("yes", 2), ("no", 5))
-        self.confirmation_window = self._windows.create(
-            *SKILL_CONFIRM_CHOICE_WINDOW_GRID,
-            (self._text_factory.create(
-                self._texts.text(f"settings.{key}", self._localizer), 5, y,
-            ) for key, y in choices),
+        self.confirmation_window = create_event_confirmation_window(
+            self._text_factory, yes=self._texts.text("settings.yes", self._localizer),
+            no=self._texts.text("settings.no", self._localizer),
         )
-        self.confirmation_window.set_cursor(tuple(CursorTarget(3, y, key=key) for key, y in choices))
         self.cursor.active = False
 
     def update(self, input_state: InputState) -> str | None:
