@@ -954,6 +954,9 @@ function renderCommand(command, path, listPath, index) {
       const label = type === "join_party" ? "任意加入" : "任意離脱";
       fields += field(label, `<input type="checkbox" ${attr("optional")} ${command.optional === true ? "checked" : ""}>`);
     }
+    if (type === "join_party") {
+      fields += field("加入メッセージを表示しない", `<input type="checkbox" ${attr("hide_join_message")} ${command.hide_join_message === true ? "checked" : ""}>`);
+    }
     if (type === "join_party" && !isPlaythrough) {
       fields += field("加入上限時のメッセージ", `<select ${attr("limit_message_id")}>${options(messageIds(), command.limit_message_id, "指定なし")}</select>`);
       if (command.limit_message_id) fields += renderMessagePreview(command.limit_message_id);
@@ -1041,6 +1044,9 @@ function renderCommand(command, path, listPath, index) {
     + COMMAND_OPTIONS.map(([value, name]) =>
     `<option value="${value}" ${value === type ? "selected" : ""}>${name}</option>`,
   ).join("");
+  if (type === "leave_party" || type === "leave_all_sub_pcs") {
+    fields += field("離脱メッセージを表示しない", `<input type="checkbox" ${attr("hide_leave_message")} ${command.hide_leave_message === true ? "checked" : ""}>`);
+  }
   return `<article class="command" data-command-path="${esc(path)}">
     <div class="command-row">
       <span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="ドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span>
@@ -1225,6 +1231,15 @@ function renderMenuEditor() {
   `;
 }
 
+function updateMessageLineFeedback(textarea, limit) {
+  const over = linesFromTextarea(textarea.value).flatMap((line, index) => {
+    const length = Array.from(line).length;
+    return length > limit ? [`${index + 1}行目（${length}文字）`] : [];
+  });
+  textarea.nextElementSibling.textContent = over.length
+    ? `${over.join("、")}を改行してください。` : "";
+}
+
 function renderMessageEditor() {
   const message = currentMessage();
   if (!message) {
@@ -1233,16 +1248,22 @@ function renderMessageEditor() {
     return;
   }
   $("event-editor").className = "";
+  const hasFace = message.portrait_character_key || Number.isInteger(message.portrait_x);
+  const limit = hasFace ? 17 : 19;
   $("event-editor").innerHTML = `
     <div class="heading"><h2>メッセージ編集</h2><button class="danger" data-action="delete-message">メッセージを削除</button></div>
     <div class="message-form">
       ${field("メッセージID", `<input data-message-field="message_id" value="${esc(message.message_id)}">`, true)}
       ${field("顔（任意）", renderFacePickerControl(message), true)}
-      ${field("日本語（1行ごとにゲーム内の1行）", `<textarea rows="6" data-message-field="text_ja">${esc((message.text_ja || []).join("\n"))}</textarea>`, true)}
+      ${field(`日本語（${hasFace ? "顔あり" : "顔なし"}・1行${limit}文字まで・超過時は${hasFace ? "警告" : "エラー"}）`,
+        `<textarea rows="6" wrap="off" data-message-field="text_ja" style="--line-width:${limit}em">${esc((message.text_ja || []).join("\n"))}</textarea><small class="line-feedback" aria-live="polite"></small>`, true)}
       ${field("英語（未翻訳なら空欄）", `<textarea rows="6" data-message-field="text_en">${esc((message.text_en || []).join("\n"))}</textarea>`, true)}
       ${field("簡体字中国語（未翻訳なら空欄）", `<textarea rows="6" data-message-field="text_zhcn">${esc((message.text_zhcn || []).join("\n"))}</textarea>`, true)}
     </div>
   `;
+  const textarea = $("event-editor").querySelector('[data-message-field="text_ja"]');
+  textarea.addEventListener("input", () => updateMessageLineFeedback(textarea, limit));
+  updateMessageLineFeedback(textarea, limit);
 }
 
 function renderMissionEditor() {
@@ -1892,7 +1913,7 @@ $("event-editor").addEventListener("change", (event) => {
         delete command[fieldName];
         return;
       }
-      command[fieldName] = ["show_message", "optional", "locked", "eligible"].includes(fieldName) ? target.checked
+      command[fieldName] = ["show_message", "hide_join_message", "hide_leave_message", "optional", "locked", "eligible"].includes(fieldName) ? target.checked
         : fieldName === "text_ja" ? linesFromTextarea(target.value)
         : ["quantity", "steps", "frames", "percent", "level", "delta", "limit"].includes(fieldName)
         ? Number(target.value)

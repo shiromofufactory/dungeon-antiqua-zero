@@ -1006,7 +1006,9 @@ class GameEventTriggerTest(unittest.TestCase):
         game.fonts = FontResources()
         message = "これ以上仲間を増やせません"
         game.texts = TextCatalog.from_records([
+            {"text_key": "event.join_party.joined", "text_ja": "$MEMBER$がパーティに加わった！"},
             {"text_key": EVENT_SUB_PC_LIMIT_TEXT_KEY, "text_ja": message},
+            {"text_key": "event.leave_party.left", "text_ja": "$MEMBER$と別れた"},
             {"text_key": "event.join_party.abandon", "text_ja": "あきらめる"},
             {"text_key": "event.join_party.dismiss", "text_ja": "$MEMBER$と別れる"},
         ])
@@ -1041,6 +1043,14 @@ class GameEventTriggerTest(unittest.TestCase):
         for _ in range(60):
             game._update_event(InputState())
         game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(confirm)
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "ライザと別れた")
+        game._update_event(confirm)
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "グリムがパーティに加わった！")
         game._update_event(confirm)
         self.assertIsNone(game.event_runner)
         self.assertIsNone(game.last_event_error)
@@ -1170,7 +1180,7 @@ class GameEventTriggerTest(unittest.TestCase):
             "format_version": 1, "menu": [], "events": [
                 {"id": "sample.leave", "name": "エリカ離脱", "commands": [
                     {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
-                    {"command": "leave_party", "character_key": "Elika"},
+                    {"command": "leave_party", "character_key": "Elika", "hide_leave_message": True},
                 ]},
                 {"id": "sample.trial", "name": "試練の編成", "commands": [
                     {"command": "open_trial_party"},
@@ -1225,7 +1235,7 @@ class GameEventTriggerTest(unittest.TestCase):
             "format_version": 1, "menu": [], "events": [
                 {"id": "sample.setup", "name": "試練クリア", "commands": [
                     {"command": "set_flag", "flag_id": "progress.hideout_enabled"},
-                    {"command": "leave_party", "character_key": "Dain"},
+                    {"command": "leave_party", "character_key": "Dain", "hide_leave_message": True},
                     {"command": "set_party_member_limit", "limit": 6},
                 ]},
                 {"id": "sample.trial", "name": "アジトの編成", "commands": [
@@ -1523,8 +1533,8 @@ class GameEventTriggerTest(unittest.TestCase):
         game.playthrough_catalog = parse_playthrough({
             "format_version": 1, "menu": [], "events": [{
                 "id": "sample.return", "name": "離脱", "commands": [
-                    {"command": "leave_party", "character_key": "Ragna"},
-                    {"command": "join_party", "character_key": "Ragna"},
+                    {"command": "leave_party", "character_key": "Ragna", "hide_leave_message": True},
+                    {"command": "join_party", "character_key": "Ragna", "hide_join_message": True},
                 ],
             }],
         })
@@ -1571,10 +1581,12 @@ class GameEventTriggerTest(unittest.TestCase):
         game.faces = object()
         game.palette_shifter = None
         game.texts = TextCatalog.from_records([
+            {"text_key": "event.join_party.joined", "text_ja": "$MEMBER$がパーティに加わった！"},
             {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
             {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
             {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
             {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
+            {"text_key": "event.leave_party.left", "text_ja": "$MEMBER$と別れた"},
             {"text_key": "event.leave_party.dismiss", "text_ja": "別れる"},
             {"text_key": "event.leave_party.locked", "text_ja": "今はパーティから外せません"},
             {"text_key": "event.leave_party.question", "text_ja": "$MEMBER$と別れますか？"},
@@ -1613,10 +1625,18 @@ class GameEventTriggerTest(unittest.TestCase):
         game._update_event(InputState(navigation=Direction.DOWN))
         game._update_event(confirm)
         self.assertFalse(game.party_system.contains("Cress"))
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "クレスと別れた")
+        game._update_event(confirm)
         self.assertIsNone(game.event_runner)
         self.assertTrue(game._start_simple_event("test.cress"))
         game._update_event(confirm)
         self.assertTrue(game.party_system.contains("Cress"))
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "クレスがパーティに加わった！")
+        game._update_event(confirm)
         self.assertIsNone(game.event_runner)
 
     def _start_recruitment_event(self, simple: bool, character_key: str, *, lines=()) -> Game:
@@ -1830,6 +1850,12 @@ class GameEventTriggerTest(unittest.TestCase):
 
                 game._update_event(down if simple else InputState(navigation=Direction.UP))
                 game._update_event(confirm)
+                if not simple:
+                    self.assertNotIn("sample.done", game.save_data.event_flags)
+                    for _ in range(60):
+                        game._update_event(InputState())
+                    self.assertEqual(game.event_message.window.texts[0].text, "アルヴァンがパーティに加わった！")
+                    game._update_event(confirm)
                 self.assertIsNone(game.event_runner)
                 self.assertIsNone(game.event_message)
                 self.assertEqual(game.save_data.event_flags, {"sample.done"})
@@ -1861,7 +1887,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 game.event_catalog = EventCatalog.from_document({
                     "format_version": 1, "source_sha256": "0" * 64, "flags": ["sample.done"],
                     "events": {"sample.rejoin": {"commands": [
-                        {"command": "join_party", "character_key": "Elika"},
+                        {"command": "join_party", "character_key": "Elika", "hide_join_message": True},
                         {"command": "replace_npc_equipment", "character_key": "Elika",
                          "slot": "RIGHT", "item_key": "MURASAME!"},
                         {"command": "set_flag", "flag_id": "sample.done"},

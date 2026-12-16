@@ -338,7 +338,7 @@ test('both event editors can turn hideout eligibility off and undo the change', 
   }
 });
 
-test('both event editors save bulk sub PC departure without any arguments', () => {
+test('both event editors default to showing bulk departure messages', () => {
   for (const isPlaythrough of [false, true]) {
     const { context } = editor(isPlaythrough);
     context.addDefaultCommand('');
@@ -347,7 +347,8 @@ test('both event editors save bulk sub PC departure without any arguments', () =
     assert.deepEqual(command, {command: 'leave_all_sub_pcs'});
     const html = context.renderCommand(command, '0', '', 0);
     assert.match(html, /value="leave_all_sub_pcs" selected>サブPCを全て離脱/);
-    assert.doesNotMatch(html, /data-command-field=/);
+    assert.match(html, /離脱メッセージを表示しない/);
+    assert.doesNotMatch(html, /data-command-field="hide_leave_message"[^>]*checked/);
   }
 });
 
@@ -372,6 +373,13 @@ test('both event editors save departure locks and optional departures as boolean
     assert.match(context.renderCommand(commands()[1], '1', '', 1), /任意離脱/);
     change(1, 'optional', true);
     assert.deepEqual(commands()[1], {command: 'leave_party', character_key: 'Elika', optional: true});
+    change(1, 'hide_leave_message', true);
+    assert.equal(commands()[1].hide_leave_message, true);
+    assert.match(context.renderCommand(commands()[1], '1', '', 1), /data-command-field="hide_leave_message"[^>]*checked/);
+    context.undo();
+    assert.equal(commands()[1].hide_leave_message, undefined);
+    context.redo();
+    assert.equal(commands()[1].hide_leave_message, true);
   }
 });
 
@@ -956,6 +964,17 @@ test('both event editors save and undo optional recruitment and show legacy join
     assert.match(render(), /任意加入/);
     assert.match(render(), /type="checkbox"[^>]*data-command-field="optional"/);
     assert.doesNotMatch(render(), /checked/);
+    assert.match(render(), /加入メッセージを表示しない/);
+    handlers.get('change')({target: {
+      dataset: {commandField: 'hide_join_message', commandPath: '0'}, checked: true,
+    }});
+    assert.equal(saved().hide_join_message, true);
+    assert.match(render(), /data-command-field="hide_join_message"[^>]*checked/);
+    context.undo();
+    assert.equal(saved().hide_join_message, undefined);
+    context.redo();
+    assert.equal(saved().hide_join_message, true);
+    context.undo();
     setOptional(true);
     assert.deepEqual(saved(), {command: 'join_party', character_key: 'Sylpha', optional: true});
     assert.match(render(), /data-command-field="optional"[^>]*checked/);

@@ -194,6 +194,14 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                     return False
             elif command_type in ("join_party", "leave_party") and "optional" in command:
                 fields.add("optional")
+            if command_type == "leave_party" and "hide_leave_message" in command:
+                fields.add("hide_leave_message")
+                if not isinstance(command["hide_leave_message"], bool):
+                    return False
+            if command_type == "join_party" and "hide_join_message" in command:
+                fields.add("hide_join_message")
+                if not isinstance(command["hide_join_message"], bool):
+                    return False
             if command_type == "join_party" and not simple and "limit_message_id" in command:
                 fields.add("limit_message_id")
                 message_id = command["limit_message_id"]
@@ -253,10 +261,12 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 return False
         elif command_type in (
             "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
-            "leave_all_sub_pcs",
             "open_trial_party", "open_elven_arcanum_merchant",
         ):
             if set(command) != {"command"}:
+                return False
+        elif command_type == "leave_all_sub_pcs":
+            if set(command) - {"command", "hide_leave_message"} or not isinstance(command.get("hide_leave_message", False), bool):
                 return False
         elif command_type == "message":
             fields = set(command) - {"if_member"}

@@ -8,6 +8,7 @@ const names = ['filteredList', 'emptyListMessage', 'setIdFilter', 'listForKind',
   'renderLists', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
   'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
+  'renderMessageEditor', 'updateMessageLineFeedback', 'linesFromTextarea',
   'renderFlagEditor', 'field', 'options', 'changeFlagId', 'fullFlags'];
 const declarations = names.map((name) => {
   const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
@@ -206,4 +207,30 @@ test('actor event links save the complete ID without adding the prefix twice', a
   assert.equal(saved.data.event_triggers[0].event_id, created.id);
   assert.equal(created.id, 'cave.event_1');
   assert.equal(state.pendingActorEventId, null);
+});
+
+test('Japanese line feedback follows portrait selection and clears after a line break', () => {
+  const { context, node } = editor();
+  const panel = node('event-editor');
+  const line = '妖精の戦士の遺骸を見た奴がいるとか・・';
+  const textarea = {
+    value: line, nextElementSibling: {},
+    addEventListener(type, callback) { this[type] = callback; },
+  };
+  panel.querySelector = () => textarea;
+  context.renderFacePickerControl = () => '';
+  context.renderMessageEditor();
+  assert.match(panel.innerHTML, /顔なし・1行19文字まで・超過時はエラー/);
+  assert.equal(textarea.nextElementSibling.textContent, '');
+  textarea.value = [line, '', line + '・'].join('\n');
+  textarea.input();
+  assert.match(textarea.nextElementSibling.textContent, /3行目（20文字）/);
+  textarea.value = line + '\n・';
+  textarea.input();
+  assert.equal(textarea.nextElementSibling.textContent, '');
+  context.currentMessage().portrait_x = 0;
+  context.currentMessage().portrait_y = 0;
+  context.renderMessageEditor();
+  assert.match(panel.innerHTML, /顔あり・1行17文字まで・超過時は警告/);
+  assert.match(textarea.nextElementSibling.textContent, /1行目（19文字）/);
 });

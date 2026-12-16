@@ -39,7 +39,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, PartyJoinedEffect, TrialPartyChoiceEffect
+from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, PartyJoinedEffect, PartyLeftEffect, TrialPartyChoiceEffect
 from app.systems.save import create_save_document, restore_save_document
 
 
@@ -454,6 +454,50 @@ class EventRunnerTest(unittest.TestCase):
             message_ids=message_ids,
         )
 
+    def acknowledge_departure(self, runner, key):
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyLeftEffect)
+        self.assertEqual(notice.member.definition.key, key)
+        self.assertFalse(self.party.contains(key))
+        runner.complete_effect(notice)
+
+    def test_hide_join_message_keeps_replacement_dialogue_and_resumes(self):
+        self.party = PartySystem(
+            character_records=(*self.records, character_record("Sylpha", "SUB")),
+            items=self.items, skills={}, active_party=self.party.active_party,
+        )
+        self.party.join("Alvan")
+        self.save_data.party_member_limit = 2
+        ids = ("sub_pc.alvan.leave", "sub_pc.sylpha.join")
+        runner = self.runner([
+            {"command": "join_party", "character_key": "Sylpha", "optional": True, "hide_join_message": True},
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ], message_ids=ids)
+        runner.complete_join_choice(runner.advance(), accepted=True)
+        runner.complete_join_replacement(runner.advance(), replace_character_key="Alvan")
+        for key in ids:
+            if key == ids[1]:
+                self.acknowledge_departure(runner, "Alvan")
+            line = runner.advance()
+            self.assertEqual(line, MessageEffect(key))
+            runner.complete_effect(line)
+        self.assertIsNone(runner.advance())
+        self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_npc_join_notifies_once_and_can_be_suppressed_per_command(self):
+        self.prepare_npc_equipment()
+        join = {"command": "join_party", "character_key": "Alvan"}
+        runner = self.runner([
+            {**join, "hide_join_message": True},
+            {"command": "leave_party", "hide_leave_message": True, "character_key": "Alvan"},
+            join, join,
+        ])
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        self.assertEqual(notice.member.definition.key, "Alvan")
+        runner.complete_effect(notice)
+        self.assertIsNone(runner.advance())
+
     def test_replacement_dialogue_precedes_notice_and_abandon_ends_after_decline(self):
         self.party = PartySystem(
             character_records=(*self.records, character_record("TKG-48", "SUB")),
@@ -485,6 +529,8 @@ class EventRunnerTest(unittest.TestCase):
         runner.complete_join_replacement(runner.advance(), replace_character_key="Alvan")
         self.assertNotIn("sub_pc.tkg_48.declined", self.save_data.event_flags)
         for key in ids[:2]:
+            if key == ids[1]:
+                self.acknowledge_departure(runner, "Alvan")
             line = runner.advance()
             self.assertEqual(line, MessageEffect(key))
             self.assertIs(runner.advance(), line)
@@ -514,8 +560,8 @@ class EventRunnerTest(unittest.TestCase):
 
     def test_optional_leave_line_only_before_hideout_and_on_actual_departure(self):
         ids = ("sub_pc.alvan.leave", "sub_pc.alvan.join")
-        join = {"command": "join_party", "character_key": "Alvan"}
-        leave = {"command": "leave_party", "character_key": "Alvan"}
+        join = {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"}
+        leave = {"command": "leave_party", "hide_leave_message": True, "character_key": "Alvan"}
         self.assertIsNone(self.runner([join, leave, join], message_ids=ids).advance())
         for accepted, hideout in ((False, False), (True, False), (True, True)):
             if hideout:
@@ -556,7 +602,7 @@ class EventRunnerTest(unittest.TestCase):
 
         self.runner([
             {"command": "set_party_departure_lock", "character_key": "Cerion", "locked": True},
-            *(join(key) for key in ("Cerion", "A", "B", "Guest")),
+            *(join(key, hide_join_message=True) for key in ("Cerion", "A", "B", "Guest")),
         ]).advance()
         self.assertEqual(len(self.party.active_party), 5)
         runner = self.runner([
@@ -584,8 +630,8 @@ class EventRunnerTest(unittest.TestCase):
         unlocked.complete_join_replacement(replacement, replace_character_key=None)
         self.assertIsNone(unlocked.advance())
 
-        self.runner([{"command": "leave_party", "character_key": "Guest"},
-                     {"command": "set_sub_pc_limit", "delta": 2}, join("C"), join("D")]).advance()
+        self.runner([{"command": "leave_party", "hide_leave_message": True, "character_key": "Guest"},
+                     {"command": "set_sub_pc_limit", "delta": 2}, join("C", hide_join_message=True), join("D", hide_join_message=True)]).advance()
         self.assertEqual(len(self.party.active_party), 6)
         self.assertEqual(self.save_data.sub_pc_limit, 5)
         self.runner([{"command": "set_sub_pc_limit", "delta": -1},
@@ -601,6 +647,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertFalse(self.party.contains("D"))
         self.assertIsNotNone(departed.departure_level)
         runner.complete_join_replacement(replacement, replace_character_key="A")
+        self.acknowledge_departure(runner, "A")
         notice = runner.advance()
         self.assertIsInstance(notice, PartyJoinedEffect)
         self.assertIs(notice.member, departed)
@@ -628,6 +675,12 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual([member.definition.key for member in effect.candidates], ["Alvan"])
         self.assertNotIn("Guest", self.party.character_states)
         runner.complete_join_replacement(effect, replace_character_key="Alvan")
+        self.acknowledge_departure(runner, "Alvan")
+        for key in ("Guest", "Another"):
+            notice = runner.advance()
+            self.assertIsInstance(notice, PartyJoinedEffect)
+            self.assertEqual(notice.member.definition.key, key)
+            runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
         self.assertEqual(self.save_data.party_member_limit, 6)
         self.assertEqual([member.definition.key for member in self.party.active_party], ["Fiora", "Guest", "Another"])
@@ -690,6 +743,8 @@ class EventRunnerTest(unittest.TestCase):
         command = {"command": "leave_all_sub_pcs"}
         runner = self.runner([command, command, {"command": "set_flag", "flag_id": "sample.done"}])
 
+        self.acknowledge_departure(runner, "Alvan")
+        self.acknowledge_departure(runner, "Cerion")
         self.assertIsNone(runner.advance())
         self.assertEqual(self.party.active_party, remaining)
         self.assertTrue(fiora.is_front_row)
@@ -962,7 +1017,7 @@ class EventRunnerTest(unittest.TestCase):
         key = "Alvan"
         locked = {"command": "set_party_departure_lock", "character_key": key, "locked": True}
         join = {"command": "join_party", "character_key": key}
-        leave = {"command": "leave_party", "character_key": key}
+        leave = {"command": "leave_party", "hide_leave_message": True, "character_key": key}
         self.runner([locked, join]).advance()
         blocked = self.runner([{**leave, "optional": True}])
         choice = blocked.advance()
@@ -998,8 +1053,8 @@ class EventRunnerTest(unittest.TestCase):
         self.save_data.sub_pc_limit = 2
         runner = self.runner([
             {"command": "set_flag", "flag_id": HIDEOUT_ENABLED},
-            {"command": "join_party", "character_key": "Alvan"},
-            {"command": "join_party", "character_key": "B"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "B"},
             {"command": "join_party", "character_key": "C", "optional": True},
             {"command": "set_flag", "flag_id": "sample.done"},
         ])
@@ -1019,8 +1074,8 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIn(club, self.inventory.recorded_items)
         self.assertEqual(self.inventory.quantity(club.key), 0)
 
-        self.runner([{"command": "leave_party", "character_key": "B"},
-                     {"command": "join_party", "character_key": "C"}]).advance()
+        self.runner([{"command": "leave_party", "hide_leave_message": True, "character_key": "B"},
+                     {"command": "join_party", "hide_join_message": True, "character_key": "C"}]).advance()
         self.assertIs(self.party.active_party[-1], waiting)
         self.assertIsNone(waiting.departure_level)
 
@@ -1059,6 +1114,10 @@ class EventRunnerTest(unittest.TestCase):
             ]
         )
 
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        self.assertEqual(self.inventory.quantity("POTION"), 0)
+        runner.complete_effect(notice)
         message = runner.advance()
         self.assertEqual(message, MessageEffect("sample.greeting"))
         self.assertTrue(self.party.contains("Alvan"))
@@ -1079,7 +1138,7 @@ class EventRunnerTest(unittest.TestCase):
         self.party.leave("Alvan")
         self.save_data.hideout_eligible_character_keys.add("Alvan")
 
-        join = {"command": "join_party", "character_key": "Alvan"}
+        join = {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"}
         runner = self.runner([
             {**join, "optional": True},
             {"command": "set_flag", "flag_id": "sample.done"},
@@ -1140,7 +1199,7 @@ class EventRunnerTest(unittest.TestCase):
         fiora = self.party.active_party[0]
         fiora.proficiency(ProficiencyKind.KNIFE).progress = 74
         runner = self.runner([
-            {"command": "join_party", "character_key": "Alvan"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"},
             {"command": "set_flag", "flag_id": FIORA_AWAKENED},
             {"command": "set_flag", "flag_id": FIORA_AWAKENED},
         ])
@@ -1242,8 +1301,8 @@ class EventRunnerTest(unittest.TestCase):
     def test_message_member_is_checked_at_each_line_after_join_and_leave(self):
         line = {"command": "message", "message_id": "sample.line", "if_member": "Alvan"}
         runner = self.runner([
-            line, {"command": "join_party", "character_key": "Alvan"}, line,
-            {"command": "leave_party", "character_key": "Alvan"}, line,
+            line, {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"}, line,
+            {"command": "leave_party", "hide_leave_message": True, "character_key": "Alvan"}, line,
             {"command": "set_flag", "flag_id": "sample.done"},
         ])
         shown = runner.advance()
@@ -1270,8 +1329,8 @@ class EventRunnerTest(unittest.TestCase):
             "else": [{"command": "message", "message_id": "sample.full"}],
         }
         runner = self.runner([
-            branch, {"command": "join_party", "character_key": "Alvan"}, branch,
-            {"command": "leave_party", "character_key": "Alvan"}, branch,
+            branch, {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"}, branch,
+            {"command": "leave_party", "hide_leave_message": True, "character_key": "Alvan"}, branch,
         ])
         effect = runner.advance()
         self.assertEqual(effect, MessageEffect("sample.room"))
@@ -1429,7 +1488,7 @@ class EventRunnerTest(unittest.TestCase):
         )
         self.assertEqual((alvan.departure_level, alvan.internal_level), (1, 10))
         self.runner([
-            {"command": "join_party", "character_key": "Alvan"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"},
             {"command": "join_party", "character_key": "Alvan"},
         ]).advance()
 
@@ -1547,7 +1606,7 @@ class EventRunnerTest(unittest.TestCase):
         self.items["CAP"] = item_record("CAP", equip_type="HEAD")
         self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
         command = self.prepare_npc_equipment({"SHIELD": 9, "ARMOR": 1})
-        join = {"command": "join_party", "character_key": "Alvan"}
+        join = {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"}
         leave = {"command": "leave_party", "character_key": "Alvan"}
         self.runner([join, {**command, "slot": "HEAD", "item_key": "CAP"}]).advance()
         alvan = self.party.active_party[-1]
@@ -1555,6 +1614,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.BODY, self.items["ARMOR"]))
 
         runner = self.runner([leave, leave])
+        self.acknowledge_departure(runner, "Alvan")
         notice = runner.advance()
         self.assertIsInstance(notice, NpcEquipmentReturnedEffect)
         runner.complete_effect(notice)
@@ -1576,7 +1636,7 @@ class EventRunnerTest(unittest.TestCase):
         member = self.party.active_party[-1]
         self.assertTrue(self.inventory.equip(member, EquipmentSlot.LEFT, self.items["SHIELD"]))
         for accepted in (False, True):
-            runner = self.runner([{"command": "leave_party", "character_key": "Alvan", "optional": True}])
+            runner = self.runner([{"command": "leave_party", "hide_leave_message": True, "character_key": "Alvan", "optional": True}])
             runner.complete_leave_choice(runner.advance(), accepted=accepted)
             if accepted:
                 self.assertIsInstance(runner.advance(), NpcEquipmentReturnedEffect)
@@ -1641,7 +1701,7 @@ class EventRunnerTest(unittest.TestCase):
         self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")
         replace = self.prepare_npc_equipment({"SHIELD": 9, "ARMOR": 1})
         self.runner([
-            {"command": "join_party", "character_key": "Alvan"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"},
             {**replace, "slot": "HEAD", "item_key": "CAP"},
         ]).advance()
         fiora, alvan = self.party.active_party
@@ -1696,7 +1756,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual(self.inventory.quantity("SHIELD"), 0)
 
         self.runner([
-            {"command": "join_party", "character_key": "Alvan"},
+            {"command": "join_party", "hide_join_message": True, "character_key": "Alvan"},
             {**command, "item_key": "NPC SWORD"},
         ]).advance()
         self.assertIs(self.party.active_party[-1], alvan)
@@ -1741,6 +1801,9 @@ class EventRunnerTest(unittest.TestCase):
             [{"command": "join_party", "character_key": "Alvan"}]
         )
 
+        notice = runner.advance()
+        self.assertIsInstance(notice, PartyJoinedEffect)
+        runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
 
         alvan = self.party.active_party[-1]

@@ -655,3 +655,16 @@
   width: 72px;
   margin-left: 4px;
 }
+
+.message-form textarea[data-message-field] {
+  max-width: calc(var(--line-width, 19em) + 36px);
+  font-family: ui-monospace, monospace;
+}
+
+.line-feedback {
+  color: var(--accent);
+}
+
+.line-feedback:empty {
+  display: none;
+}

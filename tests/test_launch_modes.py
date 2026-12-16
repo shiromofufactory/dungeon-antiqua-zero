@@ -18,6 +18,7 @@ from game import (
     PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID,
 )
 from input import Direction, InputButton, InputDevice, InputState
+from text_catalog import TextCatalog
 from member import FIORA_CHARACTER_KEY, FormationRow, ProficiencyKind, required_experience_for_level
 from resources import FontResources, FontRole
 from resources.events import EventCatalog
@@ -1727,7 +1728,14 @@ class LaunchModeGameTest(unittest.TestCase):
                         ]}],
                     })
 
-                    self.assertTrue(game._start_simple_event("test.leave"))
+                    with patch.object(game, "texts", TextCatalog.from_records([
+                        {"text_key": "event.leave_party.left", "text_ja": "$MEMBER$と別れた"},
+                    ])):
+                        self.assertTrue(game._start_simple_event("test.leave"))
+                    for _ in range(60):
+                        game._update_event(InputState())
+                    self.assertEqual(game.event_message.window.texts[0].text, "ダインと別れた")
+                    game._update_event(InputState(confirm=InputButton(triggered=True)))
                     self.assertIsNone(game.event_runner)
                     self.assertIsNotNone(game._save_to_slot(1))
                     self.assertTrue(game._load_from_slot(1))

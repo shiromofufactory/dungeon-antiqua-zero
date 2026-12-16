@@ -258,6 +258,9 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
         if defeat_context and command_type in ("open_shop", "start_battle", "force_field_move"):
             _diagnostic(diagnostics, "error", "transition_during_defeat", f"{command_path}.command", f"全滅時イベントでは使用できないコマンドです: {command_type}")
+        if command_type in ("leave_party", "leave_all_sub_pcs") and not isinstance(command.get("hide_leave_message", False), bool):
+            _diagnostic(diagnostics, "error", "invalid_hide_leave_message", f"{command_path}.hide_leave_message",
+                        "「離脱メッセージを表示しない」はtrueかfalseで指定してください。")
         if command_type in ("set_flag", "clear_flag"):
             _known_fields(command, {"command", "flag_id"}, diagnostics, command_path)
             flag_id = command.get("flag_id")
@@ -285,7 +288,13 @@ def _validate_command_list(
                         _diagnostic(diagnostics, "error", "invalid_optional_join", f"{command_path}.optional", "任意加入はtrueかfalseで指定してください。")
                     else:
                         _diagnostic(diagnostics, "error", "invalid_optional_leave", f"{command_path}.optional", "任意離脱はtrueかfalseで指定してください。")
+            if command_type == "leave_party":
+                fields.add("hide_leave_message")
             if command_type == "join_party":
+                fields.add("hide_join_message")
+                if not isinstance(command.get("hide_join_message", False), bool):
+                    _diagnostic(diagnostics, "error", "invalid_hide_join_message", f"{command_path}.hide_join_message",
+                                "加入メッセージを表示しないはtrueかfalseで指定してください。")
                 if not simple_context and "limit_message_id" in command:
                     fields.add("limit_message_id")
                     message_id = command["limit_message_id"]
@@ -356,7 +365,6 @@ def _validate_command_list(
                 )
         elif command_type in (
             "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
-            "leave_all_sub_pcs",
             "open_trial_party",
         ):
             _known_fields(command, {"command"}, diagnostics, command_path)
@@ -365,6 +373,8 @@ def _validate_command_list(
             if ELVEN_ARCANUM_KEY not in item_keys:
                 _diagnostic(diagnostics, "error", "unknown_item", command_path,
                             f"エルフの秘薬商人の販売品が登録されていません: {ELVEN_ARCANUM_KEY}")
+        elif command_type == "leave_all_sub_pcs":
+            _known_fields(command, {"command", "hide_leave_message"}, diagnostics, command_path)
         elif command_type == "message":
             if "message_ids" in command:
                 _known_fields(command, {"command", "message_ids"}, diagnostics, command_path)

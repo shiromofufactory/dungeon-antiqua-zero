@@ -138,6 +138,44 @@ class EventPipelineTest(unittest.TestCase):
         with self.assertRaises(EventResourceError):
             EventCatalog.from_document(compiled)
 
+    def test_hide_leave_message_is_boolean_for_individual_and_bulk_departure(self):
+        for command in (
+            {"command": "leave_party", "character_key": "Alvan", "optional": True},
+            {"command": "leave_all_sub_pcs"},
+        ):
+            source = sample_source()
+            source["events"][0]["commands"] = [command]
+            simple = {"format_version": 1, "menu": [], "events": [
+                {"id": "sample.test", "name": "離脱", "commands": [command]},
+            ]}
+            for hidden in (True, False):
+                command["hide_leave_message"] = hidden
+                doc = compile_event_sources({"sample": source}, **CATALOGS)
+                self.assertEqual(EventCatalog.from_document(doc).event("sample.greeting").commands, (command,))
+                self.assertEqual(parse_playthrough(simple).events["sample.test"].definition.commands, (command,))
+            command["hide_leave_message"] = 1
+            errors = validate_event_sources({"sample": source}, **CATALOGS)
+            self.assertEqual(errors[0].code, "invalid_hide_leave_message")
+            with self.assertRaises(ValueError):
+                parse_playthrough(simple)
+
+    def test_hide_join_message_is_boolean_in_both_editors(self):
+        source = sample_source()
+        join = {"command": "join_party", "character_key": "Alvan", "hide_join_message": True}
+        source["events"][0]["commands"] = [join]
+        simple = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.test", "name": "加入", "commands": [join]},
+        ]}
+        for enabled in (True, False):
+            join["hide_join_message"] = enabled
+            doc = compile_event_sources({"sample": source}, **CATALOGS)
+            self.assertEqual(EventCatalog.from_document(doc).event("sample.greeting").commands, (join,))
+            self.assertEqual(parse_playthrough(simple).events["sample.test"].definition.commands, (join,))
+        join["hide_join_message"] = 1
+        self.assertEqual(validate_event_sources({"sample": source}, **CATALOGS)[0].code, "invalid_hide_join_message")
+        with self.assertRaises(ValueError):
+            parse_playthrough(simple)
+
     def test_join_party_compiles_only_boolean_optional_values(self) -> None:
         source = sample_source()
         event = source["events"][0]

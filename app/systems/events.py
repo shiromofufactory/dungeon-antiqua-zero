@@ -83,10 +83,16 @@ class PartyJoinedEffect:
 
 
 @dataclass(frozen=True)
+class PartyLeftEffect:
+    member: Member
+
+
+@dataclass(frozen=True)
 class JoinPartyChoiceEffect:
     candidate: Member
     command_path: str
     limit_message_id: str | None = None
+    hide_join_message: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,7 @@ class JoinPartyReplacementEffect:
     command_path: str
     message_id: str | None
     optional_candidate: Member | None = None
+    hide_join_message: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,7 @@ class LeavePartyChoiceEffect:
     member: Member
     command_path: str
     can_leave: bool
+    hide_leave_message: bool = False
 
 
 @dataclass(frozen=True)
@@ -227,6 +235,7 @@ EventEffect = (
     | SpellUnsealedEffect
     | NpcEquipmentReturnedEffect
     | PartyJoinedEffect
+    | PartyLeftEffect
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
     | LeavePartyChoiceEffect
@@ -307,7 +316,7 @@ class EventRunner:
         self.launch_mode = launch_mode
         self._message_ids = message_ids
         self._party_effects: deque[
-            MessageEffect | JoinPartyChoiceEffect | PartyJoinedEffect | NpcEquipmentReturnedEffect
+            MessageEffect | JoinPartyChoiceEffect | PartyJoinedEffect | PartyLeftEffect | NpcEquipmentReturnedEffect
         ] = deque()
         self._stack = [_Frame(definition.commands, "commands")]
         self._waiting_effect: EventEffect | None = None
@@ -339,10 +348,10 @@ class EventRunner:
             return None
         if self._waiting_effect is not None:
             return self._waiting_effect
-        if self._party_effects:
-            self._waiting_effect = self._party_effects.popleft()
-            return self._waiting_effect
-        while self._stack:
+        while self._party_effects or self._stack:
+            if self._party_effects:
+                self._waiting_effect = self._party_effects.popleft()
+                return self._waiting_effect
             frame = self._stack[-1]
             if frame.index >= len(frame.commands):
                 self._stack.pop()
@@ -397,7 +406,7 @@ class EventRunner:
             try:
                 next_effect = self._join_party(
                     effect.candidate.definition.key, effect.command_path, effect.limit_message_id,
-                    optional_candidate=effect.candidate,
+                    optional_candidate=effect.candidate, hide_join_message=effect.hide_join_message,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
@@ -421,6 +430,7 @@ class EventRunner:
                 next_effect = self._join_party(
                     effect.character_key, effect.command_path, effect.message_id,
                     optional_candidate=effect.optional_candidate, replace_character_key=replace_character_key,
+                    hide_join_message=effect.hide_join_message,
                 )
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
@@ -430,6 +440,7 @@ class EventRunner:
     def _join_party(
         self, character_key: str, path: str, limit_message_id: str | None,
         *, optional_candidate: Member | None = None, replace_character_key: str | None = None,
+        hide_join_message: bool = False,
     ) -> JoinPartyReplacementEffect | None:
         party_member_limit = self.save_data.party_member_limit
         hideout_enabled = HIDEOUT_ENABLED in self.save_data.event_flags
@@ -454,6 +465,7 @@ class EventRunner:
                 ),
                 command_path=path,
                 optional_candidate=optional_candidate,
+                hide_join_message=hide_join_message,
                 message_id=None if self.launch_mode is LaunchMode.PLAYTHROUGH else limit_message_id,
             )
         if joined:
@@ -464,15 +476,23 @@ class EventRunner:
                 self.save_data.event_flags.discard(self._sub_pc_id(character_key, "declined"))
             self.inventory.record_equipment((member,))
             if replace_character_key is not None:
-                self._queue_sub_pc_line(self.party.character_states[replace_character_key], "leave")
+                departing = self.party.character_states[replace_character_key]
+                self._queue_sub_pc_line(departing, "leave")
+                self._party_effects.append(PartyLeftEffect(departing))
             if optional_candidate is not None and member.definition.character_type is CharacterType.SUB:
                 self._queue_sub_pc_line(member, "join")
-                if self.party.contains(character_key):
-                    self._party_effects.append(PartyJoinedEffect(member))
+            if not hide_join_message and self.party.contains(character_key):
+                self._party_effects.append(PartyJoinedEffect(member))
         return None
 
     def _has_returnable_gear(self, member: Member) -> bool:
         return member.is_npc and bool(self.inventory.removable_equipment_slots(member))
+
+    def _queue_departure(self, member: Member, *, hidden: bool, returns_gear: bool) -> None:
+        if not hidden:
+            self._party_effects.append(PartyLeftEffect(member))
+        if returns_gear:
+            self._party_effects.append(NpcEquipmentReturnedEffect())
 
     def complete_leave_choice(self, effect: LeavePartyChoiceEffect, *, accepted: bool) -> None:
         if effect is not self._waiting_effect:
@@ -488,9 +508,8 @@ class EventRunner:
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
             if left:
-                if returns_gear:
-                    self._party_effects.append(NpcEquipmentReturnedEffect())
                 self._queue_sub_pc_line(effect.member, "leave")
+                self._queue_departure(effect.member, hidden=effect.hide_leave_message, returns_gear=returns_gear)
         self.complete_effect(effect)
 
     def pause_facility_choice(self, effect: FacilityChoiceEffect) -> None:
@@ -578,6 +597,7 @@ class EventRunner:
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
                 limit_message_id = command.get("limit_message_id")
+                hide_join_message = command.get("hide_join_message", False)
                 if command.get("optional", False):
                     if (
                         character_key in self.save_data.hideout_eligible_character_keys
@@ -592,6 +612,7 @@ class EventRunner:
                         ),
                         command_path=path,
                         limit_message_id=limit_message_id,
+                        hide_join_message=hide_join_message,
                     )
                     if self._has_joined(character_key) or (
                         self._sub_pc_id(character_key, "declined") in self.save_data.event_flags
@@ -599,10 +620,13 @@ class EventRunner:
                         self._queue_sub_pc_line(choice.candidate, "reunion")
                     self._party_effects.append(choice)
                     return self._party_effects.popleft()
-                return self._join_party(character_key, path, limit_message_id)
+                return self._join_party(
+                    character_key, path, limit_message_id, hide_join_message=hide_join_message,
+                )
             if command_type == "leave_party":
                 self._require_field(command_type)
                 character_key = str(command["character_key"])
+                hidden = command.get("hide_leave_message", False)
                 if command.get("optional", False) and self.party.contains(character_key):
                     can_leave = self.party.can_leave_voluntarily(
                         character_key, self.save_data.departure_locked_character_keys,
@@ -610,16 +634,21 @@ class EventRunner:
                     if not can_leave:
                         self._stack.clear()
                     return LeavePartyChoiceEffect(
-                        self.party.character_states[character_key], path, can_leave,
+                        self.party.character_states[character_key], path, can_leave, hide_leave_message=hidden,
                     )
                 member = self.party.character_states.get(character_key)
                 returns_gear = member is not None and self._has_returnable_gear(member)
-                if self.party.leave(character_key, inventory=self.inventory) and returns_gear:
-                    return NpcEquipmentReturnedEffect()
+                if self.party.leave(character_key, inventory=self.inventory):
+                    self._queue_departure(member, hidden=hidden, returns_gear=returns_gear)
                 return None
             if command_type == "leave_all_sub_pcs":
                 self._require_field(command_type)
+                previous = self.party.active_party
                 self.party.leave_all_sub_pcs()
+                if not command.get("hide_leave_message", False):
+                    for member in previous:
+                        if not self.party.contains(member.definition.key):
+                            self._party_effects.append(PartyLeftEffect(member))
                 return None
             if command_type == "open_trial_party":
                 self._require_field(command_type)
@@ -839,6 +868,7 @@ __all__ = [
     "SpellUnsealedEffect",
     "NpcEquipmentReturnedEffect",
     "PartyJoinedEffect",
+    "PartyLeftEffect",
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",
     "LeavePartyChoiceEffect",

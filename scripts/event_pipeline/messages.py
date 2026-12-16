@@ -176,6 +176,21 @@ def validate_event_messages(
                         )
                     )
         diagnostics.extend(validate_localized_message_text(record, path))
+        lines = record.get("text_ja")
+        if isinstance(lines, list):
+            has_face = portrait is not None or has_portrait_x
+            limit = 17 if has_face else 19
+            for row, line in enumerate(lines):
+                if isinstance(line, str) and len(line) > limit:
+                    diagnostics.append(
+                        EventDiagnostic(
+                            "warning" if has_face else "error",
+                            "message_line_too_long",
+                            f"{path}.text_ja[{row}]",
+                            f"{message_id} 日本語の{row + 1}行目は{len(line)}文字です。"
+                            f"1行{limit}文字以内になるよう改行してください。",
+                        )
+                    )
     return diagnostics
 
 

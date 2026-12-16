@@ -650,6 +650,38 @@ class EventEditorServerTest(unittest.TestCase):
         self.assertEqual(self.application.runtime_path.read_bytes(), runtime_before)
         self.assertEqual(json.loads(flags_path.read_text(encoding="utf-8")), [{"flag_id": FIORA_AWAKENED}])
 
+    def test_japanese_message_line_limit_preserves_last_generation(self) -> None:
+        payload = self.application.document_payload()
+        line = "妖精の戦士の遺骸を見た奴がいるとか・・"
+        message = {
+            "message_id": "sample.hello",
+            "text_ja": [line, "", line],
+            "text_en": ["x" * 40],
+            "text_zhcn": ["字" * 20],
+        }
+        result = self.post_json("/api/save", payload["data"], messages=[message])
+        self.assertTrue(result["generated"])
+        previous = self.application.runtime_messages_path.read_bytes()
+        message["text_ja"][2] += "・"
+        for endpoint in ("/api/validate", "/api/save"):
+            result = self.post_json(endpoint, payload["data"], messages=[message])
+            issues = [d for d in result["diagnostics"] if d["code"] == "message_line_too_long"]
+            self.assertEqual(len(issues), 1)
+            self.assertEqual(issues[0]["severity"], "error")
+            self.assertEqual(issues[0]["path"], "messages[0].text_ja[2]")
+            self.assertIn("3行目は20文字", issues[0]["message"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertEqual(self.application.runtime_messages_path.read_bytes(), previous)
+
+        for face in ({"portrait_character_key": "Fiora"}, {"portrait_x": 0, "portrait_y": 0}):
+            message["text_ja"] = [line[:17], line[:18]]
+            result = self.post_json("/api/save", payload["data"], messages=[{**message, **face}])
+            self.assertTrue(result["generated"])
+            issues = [d for d in result["diagnostics"] if d["code"] == "message_line_too_long"]
+            self.assertEqual([(d["severity"], d["path"]) for d in issues],
+                             [("warning", "messages[0].text_ja[1]")])
+
     def test_saves_new_message_and_its_event_reference_together(self) -> None:
         messages = [
             {

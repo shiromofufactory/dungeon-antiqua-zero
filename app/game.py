@@ -49,7 +49,7 @@ from resources.playthrough import (
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     ElvenArcanumMerchantEffect, FacilityChoiceEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect,
-    LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, OpenBlacksmithEffect, PartyJoinedEffect,
+    LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, OpenBlacksmithEffect, PartyJoinedEffect, PartyLeftEffect,
     SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect, event_has_action,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
@@ -4127,11 +4127,12 @@ class Game:
                     settings=self.settings, texts=self.texts, fonts=self.fonts,
                 )
                 return
-            if isinstance(effect, PartyJoinedEffect):
+            if isinstance(effect, (PartyJoinedEffect, PartyLeftEffect)):
                 localizer = Localizer(self.settings.language)
                 self.event_message = MessageOverlay(
                     lines=(self.texts.formatted_text(
-                        "event.join_party.joined", localizer,
+                        "event.join_party.joined" if isinstance(effect, PartyJoinedEffect) else "event.leave_party.left",
+                        localizer,
                         {"MEMBER": effect.member.definition.localized_name(localizer)},
                     ),),
                     settings=self.settings, fonts=self.fonts,
@@ -4422,7 +4423,7 @@ class Game:
                 self._continue_event()
                 return
             if isinstance(effect, (
-                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, PartyJoinedEffect, SpellUnsealedEffect,
+                MessageEffect, SimpleMessageEffect, ItemReceivedEffect, PartyJoinedEffect, PartyLeftEffect, SpellUnsealedEffect,
                 OpenBlacksmithEffect, ElvenArcanumMerchantEffect,
             )):
                 if self.event_message is not None and self.event_message.update(

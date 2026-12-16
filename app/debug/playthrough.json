@@ -577,7 +577,16 @@
       "id": "menu_8",
       "type": "dungeon",
       "target_id": "dungeon_afb78f20495443adb6e147d07665675e",
-      "location_id": "forest_halwell"
+      "location_id": "forest_halwell",
+      "condition": {
+        "type": "all",
+        "conditions": [
+          {
+            "type": "flag_set",
+            "flag_id": "halwell.event_1"
+          }
+        ]
+      }
     },
     {
       "id": "menu_forest_izayoi",
@@ -981,7 +990,8 @@
             },
             {
               "command": "join_party",
-              "character_key": "Alvan"
+              "character_key": "Alvan",
+              "hide_join_message": true
             },
             {
               "command": "message",
@@ -1099,7 +1109,8 @@
             },
             {
               "command": "leave_party",
-              "character_key": "Alvan"
+              "character_key": "Alvan",
+              "hide_leave_message": true
             },
             {
               "command": "set_flag",
@@ -1309,12 +1320,6 @@
             {
               "command": "set_flag",
               "flag_id": "silvalia.event_1"
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "ダインがパーティに加わった！"
-              ]
             }
           ],
           "else": []
@@ -1375,12 +1380,6 @@
             {
               "command": "message",
               "message_id": "silvalia.message_3_12"
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "ダインと別れた"
-              ]
             },
             {
               "command": "message",
@@ -1559,18 +1558,47 @@
           },
           "then": [
             {
-              "command": "join_party",
-              "character_key": "Bartholome",
-              "optional": false
+              "command": "message",
+              "text_ja": [
+                "大学図書館で本に向かって",
+                "ぶつぶつ呟いている老人を見つけました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "lorewick.message_1_1",
+                "lorewick.message_1_2",
+                "lorewick.message_1_3",
+                "lorewick.message_1_4",
+                "lorewick.message_1_5",
+                "lorewick.message_1_6",
+                "lorewick.message_1_7",
+                "lorewick.message_1_8",
+                "lorewick.message_1_9",
+                "lorewick.message_1_10",
+                "lorewick.message_1_11"
+              ]
             },
             {
               "command": "message",
               "text_ja": [
-                "大学図書館で冥術の研究をしている",
-                "バルトロメが加入しました",
-                "大雪原の向こうにドワーフの居住地が",
-                "あるそうです"
+                "かくかく　しかじか"
               ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "lorewick.message_2_1",
+                "lorewick.message_2_2",
+                "lorewick.message_2_3",
+                "lorewick.message_2_4"
+              ]
+            },
+            {
+              "command": "join_party",
+              "character_key": "Bartholome",
+              "optional": false
             },
             {
               "command": "branch",
@@ -1580,15 +1608,12 @@
               },
               "then": [
                 {
-                  "command": "leave_party",
-                  "character_key": "Sylpha"
+                  "command": "message",
+                  "message_id": "lorewick.message_2_5"
                 },
                 {
-                  "command": "message",
-                  "text_ja": [
-                    "シルファはシルヴァリアに",
-                    "帰っていきました"
-                  ]
+                  "command": "leave_party",
+                  "character_key": "Sylpha"
                 }
               ],
               "else": []
@@ -1682,17 +1707,44 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
-            "flag_id": "stoneborough.event_2"
+            "type": "member_in_party",
+            "character_key": "Milia"
           },
-          "then": [
+          "then": [],
+          "else": [
             {
-              "command": "join_party",
-              "character_key": "Milia",
-              "optional": true
+              "command": "message",
+              "text_ja": [
+                "教会でミリアという",
+                "シスターに会いました"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "stoneborough.event_2"
+              },
+              "then": [
+                {
+                  "command": "join_party",
+                  "character_key": "Milia",
+                  "optional": true
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "halwell.message_1_1",
+                    "halwell.message_1_2",
+                    "halwell.message_1_3",
+                    "halwell.message_1_4"
+                  ]
+                }
+              ]
             }
-          ],
-          "else": []
+          ]
         },
         {
           "command": "choose_facility",
@@ -2080,8 +2132,41 @@
             {
               "command": "message",
               "text_ja": [
-                "真夜中、物々しい気配がして",
-                "2人は飛び起きます"
+                "真夜中、なんとなく眠れなくなった",
+                "フィオラは部屋の外に出ます",
+                "エルフの戦士たちの会話が",
+                "耳に入ってきました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_1_5",
+                "riannor.message_1_6",
+                "riannor.message_1_7",
+                "riannor.message_1_8"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "呆然として自室に戻るフィオラ。"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_1_9",
+                "riannor.message_1_10",
+                "riannor.message_1_11",
+                "riannor.message_1_12"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "突然、物々しい気配",
+                "エルフの戦士たちが集まってきます"
               ]
             },
             {
