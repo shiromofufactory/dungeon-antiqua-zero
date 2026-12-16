@@ -166,6 +166,7 @@ class SaveSystemTest(unittest.TestCase):
         knife.add_progress(25)
         initial.save_data.event_flags.add(REVIVE2_UNSEALED)
         initial.save_data.event_flags.add(ITEM_INDEX_SHOW_ALL)
+        initial.save_data.event_flags.add("sub_pc.sylpha.declined")
 
         document = create_save_document(
             save_data=initial.save_data,

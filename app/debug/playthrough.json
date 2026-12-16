@@ -2052,8 +2052,49 @@
             {
               "command": "message",
               "text_ja": [
-                "リアンノルに悪魔が襲ってきました",
-                "エルフを救うために戦います"
+                "リアンノルは今は平和なようです",
+                "エルフの女戦士の家を尋ねました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_1_1",
+                "riannor.message_1_2"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "セリオンは　これまでの経緯を",
+                "説明しました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_1_3",
+                "riannor.message_1_4"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "真夜中、物々しい気配がして",
+                "2人は飛び起きます"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_2_1",
+                {
+                  "message_id": "riannor.message_2_2_sylpha",
+                  "if_member": "Sylpha"
+                },
+                "riannor.message_2_2",
+                "riannor.message_2_3",
+                "riannor.message_2_4"
               ]
             },
             {
@@ -2083,6 +2124,13 @@
               "text_ja": [
                 "悪魔を撃退しました",
                 "お礼にエルフの飲み薬をもらいました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_3_1",
+                "riannor.message_3_2"
               ]
             }
           ],

@@ -579,6 +579,33 @@ class GameEventTriggerTest(unittest.TestCase):
         game._save_to_slot.assert_not_called()
         simulation.complete_event.assert_not_called()
 
+    def test_absent_member_skips_shared_and_direct_messages_without_wait_or_log(self):
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game._refresh_playthrough_menu = Mock()
+        absent = next(record["name_en"] for record in load_mock_character_records()
+                      if not game.party_system.contains(record["name_en"]))
+        skipped = [
+            {"command": "message", "message_id": "sample.skipped", "if_member": absent},
+            {"command": "message", "text_ja": ["非表示"], "if_member": absent},
+        ]
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "sample.empty", "name": "空", "commands": skipped},
+                {"id": "sample.visit", "name": "訪問", "commands": [
+                    *skipped, {"command": "message", "text_ja": ["案内"], "if_member": "Fiora"},
+                ]},
+            ],
+        })
+        self.assertFalse(game._simple_event_has_action("sample.empty"))
+        self.assertTrue(game._simple_event_has_action("sample.visit"))
+        self.assertTrue(game._start_simple_event("sample.visit"))
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "案内")
+        self.assertFalse(game.save_data.logs)
+
     def test_simple_event_shows_main_message_then_direct_text(self):
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game.settings = Settings()
@@ -1644,6 +1671,32 @@ class GameEventTriggerTest(unittest.TestCase):
             self.assertTrue(Game._start_field_event(game, "sample.join"))
 
         return game
+
+    def test_sub_pc_reunion_after_cancel_precedes_question_in_both_event_types(self):
+        for simple in (False, True):
+            with self.subTest(simple=simple):
+                key = "sub_pc.sylpha.reunion"
+                game = self._start_recruitment_event(simple, "Sylpha", lines=(key,))
+                self.assertFalse(game.save_data.logs)
+                game._update_event(InputState(cancel=InputButton(triggered=True)))
+                self.assertIsNone(game.event_runner)
+                self.assertIn("sub_pc.sylpha.declined", game.save_data.event_flags)
+                self.assertNotIn("Sylpha", game.character_states)
+                game.save_data.logs.clear()
+                if simple:
+                    self.assertTrue(game._start_simple_event("sample.join"))
+                else:
+                    self.assertTrue(Game._start_field_event(game, "sample.join"))
+                self.assertEqual(game.event_message.message_id, key)
+                self.assertEqual(game.save_data.logs[0]["message_id"], key)
+                for _ in range(60):
+                    game._update_event(InputState())
+                game._update_event(InputState(confirm=InputButton(triggered=True)))
+                self.assertIn("シルファ", game.event_message.message_window.texts[0].text)
+                self.assertFalse(game.party_system.contains("Sylpha"))
+                game._update_event(InputState(confirm=InputButton(triggered=True)))
+                self.assertTrue(game.party_system.contains("Sylpha"))
+                self.assertNotIn("sub_pc.sylpha.declined", game.save_data.event_flags)
 
     def test_sub_pc_lines_use_event_portrait_and_log_before_resuming(self):
         confirm = InputState(confirm=InputButton(triggered=True))

@@ -163,15 +163,13 @@ function render(rebuild = true) {
   const dungeons = state().data.dungeons;
   const dungeonRows = dungeons.map((entry, index) => {
     const id = escapeHtml(entry.id);
-    return `${renderDropZone(index)}
-      <div class="list-item reorderable-list-item ${entry.id === state().dungeonId ? "active" : ""}" data-reorder-row>
+    return `
+      <div class="list-item reorderable-list-item ${entry.id === state().dungeonId ? "active" : ""}" data-reorder-row data-drop-index="${index}">
         ${renderDragHandle(id, "dungeon", dungeons.length)}
         <button class="list-item-select" id="dungeon-${id}" data-dungeon="${id}"><strong>${escapeHtml(entry.name)}</strong></button>
       </div>`;
   }).join("");
-  byId("dungeons").innerHTML = dungeonRows
-    ? dungeonRows + renderDropZone(dungeons.length)
-    : '<p class="empty">簡易ダンジョンはありません。</p>';
+  byId("dungeons").innerHTML = dungeonRows || '<p class="empty">簡易ダンジョンはありません。</p>';
   if (!d) { byId("workspace").innerHTML = '<p class="empty">ダンジョンを選択してください。</p>'; return; }
   const stepRows = d.steps.map((entry, index) => {
     const id = escapeHtml(entry.id);
@@ -281,7 +279,7 @@ function clearListDrag() {
   listDrag = null;
   list.classList.remove("list-item-dragging");
   row.classList.remove("dragging");
-  zone?.classList.remove("active");
+  zone?.classList.remove("drop-target");
 }
 
 document.addEventListener("dragstart", (event) => {
@@ -301,9 +299,9 @@ document.addEventListener("dragover", (event) => {
   const zone = event.target.closest("[data-drop-index]");
   // Match the event editor: retain the highlighted insertion point outside its frame.
   if (zone?.parentElement === listDrag.list && zone !== listDrag.zone) {
-    listDrag.zone?.classList.remove("active");
-    zone.classList.add("active");
-    listDrag.zone = zone;
+    listDrag.zone?.classList.remove("drop-target");
+    listDrag.zone = zone === listDrag.row ? null : zone;
+    listDrag.zone?.classList.add("drop-target");
   }
   if (!listDrag.zone) return;
   event.preventDefault();
@@ -311,11 +309,13 @@ document.addEventListener("dragover", (event) => {
 });
 document.addEventListener("drop", (event) => {
   if (!listDrag) return;
-  const { list, id, zone } = listDrag;
+  const { list, id, row, zone } = listDrag;
   clearListDrag();
   if (!zone) return;
   event.preventDefault();
-  changed(() => moveListItem(reorderEntries(list), id, Number(zone.dataset.dropIndex)));
+  const destination = Number(zone.dataset.dropIndex);
+  const after = list.dataset.reorderList === "dungeon" && destination > Number(row.dataset.dropIndex);
+  changed(() => moveListItem(reorderEntries(list), id, after ? destination + 1 : destination));
 });
 document.addEventListener("dragend", clearListDrag);
 

@@ -54,6 +54,29 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_member_conditions_survive_message_expansion_and_validate_each_entry(self):
+        source = sample_source()
+        entry = {"message_id": "sample.greeting", "if_member": "Alvan"}
+        commands = [{"command": "message", "message_ids": ["sample.greeting", entry]}]
+        source["events"][0]["commands"] = commands
+        expected = [{"command": "message", "message_id": "sample.greeting"}, {"command": "message", **entry}]
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(compiled["events"]["sample.greeting"]["commands"], expected)
+        simple = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.test", "name": "会話", "commands": commands},
+        ]}
+        self.assertEqual(parse_playthrough(simple).events["sample.test"].definition.commands, tuple(expected))
+        entry["if_member"] = "Unknown"
+        errors = validate_event_sources({"sample": source}, **CATALOGS)
+        self.assertEqual(errors[0].code, "unknown_character")
+        self.assertTrue(errors[0].path.endswith("message_ids[1].if_member"))
+        for invalid in ("", None, True):
+            entry["if_member"] = invalid
+            with self.assertRaises(ValueError):
+                parse_playthrough(simple)
+        commands[:] = [{"command": "message", **entry}]
+        self.assertEqual(validate_event_sources({"sample": source}, **CATALOGS)[0].code, "unknown_character")
+
     def test_message_sequences_expand_in_order_in_both_event_types(self):
         source = sample_source()
         branch = source["events"][0]["commands"][0]

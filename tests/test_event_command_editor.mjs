@@ -12,7 +12,7 @@ assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
 const names = [
   'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
-  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'renderMessageSequence', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition',
+  'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'messageRows', 'saveMessageRows', 'messageSpeaker', 'renderMessageMember', 'renderMessageSequence', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition',
   'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
@@ -1200,5 +1200,52 @@ for (const simple of [false, true]) {
       change({messageSource: '0'}, 'direct');
       assert.deepEqual(command(), {command: 'message', text_ja: []});
     }
+  });
+}
+
+for (const simple of [false, true]) {
+  test(`${simple ? 'simple' : 'story'} message member conditions follow individual rows`, () => {
+    const {context, handlers, state} = editor(simple);
+    state.catalogs.character_keys = ['Fiora', 'Sylpha'];
+    state.messages = [
+      {message_id: 'sample.a', portrait_character_key: 'Sylpha'},
+      {message_id: 'sample.b', portrait_character_key: 'Fiora'},
+    ];
+    const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const change = (field, value, index = '0') => handlers.get('change')({target: {
+      dataset: {commandPath: '0', commandField: field, index}, value, checked: value === true,
+    }});
+    const click = (action, index, offset) => handlers.get('click')({target: {
+      closest: () => ({dataset: {action, commandPath: '0', index, offset}}),
+    }});
+    context.addDefaultCommand('');
+    if (simple) {
+      change('skip_absent', true);
+      change('if_member', 'Fiora');
+      assert.equal(command().if_member, 'Fiora');
+      handlers.get('change')({target: {dataset: {messageSource: '0'}, value: 'shared'}});
+      assert.equal(command().if_member, undefined);
+    }
+    change('message_id', 'sample.a');
+    change('skip_absent', true);
+    assert.equal(command().if_member, 'Sylpha');
+    assert.match(context.renderCommand(command(), '0', '', 0), /特定キャラがいるときのみ/);
+    click('add-line');
+    const first = {message_id: 'sample.a', if_member: 'Sylpha'};
+    assert.deepEqual(command().message_ids, [first, 'sample.a']);
+    change('skip_absent', true, '1');
+    change('message_id', 'sample.b', '1');
+    assert.equal(command().message_ids[1].if_member, 'Fiora');
+    change('if_member', 'Sylpha', '1');
+    click('move-line', '1', '-1');
+    assert.deepEqual(command().message_ids, [{message_id: 'sample.b', if_member: 'Sylpha'}, first]);
+    click('delete-line', '0');
+    assert.deepEqual(command(), {command: 'message', ...first});
+    change('skip_absent', false);
+    assert.deepEqual(command(), {command: 'message', message_id: 'sample.a'});
+    context.undo();
+    assert.equal(command().if_member, 'Sylpha');
+    context.redo();
+    assert.equal(command().if_member, undefined);
   });
 }

@@ -63,7 +63,10 @@ def normalize_event_commands(commands: object, *, depth: int = 0, expand_message
                 and isinstance(command["message_ids"], list) and command["message_ids"]
             ):
                 normalized.extend(
-                    {"command": "message", "message_id": key} for key in command["message_ids"]
+                    {"command": "message", **entry}
+                    if isinstance(entry, dict) and set(entry) == {"message_id", "if_member"}
+                    else {"command": "message", "message_id": entry}
+                    for entry in command["message_ids"]
                 )
                 continue
             if command.get("command") == "add_skill" and "skill_key" in command:
@@ -256,11 +259,16 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
             if set(command) != {"command"}:
                 return False
         elif command_type == "message":
+            fields = set(command) - {"if_member"}
+            if "if_member" in command and (
+                not isinstance(command["if_member"], str) or not command["if_member"].strip()
+            ):
+                return False
             if simple and "message_id" not in command:
-                if set(command) != {"command", "text_ja"} or not simple_message_is_valid(command["text_ja"]):
+                if fields != {"command", "text_ja"} or not simple_message_is_valid(command["text_ja"]):
                     return False
                 continue
-            if set(command) != {"command", "message_id"}:
+            if fields != {"command", "message_id"}:
                 return False
             if (
                 not isinstance(command.get("message_id"), str)

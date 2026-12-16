@@ -207,6 +207,14 @@ def _validate_condition(
         _diagnostic(diagnostics, "error", "unknown_condition", f"{path}.type", f"未対応のconditionです: {condition_type}")
 
 
+def _validate_message_member(entry, character_keys, diagnostics, path):
+    if "if_member" in entry:
+        key = entry["if_member"]
+        if not isinstance(key, str) or key not in character_keys:
+            _diagnostic(diagnostics, "error", "unknown_character", f"{path}.if_member",
+                        f"同行を確認するキャラクターを選択してください: {key}")
+
+
 def _validate_command_list(
     value: object,
     diagnostics: list[EventDiagnostic],
@@ -365,19 +373,31 @@ def _validate_command_list(
                     _diagnostic(diagnostics, "error", "invalid_message_ids", f"{command_path}.message_ids",
                                 "メッセージIDを1件以上指定してください。")
                     continue
-                references = ((f"message_ids[{i}]", key) for i, key in enumerate(ids))
-            elif simple_context and "message_id" not in command:
-                _known_fields(command, {"command", "text_ja"}, diagnostics, command_path)
-                if not simple_message_is_valid(command.get("text_ja")):
-                    _diagnostic(diagnostics, "error", "invalid_simple_message", f"{command_path}.text_ja",
-                                "日本語の本文を入力してください。")
-                continue
+                references = []
+                for i, entry in enumerate(ids):
+                    entry_path = f"{command_path}.message_ids[{i}]"
+                    if isinstance(entry, dict):
+                        _known_fields(entry, {"message_id", "if_member"}, diagnostics, entry_path)
+                        if "if_member" not in entry:
+                            _diagnostic(diagnostics, "error", "missing_member", entry_path,
+                                        "条件付きメッセージには同行を確認するキャラクターが必要です。")
+                        _validate_message_member(entry, character_keys, diagnostics, entry_path)
+                        references.append((f"{entry_path}.message_id", entry.get("message_id")))
+                    else:
+                        references.append((entry_path, entry))
             else:
-                _known_fields(command, {"command", "message_id"}, diagnostics, command_path)
-                references = [("message_id", command.get("message_id"))]
-            for field, message_id in references:
+                _validate_message_member(command, character_keys, diagnostics, command_path)
+                if simple_context and "message_id" not in command:
+                    _known_fields(command, {"command", "text_ja", "if_member"}, diagnostics, command_path)
+                    if not simple_message_is_valid(command.get("text_ja")):
+                        _diagnostic(diagnostics, "error", "invalid_simple_message", f"{command_path}.text_ja",
+                                    "日本語の本文を入力してください。")
+                    continue
+                _known_fields(command, {"command", "message_id", "if_member"}, diagnostics, command_path)
+                references = [(f"{command_path}.message_id", command.get("message_id"))]
+            for ref_path, message_id in references:
                 if not isinstance(message_id, str) or message_id not in message_ids:
-                    _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.{field}",
+                    _diagnostic(diagnostics, "error", "unknown_message", ref_path,
                                 f"存在しないイベントメッセージです: {message_id}")
         elif simple_context and command_type == "set_monster_level":
             _known_fields(command, {"command", "level"}, diagnostics, command_path)

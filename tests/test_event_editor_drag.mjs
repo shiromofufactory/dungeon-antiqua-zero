@@ -90,7 +90,7 @@ function editor() {
   const commandZone = (index, listPath = '') => node('command-drop-zone', {
     dropListPath: listPath, dropIndex: String(index),
   }, commands);
-  const listZone = (kind, index) => node('list-drop-zone', {
+  const listZone = (kind, index) => node('reorderable-list-item', {
     listDropKind: kind, listDropIndex: String(index),
   }, sidebar);
   return { state, context, node, fire, sidebar, commands, outside, commandDrag, commandZone, listZone };
@@ -156,20 +156,20 @@ test('highlighted branch lists accept an outside drop while descendants remain i
 });
 
 for (const kind of ['flag', 'event', 'mission', 'message']) {
-  test(`${kind}: highlighted list frame accepts drops outside the sidebar and preserves selection and undo`, () => {
+  test(`${kind}: highlighted row accepts drops outside the sidebar and preserves selection and undo`, () => {
     const { state, context, node, fire, sidebar, outside, listZone } = editor();
-    const zone = listZone(kind, 3);
+    const zone = listZone(kind, 2);
     const item = node('reorderable-list-item', {}, sidebar);
     const handle = node('', { listItemDrag: '', listKind: kind, index: '0' }, item);
     fire('dragstart', handle);
     fire('dragover', zone);
-    assert.equal(zone.classList.contains('active'), true);
+    assert.equal(zone.classList.contains('drop-target'), true);
     assert.equal(fire('dragover', outside).defaultPrevented, true);
     assert.equal(fire('drop', outside).defaultPrevented, true);
     const id = (record) => record.flag_id || record.message_id || record.id;
     assert.deepEqual(Array.from(context.listForKind(kind), id), ['second', 'third', 'first']);
     assert.equal(state[`selected${kind[0].toUpperCase()}${kind.slice(1)}`], 2);
-    assert.equal(zone.classList.contains('active'), false);
+    assert.equal(zone.classList.contains('drop-target'), false);
     assert.equal(state.history.length, 1);
     context.undo();
     assert.deepEqual(Array.from(context.listForKind(kind), id), ['first', 'second', 'third']);
@@ -177,6 +177,27 @@ for (const kind of ['flag', 'event', 'mission', 'message']) {
     assert.deepEqual(Array.from(context.listForKind(kind), id), ['second', 'third', 'first']);
   });
 }
+
+test('a nested row label targets its position, returning to the source cancels the move', () => {
+  const { state, node, fire, listZone } = editor();
+  const item = listZone('event', 2);
+  const handle = node('', { listItemDrag: '', listKind: 'event', index: '2' }, item);
+  const target = listZone('event', 1);
+  target.classList.add('active');
+  const label = node('', {}, target);
+  fire('dragstart', handle);
+  fire('dragover', label);
+  fire('dragover', item);
+  assert.equal(target.classList.contains('drop-target'), false);
+  assert.equal(fire('drop', item).defaultPrevented, false);
+  fire('dragend', handle);
+  assert.equal(state.history.length, 0);
+  fire('dragstart', handle);
+  fire('dragover', label);
+  fire('drop', label);
+  assert.deepEqual(state.data.events.map(({ id }) => id), ['first', 'third', 'second']);
+  assert.equal(target.classList.contains('active'), true);
+});
 
 test('ending a drag clears its highlight, and external drags cannot reorder commands', () => {
   const { state, fire, outside, commandDrag, commandZone } = editor();

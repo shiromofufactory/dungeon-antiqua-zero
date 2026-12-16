@@ -487,19 +487,51 @@ function messageIds() {
     .sort();
 }
 
+function messageRows(command) {
+  if (!command.message_ids) return [command];
+  return command.message_ids.map((entry) => typeof entry === "string" ? {message_id: entry} : entry);
+}
+
+function saveMessageRows(command, rows) {
+  const entries = rows.map(({message_id, if_member}) =>
+    if_member === undefined ? message_id : {message_id, if_member});
+  delete command.message_id;
+  delete command.message_ids;
+  delete command.if_member;
+  if (entries.length > 1) command.message_ids = entries;
+  else if (typeof entries[0] === "string") command.message_id = entries[0];
+  else Object.assign(command, entries[0]);
+}
+
+function messageSpeaker(id) {
+  return state.messages.find((item) => item.message_id === id)?.portrait_character_key || "";
+}
+
+function renderMessageMember(row, owner) {
+  const enabled = Object.hasOwn(row, "if_member");
+  return `<label class="message-member-toggle">
+    <input type="checkbox" ${owner} data-command-field="skip_absent" ${enabled ? "checked" : ""}>
+    特定キャラがいるときのみ
+  </label>` + (enabled
+    ? field("対象", `<select ${owner} data-command-field="if_member">${options(state.catalogs.character_keys || [], row.if_member)}</select>`)
+    : "");
+}
+
 function renderMessageSequence(command, path) {
-  const ids = command.message_ids ?? [command.message_id];
+  const entries = messageRows(command);
   const choices = messageIds();
-  const rows = ids.map((id, index) => {
+  const rows = entries.map((row, index) => {
+    const id = row.message_id;
     const owner = `data-command-path="${esc(path)}" data-index="${index}"`;
     return `<div class="message-entry">
       <div class="command-controls">
         ${field(`メッセージID ${index + 1}`, `<select ${owner} data-command-field="message_id">${options(choices, id)}</select>`)}
-        ${ids.length > 1 ? `
+        ${entries.length > 1 ? `
           <button data-action="move-line" ${owner} data-offset="-1" ${index === 0 ? "disabled" : ""}>↑</button>
-          <button data-action="move-line" ${owner} data-offset="1" ${index === ids.length - 1 ? "disabled" : ""}>↓</button>
+          <button data-action="move-line" ${owner} data-offset="1" ${index === entries.length - 1 ? "disabled" : ""}>↓</button>
           <button class="danger" data-action="delete-line" ${owner}>行削除</button>` : ""}
       </div>
+      <div class="command-controls">${renderMessageMember(row, owner)}</div>
       ${renderMessagePreview(id)}
     </div>`;
   });
@@ -528,10 +560,7 @@ function renderMessagePreview(messageId) {
     const face = renderFacePreview(message, 1);
     if (face) content = `<div class="message-with-face">${face}<div>${content}</div></div>`;
   }
-  return field(
-    "日本語プレビュー",
-    `<div class="message-preview${modifier}" data-message-preview aria-live="polite">${content}</div>`,
-  );
+  return `<div class="message-preview${modifier}" data-message-preview aria-live="polite">${content}</div>`;
 }
 
 function messagePortraitPosition(message) {
@@ -623,9 +652,9 @@ function filteredList(kind, items = listForKind(kind)) {
     .filter(({item}) => String(item[fieldName] || "").toLowerCase().includes(query));
 }
 
-function listEnd(kind, rows, emptyLabel) {
+function emptyListMessage(rows, emptyLabel) {
   return rows.length
-    ? renderListDropZone(kind, rows.at(-1).index + 1)
+    ? ""
     : `<div class="empty">${state.filterText?.trim() ? "一致するIDはありません。" : emptyLabel}</div>`;
 }
 
@@ -708,10 +737,6 @@ function moveListItem(kind, sourceIndex, targetIndex) {
   return true;
 }
 
-function renderListDropZone(kind, index) {
-  return `<div class="list-drop-zone" data-list-drop-kind="${kind}" data-list-drop-index="${index}"></div>`;
-}
-
 function renderLists() {
   document.querySelectorAll("[data-list-tab]").forEach((button) => {
     button.hidden = !LIST_TABS.includes(button.dataset.listTab);
@@ -730,15 +755,14 @@ function renderLists() {
   const messages = filteredList("message");
   $("flags").className = "list";
   $("flags").innerHTML = flags.map(({item: flag, index}) => `
-    ${renderListDropZone("flag", index)}
-    <div class="list-item reorderable-list-item ${state.mode === "flag" && !state.selectedReservedFlag && index === state.selectedFlag ? "active" : ""}" data-list-item-kind="flag">
+    <div class="list-item reorderable-list-item ${state.mode === "flag" && !state.selectedReservedFlag && index === state.selectedFlag ? "active" : ""}" data-list-drop-kind="flag" data-list-drop-index="${index}">
       <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(flag.flag_id)}を移動" title="ドラッグして移動" data-list-item-drag data-list-kind="flag" data-index="${index}">⠿</span>
       <button type="button" class="list-item-select" data-action="select-flag" data-index="${index}">
         <strong>${esc(flag.flag_id)}</strong>
         <small>${esc(noteSummary(flag.note) || "メモなし")}</small>
       </button>
     </div>
-  `).join("") + (flags.length || !reservedFlags.length ? listEnd("flag", flags, "フラグはありません。") : "")
+  `).join("") + (flags.length || !reservedFlags.length ? emptyListMessage(flags, "フラグはありません。") : "")
     + reservedFlags.map(({item: flag}) => `
       <button type="button" class="list-item ${state.selectedReservedFlag === flag.flag_id ? "active" : ""}" data-action="select-reserved-flag" data-flag-id="${esc(flag.flag_id)}">
         <strong>${esc(flag.flag_id)}</strong>
@@ -748,8 +772,7 @@ function renderLists() {
 
   $("events").className = "list";
   $("events").innerHTML = events.map(({item: event, index}) => `
-    ${renderListDropZone("event", index)}
-    <div class="list-item reorderable-list-item ${state.mode === "event" && index === state.selectedEvent ? "active" : ""}" data-list-item-kind="event">
+    <div class="list-item reorderable-list-item ${state.mode === "event" && index === state.selectedEvent ? "active" : ""}" data-list-drop-kind="event" data-list-drop-index="${index}">
       <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(event.id)}を移動" title="ドラッグして移動" data-list-item-drag data-list-kind="event" data-index="${index}">⠿</span>
       <button type="button" class="list-item-select" data-action="select-event" data-index="${index}">
         <strong>${esc(isPlaythrough ? event.name || event.id : event.id)}</strong>
@@ -757,7 +780,7 @@ function renderLists() {
         <small>${event.commands?.length || 0} commands${isPlaythrough ? "" : ` · ${esc(event.note || "メモなし")}`}</small>
       </button>
     </div>
-  `).join("") + listEnd("event", events, "イベントはありません。");
+  `).join("") + emptyListMessage(events, "イベントはありません。");
 
   if (isPlaythrough) {
     const rows = filteredList("menu");
@@ -766,13 +789,12 @@ function renderLists() {
       const name = menuTargets(item.type).find((target) => target.id === item.target_id)?.name
         || item.target_id || "行き先未選択";
       return `
-      ${renderListDropZone("menu", index)}
-      <div class="list-item reorderable-list-item ${state.mode === "menu" && index === state.selectedMenu ? "active" : ""}" data-list-item-kind="menu">
+      <div class="list-item reorderable-list-item ${state.mode === "menu" && index === state.selectedMenu ? "active" : ""}" data-list-drop-kind="menu" data-list-drop-index="${index}">
         <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(name)}を移動" data-list-item-drag data-list-kind="menu" data-index="${index}">⠿</span>
         <button type="button" class="list-item-select" data-action="select-menu" data-index="${index}"><strong>${esc(name)}</strong><small>${esc(item.id)} ${esc(state.data.locations?.find((place) => place.id === item.location_id)?.name || "")}</small></button>
       </div>
     `;
-    }).join("") + listEnd("menu", rows, "行き先はありません。");
+    }).join("") + emptyListMessage(rows, "行き先はありません。");
     return;
   }
 
@@ -782,37 +804,34 @@ function renderLists() {
       const lines = mission.message?.text_ja;
       const summary = Array.isArray(lines) ? lines.join(" ").trim() : "";
       return `
-      ${renderListDropZone("mission", index)}
-      <div class="list-item reorderable-list-item ${state.mode === "mission" && index === state.selectedMission ? "active" : ""}" data-list-item-kind="mission">
+      <div class="list-item reorderable-list-item ${state.mode === "mission" && index === state.selectedMission ? "active" : ""}" data-list-drop-kind="mission" data-list-drop-index="${index}">
         <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(mission.id)}を移動" title="ドラッグして表示順を変更" data-list-item-drag data-list-kind="mission" data-index="${index}">⠿</span>
         <button type="button" class="list-item-select" data-action="select-mission" data-index="${index}"><strong>${index + 1}. ${esc(mission.id)}</strong><small>${esc(summary || "日本語未入力")}</small></button>
       </div>
     `;
-    }).join("") + listEnd("mission", missions, "ミッションはありません。");
+    }).join("") + emptyListMessage(missions, "ミッションはありません。");
   }
 
   if ($("battles")) {
     const battles = filteredList("battle");
     $("battles").className = "list";
     $("battles").innerHTML = battles.map(({item: battle, index}) => `
-      ${renderListDropZone("battle", index)}
-      <div class="list-item reorderable-list-item ${state.mode === "battle" && index === state.selectedBattle ? "active" : ""}" data-list-item-kind="battle">
+      <div class="list-item reorderable-list-item ${state.mode === "battle" && index === state.selectedBattle ? "active" : ""}" data-list-drop-kind="battle" data-list-drop-index="${index}">
         <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(battle.battle_id)}を移動" title="ドラッグして移動" data-list-item-drag data-list-kind="battle" data-index="${index}">⠿</span>
         <button type="button" class="list-item-select" data-action="select-battle" data-index="${index}"><strong>${esc(battle.battle_id)}</strong><small>${battle.mode === "knockout" ? "勝ち抜き戦" : `${battle.monster_keys?.length || 0}体`} · ${esc(battle.note || "メモなし")}</small></button>
-      </div>`).join("") + listEnd("battle", battles, "イベントバトルはありません。");
+      </div>`).join("") + emptyListMessage(battles, "イベントバトルはありません。");
   }
 
   $("messages").className = "list";
   $("messages").innerHTML = messages.map(({item: message, index}) => `
-    ${renderListDropZone("message", index)}
-    <div class="list-item reorderable-list-item ${state.mode === "message" && index === state.selectedMessage ? "active" : ""}" data-list-item-kind="message">
+    <div class="list-item reorderable-list-item ${state.mode === "message" && index === state.selectedMessage ? "active" : ""}" data-list-drop-kind="message" data-list-drop-index="${index}">
       <span class="list-drag-handle" draggable="true" role="button" aria-label="${esc(message.message_id)}を移動" title="ドラッグして移動" data-list-item-drag data-list-kind="message" data-index="${index}">⠿</span>
       <button type="button" class="list-item-select" data-action="select-message" data-index="${index}">
         <strong>${esc(message.message_id)}</strong>
         <small>${esc((message.text_ja || [])[0] || "日本語未入力")}</small>
       </button>
     </div>
-  `).join("") + listEnd("message", messages, "メッセージはありません。");
+  `).join("") + emptyListMessage(messages, "メッセージはありません。");
 }
 
 function field(label, html, full = false) {
@@ -963,6 +982,7 @@ function renderCommand(command, path, listPath, index) {
     }
     fields += direct
       ? field("日本語本文", `<textarea rows="4" ${attr("text_ja")}>${esc((command.text_ja || []).join("\n"))}</textarea>`)
+        + renderMessageMember(command, `data-command-path="${esc(path)}"`)
       : renderMessageSequence(command, path);
   } else if (type === "set_monster_level") {
     fields = field("レベル（2〜9）", `<input type="number" min="2" max="9" value="${esc(command.level)}" ${attr("level")}>`);
@@ -1693,21 +1713,15 @@ document.body.addEventListener("click", (event) => {
   } else if (["add-line", "move-line", "delete-line"].includes(action)) {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
-      const ids = command.message_ids ?? [command.message_id];
+      const rows = messageRows(command);
       const index = Number(target.dataset.index);
-      if (action === "add-line") ids.push(ids.at(-1) ?? "");
-      if (action === "delete-line") ids.splice(index, 1);
+      if (action === "add-line") rows.push({message_id: rows.at(-1)?.message_id ?? ""});
+      if (action === "delete-line") rows.splice(index, 1);
       if (action === "move-line") {
         const next = index + Number(target.dataset.offset);
-        if (next >= 0 && next < ids.length) [ids[index], ids[next]] = [ids[next], ids[index]];
+        if (next >= 0 && next < rows.length) [rows[index], rows[next]] = [rows[next], rows[index]];
       }
-      if (ids.length === 1) {
-        delete command.message_ids;
-        command.message_id = ids[0];
-      } else {
-        delete command.message_id;
-        command.message_ids = ids;
-      }
+      saveMessageRows(command, rows);
     });
   } else if (action === "add-facility") {
     commit(() => (commandAt(target.dataset.commandPath).facilities ??= []).push({command: "recover_party"}));
@@ -1843,6 +1857,7 @@ $("event-editor").addEventListener("change", (event) => {
   } else if (target.dataset.messageSource) {
     commit(() => {
       const command = commandAt(target.dataset.messageSource);
+      delete command.if_member;
       if (target.value === "shared") {
         delete command.text_ja;
         command.message_id = "";
@@ -1856,8 +1871,21 @@ $("event-editor").addEventListener("change", (event) => {
     commit(() => {
       const command = commandAt(target.dataset.commandPath);
       const fieldName = target.dataset.commandField;
-      if (fieldName === "message_id" && command.message_ids) {
-        command.message_ids[Number(target.dataset.index)] = target.value;
+      if (["message_id", "skip_absent", "if_member"].includes(fieldName)) {
+        const rows = messageRows(command);
+        const row = rows[Number(target.dataset.index ?? 0)];
+        if (fieldName === "skip_absent") {
+          if (target.checked) row.if_member = messageSpeaker(row.message_id);
+          else delete row.if_member;
+        } else if (fieldName === "message_id") {
+          if (Object.hasOwn(row, "if_member") && row.if_member === messageSpeaker(row.message_id)) {
+            row.if_member = messageSpeaker(target.value);
+          }
+          row.message_id = target.value;
+        } else {
+          row.if_member = target.value;
+        }
+        if (command.message_ids) saveMessageRows(command, rows);
         return;
       }
       if (["limit_message_id", "location_id"].includes(fieldName) && !target.value) {
@@ -1963,9 +1991,8 @@ $("event-editor").addEventListener("dragend", clearCommandDrag);
 
 function clearListItemDrag() {
   draggedListItem = null;
-  document.body.classList.remove("list-item-dragging");
-  document.querySelectorAll(".reorderable-list-item.dragging, .list-drop-zone.active").forEach((node) => {
-    node.classList.remove("dragging", "active");
+  document.querySelectorAll(".reorderable-list-item.dragging, .reorderable-list-item.drop-target").forEach((node) => {
+    node.classList.remove("dragging", "drop-target");
   });
 }
 
@@ -1979,30 +2006,28 @@ document.querySelector(".sidebar").addEventListener("dragstart", (event) => {
   event.dataTransfer.effectAllowed = "move";
   event.dataTransfer.setData("text/plain", `list:${draggedListItem.kind}:${draggedListItem.index}`);
   handle.closest(".reorderable-list-item").classList.add("dragging");
-  document.body.classList.add("list-item-dragging");
 });
 
 document.addEventListener("dragover", (event) => {
   if (!draggedListItem) return;
-  const zone = findDropZone(event.target, `.list-drop-zone[data-list-drop-kind="${draggedListItem.kind}"]`);
-  if (!zone) return;
+  const row = event.target.closest(`[data-list-drop-kind="${draggedListItem.kind}"]`);
+  if (row) {
+    draggedListItem.target?.classList.remove("drop-target");
+    draggedListItem.target = Number(row.dataset.listDropIndex) === draggedListItem.index ? null : row;
+    draggedListItem.target?.classList.add("drop-target");
+  }
+  if (!draggedListItem.target) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  document.querySelectorAll(".list-drop-zone.active").forEach((node) => node.classList.remove("active"));
-  zone.classList.add("active");
 });
 
 document.addEventListener("drop", (event) => {
-  if (!draggedListItem) return;
-  const zone = document.querySelector(`.list-drop-zone.active[data-list-drop-kind="${draggedListItem.kind}"]`);
-  if (!zone) return;
+  if (!draggedListItem?.target) return;
   event.preventDefault();
-  moveListItem(
-    draggedListItem.kind,
-    draggedListItem.index,
-    Number(zone.dataset.listDropIndex),
-  );
+  const { kind, index, target } = draggedListItem;
+  const destination = Number(target.dataset.listDropIndex);
   clearListItemDrag();
+  moveListItem(kind, index, destination > index ? destination + 1 : destination);
 });
 
 document.querySelector(".sidebar").addEventListener("dragend", clearListItemDrag);

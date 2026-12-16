@@ -4,8 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
-const names = ['filteredList', 'listEnd', 'setIdFilter', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry',
-  'renderLists', 'renderListDropZone', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
+const names = ['filteredList', 'emptyListMessage', 'setIdFilter', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry',
+  'renderLists', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
   'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
   'renderFlagEditor', 'field', 'options', 'changeFlagId', 'fullFlags'];
@@ -124,8 +124,8 @@ for (const [kind, idField, listNode] of [
     const html = node(listNode).innerHTML;
     assert.match(html, /data-index="2"/);
     assert.doesNotMatch(html, /data-index="1"/);
-    assert.match(html, /data-list-drop-index="3"/);
-    assert.doesNotMatch(html, /data-list-drop-index="4"/);
+    assert.deepEqual([...html.matchAll(/data-list-drop-index="(\d+)"/g)].map((match) => match[1]), ['0', '2']);
+    assert.doesNotMatch(html, /list-drop-zone/);
     assert.equal(state[`selected${kind[0].toUpperCase()}${kind.slice(1)}`], 2);
     assert.equal(context.requestBody(), before);
     assert.equal(state.dirty, false);

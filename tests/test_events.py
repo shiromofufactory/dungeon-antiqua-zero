@@ -476,9 +476,14 @@ class EventRunnerTest(unittest.TestCase):
         self.assertNotIn("sample.done", self.save_data.event_flags)
         self.assertTrue(self.party.contains("Alvan"))
 
-        runner = self.runner(commands, message_ids=ids)
+        reunion = "sub_pc.tkg_48.reunion"
+        runner = self.runner(commands, message_ids=(*ids, reunion))
+        line = runner.advance()
+        self.assertEqual(line, MessageEffect(reunion))
+        runner.complete_effect(line)
         runner.complete_join_choice(runner.advance(), accepted=True)
         runner.complete_join_replacement(runner.advance(), replace_character_key="Alvan")
+        self.assertNotIn("sub_pc.tkg_48.declined", self.save_data.event_flags)
         for key in ids[:2]:
             line = runner.advance()
             self.assertEqual(line, MessageEffect(key))
@@ -490,6 +495,22 @@ class EventRunnerTest(unittest.TestCase):
         runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
         self.assertIn("sample.done", self.save_data.event_flags)
+
+    def test_reunion_uses_join_history_only_when_an_offer_is_possible(self):
+        command = {"command": "join_party", "character_key": "Alvan", "optional": True}
+        ids = ("sub_pc.alvan.reunion",)
+        self.party.join("Alvan")
+        self.assertIsNone(self.runner([command], message_ids=ids).advance())
+        self.party.leave("Alvan")
+        runner = self.runner([command], message_ids=ids)
+        line = runner.advance()
+        self.assertEqual(line, MessageEffect(ids[0]))
+        runner.complete_effect(line)
+        runner.complete_join_choice(runner.advance(), accepted=False)
+        self.assertIsNone(runner.advance())
+        self.assertIsInstance(self.runner([command]).advance(), JoinPartyChoiceEffect)
+        self.save_data.hideout_eligible_character_keys.add("Alvan")
+        self.assertIsNone(self.runner([command], message_ids=ids).advance())
 
     def test_optional_leave_line_only_before_hideout_and_on_actual_departure(self):
         ids = ("sub_pc.alvan.leave", "sub_pc.alvan.join")
@@ -1217,6 +1238,21 @@ class EventRunnerTest(unittest.TestCase):
         self.party.leave("Alvan")
         self.assertIs(self.party.character_states["Alvan"], alvan)
         self.assertEqual(self.runner(commands).advance(), MessageEffect("sample.alive"))
+
+    def test_message_member_is_checked_at_each_line_after_join_and_leave(self):
+        line = {"command": "message", "message_id": "sample.line", "if_member": "Alvan"}
+        runner = self.runner([
+            line, {"command": "join_party", "character_key": "Alvan"}, line,
+            {"command": "leave_party", "character_key": "Alvan"}, line,
+            {"command": "set_flag", "flag_id": "sample.done"},
+        ])
+        shown = runner.advance()
+        self.assertEqual(shown, MessageEffect("sample.line"))
+        self.assertTrue(self.party.contains("Alvan"))
+        runner.complete_effect(shown)
+        self.assertIsNone(runner.advance())
+        self.assertFalse(self.party.contains("Alvan"))
+        self.assertIn("sample.done", self.save_data.event_flags)
 
     def test_branch_counts_dead_reserve_until_leaving_the_party(self) -> None:
         records = (*self.records, *(
