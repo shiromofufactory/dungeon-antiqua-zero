@@ -527,7 +527,7 @@
       "target_id": "dry_run.event_4",
       "teleport_enabled": true,
       "location_id": "silvalia",
-      "bgm_id": "da3-town"
+      "bgm_id": "da3-village"
     },
     {
       "id": "menu_5",
@@ -590,7 +590,7 @@
       "type": "simple_event",
       "target_id": "dry_run.event_10",
       "location_id": "izayoi",
-      "bgm_id": "da3-town"
+      "bgm_id": "da3-village"
     },
     {
       "id": "menu_11",
@@ -665,7 +665,7 @@
       "type": "simple_event",
       "target_id": "dry_run.event_14",
       "location_id": "steingard",
-      "bgm_id": "da3-snowtown"
+      "bgm_id": "da3-village"
     },
     {
       "id": "menu_13",
@@ -776,7 +776,7 @@
       "target_id": "dry_run.event_20",
       "teleport_enabled": true,
       "location_id": "serenos",
-      "bgm_id": "da3-town"
+      "bgm_id": "da3-village"
     },
     {
       "id": "menu_24",

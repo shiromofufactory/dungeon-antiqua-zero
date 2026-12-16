@@ -39,7 +39,7 @@ from app.systems import (
     StartBattleEffect,
     WaitEffect,
 )
-from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, PartyJoinedEffect, TrialPartyChoiceEffect
+from app.systems.events import JoinPartyReplacementEffect, LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, PartyJoinedEffect, TrialPartyChoiceEffect
 from app.systems.save import create_save_document, restore_save_document
 
 
@@ -1518,7 +1518,11 @@ class EventRunnerTest(unittest.TestCase):
         self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.LEFT, self.items["SHIELD"]))
         self.assertTrue(self.inventory.equip(alvan, EquipmentSlot.BODY, self.items["ARMOR"]))
 
-        self.runner([leave, leave]).advance()
+        runner = self.runner([leave, leave])
+        notice = runner.advance()
+        self.assertIsInstance(notice, NpcEquipmentReturnedEffect)
+        runner.complete_effect(notice)
+        self.assertIsNone(runner.advance())
 
         self.assertFalse(self.party.contains("Alvan"))
         self.assertEqual(alvan.equipment.equipped_items(), (self.items["NPC SWORD"], self.items["CAP"]))
@@ -1529,6 +1533,19 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIs(self.party.active_party[-1], alvan)
         self.assertIsNone(alvan.equipment.item_at(EquipmentSlot.LEFT))
         self.assertIsNone(alvan.equipment.item_at(EquipmentSlot.BODY))
+
+    def test_optional_npc_departure_notifies_only_when_gear_is_returned(self) -> None:
+        self.prepare_npc_equipment({"SHIELD": 1})
+        self.party.join("Alvan")
+        member = self.party.active_party[-1]
+        self.assertTrue(self.inventory.equip(member, EquipmentSlot.LEFT, self.items["SHIELD"]))
+        for accepted in (False, True):
+            runner = self.runner([{"command": "leave_party", "character_key": "Alvan", "optional": True}])
+            runner.complete_leave_choice(runner.advance(), accepted=accepted)
+            if accepted:
+                self.assertIsInstance(runner.advance(), NpcEquipmentReturnedEffect)
+            else:
+                self.assertIsNone(runner.advance())
 
     def test_leaving_npc_with_overfull_inventory_preserves_party_and_equipment(self) -> None:
         self.items["ARMOR"] = item_record("ARMOR", equip_type="BODY")

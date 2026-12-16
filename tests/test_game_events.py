@@ -1466,6 +1466,10 @@ class GameEventTriggerTest(unittest.TestCase):
 
             self.assertTrue(inventory.remove(cap))
             game._update_event(confirm)
+            self.assertIn("hint.shown.first_npc_equipment_return", game.save_data.event_flags)
+            self.assertIsNotNone(game.hint_overlay)
+            game.hint_overlay = None
+            game._update_event(InputState())
             self.assertIsNone(game.event_runner)
             self.assertEqual(game.party, tuple(member for member in original_party if member is not ragna))
             self.assertFalse(liza.equipment.equipped_items())
@@ -1473,6 +1477,53 @@ class GameEventTriggerTest(unittest.TestCase):
             self.assertIs(ragna.equipment.item_at(EquipmentSlot.RIGHT), fixed_weapon)
             self.assertTrue(all(inventory.quantity(item) == 1 for item in liza_equipment.equipped_items()))
             self.assertEqual(inventory.quantity(cap), inventory.stack_limit(cap))
+
+    def test_npc_equipment_hint_blocks_event_only_on_first_enabled_return(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game._refresh_playthrough_menu = Mock()
+        game.fonts = FontResources()
+        game.texts = self._trial_party_texts()
+        items, skills = load_mock_items(), load_mock_skills()
+        game.party = load_mock_party(items, skills, character_keys=("Fiora", "Ragna"))
+        game.party_system = PartySystem(
+            character_records=load_mock_character_records(), items=items, skills=skills,
+            active_party=game.party,
+        )
+        game.character_states = game.party_system.character_states
+        ragna = game.character_states["Ragna"]
+        cap = items["LEATHER CAP"]
+        game.inventory_system = InventorySystem(items, {cap.key: 1})
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [{
+                "id": "sample.return", "name": "離脱", "commands": [
+                    {"command": "leave_party", "character_key": "Ragna"},
+                    {"command": "join_party", "character_key": "Ragna"},
+                ],
+            }],
+        })
+        flag = "hint.shown.first_npc_equipment_return"
+        game.settings = Settings()
+        self.assertTrue(game._start_simple_event("sample.return"))
+        self.assertNotIn(flag, game.save_data.event_flags)
+        for enabled, expected in ((False, False), (True, True), (True, False)):
+            game.settings = Settings(in_game_hints_enabled=enabled)
+            self.assertTrue(game.inventory_system.equip(ragna, EquipmentSlot.HEAD, cap))
+            self.assertTrue(game._start_simple_event("sample.return"))
+            self.assertEqual(game.inventory_system.quantity(cap), 1)
+            self.assertEqual(flag in game.save_data.event_flags, enabled)
+            if expected:
+                self.assertFalse(game.party_system.contains("Ragna"))
+                hint = game.hint_overlay
+                self.assertEqual([line.text for line in hint.window.texts], [
+                    "【ヒント】", "ＮＰＣに渡した装備は", "離脱するときに自動的に外され",
+                    "アイテムインベントリに入ります",
+                ])
+                for line in hint.window.texts:
+                    self.assertLessEqual(line.x * 4 + line.font.text_width(line.text), hint.window.pixel_width - 4)
+                game.hint_overlay = None
+                game._update_event(InputState())
+            self.assertIsNone(game.event_runner)
+            self.assertTrue(game.party_system.contains("Ragna"))
 
     def test_event_can_keep_a_locked_npc_and_let_an_unlocked_npc_leave_and_rejoin(self) -> None:
         game = game_for(None)

@@ -73,6 +73,11 @@ class SpellUnsealedEffect:
 
 
 @dataclass(frozen=True)
+class NpcEquipmentReturnedEffect:
+    """A departing NPC returned removable equipment to inventory."""
+
+
+@dataclass(frozen=True)
 class PartyJoinedEffect:
     member: Member
 
@@ -220,6 +225,7 @@ EventEffect = (
     | SimpleMessageEffect
     | ItemReceivedEffect
     | SpellUnsealedEffect
+    | NpcEquipmentReturnedEffect
     | PartyJoinedEffect
     | JoinPartyChoiceEffect
     | JoinPartyReplacementEffect
@@ -297,7 +303,7 @@ class EventRunner:
         self.inventory = inventory
         self.launch_mode = launch_mode
         self._message_ids = message_ids
-        self._party_messages: deque[MessageEffect | PartyJoinedEffect] = deque()
+        self._party_messages: deque[MessageEffect | PartyJoinedEffect | NpcEquipmentReturnedEffect] = deque()
         self._stack = [_Frame(definition.commands, "commands")]
         self._waiting_effect: EventEffect | None = None
         self._complete = False
@@ -444,10 +450,14 @@ class EventRunner:
                     self._party_messages.append(PartyJoinedEffect(member))
         return None
 
+    def _has_returnable_gear(self, member: Member) -> bool:
+        return member.is_npc and bool(self.inventory.removable_equipment_slots(member))
+
     def complete_leave_choice(self, effect: LeavePartyChoiceEffect, *, accepted: bool) -> None:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
         if accepted:
+            returns_gear = self._has_returnable_gear(effect.member)
             try:
                 left = self.party.leave(
                     effect.member.definition.key,
@@ -457,6 +467,8 @@ class EventRunner:
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
             if left:
+                if returns_gear:
+                    self._party_messages.append(NpcEquipmentReturnedEffect())
                 self._queue_sub_pc_line(effect.member, "leave")
         self.complete_effect(effect)
 
@@ -503,6 +515,10 @@ class EventRunner:
         if effect is not self._waiting_effect:
             raise ValueError("effect is not the active event effect")
         if companion_keys is not None:
+            equipped_npcs = [
+                member.definition.key for member in self.party.active_party
+                if self._has_returnable_gear(member)
+            ]
             try:
                 if not self.party.select_trial_party(
                     companion_keys, inventory=self.inventory,
@@ -514,6 +530,8 @@ class EventRunner:
                     return False
             except (KeyError, TypeError, ValueError) as error:
                 raise EventRuntimeError(self.event_id, effect.command_path, str(error)) from error
+            if any(not self.party.contains(key) for key in equipped_npcs):
+                self._party_messages.append(NpcEquipmentReturnedEffect())
         self.complete_effect(effect)
         return True
 
@@ -567,7 +585,10 @@ class EventRunner:
                     return LeavePartyChoiceEffect(
                         self.party.character_states[character_key], path, can_leave,
                     )
-                self.party.leave(character_key, inventory=self.inventory)
+                member = self.party.character_states.get(character_key)
+                returns_gear = member is not None and self._has_returnable_gear(member)
+                if self.party.leave(character_key, inventory=self.inventory) and returns_gear:
+                    return NpcEquipmentReturnedEffect()
                 return None
             if command_type == "leave_all_sub_pcs":
                 self._require_field(command_type)
@@ -787,6 +808,7 @@ __all__ = [
     "MessageEffect",
     "ItemReceivedEffect",
     "SpellUnsealedEffect",
+    "NpcEquipmentReturnedEffect",
     "PartyJoinedEffect",
     "JoinPartyChoiceEffect",
     "JoinPartyReplacementEffect",

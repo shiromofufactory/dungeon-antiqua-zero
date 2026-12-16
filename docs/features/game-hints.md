@@ -18,6 +18,7 @@
 |---|---|---|---|
 | 「かいしん」習得者が装備画面で `special=POWER_HIT` の装備を着けたとき | `hint.equip_power_hit` | `hint.shown.equip_power_hit` | 装備画面上部 |
 | 「はんげき」習得者が装備画面で `special=RETALIATE` の装備を着けたとき | `hint.equip_retaliate` | `hint.shown.equip_retaliate` | 装備画面上部 |
+| NPCの離脱で着脱可能な装備が所持品に戻ったとき | `hint.first_npc_equipment_return` | `hint.shown.first_npc_equipment_return` | フィールド上部 |
 | 最初の味方手番で全体／個別コマンドWindowが開き終わったとき | `hint.first_battle` | `hint.shown.first_battle` | 戦闘画面上 |
 | 成長リザルトが初めて表示されたとき | `hint.first_result` | `hint.shown.first_result` | リザルト画面上 |
 | 町・ダンジョンから初めてワールドマップへ出たときのフェードイン完了後 | `hint.first_world_map` | `hint.shown.first_world_map` | フィールド上 |
@@ -35,12 +36,16 @@
 スキルと重なったときに表示する。オート装備で両方が成立した場合は「かいしん」「はんげき」の順に
 表示する。表示済みフラグは通常のセーブで記録する。
 
+NPCの装備返却ヒントは、イベントでの強制・任意離脱とアジトの編成確定を対象とする。
+固定装備のみ、装備なし、離脱の中止、返却失敗、離脱を伴わない装備解除では表示しない。
+ヒントを閉じると後続のイベントコマンドへ進む。
+
 ## Windowと操作
 
 座標・寸法は4×4pxグリッド。
 
 - `hint.load.mission`、`hint.first_battle`、`hint.first_world_map`、`hint.first_dungeon_exit`、
-  `hint.first_defeat_restart`、装備のヒントは画面最上部のWindow `(0, 0, 64, 20)` を使う。
+  `hint.first_defeat_restart`、`hint.first_npc_equipment_return`、装備のヒントは画面最上部のWindow `(0, 0, 64, 20)` を使う。
 - `hint.first_result` は画面最下部のWindow `(0, 40, 64, 20)` を使う。
 - いずれも標準Windowの8フレームの開閉アニメーションを付ける。
 - 見出しは必ず `hint.heading` をX=4、Y=2に置く。

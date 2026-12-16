@@ -49,7 +49,7 @@ from resources.playthrough import (
 from systems.blacksmith import BlacksmithSystem
 from systems.events import (
     ElvenArcanumMerchantEffect, FacilityChoiceEffect, JoinPartyReplacementEffect, LearnSkillChoiceEffect,
-    LeavePartyChoiceEffect, OpenBlacksmithEffect, PartyJoinedEffect,
+    LeavePartyChoiceEffect, NpcEquipmentReturnedEffect, OpenBlacksmithEffect, PartyJoinedEffect,
     SimpleMessageEffect, SpellUnsealedEffect, TrialPartyChoiceEffect, event_has_action,
 )
 from systems.save import PLAYTHROUGH_SAVE_DIRECTORY
@@ -299,6 +299,7 @@ DEFEAT_RETURN_MESSAGE_TEXT_KEY = "defeat.return.message"
 DEFEAT_RETURN_FACE_POSITION = FacePosition(0, 224)
 HINT_SHOWN_FLAG_PREFIX = "hint.shown."
 FIRST_BATTLE_HINT_ID = "first_battle"
+FIRST_NPC_EQUIPMENT_RETURN_HINT_ID = "first_npc_equipment_return"
 FIRST_RESULT_HINT_ID = "first_result"
 FIRST_WORLD_MAP_HINT_ID = "first_world_map"
 FIRST_DUNGEON_EXIT_HINT_ID = "first_dungeon_exit"
@@ -3960,6 +3961,12 @@ class Game:
                 runner.complete_effect(effect)
                 self.event_effect = None
                 continue
+            if isinstance(effect, NpcEquipmentReturnedEffect):
+                if self._show_hint_once(FIRST_NPC_EQUIPMENT_RETURN_HINT_ID):
+                    return
+                runner.complete_effect(effect)
+                self.event_effect = None
+                continue
             if isinstance(effect, ResetGameEffect):
                 self._begin_return_to_start()
                 return
@@ -4280,6 +4287,12 @@ class Game:
         if runner is None or effect is None:
             return
         try:
+            if isinstance(effect, NpcEquipmentReturnedEffect):
+                if getattr(self, "hint_overlay", None) is None:
+                    runner.complete_effect(effect)
+                    self.event_effect = None
+                    self._continue_event()
+                return
             if isinstance(effect, ForceFieldMoveEffect):
                 if getattr(self, "defeat_return_event_active", False):
                     raise EventRuntimeError(
@@ -5178,6 +5191,9 @@ class Game:
             if defeat_event_active or defeat_message is not None:
                 if defeat_message is not None:
                     defeat_message.draw()
+                hint_overlay = getattr(self, "hint_overlay", None)
+                if hint_overlay is not None:
+                    hint_overlay.draw()
                 return
             battle_scene = getattr(self, "battle_scene", None)
             if battle_scene is not None:

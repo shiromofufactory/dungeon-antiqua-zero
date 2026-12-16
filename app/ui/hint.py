@@ -26,6 +26,7 @@ TOP_HINT_TEXT_KEYS = frozenset((
     "hint.equip_retaliate",
     "hint.load.mission",
     "hint.first_battle",
+    "hint.first_npc_equipment_return",
     "hint.first_world_map",
     "hint.first_dungeon_exit",
     "hint.first_defeat_restart",

@@ -39,6 +39,7 @@ class HintOverlayTest(unittest.TestCase):
         for text_key in (
             "hint.load.mission",
             "hint.first_battle",
+            "hint.first_npc_equipment_return",
             "hint.first_world_map",
             "hint.first_dungeon_exit",
             "hint.first_defeat_restart",
