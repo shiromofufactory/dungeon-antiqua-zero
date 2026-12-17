@@ -2369,17 +2369,45 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
-            "flag_id": "riannor.event_1"
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "steingard.event_1"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "riannor.event_1"
+              },
+              {
+                "type": "member_in_party",
+                "character_key": "Cerion"
+              }
+            ]
           },
           "then": [
             {
-              "command": "join_party",
-              "character_key": "Grim",
-              "optional": true
+              "command": "message",
+              "message_ids": [
+                "steingard.message_1_1",
+                "steingard.message_1_2",
+                "steingard.message_1_3",
+                "steingard.message_1_4",
+                "steingard.message_1_5",
+                "steingard.message_1_6"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "steingard.event_1"
             }
           ],
           "else": []
+        },
+        {
+          "command": "join_party",
+          "character_key": "Grim",
+          "optional": true
         }
       ]
     },

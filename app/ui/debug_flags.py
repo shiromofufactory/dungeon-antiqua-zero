@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
+from event_flags import sub_pc_id
 from input import Direction, InputAction, InputDevice, InputState
 from member import Member
 from resources import FontResources
@@ -24,7 +25,7 @@ FLAG_FIRST_Y = 7
 FLAG_ROW_HEIGHT = 3
 MEMBER_FLAG_HEADER_Y = 9
 FLAG_ID_VISIBLE_CHARS = 27
-CHARACTER_NAME_VISIBLE_CHARS = 12
+CHARACTER_NAME_VISIBLE_CHARS = 9
 FLAG_DETAIL_LINE_CHARS = 36
 
 
@@ -39,6 +40,7 @@ class DebugFlagsOverlay:
         on_spell_unsealed: Callable[[str, Iterable[Member]], SpellLearnedPopup | None] | None = None,
     ) -> None:
         self._character_names = character_names
+        self._column_xs = (50,) if character_names is None else (26, 38, 50)
         self.flag_ids = tuple(sorted(flag_ids) if character_names is None else character_names)
         self._flags_per_page = FLAGS_PER_PAGE if character_names is None else MEMBER_FLAGS_PER_PAGE
         self.save_data = save_data
@@ -65,12 +67,13 @@ class DebugFlagsOverlay:
         start = self.page * self._flags_per_page
         return self.flag_ids[start : start + self._flags_per_page]
 
-    def _flag_sets(self) -> tuple[set[str], ...]:
+    def _flag_cells(self, key: str) -> tuple[tuple[set[str], str], ...]:
         if self._character_names is None:
-            return (self.save_data.event_flags,)
+            return ((self.save_data.event_flags, key),)
         return (
-            self.save_data.hideout_eligible_character_keys,
-            self.save_data.departure_locked_character_keys,
+            (self.save_data.hideout_eligible_character_keys, key),
+            (self.save_data.departure_locked_character_keys, key),
+            (self.save_data.event_flags, sub_pc_id(key, "declined")),
         )
 
     def _build_window(self) -> None:
@@ -79,31 +82,30 @@ class DebugFlagsOverlay:
             title = DEBUG_TEXT.event_flags
             label_texts, label_limit = self.id_texts, FLAG_ID_VISIBLE_CHARS
             label_x, first_y = 8, FLAG_FIRST_Y
-            column_xs = (50,)
         else:
-            title = DEBUG_TEXT.hideout_flags
+            title = DEBUG_TEXT.member_flags
             label_texts, label_limit = self.texts, CHARACTER_NAME_VISIBLE_CHARS
             label_x, first_y = 6, MEMBER_FLAG_HEADER_Y + FLAG_ROW_HEIGHT
-            column_xs = (34, 48)
         placements = [
             self.texts.create(title, 4, 3),
             self.texts.create(DEBUG_TEXT.flag_page(self.page + 1, self.page_count), 44, 3),
         ]
         if names is not None:
             placements.extend((
-                self.texts.create(DEBUG_TEXT.hideout_flag_column, 32, MEMBER_FLAG_HEADER_Y),
-                self.texts.create(DEBUG_TEXT.departure_lock_column, 45, MEMBER_FLAG_HEADER_Y),
+                self.texts.create(DEBUG_TEXT.hideout_flag_column, 24, MEMBER_FLAG_HEADER_Y),
+                self.texts.create(DEBUG_TEXT.departure_lock_column, 37, MEMBER_FLAG_HEADER_Y),
+                self.texts.create(DEBUG_TEXT.declined_column, 49, MEMBER_FLAG_HEADER_Y),
             ))
         targets = []
-        columns = tuple(zip(column_xs, self._flag_sets()))
         for row, flag_id in enumerate(self.visible_flags):
             y = first_y + row * FLAG_ROW_HEIGHT
             label = flag_id if names is None else names[flag_id]
             if len(label) > label_limit:
                 label = label[:label_limit - 3] + "..."
             placements.append(label_texts.create(label, label_x, y))
-            for column, (x, enabled) in enumerate(columns):
-                state = DEBUG_TEXT.flag_on if flag_id in enabled else DEBUG_TEXT.flag_off
+            for column, (enabled, key) in enumerate(self._flag_cells(flag_id)):
+                x = self._column_xs[column]
+                state = DEBUG_TEXT.flag_on if key in enabled else DEBUG_TEXT.flag_off
                 placements.append(self.texts.create(state, x, y))
                 targets.append(CursorTarget(
                     4 if names is None else x - 2,
@@ -140,7 +142,7 @@ class DebugFlagsOverlay:
         )
         self.cursor = self.window.set_cursor(tuple(targets)) if targets else None
         if self.cursor is not None:
-            self.cursor.select_key(targets[self.row * len(columns) + self.column].key)
+            self.cursor.select_key(targets[self.row * len(self._column_xs) + self.column].key)
 
     def _switch_page(self, distance: int, *, across_rows: bool = False) -> None:
         self.page = (self.page + distance) % self.page_count
@@ -171,7 +173,8 @@ class DebugFlagsOverlay:
             key = self.cursor.selected_key
             if not editing_event_flags:
                 flag_id, column = key
-                self._flag_sets()[column].symmetric_difference_update((flag_id,))
+                flags, flag_key = self._flag_cells(flag_id)[column]
+                flags.symmetric_difference_update((flag_key,))
             elif key in self.save_data.event_flags:
                 if not clear_event_flag(key, self.save_data.event_flags):
                     self.alert.start()
@@ -187,7 +190,7 @@ class DebugFlagsOverlay:
         ):
             self._switch_page(direction.dy, across_rows=True)
         elif self.window.update(direction) and self.cursor is not None:
-            self.row, self.column = divmod(self.cursor.selected_index, len(self._flag_sets()))
+            self.row, self.column = divmod(self.cursor.selected_index, len(self._column_xs))
             self._build_window()
         return False
 

@@ -171,7 +171,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             [
                 ("encounter", 9), ("teleport", 12), ("shop", 15),
                 ("party_level", 21), ("gold", 24), ("items", 27),
-                ("members", 30), ("member_status", 33), ("hideout_flags", 36),
+                ("members", 30), ("member_status", 33), ("member_flags", 36),
                 ("event_flags", 39), ("monster_level", 45),
             ],
         )
@@ -181,7 +181,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.assertEqual(self.screen.main_cursor.selected_key, "party_level")
         self.screen.main_cursor.select_key("member_status")
         self.screen.update(InputState(navigation=Direction.DOWN))
-        self.assertEqual(self.screen.main_cursor.selected_key, "hideout_flags")
+        self.assertEqual(self.screen.main_cursor.selected_key, "member_flags")
         self.screen.update(InputState(navigation=Direction.DOWN))
         self.assertEqual(self.screen.main_cursor.selected_key, "event_flags")
         self.screen.update(InputState(navigation=Direction.DOWN))
@@ -399,11 +399,11 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.assertNotIn(REVIVE2_UNSEALED, self.save_data.event_flags)
         self.screen.on_spell_unsealed.assert_called_once()
 
-    def test_hideout_flags_show_and_save_both_flags_independently_across_pages(self) -> None:
+    def test_member_flags_show_and_save_three_flags_independently_across_pages(self) -> None:
         self.save_data.event_flags.add(HIDEOUT_ENABLED)
         self.save_data.departure_locked_character_keys.add("Iris")
         self.save_data.hideout_eligible_character_keys.add("Fiora")
-        self.screen.main_cursor.select_key("hideout_flags")
+        self.screen.main_cursor.select_key("member_flags")
         self.screen.update(self.confirm())
         menu = self.screen.flag_menu
 
@@ -412,14 +412,14 @@ class DebugMenuOverlayTest(unittest.TestCase):
             return tuple(text.text for text in placements)
 
         self.assertEqual(menu.flag_ids, tuple(record["name_en"] for record in load_mock_character_records()))
-        self.assertEqual(row_text(3), (DEBUG_TEXT.hideout_flags, DEBUG_TEXT.flag_page(1, 2)))
+        self.assertEqual(row_text(3), (DEBUG_TEXT.member_flags, DEBUG_TEXT.flag_page(1, 2)))
         self.assertEqual(row_text(6), ())
-        self.assertEqual(row_text(9), (DEBUG_TEXT.hideout_flag_column, DEBUG_TEXT.departure_lock_column))
+        self.assertEqual(row_text(9), (DEBUG_TEXT.hideout_flag_column, DEBUG_TEXT.departure_lock_column, DEBUG_TEXT.declined_column))
         self.assertEqual(len(menu.visible_flags), 13)
-        self.assertEqual(row_text(12), ("フィオラ", DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off))
-        self.assertEqual(row_text(48), ("カスミ", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
+        self.assertEqual(row_text(12), ("フィオラ", DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
+        self.assertEqual(row_text(48), ("カスミ", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
         self.screen.update(self.confirm())
-        self.assertEqual(row_text(12), ("フィオラ", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
+        self.assertEqual(row_text(12), ("フィオラ", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
         self.screen.update(InputState(navigation=Direction.RIGHT))
         self.assertEqual(menu.cursor.selected_key, ("Fiora", 1))
         self.screen.update(InputState(navigation=Direction.UP))
@@ -437,23 +437,37 @@ class DebugMenuOverlayTest(unittest.TestCase):
         for _ in range(2):
             self.screen.update(InputState(navigation=Direction.UP))
         self.assertEqual(menu.cursor.selected_key, ("Iris", 1))
-        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_on))
+        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off))
         self.screen.update(self.confirm())
-        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
+        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
         self.screen.update(InputState(navigation=Direction.DOWN))
         self.assertEqual(menu.cursor.selected_key, ("Milia", 1))
         self.screen.update(self.confirm())
-        self.assertEqual(row_text(45), ("ミリア", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_on))
+        self.assertEqual(row_text(45), ("ミリア", DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off))
         self.screen.update(InputState(navigation=Direction.UP))
         self.screen.update(InputState(navigation=Direction.LEFT))
         self.assertEqual(menu.cursor.selected_key, ("Iris", 0))
         self.screen.update(self.confirm())
-        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off))
+        self.assertEqual(row_text(42), ("イリス", DEBUG_TEXT.flag_on, DEBUG_TEXT.flag_off, DEBUG_TEXT.flag_off))
         self.assertFalse(self.editor.has_joined("Iris"))
 
+        for _ in range(2):
+            self.screen.update(InputState(navigation=Direction.RIGHT))
+        self.screen.update(InputState(next_page=InputButton(triggered=True)))
+        self.assertEqual(menu.cursor.selected_key, ("TKG-48", 2))
+        self.screen.update(self.confirm())
+        self.assertIn("sub_pc.tkg_48.declined", self.save_data.event_flags)
+        self.screen.update(self.confirm())
+        self.assertNotIn("sub_pc.tkg_48.declined", self.save_data.event_flags)
+        self.screen.update(InputState(navigation=Direction.DOWN))
+        self.assertEqual(menu.cursor.selected_key, ("Fiora", 2))
+        self.screen.update(InputState(next_page=InputButton(triggered=True)))
+        self.assertEqual(menu.cursor.selected_key, ("Sylpha", 2))
+        self.screen.update(self.confirm())
+        self.assertEqual(row_text(12)[-1], DEBUG_TEXT.flag_on)
         self.assertFalse(self.screen.update(self.cancel()))
-        self.assertEqual(self.screen.main_cursor.selected_key, "hideout_flags")
-        self.assertEqual(self.save_data.event_flags, {HIDEOUT_ENABLED})
+        self.assertEqual(self.screen.main_cursor.selected_key, "member_flags")
+        self.assertEqual(self.save_data.event_flags, {HIDEOUT_ENABLED, "sub_pc.sylpha.declined"})
         self.assertEqual(self.save_data.departure_locked_character_keys, {"Milia"})
         document = create_save_document(
             save_data=self.save_data, active_party=self.screen.party,
@@ -463,6 +477,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
             document, character_records=load_mock_character_records(),
             items=load_mock_items(), skills=load_mock_skills(),
         )
+        self.assertIn("sub_pc.sylpha.declined", restored.save_data.event_flags)
         self.assertEqual(restored.save_data.hideout_eligible_character_keys, {"Iris"})
         self.assertEqual(restored.save_data.departure_locked_character_keys, {"Milia"})
 
@@ -480,7 +495,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.assertEqual(self.save_data.hideout_eligible_character_keys, {"Cress"})
 
         self.screen.update(self.cancel())
-        self.screen.main_cursor.select_key("hideout_flags")
+        self.screen.main_cursor.select_key("member_flags")
         self.screen.update(self.confirm())
         for _ in range(6):
             self.screen.update(InputState(navigation=Direction.DOWN))

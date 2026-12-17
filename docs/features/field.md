@@ -510,7 +510,7 @@ Esc／Startで開くゲームメニューは、通常メニューや設定画面
 - デバッグメニューのメイン項目は12pxの行送りで表示する。今後項目が増える場合も、
   一覧の標準行送りには同じ値を使う。
   メインの順序は `DEBUG_TEXT.encounter`、`teleport`、`shop`、空行、
-  `party_level`、`gold`、`items`、`members`、`member_status`、`hideout_flags`、`event_flags`、
+  `party_level`、`gold`、`items`、`members`、`member_status`、`member_flags`、`event_flags`、
   `battle_count`、`monster_level` とする（すべて `DEBUG_TEXT` のフィールド）。
   先頭は相対Y=9、空行はY=18、末尾はY=45とし、ラベルはX=6に置く。
   現在値は `party_level`、`battle_count`、`monster_level` の3行だけに表示し、
@@ -589,13 +589,14 @@ Esc／Startで開くゲームメニューは、通常メニューや設定画面
   開き直すと先頭ページ・先頭行から表示する。
 - 登録フラグが0件でも画面を開き、`DEBUG_TEXT.no_event_flags` と1／1のページ番号を表示する。
   カーソルは表示せず、決定では変更せずエラー通知を行い、キャンセルで戻る。
-- `DEBUG_TEXT.hideout_flags` から開く一覧では、未加入・離脱中も含む全キャラをマスターデータ順に1ページ13人ずつ表示する。
+- `DEBUG_TEXT.member_flags` から開く一覧では、未加入・離脱中も含む全キャラをマスターデータ順に1ページ13人ずつ表示する。
   ページ番号はY=3、列見出しは1行の空きを挟んだY=9、先頭メンバーはY=12とする。
-  各行は名前、`DEBUG_TEXT.hideout_flag_column`、`DEBUG_TEXT.departure_lock_column` の順で、2つのフラグをそれぞれON/OFFで表示する。
+  各行は名前、`DEBUG_TEXT.hideout_flag_column`、`DEBUG_TEXT.departure_lock_column`、`DEBUG_TEXT.declined_column` の順で、3つのフラグをそれぞれON/OFFで表示する。
   一覧の下はY=52に `DEBUG_TEXT.flag_toggle_guide` と `DEBUG_TEXT.close_guide` を並べる。
   上下で同じ列のまま全メンバーをページをまたいで循環選択し、左右で同じ行の列を切り替える。
   ゲームパッドのL/Rは行と列を可能な範囲で維持して前後のページへ移動する。
-  決定で選んだセルの `SaveData.hideout_eligible_character_keys` または `SaveData.departure_locked_character_keys` を切り替える。
+  決定で選んだセルを切り替える。左から `SaveData.hideout_eligible_character_keys`、`SaveData.departure_locked_character_keys`、
+  `SaveData.event_flags` の `sub_pc.<キャラキー>.declined` に対応する。加入辞退をOFFにしても加入履歴は変更しない。
   `DEBUG_TEXT.departure_lock_column` のONは任意離脱禁止を表す。変更は即時反映し、次の通常保存に含まれる。
   キャンセルで同項目を選択したデバッグメインへ戻る。開き直すと先頭メンバーのアジト編成列を選ぶ。
 

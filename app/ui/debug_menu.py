@@ -53,7 +53,7 @@ MAIN_ITEM_KEYS = (
     "items",
     "members",
     "member_status",
-    "hideout_flags",
+    "member_flags",
     "event_flags",
     "battle_count",
     "monster_level",
@@ -397,7 +397,7 @@ class DebugMenuOverlay:
             "shop": DEBUG_TEXT.shop,
             "encounter": DEBUG_TEXT.encounter,
             "event_flags": DEBUG_TEXT.event_flags,
-            "hideout_flags": DEBUG_TEXT.hideout_flags,
+            "member_flags": DEBUG_TEXT.member_flags,
             "battle_count": DEBUG_TEXT.battle_count,
             "monster_level": DEBUG_TEXT.monster_level,
         }
@@ -1444,9 +1444,9 @@ class DebugMenuOverlay:
                 self._open_teleport()
             elif key == "shop":
                 self._open_shops()
-            elif key in ("event_flags", "hideout_flags"):
+            elif key in ("event_flags", "member_flags"):
                 character_names = None
-                if key == "hideout_flags":
+                if key == "member_flags":
                     character_names = {
                         definition.key: definition.localized_name(self.localizer)
                         for definition in self.editor.candidate_definitions

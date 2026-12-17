@@ -33,6 +33,11 @@ EVENT_SPELL_KEY_BY_FLAG = MappingProxyType({
 SEALED_SPELL_KEYS = frozenset(EVENT_SPELL_KEY_BY_FLAG.values())
 
 
+def sub_pc_id(character_key: str, suffix: str) -> str:
+    key = character_key.lower().replace("-", "_")
+    return f"sub_pc.{key}.{suffix}"
+
+
 def unlocked_event_spell_keys(event_flags: Collection[str]) -> frozenset[str]:
     """Return the party-wide spell unlocks from the current save flags."""
 

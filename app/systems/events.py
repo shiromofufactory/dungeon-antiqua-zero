@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Callable, Collection, Mapping
 
 if __package__ == "systems":
-    from event_flags import HIDEOUT_ENABLED
+    from event_flags import HIDEOUT_ENABLED, sub_pc_id
     from input import Direction
     from item import EquipmentSlot
     from member import CharacterType, FIORA_CHARACTER_KEY, Member
@@ -20,7 +20,7 @@ if __package__ == "systems":
         valid_party_member_limit, valid_sub_pc_limit_delta,
     )
 else:
-    from ..event_flags import HIDEOUT_ENABLED
+    from ..event_flags import HIDEOUT_ENABLED, sub_pc_id
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import CharacterType, FIORA_CHARACTER_KEY, Member
@@ -374,11 +374,6 @@ class EventRunner:
             raise EventRuntimeError(self.event_id, "effect", "event effect failed")
         self._waiting_effect = None
 
-    @staticmethod
-    def _sub_pc_id(character_key: str, suffix: str) -> str:
-        key = character_key.lower().replace("-", "_")
-        return f"sub_pc.{key}.{suffix}"
-
     def _has_joined(self, character_key: str) -> bool:
         member = self.party.character_states.get(character_key)
         return member is not None and member.has_joined
@@ -386,7 +381,7 @@ class EventRunner:
     def _decline_join(self, candidate: Member) -> None:
         key = candidate.definition.key
         if candidate.definition.character_type is CharacterType.SUB and not self._has_joined(key):
-            self.save_data.event_flags.add(self._sub_pc_id(key, "declined"))
+            self.save_data.event_flags.add(sub_pc_id(key, "declined"))
         self._queue_sub_pc_line(candidate, "decline")
 
     def _queue_sub_pc_line(self, member: Member, action: str) -> None:
@@ -394,7 +389,7 @@ class EventRunner:
             return
         if action == "leave" and HIDEOUT_ENABLED in self.save_data.event_flags:
             return
-        message_id = self._sub_pc_id(member.definition.key, action)
+        message_id = sub_pc_id(member.definition.key, action)
         if message_id in self._message_ids:
             self._party_effects.append(MessageEffect(message_id))
 
@@ -473,7 +468,7 @@ class EventRunner:
                 self.save_data.hideout_eligible_character_keys.add(character_key)
             member = self.party.character_states[character_key]
             if member.definition.character_type is CharacterType.SUB:
-                self.save_data.event_flags.discard(self._sub_pc_id(character_key, "declined"))
+                self.save_data.event_flags.discard(sub_pc_id(character_key, "declined"))
             self.inventory.record_equipment((member,))
             if replace_character_key is not None:
                 departing = self.party.character_states[replace_character_key]
@@ -615,7 +610,7 @@ class EventRunner:
                         hide_join_message=hide_join_message,
                     )
                     if self._has_joined(character_key) or (
-                        self._sub_pc_id(character_key, "declined") in self.save_data.event_flags
+                        sub_pc_id(character_key, "declined") in self.save_data.event_flags
                     ):
                         self._queue_sub_pc_line(choice.candidate, "reunion")
                     self._party_effects.append(choice)
