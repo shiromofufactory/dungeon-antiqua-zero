@@ -38,7 +38,7 @@ export function addStep(dungeon, type, catalogs, at = dungeon.steps.length) {
   } else if (type === "warp") {
     step.flag_id = "";
     step.target_step_id = "";
-  } else if (type !== "healing_spring") {
+  } else if (type !== "healing_spring" && type !== "dead_end") {
     throw new Error("不明なステップ種別です。");
   }
   dungeon.steps.splice(at, 0, step);

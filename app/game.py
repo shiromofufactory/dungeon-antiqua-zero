@@ -777,6 +777,7 @@ class Game:
             summaries=self.save_repository.summaries(),
             autosave_summary=self.save_repository.summary(AUTO_SAVE_SLOT),
             location_text_keys=self._save_location_text_keys(),
+            playthrough_names=self._playthrough_save_names(),
             settings=self.settings,
             texts=self.texts,
             fonts=self.fonts,
@@ -3356,6 +3357,7 @@ class Game:
         self.save_screen = SaveMenuOverlay(
             summaries=self.save_repository.summaries(),
             location_text_keys=self._save_location_text_keys(),
+            playthrough_names=self._playthrough_save_names(),
             current_slot=self.current_save_slot,
             settings=self.settings,
             texts=self.texts,
@@ -3376,6 +3378,17 @@ class Game:
             return {}
         return self.map_resources.location_text_keys(self.world_map)
 
+    def _playthrough_save_names(self) -> dict[tuple[str, str], str]:
+        if self.launch_mode is not LaunchMode.PLAYTHROUGH:
+            return {}
+        catalog = self.playthrough_catalog
+        names = {("dungeon", key): dungeon.name for key, dungeon in self.playthrough_dungeons.items()}
+        if catalog.travel:
+            names.update({("town", key): place.name for key, place in catalog.travel.locations.items()})
+        else:
+            names.update({("town", key): event.name for key, event in catalog.events.items()})
+        return names
+
     def _save_to_slot(self, slot: int) -> SaveSlotSummary | None:
         simulation = getattr(self, "debug_dungeon_scene", None)
         playthrough = self.launch_mode is LaunchMode.PLAYTHROUGH
@@ -3384,6 +3397,10 @@ class Game:
                 "map_id": self.current_map.map_id, "position": self.field.position,
                 "facing": self.field.facing,
             }
+            if playthrough and simulation is None and self.playthrough_scene is not None:
+                town = self.playthrough_scene.town_entry
+                if town is not None:
+                    location["playthrough_town_id"] = town.location_id or town.target_id
             document = create_save_document(
                 save_data=self.save_data,
                 active_party=self.party,

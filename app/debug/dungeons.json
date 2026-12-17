@@ -565,15 +565,22 @@
       ]
     },
     {
-      "id": "dungeon_8398dc7b8a87473481aad37e33213d05",
-      "name": "アイゼンタール鉱山（赤）",
+      "id": "dungeon_eisental_mine",
+      "name": "アイゼンタール鉱山",
       "bgm_id": "da3-dungeon1",
       "steps": [
         {
           "id": "event_battle_f01075b1bd174eb181450dbaa6714b97",
           "type": "event_battle",
           "battle_id": "battle_8",
-          "flag_id": "eisental_mine.boss_1"
+          "flag_id": "eisental_mine.boss_1",
+          "floor_name": "赤"
+        },
+        {
+          "id": "mine_warp_1",
+          "type": "warp",
+          "flag_id": "eisental_mine.boss_1",
+          "target_step_id": "event_battle_80672d17668047d3bfbc0ebff02c360c"
         },
         {
           "id": "random_encounter_17562ea3f4084dba8420640120e3f9cc",
@@ -672,19 +679,23 @@
             "type": "item",
             "item_key": "RED ORE"
           }
-        }
-      ]
-    },
-    {
-      "id": "dungeon_367fd9f2203249e4add0029b051b536a",
-      "name": "アイゼンタール鉱山（白）",
-      "bgm_id": "da3-dungeon1",
-      "steps": [
+        },
+        {
+          "id": "mine_end_1",
+          "type": "dead_end"
+        },
         {
           "id": "event_battle_80672d17668047d3bfbc0ebff02c360c",
           "type": "event_battle",
           "battle_id": "battle_9",
-          "flag_id": "eisental_mine.boss_2"
+          "flag_id": "eisental_mine.boss_2",
+          "floor_name": "白"
+        },
+        {
+          "id": "mine_warp_2",
+          "type": "warp",
+          "flag_id": "eisental_mine.boss_2",
+          "target_step_id": "event_battle_98b44f0331ce411f94658fd739af8ff8"
         },
         {
           "id": "random_encounter_bfd3e793e6b14463bd5fb4fe1c661c15",
@@ -783,19 +794,23 @@
             "type": "item",
             "item_key": "WHITE ORE"
           }
-        }
-      ]
-    },
-    {
-      "id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
-      "name": "アイゼンタール鉱山（黒）",
-      "bgm_id": "da3-dungeon1",
-      "steps": [
+        },
+        {
+          "id": "mine_end_2",
+          "type": "dead_end"
+        },
         {
           "id": "event_battle_98b44f0331ce411f94658fd739af8ff8",
           "type": "event_battle",
           "battle_id": "battle_10",
-          "flag_id": "eisental_mine.boss_3"
+          "flag_id": "eisental_mine.boss_3",
+          "floor_name": "黒"
+        },
+        {
+          "id": "mine_warp_3",
+          "type": "warp",
+          "flag_id": "eisental_mine.boss_3",
+          "target_step_id": "event_battle_1819cc6a5ebb447f8de5e7e08074fdfc"
         },
         {
           "id": "random_encounter_7f3dd819bcd541dc9c2732607bbd97cf",
@@ -902,19 +917,17 @@
             "type": "item",
             "item_key": "BLACK ORE"
           }
-        }
-      ]
-    },
-    {
-      "id": "dungeon_8c13c314ff0042008fe8ca26b78e2f52",
-      "name": "アイゼンタール鉱山（金）",
-      "bgm_id": "da3-dungeon1",
-      "steps": [
+        },
+        {
+          "id": "mine_end_3",
+          "type": "dead_end"
+        },
         {
           "id": "event_battle_1819cc6a5ebb447f8de5e7e08074fdfc",
           "type": "event_battle",
           "battle_id": "battle_11",
-          "flag_id": "eisental_mine.boss_4"
+          "flag_id": "eisental_mine.boss_4",
+          "floor_name": "金"
         },
         {
           "id": "random_encounter_eca75eea49b2492bbd06621ec2bf3135",

@@ -164,6 +164,21 @@ test("optional battle flag can be selected, cleared and restored through history
   assert.equal("flag_id" in steps()[1], false);
 });
 
+test("dead end separates floors and can be undone", () => {
+  const d = dungeon();
+  const boss = addStep(d, "event_battle", catalogs);
+  boss.floor_name = "下層";
+  const h = new History({format_version: 1, dungeons: [d]});
+  const current = () => h.value.data.dungeons[0];
+  h.change(() => addStep(current(), "dead_end", catalogs, 0));
+  assert.equal(current().steps[0].type, "dead_end");
+  assert.equal(stepLabel(stepRanges(current())[1]), "2");
+  h.undo();
+  assert.deepEqual(current().steps, [boss]);
+  h.redo();
+  assert.equal(current().steps[1].floor_name, "下層");
+});
+
 test("warp counts as one step and keeps its destination through reordering and undo", () => {
   const d = dungeon();
   const battles = addStep(d, "random_encounter", catalogs);

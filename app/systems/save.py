@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
 from pathlib import Path
@@ -116,6 +116,7 @@ class SaveSlotSummary:
     dead_character_keys: tuple[str, ...] = ()
     map_id: str | None = None
     playthrough_location: str | None = None
+    playthrough_place_id: str | None = None
 
     def __post_init__(self) -> None:
         _validate_slot(self.slot, allow_auto=True)
@@ -149,10 +150,15 @@ class SaveSlotSummary:
             not isinstance(self.map_id, str) or not self.map_id
         ):
             raise TypeError("map_id must be a non-empty string or None")
-        if self.playthrough_location not in (None, "menu", "dungeon") or (
+        if self.playthrough_location not in (None, "menu", "town", "dungeon") or (
             self.playthrough_location is not None and self.map_id is not None
         ):
             raise ValueError("invalid playthrough slot location")
+        if self.playthrough_place_id is not None and (
+            self.playthrough_location not in ("town", "dungeon")
+            or not isinstance(self.playthrough_place_id, str) or not self.playthrough_place_id
+        ):
+            raise ValueError("invalid playthrough place ID")
         if not self.occupied and (
             self.saved_at is not None
             or self.party_character_keys
@@ -436,6 +442,8 @@ def restore_save_document(
             checkpoint = DungeonCheckpoint.from_document(document["debug_dungeon"])
         except DebugDungeonDataError as error:
             raise SaveSystemError(str(error)) from error
+    if playthrough:
+        checkpoint = _merge_mine_floors(save_data, checkpoint)
     return LoadedGameState(
         save_data=save_data,
         active_party=active_party,
@@ -448,6 +456,30 @@ def restore_save_document(
         debug_dungeon=checkpoint,
         playthrough=playthrough,
     )
+
+
+# Former playthrough destinations. The step IDs survived the merge, but each
+# former end checkpoint (step_id=None) must now resolve to its own floor.
+_OLD_MINE_ENDS = {
+    "dungeon_8398dc7b8a87473481aad37e33213d05": "mine_end_1",
+    "dungeon_367fd9f2203249e4add0029b051b536a": "mine_end_2",
+    "dungeon_f1b60dee8144420891d0a6b6cfc538bc": "mine_end_3",
+    "dungeon_8c13c314ff0042008fe8ca26b78e2f52": None,
+}
+
+
+def _merge_mine_floors(save_data: SaveData, checkpoint: DungeonCheckpoint | None) -> DungeonCheckpoint | None:
+    if save_data.playthrough_location_id in {"mine_red", "mine_white", "mine_black", "mine_gold"}:
+        save_data.playthrough_location_id = "eisental_mine"
+    old_maps = {f"debug_dungeon.{key}" for key in _OLD_MINE_ENDS}
+    save_data.opened_treasures = {
+        ("debug_dungeon.dungeon_eisental_mine" if key in old_maps else key, step)
+        for key, step in save_data.opened_treasures
+    }
+    if checkpoint and checkpoint.dungeon_id in _OLD_MINE_ENDS:
+        return replace(checkpoint, dungeon_id="dungeon_eisental_mine",
+                       step_id=checkpoint.step_id or _OLD_MINE_ENDS[checkpoint.dungeon_id])
+    return checkpoint
 
 
 def _canonical_village_map_id(map_id: str) -> str:
@@ -892,6 +924,7 @@ def create_save_document(
     battle_command_memory: BattleCommandMemory | None = None,
     debug_dungeon: DungeonCheckpoint | None = None,
     playthrough: bool = False,
+    playthrough_town_id: str | None = None,
 ) -> dict[str, object]:
     """Create one complete current-version save document from explicit owners."""
 
@@ -1039,6 +1072,13 @@ def create_save_document(
             else battle_command_memory
         ),
     }
+    if playthrough_town_id is not None:
+        if (
+            not playthrough or debug_dungeon is not None
+            or not isinstance(playthrough_town_id, str) or not playthrough_town_id
+        ):
+            raise ValueError("invalid playthrough town ID")
+        document["playthrough_town_id"] = playthrough_town_id
     if debug_dungeon is not None:
         document["debug_dungeon"] = debug_dungeon.to_document()
     return document
@@ -1376,8 +1416,17 @@ class SaveRepository:
         location = document.get("location")
         map_id = location.get("map_id") if isinstance(location, Mapping) else None
         playthrough_location = None
+        place_id = None
         if isinstance(location, Mapping) and location.get("type") == "playthrough":
-            playthrough_location = "dungeon" if document.get("debug_dungeon") is not None else "menu"
+            checkpoint = document.get("debug_dungeon")
+            if isinstance(checkpoint, Mapping):
+                playthrough_location = "dungeon"
+                place_id = checkpoint.get("dungeon_id")
+            elif "playthrough_town_id" in document:
+                playthrough_location = "town"
+                place_id = document["playthrough_town_id"]
+            else:
+                playthrough_location = "menu"
         if isinstance(map_id, str) and document["format_version"] < 3:
             map_id = _canonical_village_map_id(map_id)
         return SaveSlotSummary(
@@ -1388,6 +1437,7 @@ class SaveRepository:
             dead_keys,
             map_id=map_id if isinstance(map_id, str) and map_id else None,
             playthrough_location=playthrough_location,
+            playthrough_place_id=place_id,
         )
 
 

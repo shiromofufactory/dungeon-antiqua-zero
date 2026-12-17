@@ -1676,6 +1676,37 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(game.save_data.event_flags, {"test.defeated"})
         self.assertTrue(all(member.hp == member.max_hp for member in game.party))
 
+    def test_playthrough_slot_names_match_the_saved_screen_in_both_menus(self):
+        from tests.test_playthrough_travel import sample_field
+        from ui.start_menu import StartMenuOverlay
+
+        with tempfile.TemporaryDirectory() as directory:
+            game = self.playthrough()
+            game.fonts = FontResources()
+            data = sample_field()
+            data["locations"][0]["name"] = "妖精の里"
+            game.playthrough_catalog = parse_playthrough(data)
+            game._apply_start_game()
+            game.save_repository = SaveRepository(Path(directory))
+            game._save_to_slot(1)
+            game._prepare_playthrough_town(game.playthrough_catalog.entries[0])
+            game._save_to_slot(2)
+            game._leave_playthrough_town()
+            game.save_data.playthrough_location_id = "forest_halwell"
+            game.pending_debug_dungeon = game.playthrough_dungeons["trial"]
+            game._apply_debug_dungeon()
+            game._save_to_slot(3)
+
+            game._start_save()
+            with patch("game.StartMenuOverlay", StartMenuOverlay):
+                game._show_start_menu()
+            for menu in (game.save_screen, game.start_screen):
+                self.assertEqual(
+                    [window.texts[-1].text for window in menu.slot_windows],
+                    ["ワールドマップ", "妖精の里", "森の入口"],
+                )
+            self.assertTrue(game._load_from_slot(2))
+
     def test_playthrough_save_restores_hub_and_dungeon_without_map_or_replay(self):
         with tempfile.TemporaryDirectory() as directory:
             game = self.playthrough()

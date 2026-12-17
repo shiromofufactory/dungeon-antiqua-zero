@@ -124,32 +124,8 @@
       ]
     },
     {
-      "id": "mine_red",
-      "name": "アイゼンタール鉱山（赤）",
-      "map_point": [
-        43,
-        48
-      ]
-    },
-    {
-      "id": "mine_white",
-      "name": "アイゼンタール鉱山（白）",
-      "map_point": [
-        43,
-        48
-      ]
-    },
-    {
-      "id": "mine_black",
-      "name": "アイゼンタール鉱山（黒）",
-      "map_point": [
-        43,
-        48
-      ]
-    },
-    {
-      "id": "mine_gold",
-      "name": "アイゼンタール鉱山（金）",
+      "id": "eisental_mine",
+      "name": "アイゼンタール鉱山",
       "map_point": [
         43,
         48
@@ -394,25 +370,7 @@
     {
       "ends": [
         "eisental",
-        "mine_red"
-      ]
-    },
-    {
-      "ends": [
-        "eisental",
-        "mine_white"
-      ]
-    },
-    {
-      "ends": [
-        "eisental",
-        "mine_black"
-      ]
-    },
-    {
-      "ends": [
-        "eisental",
-        "mine_gold"
+        "eisental_mine"
       ]
     },
     {
@@ -627,46 +585,16 @@
         "type": "flag_set",
         "flag_id": "snowfield.event_1"
       },
-      "bgm_id": "da3-tower"
+      "bgm_id": "da3-town"
     },
     {
       "id": "menu_15",
       "type": "dungeon",
-      "target_id": "dungeon_8398dc7b8a87473481aad37e33213d05",
-      "location_id": "mine_red",
+      "target_id": "dungeon_eisental_mine",
+      "location_id": "eisental_mine",
       "condition": {
         "type": "flag_set",
         "flag_id": "eisental.event_1"
-      }
-    },
-    {
-      "id": "menu_16",
-      "type": "dungeon",
-      "target_id": "dungeon_367fd9f2203249e4add0029b051b536a",
-      "location_id": "mine_white",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "eisental_mine.boss_1"
-      }
-    },
-    {
-      "id": "menu_23",
-      "type": "dungeon",
-      "target_id": "dungeon_f1b60dee8144420891d0a6b6cfc538bc",
-      "location_id": "mine_black",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "eisental_mine.boss_2"
-      }
-    },
-    {
-      "id": "menu_28",
-      "type": "dungeon",
-      "target_id": "dungeon_8c13c314ff0042008fe8ca26b78e2f52",
-      "location_id": "mine_gold",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "eisental_mine.boss_3"
       }
     },
     {
@@ -1677,13 +1605,32 @@
               ],
               "else": [
                 {
-                  "command": "message",
-                  "message_ids": [
-                    "halwell.message_1_1",
-                    "halwell.message_1_2",
-                    "halwell.message_1_3",
-                    "halwell.message_1_4"
+                  "command": "branch",
+                  "condition": {
+                    "type": "flag_not_set",
+                    "flag_id": "halwell.event_2"
+                  },
+                  "then": [
+                    {
+                      "command": "message",
+                      "message_ids": [
+                        "halwell.message_1_1",
+                        "halwell.message_1_2",
+                        "halwell.message_1_3",
+                        "halwell.message_1_4"
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "command": "message",
+                      "message_id": "halwell.message_2_1"
+                    }
                   ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "halwell.event_2"
                 }
               ]
             }
@@ -2213,6 +2160,15 @@
                 {
                   "command": "set_flag",
                   "flag_id": "forest_black.event_1"
+                },
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "forest_black.message_2_1",
+                    "forest_black.message_2_2",
+                    "forest_black.message_2_3",
+                    "forest_black.message_2_4"
+                  ]
                 }
               ],
               "else": []

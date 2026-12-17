@@ -1515,7 +1515,11 @@ async function save() {
       state.dirty = false;
       state.history = [];
       state.future = [];
-      if (result.generated) {
+      if (isPlaythrough) {
+        toast(result.generated
+          ? "通しテストを保存し、ゲーム用のイベントとメッセージを生成しました。"
+          : "通しテストを保存しました。ゲーム用データは生成できませんでした。問題一覧を確認してください。");
+      } else if (result.generated) {
         try {
           const linkedActor = await savePendingActorEventLink();
           toast(linkedActor
@@ -1525,8 +1529,7 @@ async function save() {
           toast(`イベントは保存済みです。${error.message}`);
         }
       } else {
-        toast(isPlaythrough ? "通しテストの編集データを保存しました。"
-          : "編集データを保存しました。ゲーム用データの生成結果は問題一覧を確認してください。");
+        toast("編集データを保存しました。ゲーム用データの生成結果は問題一覧を確認してください。");
       }
     } else {
       toast("編集データを保存できませんでした。");

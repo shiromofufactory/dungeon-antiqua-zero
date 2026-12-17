@@ -354,6 +354,26 @@ class EventEditorApplication:
                 except VALIDATION_FAILURES as error:
                     diagnostics.append(error_diagnostic("generation_failed", self._display_path(path), str(error)))
 
+        return self._build_after_save(data, flags, messages, missions, battles, diagnostics)
+
+    def rebuild_after_playthrough_save(self, diagnostics):
+        """Rebuild from saved sources without rewriting the main editor's documents."""
+        if any(item["severity"] == "error" for item in diagnostics):
+            return {"saved": True, "generated": False, "diagnostics": diagnostics}
+        try:
+            data, _ = self.load_source()
+            result = self._build_after_save(
+                data, self.load_flags(), self.load_messages(),
+                load_missions(self.content_root), load_event_battles(self.content_root), [],
+            )
+            # 本編側の警告はイベントエディタにのみ表示する。
+            diagnostics.extend(item for item in result["diagnostics"] if item["severity"] == "error")
+            return {**result, "diagnostics": diagnostics}
+        except VALIDATION_FAILURES as error:
+            diagnostics.append(error_diagnostic("generation_failed", "events", str(error)))
+            return {"saved": True, "generated": False, "diagnostics": diagnostics}
+
+    def _build_after_save(self, data, flags, messages, missions, battles, diagnostics):
         diagnostics.extend(self._validate_documents(data, flags, messages, missions, battles, {}))
         result = {"saved": True, "generated": False, "diagnostics": diagnostics}
         if any(item["severity"] == "error" for item in diagnostics):

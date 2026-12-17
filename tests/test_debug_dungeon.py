@@ -563,6 +563,60 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertEqual(scene.progress.checkpoint(), checkpoint)
 
     @patch("scenes.debug_dungeon.play_se")
+    def test_dead_end_blocks_forward_travel_and_return_follows_the_warp(self, play_se):
+        data = source()
+        random_step, chest, boss = data["dungeons"][0]["steps"]
+        random_step.update(count=1)
+        boss["floor_name"] = "下層"
+        data["dungeons"][0]["steps"] = [
+            {"id": "device", "type": "warp", "flag_id": "trial.guard",
+             "target_step_id": boss["id"], "floor_name": "上層"},
+            random_step, chest, {"id": "wall", "type": "dead_end"}, boss,
+        ]
+        self.save_data.event_flags.add("trial.guard")
+        scene = self.scene(data)
+        self.save_data.opened_treasures.add((scene.dungeon.treasure_map_id, chest["id"]))
+        scene.advance()
+        scene.update(InputState(cancel=InputButton(triggered=True)))
+        scene.advance()
+        self.assertEqual(scene.progress.current.id, random_step["id"])
+        scene.complete_battle(victory=True)
+        scene.advance()
+        scene.resume(scene.progress.checkpoint())
+        self.assertTrue(scene.progress.at_dead_end)
+        self.assertEqual([target.key for target in scene.cursor.targets], ["back"])
+        self.assertIn(DEBUG_TEXT.dungeon_dead_end, [line.text for line in scene.window.texts])
+        scene.advance()
+        self.battle.assert_called_once()
+        scene.advance(backward=True)
+        scene.complete_battle(victory=True)
+        scene.advance(backward=True)
+        scene.update(InputState(confirm=InputButton(triggered=True)))
+        scene.resume(scene.progress.checkpoint())
+        self.assertEqual(scene.progress.display_name, "調整用ダンジョン（下層）")
+        self.assertEqual(scene.progress.current.id, boss["id"])
+        scene.advance(backward=True)
+        self.assertEqual(scene.progress.current.id, "device")
+        self.assertEqual(scene.progress.display_name, "調整用ダンジョン（上層）")
+        self.assertEqual(self.battle.call_count, 2)
+
+    def test_old_mine_save_keeps_floor_end_and_opened_chests(self):
+        old_id = "dungeon_367fd9f2203249e4add0029b051b536a"
+        self.save_data.playthrough_location_id = "mine_white"
+        self.save_data.opened_treasures = {(f"debug_dungeon.{old_id}", "chest"), ("town", "other")}
+        document = create_save_document(
+            save_data=self.save_data, active_party=self.party,
+            character_states={m.definition.key: m for m in self.party}, inventory=self.inventory,
+            playthrough=True, debug_dungeon=DungeonCheckpoint(old_id, None, 0, True),
+        )
+        loaded = restore_save_document(document, character_records=load_mock_character_records(),
+                                       items=self.items, skills=self.skills)
+        self.assertEqual(loaded.save_data.playthrough_location_id, "eisental_mine")
+        self.assertEqual(loaded.debug_dungeon, DungeonCheckpoint("dungeon_eisental_mine", "mine_end_2", 0, True))
+        self.assertEqual(loaded.save_data.opened_treasures,
+                         {("debug_dungeon.dungeon_eisental_mine", "chest"), ("town", "other")})
+
+    @patch("scenes.debug_dungeon.play_se")
     def test_warp_requires_confirmation_and_resumes_at_the_target_without_running_it(self, play_se):
         self.save_data.event_flags.add("trial.guard")
         data = warp_source()

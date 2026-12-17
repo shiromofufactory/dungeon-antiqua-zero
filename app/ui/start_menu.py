@@ -98,6 +98,7 @@ class StartMenuOverlay:
         faces: object,
         face_positions: Mapping[str, FacePosition],
         location_text_keys: Mapping[str, str] | None = None,
+        playthrough_names: Mapping[tuple[str, str], str] | None = None,
         palette_shifter: PaletteShifter | None = None,
         on_new_game: Callable[[], None],
         on_load: Callable[[int], bool],
@@ -145,6 +146,7 @@ class StartMenuOverlay:
         self.faces = faces
         self.face_positions = dict(face_positions)
         self.location_text_keys = dict(location_text_keys or {})
+        self.playthrough_names = playthrough_names or {}
         self.palette_shifter = palette_shifter
         self.on_new_game = on_new_game
         self.on_load = on_load
@@ -295,6 +297,7 @@ class StartMenuOverlay:
             location_text = save_location_text(
                 summary,
                 location_text_keys=self.location_text_keys,
+                playthrough_names=self.playthrough_names,
                 texts=self.texts,
                 localizer=self.localizer,
                 text_factory=self.location_text_factory,

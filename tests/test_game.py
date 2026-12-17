@@ -2739,6 +2739,7 @@ class GameTest(unittest.TestCase):
         save_screen_class.assert_called_once_with(
             summaries=mock.save_repository.summaries.return_value,
             location_text_keys=mock.map_resources.location_text_keys.return_value,
+            playthrough_names={},
             current_slot=None,
             settings=mock.settings,
             texts=mock.texts,

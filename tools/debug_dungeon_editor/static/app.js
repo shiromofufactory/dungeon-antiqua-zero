@@ -10,7 +10,7 @@ const state = () => history.value;
 const dungeon = () => state().data.dungeons.find((entry) => entry.id === state().dungeonId);
 const step = () => dungeon()?.steps.find((entry) => entry.id === state().stepId);
 const fieldWarpTarget = "@field";
-const labels = { random_encounter: "ランダムエンカウント", chaos_cave: "混沌の洞窟", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント", warp: "ワープ" };
+const labels = { random_encounter: "ランダムエンカウント", chaos_cave: "混沌の洞窟", treasure: "宝箱", event_battle: "イベント戦闘", healing_spring: "回復の泉", simple_event: "簡易イベント", warp: "ワープ", dead_end: "行き止まり" };
 
 async function api(path, data) {
   const response = await fetch(`api/${path}`, {
@@ -59,6 +59,7 @@ function summary(entry, steps, ranges) {
   if (entry.type === "random_encounter") return `${entry.count}回 · LV ${entry.encounter.monster_level === "dynamic" ? "変動" : entry.encounter.monster_level} · 危険度${entry.encounter.danger === "high" ? "高" : "低"}`;
   if (entry.type === "chaos_cave") return `${entry.count}回 · LV ${entry.monster_level}`;
   if (entry.type === "event_battle") return battleLabel(entry.battle_id) + (entry.flag_id ? ` · フラグ: ${entry.flag_id}` : "");
+  if (entry.type === "dead_end") return "ここから先は進めません";
   if (entry.type === "healing_spring") return "パーティのHP・MP全快";
   if (entry.type === "simple_event") return simpleEventLabel(entry.event_id);
   if (entry.type === "warp") {
@@ -115,6 +116,7 @@ function detail(entry, steps, ranges) {
       html += numberField("target_battle", label, entry.target_battle ?? 1, 1, target.count);
     }
   }
+  html += `<label>ここからのフロア名（任意）<input data-field="floor_name" maxlength="8" value="${escapeHtml(entry.floor_name ?? "")}"></label>`;
   html = `<div class="fields">${html}</div>`;
   if (entry.type === "event_battle") {
     const battle = battlesById.get(entry.battle_id);
@@ -197,7 +199,7 @@ function render(rebuild = true) {
       ${backgroundField(d)}
       <span class="source-id full">ID: ${escapeHtml(d.id)}</span>
     </div>
-    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="chaos_cave">＋ 混沌の洞窟</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button><button data-add="warp">＋ ワープ</button></div>
+    <div class="add-step"><span>選択行の後に追加：</span><button data-add="random_encounter">＋ ランダム戦闘</button><button data-add="chaos_cave">＋ 混沌の洞窟</button><button data-add="treasure">＋ 宝箱</button><button data-add="event_battle">＋ イベント戦闘</button><button data-add="healing_spring">＋ 回復の泉</button><button data-add="simple_event">＋ 簡易イベント</button><button data-add="warp">＋ ワープ</button><button data-add="dead_end">＋ 行き止まり</button></div>
     <div data-reorder-list="step">${stepRows ? stepRows + renderDropZone(d.steps.length) : '<p class="empty">戦闘や宝箱を追加してください。</p>'}</div>`;
 }
 
@@ -341,6 +343,10 @@ document.addEventListener("change", (event) => {
   changed(() => {
     const d = dungeon(), s = step(), value = target.value;
     if (field === "name" || field === "bgm_id") d[field] = value;
+    else if (field === "floor_name") {
+      if (value.trim()) s.floor_name = value.trim();
+      else delete s.floor_name;
+    }
     else if (field === "background_id") setBackground(d, value, catalogs.default_background_id);
     else if (field === "contents_type") s.contents = value === "gold" ? {type:"gold",amount:100} : {type:"item",item_key:catalogs.items[0]?.key || ""};
     else if (field === "count") s.count = Number(value);

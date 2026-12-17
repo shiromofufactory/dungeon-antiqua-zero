@@ -63,4 +63,4 @@ class PlaythroughEditorApplication:
         with self.dungeon_editor.lock:
             data = normalize_playthrough_source(data)
             save_event_source(self.source_path, data)
-            return {"saved": True, "diagnostics": self.validate(data)}
+            return self.event_editor.rebuild_after_playthrough_save(self.validate(data))

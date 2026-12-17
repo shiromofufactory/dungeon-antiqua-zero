@@ -129,6 +129,7 @@ def make_handler(
         "tileset": metadata_application,
         "dungeon": DebugDungeonEditorApplication(
             event_application.content_root, event_application.app_root, token=event_application.token,
+            rebuild_events=event_application.rebuild_after_playthrough_save,
         ),
     }
     applications["playthrough"] = PlaythroughEditorApplication(event_application, applications["dungeon"])

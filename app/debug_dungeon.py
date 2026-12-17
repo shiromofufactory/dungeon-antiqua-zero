@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import random
@@ -76,6 +76,7 @@ class DungeonStep:
     event_id: str | None = None
     target_step_id: str | None = None
     target_battle: int = 1
+    floor_name: str | None = None
 
     def treasure_actor(self) -> MapActor:
         return MapActor(self.id, MapCell(0, 0), "treasure", 0, contents=self.contents)
@@ -164,7 +165,7 @@ def parse_dungeons(
             extra = {"random_encounter": {"count", "encounter"},
                      "chaos_cave": {"count", "monster_level"},
                      "treasure": {"contents"}, "event_battle": {"battle_id"},
-                     "healing_spring": set(), "simple_event": {"event_id"},
+                     "dead_end": set(), "healing_spring": set(), "simple_event": {"event_id"},
                      "warp": {"flag_id", "target_step_id"}}
             _require(isinstance(kind, str) and kind in extra, current, "種類が不正です")
             fields = extra[kind]
@@ -172,6 +173,11 @@ def parse_dungeons(
                 fields = fields | {"flag_id"}
             if kind == "warp" and "target_battle" in step:
                 fields = fields | {"target_battle"}
+            if "floor_name" in step:
+                fields = fields | {"floor_name"}
+                floor = step["floor_name"]
+                _require(isinstance(floor, str) and bool(floor.strip()) and len(floor) <= 8
+                         and not any(c in floor for c in "\r\n"), current, "フロア名は8文字以内の1行にしてください")
             _fields(step, {"id", "type"} | fields, current,
                     optional=ESCAPE_DISABLED_FIELDS if kind == "chaos_cave" else frozenset())
             step_id = _id(step["id"], current)
@@ -242,6 +248,8 @@ def parse_dungeons(
                                          target_step_id=target_id, target_battle=target_battle))
             else:
                 steps.append(DungeonStep(step_id, kind))
+            if "floor_name" in step:
+                steps[-1] = replace(steps[-1], floor_name=step["floor_name"])
         targets = {step.id: step for step in steps}
         for step_index, step in enumerate(steps):
             if step.type != "warp":
@@ -316,6 +324,17 @@ class DungeonProgress:
     def at_entrance(self) -> bool:
         return self.index == 0 and self.completed_in_step == 0
 
+    @property
+    def at_dead_end(self) -> bool:
+        return self.current is not None and self.current.type == "dead_end"
+
+    @property
+    def display_name(self) -> str:
+        for step in reversed(self.dungeon.steps[:self.index + 1]):
+            if step.floor_name:
+                return f"{self.dungeon.name}（{step.floor_name}）"
+        return self.dungeon.name
+
     def select_step(self, *, backward: bool, skip: Callable[[DungeonStep], bool]) -> DungeonStep | None:
         """Pass silent steps and stop at the next action or the dungeon boundary."""
         leaving_end = backward and self.current is None
@@ -323,7 +342,17 @@ class DungeonProgress:
             if backward:
                 if self.at_entrance:
                     return None
+                if self.completed_in_step == 0 and self.dungeon.steps[self.index - 1].type == "dead_end":
+                    # Return to the device before the branch, even after a reload.
+                    steps = self.dungeon.steps
+                    destination = self.current.id if self.current else None
+                    self.index = next((i for i in range(self.index - 2, -1, -1)
+                                       if steps[i].type == "warp"
+                                       and steps[i].target_step_id == destination), 0)
+                    return None
                 self.begin_backtrack()
+            elif self.at_dead_end:
+                return None
             step = self.current
             if step is None or not (leaving_end or skip(step)):
                 return step

@@ -98,17 +98,19 @@ class DebugDungeonScene:
         total = self.dungeon.total_steps
         percent = self.progress.completed_steps * 100 // total if total else 0
         progress = DEBUG_TEXT.dungeon_progress.format(percent=percent)
-        title = DEBUG_TEXT.location_heading.format(name=self.dungeon.name)
+        title = DEBUG_TEXT.location_heading.format(name=self.progress.display_name)
         lines = wrap_japanese_message((title,))
         placements = [self.placements.create(line, 4, TITLE_Y + 3 * i) for i, line in enumerate(lines)]
         progress_y = placements[-1].y + PLAYTHROUGH_ROW_STEP
         placements.append(self.placements.create(progress, 4, progress_y))
-        if finished and total:
+        if self.progress.at_dead_end:
+            placements.append(self.placements.create(DEBUG_TEXT.dungeon_dead_end, 31, progress_y))
+        elif finished and total:
             placements.append(self.placements.create(DEBUG_TEXT.dungeon_finished, 31, progress_y))
         choices = []
-        if not finished:
+        if not finished and not self.progress.at_dead_end:
             choices.append(("next", DEBUG_TEXT.dungeon_next))
-        elif self.can_exit_at_end and total:
+        elif finished and self.can_exit_at_end and total:
             choices.append(("exit", DEBUG_TEXT.dungeon_exit))
         if self.progress.at_entrance:
             choices.append(("exit", DEBUG_TEXT.dungeon_exit))

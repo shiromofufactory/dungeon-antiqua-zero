@@ -186,6 +186,50 @@ class EditorServerTest(unittest.TestCase):
                 self.assertTrue(saved["saved"])
                 self.assertIn("invalid_skill_character", {item["code"] for item in saved["diagnostics"]})
 
+    def test_fixing_playthrough_rebuilds_blocked_events_and_messages(self):
+        editor = self.event_application
+        header = "X-Event-Editor-Token"
+        command = {"command": "message", "message_id": "sample.missing"}
+        data = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.visit", "name": "訪問", "commands": [command]},
+        ]}
+
+        def save_playthrough():
+            return self.post_json("/playthrough/api/save", {"data": data}, header)
+
+        self.assertFalse(save_playthrough()["generated"])
+        messages = [{"message_id": "sample.new", "text_ja": ["新規"], "text_en": [], "text_zhcn": []}]
+        main = {"format_version": 1, "events": [{"id": "sample.new_event", "commands": []}]}
+        blocked = self.post_json("/event/api/save", {"data": main, "messages": messages}, header)
+        self.assertTrue(blocked["saved"])
+        self.assertFalse(blocked["generated"])
+        self.assertIn("unknown_message", {item["code"] for item in blocked["diagnostics"]})
+        self.assertFalse(editor.runtime_messages_path.exists())
+
+        command["message_id"] = "sample.new"
+        result = save_playthrough()
+        self.assertTrue(result["generated"], result["diagnostics"])
+        self.assertEqual(json.loads(editor.runtime_messages_path.read_text()), messages)
+        self.assertIn("sample.new_event", json.loads(editor.runtime_path.read_text())["events"])
+
+    def test_dungeon_save_rebuilds_events_only_when_main_messages_are_valid(self):
+        editor = self.event_application
+        source = self.content_root / "events" / "messages.json"
+
+        def save_dungeons():
+            return self.post_json("/dungeon/api/save", {
+                "data": {"format_version": 1, "dungeons": []},
+            }, "X-Dungeon-Editor-Token")
+
+        self.assertTrue(save_dungeons()["generated"])
+        original = editor.runtime_messages_path.read_bytes()
+        source.write_text('[{"message_id": "invalid"}]', encoding="utf-8")
+        result = save_dungeons()
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertTrue(result["diagnostics"])
+        self.assertEqual(editor.runtime_messages_path.read_bytes(), original)
+
     def test_playthrough_message_references_use_main_event_catalog(self):
         messages = [{"message_id": "sample.welcome", "text_ja": ["ようこそ"], "text_en": [], "text_zhcn": []}]
         source = self.content_root / "events" / "messages.json"

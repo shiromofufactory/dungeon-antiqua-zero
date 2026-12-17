@@ -652,6 +652,7 @@ DEAD_SPRITE_WIDTH = 32
 ACTION_MOVE_DISTANCE = 16
 DA2_ACTION_MOVE_SPEED = 4
 ACTION_MOVE_SPEED = DA2_ACTION_MOVE_SPEED * DA2_REFERENCE_FPS // FPS
+INSTANT_DEATH_WAIT_FRAMES = 6
 BATTLE_POPUP_FRAME_COUNT = 30 * FPS // DA2_REFERENCE_FPS
 MONSTER_SPELL_FAILURE_FRAME_COUNT = 12 * FPS // DA2_REFERENCE_FPS
 MONSTER_DEFEND_WAIT_FRAME_COUNT = 18 * FPS // DA2_REFERENCE_FPS
@@ -857,6 +858,7 @@ class BattlePhase(StrEnum):
     TARGET = "target"
     COVER_TARGET = "cover_target"
     ACTION_TARGET = "action_target"
+    INSTANT_DEATH_WAIT = "instant_death_wait"
     ATTACK_PRESENTATION = "attack_presentation"
     COUNTER_STUN_PRESENTATION = "counter_stun_presentation"
     SHIELD_BASH_PRESENTATION = "shield_bash_presentation"
@@ -2997,6 +2999,9 @@ class BattleScene:
                 self._remove_defeated_party_from_timeline()
                 self._begin_escape_animation()
             return
+        if self.phase is BattlePhase.INSTANT_DEATH_WAIT:
+            self._update_instant_death_wait()
+            return
         self._update_action_motion()
         if self.phase is BattlePhase.ACTION_RETURN:
             if self.action_party_index is None:
@@ -3408,6 +3413,7 @@ class BattleScene:
         self.spell_damage_popups.clear()
         self.affinity_popups.clear()
         self.attack_presentation = None
+        self.instant_death_resume = None
         self.action_gauge_adjustment = 0.0
         self.focused_target_by_party_index.clear()
         self.focus_presentation_elapsed_frame = 0
@@ -7273,7 +7279,7 @@ class BattleScene:
                 self._apply_monster_attack_damage(
                     result.target_index, result.damage, is_miss=not result.is_hit,
                 )
-                applied_effects = self._apply_additional_effects_to_member(
+                self._apply_additional_effects_to_member(
                     result.target_index,
                     result.additional_effects,
                 )
@@ -7288,15 +7294,13 @@ class BattleScene:
                 if not result.is_hit and physical_attacker is not None:
                     self._apply_counter_stun(physical_attacker, monster)
                 monster.state.take_damage(result.damage)
-                applied_effects = self._apply_additional_effects_to_monster(
+                self._apply_additional_effects_to_monster(
                     result.target_index,
                     result.additional_effects,
                 )
                 promote_rear_monsters_if_front_empty(self.monsters)
             else:
                 raise RuntimeError("physical attack target side must be ally or enemy")
-            if AdditionalEffect.DEATH in applied_effects:
-                self._show_instant_death_message(actor_is_enemy=True)
             damage_popups.append(
                 BattleSpellDamagePopup(
                     result.popup_x,
@@ -7425,19 +7429,43 @@ class BattleScene:
             align_left=True,
         )
 
-    def _show_instant_death_message(self, *, actor_is_enemy: bool) -> None:
-        """Show the applied instant-death effect on the attacker's side."""
+    def _begin_instant_death_wait(
+        self, next_phase: BattlePhase, resume: Callable[[], None] | None = None,
+    ) -> None:
+        """Hold the resolved attack at frame zero until the announcement finishes its lead-in."""
 
-        if (
-            getattr(self, "action_popup_window", None) is None
-            or getattr(self, "battle_popup", None) is None
-        ):
-            return
-        self._show_battle_popup(
-            self.texts.text("battle.attack.instant_death", self.localizer),
-            BATTLE_POPUP_FRAME_COUNT,
-            align_left=actor_is_enemy,
-        )
+        self.phase = BattlePhase.INSTANT_DEATH_WAIT
+        self.instant_death_wait_frames = INSTANT_DEATH_WAIT_FRAMES
+        self.instant_death_next_phase = next_phase
+        self.instant_death_resume = resume
+        if getattr(self, "action_popup_window", None) is not None:
+            self._show_battle_popup(
+                self.texts.text("battle.attack.instant_death", self.localizer),
+                BATTLE_POPUP_FRAME_COUNT,
+                align_left=next_phase is not BattlePhase.ATTACK_PRESENTATION,
+            )
+
+    def _update_instant_death_wait(self) -> None:
+        self.instant_death_wait_frames -= 1
+        if self.instant_death_wait_frames == 0:
+            self.phase = self.instant_death_next_phase
+            resume = self.instant_death_resume
+            self.instant_death_resume = None
+            if resume is not None:
+                resume()
+
+    def _start_party_attack_motion(self, target_hp: int) -> None:
+        # Earlier hits can kill the target before the other hand's effect applies.
+        for strike in self.attack_presentation.strikes:
+            if not strike.is_hit:
+                continue
+            target_hp -= strike.damage
+            if target_hp <= 0:
+                break
+            if AdditionalEffect.DEATH in strike.additional_effects:
+                self._begin_instant_death_wait(BattlePhase.ATTACK_PRESENTATION)
+                return
+        self.phase = BattlePhase.ATTACK_PRESENTATION
 
     def _show_monster_spell_mp_lack_message(self, actor: BattleMonster) -> None:
         """Show DA2's localized insufficient-MP result on the enemy side."""
@@ -8448,12 +8476,12 @@ class BattleScene:
         )
         if records is not None:
             records.reveal_profile(monster.key)
-        self.phase = BattlePhase.ATTACK_PRESENTATION
         if not is_counter:
             self.action_gauge_adjustment = AIM_GAUGE_ADJUSTMENT if is_aimed else 0.0
             if any(weapon.special is ItemSpecial.ATK_REDUCE_WT for _, weapon in equipped_attacks):
                 self.action_gauge_adjustment += ATK_REDUCE_WT_GAUGE_ADJUSTMENT
-        if is_aimed:
+        self._start_party_attack_motion(monster.state.hp)
+        if is_aimed and self.phase is BattlePhase.ATTACK_PRESENTATION:
             self._show_battle_popup(
                 self._command_label(BattleCommand.AIM),
                 BATTLE_POPUP_FRAME_COUNT,
@@ -8788,8 +8816,6 @@ class BattleScene:
                         strike.resisted_extra = None
                     strike.additional_effects = applied_effects
                     if not presentation.is_iai:
-                        if AdditionalEffect.DEATH in applied_effects:
-                            self._show_instant_death_message(actor_is_enemy=False)
                         play_se(strike.sound_effect_id)
                 else:
                     defender = monster if targets_enemy else member
@@ -10324,7 +10350,7 @@ class BattleScene:
             strikes=tuple(strikes),
             target_side="ally",
         )
-        self.phase = BattlePhase.ATTACK_PRESENTATION
+        self._start_party_attack_motion(self.party[target_index].hp)
         return True
 
     def _resolve_member_attack_effects_against_member(
@@ -10437,8 +10463,21 @@ class BattleScene:
             post_effect_wait_frame_count=ATTACK_HIT_FRAME_COUNT + 1,
             physical_monster_index=actor_index,
         )
-        self.phase = BattlePhase.ACTION_PRESENTATION
+        self._start_monster_physical_motion()
         return True
+
+    def _start_monster_physical_motion(self) -> None:
+        for result in self.action_presentation.monster_physical_results:
+            if AdditionalEffect.DEATH not in result.additional_effects:
+                continue
+            target = (
+                self.party[result.target_index] if result.target_side == "ally"
+                else self.monsters[result.target_index].state
+            )
+            if target.hp > result.damage:
+                self._begin_instant_death_wait(BattlePhase.ACTION_PRESENTATION)
+                return
+        self.phase = BattlePhase.ACTION_PRESENTATION
 
     def _apply_turn_start_hp_change(
         self,
@@ -11571,8 +11610,9 @@ class BattleScene:
             post_effect_wait_frame_count=max(impact_frames.values()) + wait,
         )
         self.action_gauge_adjustment += IAI_GAUGE_ADJUSTMENT
-        self.phase = BattlePhase.ACTION_PRESENTATION
-        self._show_monster_action_message("battle.command.iai")
+        self._start_monster_physical_motion()
+        if self.phase is BattlePhase.ACTION_PRESENTATION:
+            self._show_monster_action_message("battle.command.iai")
         self._record_monster_area_attack(actor)
 
     def _begin_monster_intimidation(self, actor: BattleMonster) -> bool:
@@ -12542,10 +12582,11 @@ class BattleScene:
         if not self._start_member_attack(party_index, attacker_index, is_counter=True):
             return False
         self._begin_action_motion(use_cast_pose=False, jump=True, party_index=party_index)
-        self._show_battle_popup(
-            self.texts.text("battle.monster.counter", self.localizer),
-            BATTLE_POPUP_FRAME_COUNT,
-        )
+        if self.phase is not BattlePhase.INSTANT_DEATH_WAIT:
+            self._show_battle_popup(
+                self.texts.text("battle.monster.counter", self.localizer),
+                BATTLE_POPUP_FRAME_COUNT,
+            )
         return True
 
     @staticmethod
@@ -12638,10 +12679,26 @@ class BattleScene:
                 self._apply_counter_stun(actor, self.party[target_index])
         if tribe_resisted:
             self._show_monster_tribe_resist(target_index)
+        if (
+            getattr(self, "monster_counter", None) is None
+            and AdditionalEffect.DEATH in self.monster_attack_additional_effects
+            and self.party[target_index].hp > result.damage
+        ):
+            self._begin_instant_death_wait(
+                BattlePhase.MONSTER_ACTION,
+                lambda: self._start_monster_hit(actor, target_index, result, constricting, second_strike),
+            )
+            return
+        self._start_monster_hit(actor, target_index, result, constricting, second_strike)
+
+    def _start_monster_hit(
+        self, actor: BattleMonster, target_index: int, result: PhysicalAttackResult,
+        constricting: bool, second_strike: bool,
+    ) -> None:
         if result.hit and result.damage > 0:
             hit_se = BATTLE_HIT_SE_ID
             if (
-                not constricting and not tribe_resisted
+                not constricting and not getattr(result, "tribe_resisted", False)
                 and AdditionalEffect.DRAIN in actor.additional_effects
                 and not resists_hp_drain(self.party[target_index].resistances)
             ):
@@ -12890,8 +12947,6 @@ class BattleScene:
             attacker = getattr(self, "monster_attack_hit_source", None)
             if attacker is not None and can_react and not self._shield_bash_pending_for(target_index):
                 self._apply_counter_stun(attacker, member, attack_hit=True)
-            if is_normal_attack and AdditionalEffect.DEATH in applied_effects:
-                self._show_instant_death_message(actor_is_enemy=True)
         self._apply_monster_drain_healing()
         if not double_attack_pending and getattr(self, "pending_shield_bashes", ()):
             self.monster_attack_damage_applied = True

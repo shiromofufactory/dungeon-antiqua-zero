@@ -12207,7 +12207,6 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock.attack_presentation = _attack_presentation(
                     0, damage, (), None, is_hit=is_hit,
                     additional_effects=(AdditionalEffect.DEATH,),
-                    elapsed_frame=ATTACK_HIT_START_FRAME - 1,
                 )
                 mock.localizer = Localizer(Language.JAPANESE)
                 mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
@@ -12216,6 +12215,16 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock.action_popup_window = Window(60, 0, 4, 7, font=font)
                 mock.battle_popup = BattleTimedPopup()
 
+                mock._start_party_attack_motion(monster.state.hp)
+                if should_show:
+                    for _ in range(6):
+                        self.assertIs(mock.phase, BattleMockPhase.INSTANT_DEATH_WAIT)
+                        self.assertTrue(mock.battle_popup.visible)
+                        self.assertEqual(monster.state.hp, 10)
+                        self.assertEqual(mock.attack_presentation.elapsed_frame, 0)
+                        mock._update_battle(InputState())
+                self.assertIs(mock.phase, BattleMockPhase.ATTACK_PRESENTATION)
+                mock.attack_presentation.elapsed_frame = ATTACK_HIT_START_FRAME - 1
                 with patch("scenes.battle.play_se"):
                     mock._update_attack_presentation()
 
@@ -12225,14 +12234,29 @@ class BattleScreenMockTest(unittest.TestCase):
                     window = mock.action_popup_window
                     self.assertEqual(window.texts, (WindowText("ひっさつのいちげき", 2, 2),))
                     self.assertEqual((window.x + window.width, window.y), (64, 0))
-                    self.assertEqual(mock.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT)
+                    self.assertEqual(mock.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT - 6)
+
+    def test_second_hand_instant_death_accounts_for_both_hits(self) -> None:
+        for hp, expected in ((10, BattleMockPhase.ATTACK_PRESENTATION),
+                             (11, BattleMockPhase.INSTANT_DEATH_WAIT)):
+            with self.subTest(hp=hp):
+                mock = BattleScreenMock.__new__(BattleScreenMock)
+                first = _attack_presentation(0, 6, (), None)
+                second = _attack_presentation(
+                    0, 4, (), None, additional_effects=(AdditionalEffect.DEATH,),
+                )
+                mock.attack_presentation = BattleAttackPresentation(
+                    target_index=0, strikes=first.strikes + second.strikes,
+                )
+                mock._start_party_attack_motion(hp)
+                self.assertIs(mock.phase, expected)
 
     def test_enemy_instant_death_popup_precedes_party_defeat_message(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = (SimpleNamespace(hp=10),)
-        mock.monster_attack_target_index = 0
-        mock.monster_attack_damage = 1
-        mock.monster_attack_additional_effects = (AdditionalEffect.DEATH,)
+        actor = SimpleNamespace(physical_attack=1, additional_effects=(AdditionalEffect.DEATH,))
+        mock._resolve_monster_attack = Mock(return_value=(0, SimpleNamespace(hit=True, damage=1)))
+        mock._resolve_monster_attack_additional_effects = Mock(return_value=actor.additional_effects)
         mock.defending_party_indexes = set()
         mock.localizer = Localizer(Language.JAPANESE)
         mock.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
@@ -12244,14 +12268,24 @@ class BattleScreenMockTest(unittest.TestCase):
         mock._remove_defeated_party_from_timeline = Mock()
         mock._begin_defeat_message = Mock()
 
+        with patch("scenes.battle.play_se") as play_se:
+            mock._begin_standard_monster_attack(actor, target_indexes=(0,))
+            for _ in range(6):
+                self.assertIs(mock.phase, BattleMockPhase.INSTANT_DEATH_WAIT)
+                self.assertTrue(mock.battle_popup.visible)
+                self.assertEqual(mock.party[0].hp, 10)
+                play_se.assert_not_called()
+                mock._update_battle(InputState())
+            self.assertIs(mock.phase, BattleMockPhase.MONSTER_ACTION)
+            play_se.assert_called_once_with(BATTLE_HIT_SE_ID)
         mock._finish_monster_attack()
 
         self.assertEqual(mock.party[0].hp, 0)
         window = mock.action_popup_window
         self.assertEqual(window.texts, (WindowText("ひっさつのいちげき", 2, 2),))
         self.assertEqual((window.x, window.y), (0, 0))
-        self.assertEqual(mock.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT)
-        for _ in range(BATTLE_POPUP_FRAME_COUNT - 1):
+        self.assertEqual(mock.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT - 6)
+        for _ in range(mock.battle_popup.frames_remaining - 1):
             mock.battle_popup.update()
             mock._finish_monster_attack()
         mock._begin_defeat_message.assert_not_called()

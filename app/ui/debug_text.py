@@ -83,6 +83,7 @@ class DebugText:
     dungeon_next: str = "進む"
     dungeon_back: str = "戻る"
     dungeon_exit: str = "外に出る"
+    dungeon_dead_end: str = "行き止まりです"
     dungeon_finished: str = "最奥部に到達しました"
     location_heading: str = "【{name}】"
     dungeon_progress: str = "進行度 {percent}%"

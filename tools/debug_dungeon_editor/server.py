@@ -15,11 +15,12 @@ from tools.event_editor.server import VALIDATION_FAILURES, read_authoring_json
 
 
 class DebugDungeonEditorApplication:
-    def __init__(self, content_root: Path, app_root: Path, *, token: str):
+    def __init__(self, content_root: Path, app_root: Path, *, token: str, rebuild_events=None):
         self.content_root = content_root
         self.app_root = app_root
         self.source_path = app_root / "debug" / "dungeons.json"
         self.token = token
+        self.rebuild_events = rebuild_events
         self.lock = Lock()
 
     def catalogs(self):
@@ -76,4 +77,7 @@ class DebugDungeonEditorApplication:
     def save(self, data):
         with self.lock:
             save_event_source(self.source_path, data)
-            return {"saved": True, "diagnostics": self.validate(data)}
+            diagnostics = self.validate(data)
+            if self.rebuild_events is not None:
+                return self.rebuild_events(diagnostics)
+            return {"saved": True, "diagnostics": diagnostics}

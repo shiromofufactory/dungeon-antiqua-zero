@@ -104,6 +104,7 @@ def save_location_text(
     summary: SaveSlotSummary,
     *,
     location_text_keys: Mapping[str, str],
+    playthrough_names: Mapping[tuple[str, str], str],
     texts: TextCatalog,
     localizer: Localizer,
     text_factory: LocalizedWindowTextFactory,
@@ -113,9 +114,13 @@ def save_location_text(
 
     if not summary.occupied:
         return None
-    if summary.playthrough_location is not None:
-        name = (DEBUG_TEXT.dungeon if summary.playthrough_location == "dungeon"
-                else DEBUG_TEXT.playthrough_menu)
+    if summary.playthrough_location == "menu":
+        name = texts.text("location.worldmap", localizer)
+    elif summary.playthrough_location is not None:
+        key = (summary.playthrough_location, summary.playthrough_place_id)
+        name = playthrough_names.get(key)
+        if not name:
+            name = DEBUG_TEXT.dungeon if summary.playthrough_location == "dungeon" else DEBUG_TEXT.playthrough_menu
     elif summary.map_id is not None:
         name = texts.text(
             location_text_keys.get(summary.map_id, f"location.{summary.map_id}"),
@@ -172,6 +177,7 @@ class SaveMenuOverlay:
         faces: object,
         face_positions: Mapping[str, FacePosition],
         location_text_keys: Mapping[str, str] | None = None,
+        playthrough_names: Mapping[tuple[str, str], str] | None = None,
         palette_shifter: PaletteShifter | None = None,
         on_save: Callable[[int], SaveSlotSummary | None],
         on_invalid_action: Callable[[], None] | None = None,
@@ -207,6 +213,7 @@ class SaveMenuOverlay:
         self.faces = faces
         self.face_positions = dict(face_positions)
         self.location_text_keys = dict(location_text_keys or {})
+        self.playthrough_names = playthrough_names or {}
         self.palette_shifter = palette_shifter
         self.on_save = on_save
         self.on_invalid_action = on_invalid_action
@@ -310,6 +317,7 @@ class SaveMenuOverlay:
             location_text = save_location_text(
                 summary,
                 location_text_keys=self.location_text_keys,
+                playthrough_names=self.playthrough_names,
                 texts=self.texts,
                 localizer=self.localizer,
                 text_factory=self.location_text_factory,
