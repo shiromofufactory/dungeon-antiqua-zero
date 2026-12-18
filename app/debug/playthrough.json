@@ -2507,6 +2507,55 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "sages_shrine.event_4"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "frostheim.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_ids": [
+                "frostheim.message_2_1",
+                "frostheim.message_2_2",
+                "frostheim.message_2_3",
+                "frostheim.message_2_4"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "クレスの指示と",
+                "アルファードの匠の技により",
+                "魔力炉は復活した"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "frostheim.message_3_1",
+                "frostheim.message_3_2",
+                "frostheim.message_3_3",
+                "frostheim.message_3_4"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "frostheim.event_2"
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "choose_facility",
           "facilities": [
             {
@@ -2516,7 +2565,7 @@
                 "conditions": [
                   {
                     "type": "flag_set",
-                    "flag_id": "sages_shrine.event_4"
+                    "flag_id": "frostheim.event_2"
                   }
                 ]
               }
