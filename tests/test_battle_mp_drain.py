@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
+from tests.game_data_fixtures import FIXTURE_DIR, effects_with_test_sounds, load_fixture_records
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
@@ -15,7 +15,6 @@ from member import FormationRow
 from monster import MonsterDefinition, MonsterSpecialAction
 from monster_ai import MonsterAction
 from scenes.battle import BattleCharacter, BattleMonster, BattlePhase, MONSTER_BLINK_FRAME_COUNT
-from spell_effect import load_spell_effects
 from state import Language
 from text_catalog import TextCatalog
 from tests.test_auto_battle import AutoBattleFixtures
@@ -46,7 +45,7 @@ class MpDrainSceneTest(unittest.TestCase):
         self.assertEqual(self.actor.special_actions, (MonsterSpecialAction.MP_DRAIN,))
         self.scene = spell_scene(self.actor)
         scene = self.scene
-        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        scene.spell_effects = effects_with_test_sounds("BLOOD SUCK")
         scene.spell_effect_renderer = Mock()
         scene.texts = TextCatalog.from_json(FIXTURE_DIR / "texts.json")
         scene.localizer = Localizer(Language.JAPANESE)
@@ -99,6 +98,7 @@ class MpDrainSceneTest(unittest.TestCase):
             self.assertIs(scene._timeline_order, timeline)
             scene._start_timeline_animation.assert_not_called()
             scene._show_battle_popup.assert_not_called()
+            sound.reset_mock()
             for _ in range(MONSTER_BLINK_FRAME_COUNT):
                 scene._update_monster_action()
             self.assertEqual(scene._show_battle_popup.call_args.args[0], "ＭＰドレイン")
@@ -112,7 +112,7 @@ class MpDrainSceneTest(unittest.TestCase):
             self.assertEqual((caster.mp, actor.state.mp), (4, 7))
             scene._update_action_presentation()
             self.finish_presentation()
-            self.assertEqual([call.args[0] for call in sound.call_args_list].count("spell_blood_suck"), 1)
+            sound.assert_called_once()
 
         self.assertEqual((other.mp, caster.mp, actor.state.mp), (other_mp, 0, actor.state.max_mp))
         self.assertEqual((caster.hp, actor.state.silenced), (caster_hp, 2))

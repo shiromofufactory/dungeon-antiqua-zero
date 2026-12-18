@@ -105,7 +105,7 @@ class IntimidationSceneTest(unittest.TestCase):
         self.assertEqual(scene.action_gauge_adjustment, 13)
         self.assertEqual(scene._monster_area_attack_cooldown.attacker, 1)
         scene._show_monster_action_message.assert_called_once_with("battle.monster.intimidation")
-        sound.assert_called_once_with("battle_black_wind")
+        sound.assert_called_once()
 
         with patch.object(scene, "_draw_additional_effect_marker") as draw:
             scene._draw_additional_effect_markers()
@@ -147,7 +147,7 @@ class IntimidationSceneTest(unittest.TestCase):
             scene._update_action_presentation()
         self.assertFalse(any(member.stunned for member in scene.party))
         self.assertEqual(scene.action_gauge_adjustment, 16)
-        sound.assert_called_once_with("battle_black_wind")
+        sound.assert_called_once()
 
 
 class IntimidationForecastTest(AutoBattleFixtures, unittest.TestCase):

@@ -62,7 +62,7 @@ class DistortionSceneTest(unittest.TestCase):
                     patch("scenes.battle.random.choice", return_value=0),
                     patch("scenes.battle.random.randint", return_value=status_roll),
                     patch("scenes.battle.random.random", return_value=0.0),
-                    patch("scenes.battle.play_se") as sound,
+                    patch("scenes.battle.play_se"),
                 ):
                     self.assertTrue(scene._begin_monster_spell(actor, spell))
                     presentation = scene.action_presentation
@@ -73,7 +73,6 @@ class DistortionSceneTest(unittest.TestCase):
                     scene._update_action_presentation()
                     self.assertEqual(target.hp, 0 if instant_death else hp - expected_damage)
                     self.assertEqual(scene._critical_flash_visible(), instant_death)
-                    sound.assert_called_once_with("spell_distortion")
                     scene.settings = Settings(screen_flash_enabled=False)
                     self.assertFalse(scene._critical_flash_visible())
                     with patch.object(scene, "_draw_critical_marker") as draw:

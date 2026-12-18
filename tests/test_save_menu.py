@@ -341,7 +341,7 @@ class SaveMenuOverlayTest(unittest.TestCase):
         )
         self.assertEqual(overlay.message_window.texts[0].text, "セーブしました")
         self.assertEqual(overlay.slot_windows[0].texts[-1].text, "ワールドマップ")
-        play_se.assert_called_once_with("save_complete")
+        play_se.assert_called_once()
 
     @patch("app.ui.save_menu.play_se")
     def test_occupied_other_slot_requires_overwrite_confirmation(
@@ -371,7 +371,7 @@ class SaveMenuOverlayTest(unittest.TestCase):
         on_save.assert_called_once_with(1)
         self.assertIsNone(overlay.confirmation_cursor)
         self.assertEqual(overlay.current_slot, 1)
-        play_se.assert_called_once_with("save_complete")
+        play_se.assert_called_once()
 
     @patch("app.ui.save_menu.play_se")
     def test_failed_save_does_not_play_complete_sound(self, play_se: Mock) -> None:

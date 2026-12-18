@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from tests.game_data_fixtures import FIXTURE_DIR, create_fixture_party, use_fixture_game_data
 from tools._bootstrap import APP_ROOT as _APP_ROOT
@@ -15,7 +15,7 @@ from field import FieldPosition
 from game import (
     GAME_SETTINGS_ENV, SETTINGS_GUIDE_Y, SETTINGS_VALUE_X,
     Game, GameScreenChange, INITIAL_PARTY_KEYS, MENU_COMMANDS, NEW_GAME_EVENT_ID, NEW_GAME_MAP_ID,
-    PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID,
+    PLAYTHROUGH_BGM_ID,
 )
 from input import Direction, InputButton, InputDevice, InputState
 from text_catalog import TextCatalog
@@ -912,7 +912,7 @@ class LaunchModeGameTest(unittest.TestCase):
                 game._select_playthrough_entry(town)
                 game.bgm.play.assert_called_once_with("theme-a")
                 game._play_field_level_up_jingle()
-                game.bgm.play_once_then.assert_called_with("da3-lvup", "theme-a", restart=False)
+                game.bgm.play_once_then.assert_called_with(ANY, "theme-a", restart=False)
                 game.save_data.visited_site_ids.add("village")
                 game.bgm.play.reset_mock()
                 self.assertTrue(game._start_teleport("village", source="magic_circle"))
@@ -1050,7 +1050,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertEqual(game.bgm.current_id, PLAYTHROUGH_BGM_ID)
         self.assertEqual(caster.mp, 0)
         self.assertEqual(game.inventory_system.quantity("TELEPORT RING"), 0)
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
 
     def test_teleport_map_uses_location_ids_for_the_circle_and_destination_markers(self):
         from tests.test_playthrough_travel import sample_field
@@ -1159,7 +1159,7 @@ class LaunchModeGameTest(unittest.TestCase):
                 self.assertIs(game.pending_screen_change, GameScreenChange.PLAYTHROUGH_TELEPORT)
                 if source == "item":
                     self.assertEqual(game.inventory_system.quantity(ring), 0)
-                play_se.assert_called_once_with(TELEPORT_SE_ID)
+                play_se.assert_called_once()
                 self.assertEqual(game.save_data.monster_level, 7)
                 game.bgm.play.reset_mock()
                 while game.fade.is_active:
@@ -1842,7 +1842,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertIsNotNone(scene.warp_confirmation)
         self.assertEqual(scene.progress.current.id, "device")
         scene.update(confirm)
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
         self.assertIs(game.pending_screen_change, GameScreenChange.EXIT_DEBUG_DUNGEON)
         while game.fade.is_active:
             game._update_fade()

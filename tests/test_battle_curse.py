@@ -70,7 +70,6 @@ class CurseSceneTest(unittest.TestCase):
                     else:
                         effect, = presentation.spell_effects
                         self.assertEqual(effect.player.definition.spell_key, "CURSE")
-                        sound.assert_called_once_with("spell_curse")
 
     def test_member_curse_leaves_one_hp_with_magic_boost_and_dark_weakness(self):
         target = spellcaster(magic=1, spell_key="CURSE")

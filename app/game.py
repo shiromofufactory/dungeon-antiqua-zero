@@ -1162,6 +1162,7 @@ class Game:
         )
         return BattleEncounter(
             formation.monster_keys,
+            split_pair=formation.split_pair,
             surprise_enabled=settings.danger == "high",
             escape_command_enabled=not settings.escape_disabled,
         )

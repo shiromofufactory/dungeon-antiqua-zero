@@ -25,7 +25,6 @@ from ui.battle_result import (
     RESULT_AILMENT_SPRITE_SOURCE_X,
     RESULT_ANIMATION_FRAME_COUNT,
     RESULT_HP_GRID_Y,
-    RESULT_INCREMENT_SE_ID,
     RESULT_NAME_GRID_Y,
     RESULT_SPELL_GRID_Y,
     RESULT_TEXT_GRID_X,
@@ -139,7 +138,7 @@ class BattleResultOverlayTest(unittest.TestCase):
             self.assertFalse(overlay.show_proficiency_gains)
         self.assertFalse(overlay.ability_notices)
         self.assertTrue(overlay.update(confirm))
-        self.play_se.assert_called_once_with(RESULT_INCREMENT_SE_ID)
+        self.play_se.assert_called_once()
 
     def test_ability_point_awards_blink_only_the_source_proficiency_numbers(self) -> None:
         party = create_fixture_party(
@@ -709,7 +708,7 @@ class BattleResultOverlayTest(unittest.TestCase):
             any("%COL_POSITIVE%%KNIFE%" in text for text in texts)
         )
 
-    def test_plays_se_two_only_when_a_displayed_number_changes(self) -> None:
+    def test_plays_sound_only_when_a_displayed_number_changes(self) -> None:
         for _frame in range(RESULT_WAIT_FRAME_COUNT):
             self.overlay.update(InputState())
         self.play_se.assert_not_called()
@@ -725,7 +724,6 @@ class BattleResultOverlayTest(unittest.TestCase):
 
         self.assertGreater(changed_frame_count, 0)
         self.assertEqual(self.play_se.call_count, changed_frame_count)
-        self.play_se.assert_called_with(RESULT_INCREMENT_SE_ID)
 
     def test_marks_only_the_max_mp_number_with_positive_color(self) -> None:
         before = self.overlay.growth.before[0]

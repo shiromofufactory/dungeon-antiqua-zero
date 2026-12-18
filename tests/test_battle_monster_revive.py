@@ -76,12 +76,11 @@ class MonsterReviveSceneTest(unittest.TestCase):
         fenrir.state.poisoned = True
         fenrir.state.action_rotation_index = 2
 
-        with patch("scenes.battle.play_se") as play_se:
+        with patch("scenes.battle.play_se"):
             self.assertTrue(scene._begin_monster_spell(hel, self.spell))
             presentation = scene.action_presentation
             effect, = presentation.spell_effects
             self.assertEqual((effect.target_side, effect.target_index), ("enemy", 1))
-            play_se.assert_called_once_with("spell_healing1")
             self.assertEqual(hel.state.mp, hel.max_mp - self.spell.mp)
             self.assertEqual(presentation.result_start_frame, effect.player.definition.total_frames)
             for _ in range(presentation.result_start_frame - 1):

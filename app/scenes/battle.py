@@ -2131,6 +2131,7 @@ class BattleEncounter:
     monster_keys: tuple[str, ...]
     surprise_enabled: bool = False
     escape_command_enabled: bool = True
+    split_pair: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.monster_keys) <= len(MONSTER_POSITIONS):
@@ -2143,6 +2144,8 @@ class BattleEncounter:
             raise TypeError("surprise_enabled must be a boolean")
         if not isinstance(self.escape_command_enabled, bool):
             raise TypeError("escape_command_enabled must be a boolean")
+        if not isinstance(self.split_pair, bool):
+            raise TypeError("split_pair must be a boolean")
 
 
 def _battle_bgm_id(monster_record: Mapping[str, object]) -> str:
@@ -2422,7 +2425,7 @@ class BattleScene:
             )
             for key in encounter.monster_keys
         )
-        layout = monster_layout(encounter_definitions)
+        layout = monster_layout(encounter_definitions, split_pair=encounter.split_pair)
         if not layout.monster_indexes:
             raise BattleDataError("no enemy image fits the battle screen")
         self.monster_slot_indexes = layout.slot_indexes

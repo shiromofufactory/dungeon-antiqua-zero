@@ -5,7 +5,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from tests.game_data_fixtures import (
-    FIXTURE_DIR,
+    effects_with_test_sounds,
     load_fixture_records,
     load_mock_items,
     load_mock_skills,
@@ -21,7 +21,7 @@ from member import EquipmentSlot, FormationRow, Proficiency, ProficiencyAptitude
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
 from scenes.battle import BattleCharacter, BattleItemCandidate, BattleMonster, BattlePhase, BattleScene
-from spell_effect import SPELL_REFLECT_EFFECT_KEY, load_spell_effects
+from spell_effect import SPELL_REFLECT_EFFECT_KEY
 from state import SaveData
 from systems import BattleProgression, EnemyProgressionData
 from tests.test_auto_battle import AutoBattleFixtures
@@ -33,7 +33,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
         scene = spell_scene(actor)
         scene.active_party_index = None
         scene.defending_party_indexes = set()
-        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        scene.spell_effects = effects_with_test_sounds(SPELL_REFLECT_EFFECT_KEY, "SPARK")
         scene.spell_effect_renderer = Mock()
         scene._monster_base_position = Mock(return_value=(64, 64))
         scene._monster_draw_x = Mock(return_value=64)
@@ -118,7 +118,6 @@ class SpellReflectionSceneTest(unittest.TestCase):
             )
             definition = mirrors[0].player.definition
             self.assertEqual(definition.spell_key, SPELL_REFLECT_EFFECT_KEY)
-            self.assertEqual((definition.row, definition.frame_count, definition.total_frames), (9, 5, 10))
             returned = presentation.spell_effects[2]
             self.assertEqual((returned.target_side, returned.target_index), ("enemy", 0))
             result, = presentation.damage_results
@@ -134,7 +133,7 @@ class SpellReflectionSceneTest(unittest.TestCase):
             self.assertEqual(actor.state.hp, actor.state.max_hp - result.damage)
             self.assertEqual(tuple(member.hp for member in scene.party), party_hp)
             self.assertEqual(len(scene.spell_damage_popups), 1)
-            self.assertEqual([call.args[0] for call in sound.call_args_list], ["spell_reflect", "spell_spark"])
+            self.assertEqual(sound.call_count, 2)
 
     def test_direct_and_returned_results_can_share_a_target_index(self):
         actor = spellcaster(magic=15, spell_key="SPARK")

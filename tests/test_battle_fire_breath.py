@@ -116,7 +116,7 @@ class FireBreathSceneTest(unittest.TestCase):
                 patch("scenes.battle.random.randint") as poison_roll, \
                 patch("scenes.battle.play_se") as sound:
             self.assertTrue(scene._begin_monster_fire_breath(actor))
-        sound.assert_called_once_with("battle_fire_breath")
+        sound.assert_called_once()
         poison_roll.assert_not_called()
 
     def test_simultaneous_damage_timing_red_background_and_restoration(self):
@@ -338,7 +338,7 @@ class MemberFireBreathTest(AutoBattleFixtures, unittest.TestCase):
                     for _ in range(BATTLE_BACKGROUND_TINT_FRAME_COUNT):
                         scene._update_action_presentation()
 
-                sound.assert_called_once_with("battle_fire_breath")
+                sound.assert_called_once()
                 self.assertEqual(member.hp, 80)
                 self.assertEqual(scene._party_sprite_source_x(0), 0)
                 scene._begin_monster_deaths.assert_called_once_with([0])

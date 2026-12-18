@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
-from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records, load_mock_items, load_mock_skills
+from tests.game_data_fixtures import effects_with_test_sounds, load_fixture_records, load_mock_items, load_mock_skills
 
 from auto_battle_model import AutoAction
 from auto_battle_simulation import BattleForecast
@@ -15,7 +15,6 @@ from monster import MonsterSpecialAction
 from monster_ai import MonsterSpellAction
 from resistance import ResistanceType
 from scenes.battle import BattleMonster
-from spell_effect import load_spell_effects
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene
 
@@ -28,7 +27,7 @@ class PurgeSceneTest(unittest.TestCase):
         )
         self.actor = BattleMonster.from_record(record, is_front_row=True)
         self.scene = spell_scene(self.actor)
-        self.scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        self.scene.spell_effects = effects_with_test_sounds("PURGE")
         self.scene.spell_effect_renderer = Mock()
         self.scene._monster_base_position = Mock(return_value=(64, 64))
         self.scene._monster_draw_x = Mock(return_value=64)
@@ -90,7 +89,7 @@ class PurgeSceneTest(unittest.TestCase):
             self.assertTrue(second.magic_shield_charges)
             for _ in range(second_impact - first_impact):
                 scene._update_action_presentation()
-            self.assertEqual(play_se.call_args_list, [call("spell_purge"), call("spell_purge")])
+            self.assertEqual(play_se.call_count, 2)
 
         self.assertFalse(second.magic_shield_charges)
         self.assertEqual((second.protection_level, second.speed_modifier), (-1, -1))

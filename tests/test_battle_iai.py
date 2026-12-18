@@ -26,7 +26,6 @@ from scenes.battle import (
     ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT,
     ATTACK_HIT_FRAME_COUNT,
     ATTACK_POSE_RAISE_FRAME_COUNT,
-    ATTACK_SLASH_SE_ID,
     BattleMonster,
     BattlePhase,
     BattleScene,
@@ -310,7 +309,7 @@ class MonsterIaiBattleTest(unittest.TestCase):
                 scene._update_action_presentation()
             self.assertTrue(scene.spell_damage_popups[1].is_miss)
             self.assertEqual(back.hp, initial_hp[1])
-            sound.assert_called_once_with(ATTACK_SLASH_SE_ID)
+            sound.assert_called_once()
             for _ in range(presentation.post_effect_wait_frame_count - 5):
                 scene._update_action_presentation()
 

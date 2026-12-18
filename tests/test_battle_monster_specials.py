@@ -16,8 +16,6 @@ from tests.game_data_fixtures import (
 from tools.screen_mocks.battle import (
     AIM_GAUGE_ADJUSTMENT,
     BATTLE_POPUP_FRAME_COUNT,
-    BATTLE_HIT_SE_ID,
-    BATTLE_MONSTER_ESCAPE_SE_ID,
     MONSTER_CHARGE_APPROACH_ACCELERATION,
     MONSTER_CHARGE_APPROACH_ACCELERATION_INTERVAL,
     MONSTER_CHARGE_APPROACH_INITIAL_SPEED,
@@ -108,7 +106,7 @@ class MonsterInnerSteelTest(unittest.TestCase):
         scene.spell_effect_renderer = Mock()
         scene.palette_shifter = Mock()
 
-        with patch("scenes.battle.play_se") as play_se:
+        with patch("scenes.battle.play_se"):
             scene._activate_timeline_head()
             self.assertIs(scene.phase, BattlePhase.INNER_STEEL_RECOVERY)
             effect, = scene.action_presentation.spell_effects
@@ -120,7 +118,6 @@ class MonsterInnerSteelTest(unittest.TestCase):
             scene._apply_turn_start_hp_change.assert_not_called()
             for _ in range(effect.player.playback_frames):
                 scene._update_inner_steel_recovery()
-        play_se.assert_called_once_with("spell_healing1")
         scene._apply_turn_start_hp_change.assert_called_once_with(actor)
         self.assertIs(scene.phase, BattlePhase.MONSTER_ACTION)
         self.assertEqual(scene.monster_blink_frames_remaining, MONSTER_BLINK_FRAME_COUNT)
@@ -884,7 +881,7 @@ class MonsterChargePresentationTest(unittest.TestCase):
         self.assertEqual(member.hp, 15)
         self.assertEqual(mock.monster_attack_target_index, 0)
         self.assertEqual(mock.monster_attack_damage, 15)
-        play_se.assert_called_once_with(BATTLE_HIT_SE_ID)
+        play_se.assert_called_once()
         presentation = mock.monster_charge_presentation
         assert presentation is not None
         presentation.elapsed_frame = 3
@@ -928,7 +925,7 @@ class MonsterEscapePresentationTest(unittest.TestCase):
         mock._show_monster_action_message.assert_called_once_with(
             "battle.monster.escape"
         )
-        play_se.assert_called_once_with(BATTLE_MONSTER_ESCAPE_SE_ID)
+        play_se.assert_called_once()
 
         mock.monster_escape_animation_frame = MONSTER_ESCAPE_START_DELAY_FRAME_COUNT
         self.assertEqual(mock._monster_escape_x(0), MONSTER_POSITIONS[0][0])

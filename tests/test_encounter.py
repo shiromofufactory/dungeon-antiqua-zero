@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock
 
 from tests.game_data_fixtures import load_fixture_records
+from app.battle_layout import monster_front_rows, monster_layout
 from app.field import FieldPosition
 from app.input import Direction
 from app.monster import MonsterDefinition
@@ -568,6 +569,30 @@ class EncounterSystemTest(unittest.TestCase):
         )
 
         self.assertEqual(formation.monster_keys, ("Boar",) * 3)
+
+    def test_mp_breaks_priority_ties_before_tribe_and_level(self) -> None:
+        for rear, front, split in (
+            (monster("Magician", tribe="MAGE", mmp=12), monster("Assassin", tribe="HUMAN", mmp=0), True),
+            (monster("Caster", mmp=1), monster("Fighter", mmp=0, lv=4, early_appear=1), True),
+            (monster("Animal", mmp=1), monster("Goblin", tribe="GOBLIN", mmp=0), True),
+            (monster("Demon", tribe="DEMON", mmp=0), monster("Mage", tribe="MAGE", mmp=12), False),
+        ):
+            for pair in ((front, rear), (rear, front)):
+                with self.subTest(draw_order=tuple(m.key for m in pair)):
+                    random_source = ScriptedRandom(
+                        randrange_values=(0, 1, 0), randint_values=(1, 1, 1, 5),
+                    )
+                    system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+                    formation = system.generate_formation(
+                        pair, encounter_settings(), monster_level=3, living_member_count=3,
+                    )
+                    self.assertEqual(formation.monster_keys, (rear.key, front.key))
+                    self.assertEqual(formation.split_pair, split)
+                    layout = monster_layout((rear, front), split_pair=formation.split_pair)
+                    self.assertEqual(
+                        monster_front_rows(zip((rear, front), layout.slot_indexes)),
+                        (not split, True),
+                    )
 
     def test_formation_sorts_by_tribe_and_preserves_draw_order_within_a_priority(self) -> None:
         cases = (

@@ -76,6 +76,7 @@ class EncounterFormation:
     """Ordered monster keys produced for one random battle."""
 
     monster_keys: tuple[str, ...]
+    split_pair: bool = False
 
 
 class EncounterSystem:
@@ -181,7 +182,12 @@ class EncounterSystem:
             reroll_quarters = min(4, max(0, difference - 4))
             if not reroll_quarters or self._random.randrange(4) >= reroll_quarters:
                 break
-        return EncounterFormation(tuple(monster.key for monster in placed))
+        split_pair = (
+            len(placed) == 2
+            and _TRIBE_PLACEMENT_PRIORITY[placed[0].tribe] == _TRIBE_PLACEMENT_PRIORITY[placed[1].tribe]
+            and placed[0].max_mp > 0 and placed[1].max_mp == 0
+        )
+        return EncounterFormation(tuple(monster.key for monster in placed), split_pair=split_pair)
 
     def _generate_candidate_formation(
         self,
@@ -244,8 +250,10 @@ class EncounterSystem:
             if self._random.randrange(2) == 0:
                 current_level = max(1, current_level - 1)
 
-        selected_monsters.sort(key=lambda monster: _TRIBE_PLACEMENT_PRIORITY[monster.tribe])
-        indexes_by_group: dict[MonsterTribe, list[int]] = {}
+        selected_monsters.sort(key=lambda monster: (
+            _TRIBE_PLACEMENT_PRIORITY[monster.tribe], monster.max_mp == 0,
+        ))
+        indexes_by_group: dict[tuple[MonsterTribe, bool], list[int]] = {}
         for index, monster in enumerate(selected_monsters):
             # Goblins and animals share placement indexes so goblins can take the earlier ones.
             group = (
@@ -253,7 +261,7 @@ class EncounterSystem:
                 if monster.tribe is MonsterTribe.ANIMAL
                 else monster.tribe
             )
-            indexes_by_group.setdefault(group, []).append(index)
+            indexes_by_group.setdefault((group, monster.max_mp == 0), []).append(index)
         for indexes in indexes_by_group.values():
             group_monsters = sorted(
                 (selected_monsters[index] for index in indexes),

@@ -8,7 +8,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 from app.audio_catalog import SoundEffectDefinition
-from app.resources.audio import AudioResourceError, BGM_CHANNEL, SE_CHANNEL
+from app.resources.audio import (
+    AudioResourceError, BGM_CHANNEL, BGM_VOLUME_GAINS, SE_CHANNEL,
+    SE_VOLUME_GAINS, WAV_SE_VOLUME_MULTIPLIER,
+)
 from tools.sound_test.app import LIST_Y, PANEL_X, ROW_HEIGHT, SoundTestApp
 from tools.sound_test.model import SoundTestSession, pyxel_sound_options, wav_sound_options
 
@@ -71,14 +74,15 @@ class SoundTestSessionTest(unittest.TestCase):
         self.session.select_se(7)
         self.session.play_se()
         self.px.play.assert_called_with(SE_CHANNEL, 7)
-        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, 0.15)
+        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, SE_VOLUME_GAINS[self.session.se.volume])
         self.session.use_wav = True
         self.session.play_se()
         self.assertEqual(self.px.play.call_args.args[0], SE_CHANNEL)
         self.px.Sound.return_value.pcm.assert_called_with(
             str(self.root / "se" / "unregistered.wav"))
-        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, 0.6)
-        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, 0.6)
+        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain,
+                               SE_VOLUME_GAINS[self.session.se.volume] * WAV_SE_VOLUME_MULTIPLIER)
+        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[self.session.bgm.volume])
         self.assertEqual(self.session.bgm.current_id, "first")
         self.px.stop.assert_not_called()
 
@@ -87,11 +91,11 @@ class SoundTestSessionTest(unittest.TestCase):
         self.session.use_wav = True
         self.session.play_se()
         self.session.set_volume(bgm=False, volume=1)
-        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, 0.2)
-        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, 0.6)
+        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, SE_VOLUME_GAINS[1] * WAV_SE_VOLUME_MULTIPLIER)
+        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[self.session.bgm.volume])
         self.session.set_volume(bgm=True, volume=4)
-        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, 0.8)
-        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, 0.2)
+        self.assertAlmostEqual(self.px.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[4])
+        self.assertAlmostEqual(self.px.channels[SE_CHANNEL].gain, SE_VOLUME_GAINS[1] * WAV_SE_VOLUME_MULTIPLIER)
         self.session.set_volume(bgm=False, volume=-1)
         self.session.set_volume(bgm=True, volume=5)
         self.assertEqual(self.px.channels[SE_CHANNEL].gain, 0)

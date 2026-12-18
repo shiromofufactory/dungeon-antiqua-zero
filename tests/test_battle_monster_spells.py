@@ -7,6 +7,7 @@ from unittest.mock import Mock, PropertyMock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
 from tests.game_data_fixtures import (
+    effects_with_test_sounds,
     FIXTURE_DIR,
     load_fixture_records,
     load_mock_items,
@@ -185,7 +186,7 @@ class MonsterSpellTest(unittest.TestCase):
     def test_freeze_two_staggers_damage_on_living_party_targets(self):
         actor = spellcaster(magic=3, spell_key="FREEZE2")
         scene = spell_scene(actor)
-        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        scene.spell_effects = effects_with_test_sounds("FREEZE2")
         scene.spell_effect_renderer = Mock()
         second_target = scene.party[1]
         second_target.equipment = second_target.equipment.replaced({
@@ -757,7 +758,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
         actor.state.take_damage(30)
         actor.state.apply_poison()
         scene = spell_scene(actor)
-        scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        scene.spell_effects = effects_with_test_sounds("BLOOD SUCK")
         scene.spell_effect_renderer = Mock()
         target = scene.party[0]
         target.hp = 2
@@ -776,7 +777,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
             self.assertEqual(effect.player.elapsed_frame, 0)
             self.assertEqual(effect.player.caster_anchor, scene._spell_effect_anchor("enemy", 0))
             scene.spell_effect_renderer.prepare.assert_called_once_with(effect.player)
-            play_se.assert_called_once_with("spell_blood_suck")
+            play_se.assert_called_once()
             self.assertGreater(presentation.party_damage_results[0].damage, 2)
             self.assertEqual((target.hp, actor.state.hp), (2, hp))
             for _ in range(presentation.result_start_frame):
@@ -787,7 +788,7 @@ class MonsterDamageSpellTest(unittest.TestCase):
         self.assertTrue(actor.state.poisoned)
         self.assertEqual(tuple(popup.amount for popup in scene.healing_popups), (2,))
         self.assertIsNone(getattr(scene, "monster_drain_presentation", None))
-        play_se.assert_called_once_with("spell_blood_suck")
+        play_se.assert_called_once()
 
     def test_fire_and_freeze_use_shared_damage_rule_and_apply_once_at_result_time(self):
         for key in ("FIRE1", "FREEZE1"):

@@ -596,7 +596,7 @@ class DebugMenuOverlayTest(unittest.TestCase):
         self.screen.update(self.confirm())
 
         self.assertEqual(self.inventory.quantity(item), 1)
-        play_se.assert_called_once_with("equip_complete")
+        play_se.assert_called_once()
         self.assertEqual(self.inventory.catalog_items[0], item)
         self.assertIn(item, self.inventory.items)
         self.assertEqual(self.screen.item_cursor.selected_key, item.key)

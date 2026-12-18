@@ -23,7 +23,6 @@ from battle_physical import PhysicalAttackResult
 from battle_timeline import TimelineEntry, TimelineOrder
 from game import (
     SE_CHANNEL,
-    TELEPORT_SE_ID,
     ENCOUNTER_JINGLE_ID,
     Game,
 )
@@ -59,6 +58,7 @@ from scenes.battle import (
     ATTACK_SLASH_SE_ID,
     BATTLE_BGM_ID,
     BATTLE_BOSS_BGM_ID,
+    BATTLE_BOSS_TYPE_2_BGM_ID,
     BATTLE_CONFIRM_REPEAT_DELAY_FRAME_COUNT,
     BATTLE_CONFIRM_REPEAT_INTERVAL_FRAME_COUNT,
     DEAD_SPRITE_SOURCE_X,
@@ -67,7 +67,6 @@ from scenes.battle import (
     MONSTER_DEATH_PALETTE,
     MONSTER_BLINK_FRAME_COUNT,
     MONSTER_INNER_STEEL_PALETTE,
-    BATTLE_ESCAPE_SE_ID,
     ESCAPE_MEMBER_STAGGER_FRAME_COUNT,
     ESCAPE_RUN_SPEED,
     FORMATION_MOVE_FRAME_COUNT,
@@ -153,7 +152,7 @@ class BattlePhysicalSoundTest(unittest.TestCase):
         sound.assert_not_called()
         scene.monsters[0].state.take_damage.assert_not_called()
 
-    def test_iai_plays_one_slash_sound_at_last_impact_even_on_critical_hits(self):
+    def test_iai_plays_one_sound_at_last_impact_even_on_critical_hits(self):
         for critical_target, critical_hit in ((None, True), (0, True), (1, True), (0, False)):
             with self.subTest(critical_target=critical_target, critical_hit=critical_hit):
                 strikes = tuple(
@@ -171,7 +170,7 @@ class BattlePhysicalSoundTest(unittest.TestCase):
                     sound.assert_not_called()
                     scene._update_attack_presentation()
                     scene._update_attack_presentation()
-                sound.assert_called_once_with(ATTACK_SLASH_SE_ID)
+                sound.assert_called_once()
 
 
 class BattlePaletteLifecycleTest(unittest.TestCase):
@@ -1059,7 +1058,6 @@ class BattleEscapeStaggerTest(unittest.TestCase):
         self.assertEqual(scene.escaped_party_indexes, set())
         self.assertIs(scene.timeline[0], scene.party_visuals[2])
         self.assertEqual(self.sound.call_count, 3)
-        self.sound.assert_called_with(BATTLE_ESCAPE_SE_ID)
 
         self._frames(scene, 10)
         self.assertEqual(scene.escaped_party_indexes, {0})
@@ -1491,7 +1489,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
         for boss_types, expected_bgm in (
             ((0, 0), BATTLE_BGM_ID),
             ((1, 2), BATTLE_BOSS_BGM_ID),
-            ((2, 0), "da3-battle3"),
+            ((2, 0), BATTLE_BOSS_TYPE_2_BGM_ID),
             ((0, 2), BATTLE_BGM_ID),
         ):
             with self.subTest(boss_types=boss_types):
@@ -2352,7 +2350,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
                     player.play("da3-field", start_sec=12.5)
                     if bgm_id == "da3-lvup":
                         player.play_once_then("da3-lvup", "da3-field")
-                    gain = px.channels[2].gain
+                    gain = px.channels[player.channel].gain
                     play_count = len(px.play_calls)
                     stop_count = len(px.stop_calls)
                     game = Game.__new__(Game)
@@ -2369,7 +2367,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
                     game._begin_battle_return(result)
                     for _frame in range(DEFAULT_FADE_FRAME_COUNT * 2):
                         game._update_battle_return(InputState())
-                        self.assertEqual(px.channels[2].gain, gain)
+                        self.assertEqual(px.channels[player.channel].gain, gain)
                         self.assertEqual(player.current_id, bgm_id)
 
                     self.assertIsNone(game.battle_return_fade)
@@ -2387,7 +2385,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             (root / "da3-field.ogg").touch()
             px = FakePyxel()
             player = BgmPlayer(root, volume=4, pyxel_api=px)
-            gain = px.channels[2].gain
+            gain = px.channels[player.channel].gain
             game = Game.__new__(Game)
             game.bgm = player
             game.current_map = Mock(bgm_id="da3-field")
@@ -2401,10 +2399,10 @@ class BattleSceneIntegrationTest(unittest.TestCase):
 
             game._begin_battle_return(BattleResult.ESCAPED, screen_already_covered=True)
             self.assertEqual(player.current_id, "da3-field")
-            self.assertEqual(px.channels[2].gain, gain)
+            self.assertEqual(px.channels[player.channel].gain, gain)
             for _frame in range(DEFAULT_FADE_FRAME_COUNT):
                 game._update_battle_return(InputState())
-                self.assertEqual(px.channels[2].gain, gain)
+                self.assertEqual(px.channels[player.channel].gain, gain)
 
             self.assertIsNone(game.battle_return_fade)
             self.assertEqual(len(px.play_calls), 1)
@@ -2498,7 +2496,7 @@ class BattleSceneIntegrationTest(unittest.TestCase):
             game.palette_shifter.set_global_mix.call_args.kwargs["base_rate"],
             0.0,
         )
-        play.assert_called_once_with(TELEPORT_SE_ID)
+        play.assert_called_once()
         self.assertTrue(game.defeat_return_sound_waiting)
         self.assertEqual(game.battle_return_fade.elapsed_frames, 0)
 

@@ -141,7 +141,7 @@ def monster_revival_placement_available(
     return True
 
 
-def monster_layout(monsters: Sequence[object]) -> MonsterLayout:
+def monster_layout(monsters: Sequence[object], *, split_pair: bool = False) -> MonsterLayout:
     """Reserve space for a 96px square enemy, then fit enemies in input order."""
 
     if any(
@@ -149,7 +149,7 @@ def monster_layout(monsters: Sequence[object]) -> MonsterLayout:
         for monster in monsters
     ):
         slots = (0, 2, 3, 4, 1)
-    elif len(monsters) == 3:
+    elif len(monsters) == 3 or (len(monsters) == 2 and split_pair):
         slots = (0, 2, 3, 1, 4)
     else:
         slots = MONSTER_SLOT_INDEXES

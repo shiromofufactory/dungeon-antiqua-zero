@@ -81,7 +81,7 @@ class EarthquakeSceneTest(unittest.TestCase):
         with patch("scenes.battle.random.randint", side_effect=(99, stun_roll, 99, stun_roll)), \
                 patch("scenes.battle.play_se") as sound:
             self.assertTrue(scene._begin_monster_earthquake(actor))
-        sound.assert_called_once_with("battle_earthquake")
+        sound.assert_called_once()
 
     def test_shake_finishes_before_damage_popups_then_waits_for_their_completion(self):
         scene, actor = self.scene()

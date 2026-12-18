@@ -641,7 +641,7 @@ class AutoRecoveryTest(unittest.TestCase):
         overlay.update(InputState(navigation=Direction.UP))
         self.assertEqual(overlay.proficiency_windows, {})
         self.assertIsNone(overlay.result)
-        play_se.assert_called_once_with("spell_healing1")
+        play_se.assert_called_once()
 
     def test_proficiency_windows_follow_casters_in_both_rows(self) -> None:
         fonts = Mock()

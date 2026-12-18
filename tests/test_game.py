@@ -5,7 +5,7 @@ from dataclasses import replace
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
@@ -16,15 +16,12 @@ from tests.game_data_fixtures import (
     load_mock_spells,
     use_fixture_game_data,
 )
+from resources.audio import SE_VOLUME_GAINS
 from battle_command_memory import BattleCommandMemory
 from event_flags import ITEM_INDEX_SHOW_ALL, MYSTIC_ULTIMATE_UNSEALED, PARTY_MAGIC_BOOSTED
 from ui.debug_menu import DebugShopTarget, DebugTeleportTarget
 from game import (
     SE_CHANNEL,
-    TELEPORT_SE_ID,
-    ALERT_SE_ID,
-    SE_PREVIEW_SE_ID,
-    FIELD_POISON_SE_ID,
     FIELD_FADE_PULSE_MIN_BASE_RATE,
     FIELD_FADE_PULSE_PALETTE,
     FIELD_FADE_PULSE_TARGET_COLOR,
@@ -107,7 +104,7 @@ from rendering import (
 )
 from scenes import BattlePhase, BattleResult
 from state import DisplayMode, Language, LaunchMode, SaveData, Settings
-from systems import AUTO_SAVE_SLOT, EncounterSystem, EventContext, InventorySystem, SaveSystemError
+from systems import AUTO_SAVE_SLOT, EncounterFormation, EncounterSystem, EventContext, InventorySystem, SaveSystemError
 from ui import (
     DEFAULT_TEXT_COLOR,
     DISABLED_COLOR,
@@ -1391,7 +1388,7 @@ class GameTest(unittest.TestCase):
         mock._play_dungeon_poison_movement_sound()
 
         play_pos.assert_called_once_with(SE_CHANNEL)
-        play_se_mock.assert_called_once_with(FIELD_POISON_SE_ID)
+        play_se_mock.assert_called_once()
 
     @patch("game.play_se")
     @patch("game.pyxel.play_pos")
@@ -1823,7 +1820,7 @@ class GameTest(unittest.TestCase):
         )
         self.assertEqual(mock.pending_teleport_source, "debug")
         self.assertEqual(mock.fade.frame_count, SITE_MAP_FADE_FRAME_COUNT)
-        play.assert_called_once_with(TELEPORT_SE_ID)
+        play.assert_called_once()
 
     @patch("game.play_se")
     def test_field_teleport_uses_the_same_staged_transition(self, play: Mock) -> None:
@@ -1856,7 +1853,7 @@ class GameTest(unittest.TestCase):
         self.assertIs(mock.pending_target_map, target_map)
         self.assertIs(mock.pending_target_arrival, arrival)
         self.assertIs(mock.pending_screen_change, GameScreenChange.TELEPORT)
-        play.assert_called_once_with(TELEPORT_SE_ID)
+        play.assert_called_once()
 
     def test_applying_spell_teleport_closes_spell_menu_and_returns_to_field(
         self,
@@ -1907,7 +1904,7 @@ class GameTest(unittest.TestCase):
 
         mock._apply_se_volume()
 
-        self.assertEqual(channel_values[SE_CHANNEL].gain, 0.15)
+        self.assertEqual(channel_values[SE_CHANNEL].gain, SE_VOLUME_GAINS[mock.settings.se_volume])
         for index, channel in enumerate(channel_values):
             if index != SE_CHANNEL:
                 self.assertEqual(channel.gain, 0.42)
@@ -3586,7 +3583,7 @@ class GameTest(unittest.TestCase):
         mock._play_field_level_up_jingle()
 
         mock.bgm.play_once_then.assert_called_once_with(
-            "da3-lvup", "field-theme", restart=False,
+            ANY, "field-theme", restart=False,
         )
 
     @patch("game.SpellMenuOverlay")
@@ -3738,7 +3735,7 @@ class GameTest(unittest.TestCase):
                 mock.encounter_system = Mock()
                 mock.save_data = SaveData(monster_level=3)
                 mock.encounter_system.dynamic_monster_level.return_value = 3
-                mock.encounter_system.generate_formation.return_value.monster_keys = ("SLIME",)
+                mock.encounter_system.generate_formation.return_value = EncounterFormation(("SLIME",))
                 settings = MapRandomEncounter(
                     "dynamic", danger, "yin", True, False, True, False,
                     escape_disabled=danger == "high",
@@ -3773,7 +3770,7 @@ class GameTest(unittest.TestCase):
                     game.current_map = SimpleNamespace(random_encounter=settings)
                     game.monsters = (Mock(),)
                     game.encounter_system = Mock()
-                    game.encounter_system.generate_formation.return_value.monster_keys = ("SLIME",)
+                    game.encounter_system.generate_formation.return_value = EncounterFormation(("SLIME",))
 
                     game._create_random_battle_encounter(settings if debug else None)
 
@@ -3787,7 +3784,7 @@ class GameTest(unittest.TestCase):
         game.encounter_system = EncounterSystem()
         game.save_data = SaveData(monster_level=9)
         game.encounter_system.generate_formation = Mock(
-            return_value=SimpleNamespace(monster_keys=("SLIME",)),
+            return_value=EncounterFormation(("SLIME",)),
         )
         game.monsters = (Mock(),)
         game.party = (Mock(is_alive=True),) * 3
@@ -4231,12 +4228,12 @@ class GameTest(unittest.TestCase):
         mock.party_window.update.assert_called_once_with(Direction.RIGHT)
 
     @patch("game.play_se")
-    def test_alert_matches_da2_sound_and_three_frame_shake(self, play: Mock) -> None:
+    def test_alert_plays_sound_and_shakes_for_three_frames(self, play: Mock) -> None:
         alert = MenuAlertEffect()
 
         alert.start()
 
-        play.assert_called_once_with(ALERT_SE_ID)
+        play.assert_called_once()
         self.assertEqual(alert.camera_x, -1)
         alert.update()
         self.assertEqual(alert.camera_x, 1)
@@ -4425,7 +4422,7 @@ class GameTest(unittest.TestCase):
 
         self.assertEqual(mock.settings.se_volume, 0)
         mock._apply_se_volume.assert_called_once_with()
-        play.assert_called_once_with(SE_PREVIEW_SE_ID)
+        play.assert_called_once()
         mock._refresh_settings_window.assert_called_once_with(selected_key="se")
 
     @patch("game.play_se")

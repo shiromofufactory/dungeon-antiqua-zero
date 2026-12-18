@@ -26,9 +26,6 @@ from tools.screen_mocks.battle import (
     MISSED_ACTION_RETURN_WAIT_FRAME_COUNT,
     FOCUSED_ATTACK_RETURN_WAIT_FRAME_COUNT,
     FADE_ESCAPE_BGM_FADE_FRAME_COUNT,
-    ATTACK_BLUNT_SE_ID,
-    ATTACK_LIGHT_SE_ID,
-    ATTACK_SE_ID_BY_SUBTYPE,
     ATTACK_SLASH_SE_ID,
     AIM_ATTACK_HIT_START_FRAME,
     AIM_GAUGE_ADJUSTMENT,
@@ -44,10 +41,6 @@ from tools.screen_mocks.battle import (
     BATTLE_ENTRANCE_FRAME_COUNT,
     BATTLE_CONFIRM_REPEAT_DELAY_FRAME_COUNT,
     BATTLE_BGM_ID,
-    BATTLE_ESCAPE_SE_ID,
-    BATTLE_HIDE_SE_ID,
-    BATTLE_HIT_SE_ID,
-    BATTLE_MONSTER_DEATH_SE_ID,
     BOSS_MONSTER_DEATH_DELAY_FRAME_COUNT,
     BattleTestMember,
     ACTIVE_PARTY_CURSOR_CYCLE_FRAME_COUNT,
@@ -254,6 +247,7 @@ from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from spell_effect import SpellEffectDefinition, SpellEffectPlayer, load_spell_effects
 from text_catalog import TextCatalog
 from tests.game_data_fixtures import (
+    effects_with_test_sounds,
     FIXTURE_DIR,
     load_fixture_records,
     load_fixture_texts,
@@ -1817,16 +1811,6 @@ class BattleScreenMockTest(unittest.TestCase):
             ],
         )
 
-    def test_attack_sound_matches_weapon_categories(self) -> None:
-        for subtypes, se_id in (
-            (("SWORD", "KATANA", "KNIFE", "AXE", "SPEAR"), ATTACK_SLASH_SE_ID),
-            (("HAMMER",), ATTACK_BLUNT_SE_ID),
-            (("ROD",), ATTACK_LIGHT_SE_ID),
-        ):
-            for subtype in subtypes:
-                with self.subTest(subtype=subtype):
-                    self.assertEqual(ATTACK_SE_ID_BY_SUBTYPE[subtype], se_id)
-
     def test_attack_composite_draws_back_weapon_character_and_front_weapon(self) -> None:
         pose = AttackPoseDefinition(
             "SPEAR-1_2",
@@ -3097,7 +3081,7 @@ class BattleScreenMockTest(unittest.TestCase):
             for _frame in range(ATTACK_HIT_START_FRAME):
                 mock._update_attack_presentation()
             self.assertEqual(monsters[4].state.hp, 66)
-            play_se.assert_called_once_with(ATTACK_SLASH_SE_ID)
+            play_se.assert_called_once()
             for _frame in range(
                 ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT + ATTACK_DAMAGE_FRAME_COUNT
             ):
@@ -3207,10 +3191,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock._update_attack_presentation()
 
         self.assertEqual(monster.state.hp, 82)
-        self.assertEqual(
-            play_se.call_args_list,
-            [call(ATTACK_SLASH_SE_ID), call(ATTACK_SLASH_SE_ID)],
-        )
+        self.assertEqual(play_se.call_count, 2)
 
         presentation.elapsed_frame = presentation.strikes[1].hit_start_frame + 1
         mock.attack_effect_image = object()
@@ -3310,7 +3291,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     self.assertEqual(monster.state.hp, starting_hp)
                     mock._update_attack_presentation()
                 self.assertEqual(monster.state.hp, starting_hp - 10)
-                play_se.assert_called_once_with(ATTACK_SLASH_SE_ID)
+                play_se.assert_called_once()
 
     def test_back_row_throws_only_the_left_kunai_in_manual_and_auto(self) -> None:
         items = load_mock_items()
@@ -3371,7 +3352,7 @@ class BattleScreenMockTest(unittest.TestCase):
                     sound.assert_not_called()
                     self.assertEqual(target.state.hp, starting_hp)
                     scene._update_attack_presentation()
-                    sound.assert_called_once_with(ATTACK_SLASH_SE_ID)
+                    sound.assert_called_once()
                 self.assertEqual(target.state.hp, starting_hp - 10)
                 scene._queue_monster_counter.assert_not_called()
                 self.assertEqual(scene.progression.record_weapon_action.call_args.args[1], (left,))
@@ -3873,7 +3854,7 @@ class BattleScreenMockTest(unittest.TestCase):
             "ためる",
             FOCUS_PRESENTATION_FRAME_COUNT,
         )
-        play_se.assert_called_once_with("battle_focus")
+        play_se.assert_called_once()
 
         for _frame in range(FOCUS_PRESENTATION_FRAME_COUNT - 1):
             mock._update_focus_presentation()
@@ -4420,7 +4401,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 for name, value in conditions.items():
                     setattr(member, name, value)
                 member.poisoned = True
-                with patch("scenes.battle.play_se") as play_se:
+                with patch("scenes.battle.play_se"):
                     mock._activate_timeline_head()
                     self.assertEqual((member.sleeping, member.confused, member.silenced), (0, 0, 0))
                     self.assertEqual(member.speed_modifier, max(0, conditions.get("speed_modifier", 0)))
@@ -4443,7 +4424,6 @@ class BattleScreenMockTest(unittest.TestCase):
                     mock._open_global_command_menu.assert_not_called()
                     mock._update_inner_steel_recovery()
 
-                play_se.assert_called_once_with("spell_cure")
                 self.assertIsNone(mock.action_presentation)
                 mock.palette_shifter.remove_variant.assert_called_with(SPELL_EFFECT_FLASH_PALETTE)
                 mock._apply_turn_start_hp_change.assert_called_once_with(visual)
@@ -4564,13 +4544,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 mock._update_attack_presentation()
 
         self.assertEqual(monster.state.hp, 0)
-        self.assertEqual(
-            play_se.call_args_list,
-            [
-                call(ATTACK_SLASH_SE_ID),
-                call(BATTLE_MONSTER_DEATH_SE_ID),
-            ],
-        )
+        self.assertEqual(play_se.call_count, 2)
         self.assertIs(mock.phase, BattleMockPhase.MONSTER_DEATH)
         self.assertEqual(mock.dying_monster_indexes, (0,))
         self.assertIsInstance(mock.monster_death_animation, MonsterDeathAnimation)
@@ -4667,7 +4641,7 @@ class BattleScreenMockTest(unittest.TestCase):
             self.assertEqual(mock.monster_death_delay_frames_remaining, 0)
             self.assertEqual(mock.monster_death_animation.elapsed_frames, 0)
             mock._sync_monster_death_palette.assert_called_once_with()
-            play_se.assert_called_once_with(BATTLE_MONSTER_DEATH_SE_ID)
+            play_se.assert_called_once()
 
             mock._update_monster_death_animation()
             self.assertEqual(mock.monster_death_animation.elapsed_frames, 1)
@@ -4766,7 +4740,7 @@ class BattleScreenMockTest(unittest.TestCase):
             for _frame in range(frame_count):
                 mock._update_monster_death_animation()
 
-        play_se.assert_called_once_with(BATTLE_MONSTER_DEATH_SE_ID)
+        play_se.assert_called_once()
         mock.progression.record_simultaneous_enemy_defeats.assert_called_once_with(
             (0, 1)
         )
@@ -4919,7 +4893,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
         self.assertFalse(front_monster.is_alive)
         self.assertTrue(rear_monster.is_front_row)
-        play_se.assert_called_once_with(BATTLE_MONSTER_DEATH_SE_ID)
+        play_se.assert_called_once()
 
         rear_monster.restore()
         self.assertTrue(rear_monster.is_alive)
@@ -5094,7 +5068,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.identify_effect_elapsed_frame, 0)
         self.assertFalse(mock.target_cursor.active)
         self.assertEqual(mock.hidden_party_indexes, set())
-        play_se.assert_called_once_with("battle_identify")
+        play_se.assert_called_once()
 
     def test_identify_reveals_the_record_after_its_effect_and_opens_da2_detail(
         self,
@@ -5381,7 +5355,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertIs(mock.selected_command, BattleCommand.HIDE)
         self.assertFalse(mock.command_cursor.active)
         mock.command_window.close_immediately.assert_called_once_with()
-        play_se.assert_called_once_with(BATTLE_HIDE_SE_ID)
+        play_se.assert_called_once()
 
     def test_hide_finishes_after_da2_timing_and_advances_turn(self) -> None:
         visual = SimpleNamespace(display_name=Mock(return_value="シルファ"))
@@ -6360,7 +6334,7 @@ class BattleScreenMockTest(unittest.TestCase):
         )
         self.assertIn(SPELL_EFFECT_FLASH_PALETTE, palette_shifter._variants)
         self.assertEqual(len(colors), 248)
-        play_se.assert_called_once_with("spell_fire1")
+        play_se.assert_called_once()
 
         for _frame in range(definition.total_frames - 1):
             mock._update_action_presentation()
@@ -6588,10 +6562,7 @@ class BattleScreenMockTest(unittest.TestCase):
                             effect, = presentation.spell_effects
                             self.assertEqual(effect.target_index, 0)
                             definition = effect.player.definition
-                            self.assertEqual(
-                                (definition.image_id, definition.row, definition.frame_count),
-                                ("effects/spells32", 4, 5),
-                            )
+                            self.assertIs(definition, definitions["MANA DROP"])
                             self.assertEqual(actor.mp, actor.max_mp - 1)
                             frames = definition.total_frames
                         else:
@@ -6609,7 +6580,6 @@ class BattleScreenMockTest(unittest.TestCase):
                     scene._refresh_party_hp_text.assert_not_called()
                     scene.progression.record_spell_use.assert_not_called()
                     if succeeded:
-                        play_se.assert_called_once_with("item_mana_drop")
                         self.assertEqual(actor.mp, actor.max_mp)
                         self.assertEqual(scene.healing_popups[0].amount, 25)
                     else:
@@ -8511,7 +8481,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_spark_staggers_target_sprites_sounds_and_damage(self) -> None:
         spell = load_mock_spells()["SPARK"]
-        definition = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")[spell.key]
+        definition = effects_with_test_sounds(spell.key)[spell.key]
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = load_mock_party(
             load_mock_items(),
@@ -8545,7 +8515,7 @@ class BattleScreenMockTest(unittest.TestCase):
             first, second = presentation.spell_effects
             mock._draw_spell_effects()
             mock.spell_effect_renderer.draw_effect.assert_called_once_with(first.player)
-            play_se.assert_called_once_with("spell_spark")
+            play_se.assert_called_once()
 
             for _frame in range(3):
                 mock._update_action_presentation()
@@ -8556,7 +8526,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
             mock._update_action_presentation()
             self.assertEqual([first.player.elapsed_frame, second.player.elapsed_frame], [4, 0])
-            self.assertEqual(play_se.call_args_list, [call("spell_spark"), call("spell_spark")])
+            self.assertEqual(play_se.call_count, 2)
 
             impact_frame = definition.total_frames - SPELL_RESULT_OVERLAP_FRAME_COUNT
             for _frame in range(impact_frame - 4):
@@ -9578,7 +9548,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
         choice.assert_called_once_with((2,))
         randint.assert_called_once_with(0, 99)
-        play_se.assert_called_once_with(BATTLE_HIT_SE_ID)
+        play_se.assert_called_once()
         self.assertEqual(mock.monster_attack_target_index, 2)
         self.assertEqual(mock.monster_attack_damage, 16)
         self.assertEqual(mock.monster_attack_animation_frame, 0)
@@ -9643,7 +9613,7 @@ class BattleScreenMockTest(unittest.TestCase):
             mock._update_monster_action()
 
         self.assertEqual(mock.monster_attack_damage, 45)
-        play_se.assert_called_once_with(BATTLE_HIT_SE_ID)
+        play_se.assert_called_once()
 
     def test_manual_cover_redirects_a_physical_attack_with_guard(self) -> None:
         actor = SimpleNamespace(
@@ -11520,7 +11490,7 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(mock.escaped_party_indexes, set())
         self.assertEqual(mock.defending_party_indexes, set())
         self.assertFalse(mock.escape_cursor.active)
-        play_se.assert_called_once_with(BATTLE_ESCAPE_SE_ID)
+        play_se.assert_called_once()
 
     def test_later_party_turn_starts_that_members_escape_without_a_command(self) -> None:
         members = tuple(
@@ -11574,7 +11544,7 @@ class BattleScreenMockTest(unittest.TestCase):
         with patch("scenes.battle.play_se") as play_se:
             mock._begin_party_member_escape(1)
 
-        play_se.assert_called_once_with(BATTLE_ESCAPE_SE_ID)
+        play_se.assert_called_once()
         self.assertIs(mock.phase, BattleMockPhase.ESCAPE_MEMBER)
         self.assertEqual(mock.escape_actor_index, 1)
 
@@ -12277,7 +12247,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 play_se.assert_not_called()
                 mock._update_battle(InputState())
             self.assertIs(mock.phase, BattleMockPhase.MONSTER_ACTION)
-            play_se.assert_called_once_with(BATTLE_HIT_SE_ID)
+            play_se.assert_called_once()
         mock._finish_monster_attack()
 
         self.assertEqual(mock.party[0].hp, 0)

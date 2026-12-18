@@ -1,8 +1,10 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from tools._bootstrap import APP_ROOT
+from tools._bootstrap import APP_ROOT  # noqa: F401 - add app to sys.path
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
     load_fixture_records,
@@ -26,6 +28,7 @@ from resources.events import EventCatalog, EventResourceError
 from scenes.battle import (
     BATTLE_BGM_ID,
     BATTLE_BOSS_BGM_ID,
+    BATTLE_BOSS_TYPE_2_BGM_ID,
     BATTLE_LEVEL_UP_BGM_ID,
     BATTLE_WIN_BGM_ID,
     BattleItemCandidate,
@@ -297,7 +300,16 @@ class KnockoutBattleTest(unittest.TestCase):
 
         game = self.game
         px = FakePyxel()
-        game.bgm = BgmPlayer(APP_ROOT / "audio", pyxel_api=px)
+        audio = TemporaryDirectory()
+        self.addCleanup(audio.cleanup)
+        for track in (
+            BATTLE_BGM_ID, BATTLE_BOSS_BGM_ID, BATTLE_BOSS_TYPE_2_BGM_ID,
+            BATTLE_LEVEL_UP_BGM_ID, BATTLE_WIN_BGM_ID, game.current_map.bgm_id,
+        ):
+            path = Path(audio.name) / f"{track}.ogg"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        game.bgm = BgmPlayer(Path(audio.name), pyxel_api=px)
         game.event_catalog = EventCatalog.from_document(
             catalog_document([*ENEMIES[:2], "Abaddon", *ENEMIES[3:]])
         )
@@ -307,7 +319,7 @@ class KnockoutBattleTest(unittest.TestCase):
         fighter, = scene.party
         fighter.hp = fighter.max_hp = 1
         successors = (
-            BATTLE_BOSS_BGM_ID, "da3-battle3", BATTLE_BGM_ID, BATTLE_BGM_ID, "da3-field",
+            BATTLE_BOSS_BGM_ID, BATTLE_BOSS_TYPE_2_BGM_ID, BATTLE_BGM_ID, BATTLE_BGM_ID, game.current_map.bgm_id,
         )
         for index, successor in enumerate(successors):
             self._show_current_round_result()
@@ -316,7 +328,7 @@ class KnockoutBattleTest(unittest.TestCase):
             px.play_position = None
             self.assertTrue(game.bgm.update())
             self.assertEqual(game.bgm.current_id, successor)
-            expected_start = 12.5 if successor == "da3-field" else 0.0
+            expected_start = 12.5 if successor == game.current_map.bgm_id else 0.0
             self.assertEqual(px.play_calls[-1][2:], (expected_start, True))
             play_count = len(px.play_calls)
             stop_count = len(px.stop_calls)

@@ -39,7 +39,7 @@ class GameMenuTest(unittest.TestCase):
     def test_bgm_stop_fade_pauses_in_game_menu_and_silence_survives_resume(self) -> None:
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from resources.audio import BgmPlayer
+        from resources.audio import BGM_CHANNEL, BGM_VOLUME_GAINS, BgmPlayer
         from systems import StopBgmEffect
         from tests.test_audio_resources import FakePyxel
 
@@ -57,7 +57,7 @@ class GameMenuTest(unittest.TestCase):
             self.open(game)
             for _ in range(60):
                 self.update(game)
-            self.assertEqual(px.channels[2].gain, 0.6)
+            self.assertEqual(px.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[game.bgm.volume])
             self.assertTrue(game.bgm.is_fading_out)
             self.update(game, InputState(cancel=PRESS))
             self.update(game, InputState(cancel=HOLD))

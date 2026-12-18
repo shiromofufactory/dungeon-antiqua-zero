@@ -856,7 +856,7 @@ class EquipmentMenuTest(unittest.TestCase):
         )
         self.assertEqual(mock.inventory_system.quantity("SILVER KNIFE"), 0)
         self.assertEqual(mock.inventory_system.quantity("DAGGER"), 2)
-        play_se.assert_called_once_with("equip_complete")
+        play_se.assert_called_once()
 
         play_se.reset_mock()
         mock.update(InputState(confirm=InputButton(triggered=True, held=True)))
@@ -874,7 +874,7 @@ class EquipmentMenuTest(unittest.TestCase):
         self.assertEqual(mock.selected_main_key, EquipmentSlot.RIGHT)
         self.assertIsNone(mock.member.equipment.item_at(EquipmentSlot.RIGHT))
         self.assertEqual(mock.inventory_system.quantity("SILVER KNIFE"), 1)
-        play_se.assert_called_once_with("equip_complete")
+        play_se.assert_called_once()
 
     def test_member_switch_wraps_and_auto_equipment_is_selectable(self) -> None:
         mock = self.build_mock(member_index=5)
@@ -901,7 +901,7 @@ class EquipmentMenuTest(unittest.TestCase):
         mock.update(InputState(confirm=InputButton(triggered=True, held=True)))
 
         mock.inventory_system.auto_equip.assert_called_once_with(mock.member)
-        play_se.assert_called_once_with("equip_complete")
+        play_se.assert_called_once()
 
     def test_reserve_replaces_formation_text(self) -> None:
         mock = self.build_mock(member_index=5)

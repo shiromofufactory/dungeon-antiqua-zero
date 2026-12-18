@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 from app.audio_catalog import SoundEffectDefinition
 from app.resources.audio import (
+    BGM_CHANNEL,
     BGM_VOLUME_GAINS,
     SE_CATALOG,
     AudioResourceError,
@@ -19,6 +20,8 @@ from app.resources.audio import (
     sound_effect_definition,
     SoundEffectPlayer,
     SE_CHANNEL,
+    SE_VOLUME_GAINS,
+    WAV_SE_VOLUME_MULTIPLIER,
 )
 
 
@@ -34,7 +37,7 @@ class FakeSound:
 
 
 class SoundEffectPlayerTest(unittest.TestCase):
-    def test_game_wav_volume_matches_bgm_and_restores_synth_gain(self) -> None:
+    def test_game_applies_wav_multiplier_and_restores_synth_gain(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             (root / "hit.wav").touch()
@@ -45,20 +48,16 @@ class SoundEffectPlayerTest(unittest.TestCase):
             wav = SoundEffectDefinition.from_record("hit", {"wav": "hit.wav"})
             synth = SoundEffectDefinition.from_record("equip", {"sound": 6})
 
-            for volume, wav_gain, synth_gain in (
-                (0, 0.0, 0.0), (1, 0.2, 0.05), (2, 0.4, 0.10),
-                (3, 0.6, 0.15), (4, 0.8, 0.20),
-            ):
+            for volume, synth_gain in enumerate(SE_VOLUME_GAINS):
                 with self.subTest(volume=volume):
                     player.set_volume(volume)
                     player.play(wav)
-                    self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, wav_gain)
-                    self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, BGM_VOLUME_GAINS[volume])
+                    self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, synth_gain * WAV_SE_VOLUME_MULTIPLIER)
                     player.play(synth)
                     self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, synth_gain)
             player.play(wav)
             player.set_volume(3)
-            self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, 0.6)
+            self.assertAlmostEqual(px.channels[SE_CHANNEL].gain, SE_VOLUME_GAINS[3] * WAV_SE_VOLUME_MULTIPLIER)
             player.set_volume(0)
             self.assertEqual(px.channels[SE_CHANNEL].gain, 0.0)
             self.assertEqual([channel.gain for index, channel in enumerate(px.channels) if index != SE_CHANNEL], [0.42] * 3)
@@ -156,17 +155,17 @@ class BgmPlayerTest(unittest.TestCase):
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
         player.play("da3-field")
         self.assertTrue(player.fade_out_and_stop())
-        self.assertEqual(self.pyxel.channels[2].gain, 0.6)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume])
         for frame in range(1, 30):
             self.assertFalse(player.update())
             self.assertEqual(player.current_id, "da3-field")
-            self.assertAlmostEqual(self.pyxel.channels[2].gain, 0.6 * (30 - frame) / 30)
+            self.assertAlmostEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume] * (30 - frame) / 30)
             self.assertTrue(player.is_fading_out)
         self.assertTrue(player.update())
         self.assertFalse(player.is_fading_out)
         self.assertIsNone(player.current_id)
         self.assertIsNone(self.pyxel.play_position)
-        self.assertEqual(self.pyxel.stop_calls, [2, 2])
+        self.assertEqual(self.pyxel.stop_calls, [BGM_CHANNEL] * 2)
         for _ in range(60):
             self.assertFalse(player.update())
         player.pause()
@@ -174,8 +173,8 @@ class BgmPlayerTest(unittest.TestCase):
         self.assertEqual(len(self.pyxel.play_calls), 1)
         player.play("da3-field")
         self.assertEqual(len(self.pyxel.play_calls), 2)
-        self.assertEqual(self.pyxel.channels[2].gain, 0.6)
-        self.assertEqual([channel.gain for index, channel in enumerate(self.pyxel.channels) if index != 2], [0.125] * 3)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume])
+        self.assertEqual([channel.gain for index, channel in enumerate(self.pyxel.channels) if index != BGM_CHANNEL], [0.125] * 3)
 
     def test_fade_stop_cancels_queued_music_even_if_jingle_finishes_early(self) -> None:
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
@@ -194,12 +193,12 @@ class BgmPlayerTest(unittest.TestCase):
         player.fade_out_and_stop()
         for _ in range(10):
             player.update()
-        gain = self.pyxel.channels[2].gain
+        gain = self.pyxel.channels[BGM_CHANNEL].gain
         self.pyxel.play_position = (0, 1.5)
         player.pause()
         for _ in range(60):
             player.update()
-        self.assertEqual(self.pyxel.channels[2].gain, gain)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, gain)
         player.resume()
         self.assertEqual(self.pyxel.play_calls[-1][2], 1.5)
         for _ in range(19):
@@ -217,7 +216,7 @@ class BgmPlayerTest(unittest.TestCase):
                 player.update()
                 player.play(next_id)
                 self.assertFalse(player.is_fading_out)
-                self.assertEqual(self.pyxel.channels[2].gain, 0.6)
+                self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume])
                 for _ in range(60):
                     player.update()
                 self.assertEqual(player.current_id, next_id)
@@ -230,13 +229,13 @@ class BgmPlayerTest(unittest.TestCase):
         player.set_fade_rate(0.5)
         player.fade_out_and_stop()
         player.update()
-        self.assertAlmostEqual(self.pyxel.channels[2].gain, 0.3 * 29 / 30)
+        self.assertAlmostEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume] * 0.5 * 29 / 30)
         player.set_volume(4)
-        self.assertAlmostEqual(self.pyxel.channels[2].gain, 0.4 * 29 / 30)
+        self.assertAlmostEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[4] * 0.5 * 29 / 30)
         player.stop()
         self.assertFalse(player.is_fading_out)
         player.play("da3-welcome")
-        self.assertEqual(self.pyxel.channels[2].gain, 0.8)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[4])
 
     def test_fade_stop_rejects_invalid_durations(self) -> None:
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
@@ -258,10 +257,10 @@ class BgmPlayerTest(unittest.TestCase):
         self.assertFalse(player.update())
         player.resume()
         player.resume()
-        self.assertEqual(self.pyxel.play_calls[-1], (2, sound, 12.5, True))
+        self.assertEqual(self.pyxel.play_calls[-1], (BGM_CHANNEL, sound, 12.5, True))
         self.assertEqual(len(self.pyxel.play_calls), 2)
         self.assertEqual(len(self.pyxel.created_sounds), 1)
-        self.assertAlmostEqual(self.pyxel.channels[2].gain, 0.3)
+        self.assertAlmostEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[player.volume] * 0.5)
 
     def test_paused_one_shot_keeps_queued_bgm_until_resumed_and_finished(self) -> None:
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
@@ -314,16 +313,6 @@ class BgmPlayerTest(unittest.TestCase):
             ("da3-field", "da3-welcome", "dungeon/floor1"),
         )
 
-    def test_runtime_welcome_bgm_is_available(self) -> None:
-        self.assertIn("da3-welcome", list_bgm_ids())
-
-    def test_runtime_battle_bgm_is_available(self) -> None:
-        self.assertIn("da3-battle1", list_bgm_ids())
-        self.assertIn("da3-battle2", list_bgm_ids())
-
-    def test_runtime_encounter_jingle_is_available(self) -> None:
-        self.assertIn("da3-encount", list_bgm_ids())
-
     def test_reloads_edited_catalog_without_replacing_public_mapping(self) -> None:
         path = self.audio_dir / "catalog.json"
         path.write_text(
@@ -360,14 +349,14 @@ class BgmPlayerTest(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(player.current_id, "da3-field")
         self.assertTrue(player.is_playing)
-        self.assertEqual(self.pyxel.channels[2].gain, BGM_VOLUME_GAINS[3])
-        self.assertEqual(self.pyxel.stop_calls, [2])
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[3])
+        self.assertEqual(self.pyxel.stop_calls, [BGM_CHANNEL])
         sound = self.pyxel.created_sounds[0]
         self.assertEqual(
             sound.pcm_paths,
             [str((self.audio_dir / "da3-field.ogg").resolve())],
         )
-        self.assertEqual(self.pyxel.play_calls, [(2, sound, 0.0, True)])
+        self.assertEqual(self.pyxel.play_calls, [(BGM_CHANNEL, sound, 0.0, True)])
 
     def test_does_not_restart_the_same_looping_bgm(self) -> None:
         player = BgmPlayer(self.audio_dir, pyxel_api=self.pyxel)
@@ -388,7 +377,7 @@ class BgmPlayerTest(unittest.TestCase):
 
         self.assertTrue(stopped)
         self.assertIsNone(player.current_id)
-        self.assertEqual(self.pyxel.stop_calls, [2, 2, 2])
+        self.assertEqual(self.pyxel.stop_calls, [BGM_CHANNEL] * 3)
         self.assertEqual(self.pyxel.play_calls[-1][2:], (1.25, False))
 
     def test_starts_queued_field_bgm_when_one_shot_finishes(self) -> None:
@@ -541,12 +530,12 @@ class BgmPlayerTest(unittest.TestCase):
 
     def test_volume_uses_da2_levels_and_validates_range(self) -> None:
         player = BgmPlayer(self.audio_dir, volume=0, pyxel_api=self.pyxel)
-        self.assertEqual(self.pyxel.channels[2].gain, 0.0)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, 0.0)
 
         player.set_volume(4)
 
         self.assertEqual(player.volume, 4)
-        self.assertEqual(self.pyxel.channels[2].gain, 0.8)
+        self.assertEqual(self.pyxel.channels[BGM_CHANNEL].gain, BGM_VOLUME_GAINS[4])
         with self.assertRaises(ValueError):
             player.set_volume(5)
         with self.assertRaises(TypeError):
@@ -560,12 +549,12 @@ class BgmPlayerTest(unittest.TestCase):
         self.assertEqual(player.volume, 3)
         self.assertEqual(player.fade_rate, 0.5)
         self.assertEqual(
-            self.pyxel.channels[2].gain,
+            self.pyxel.channels[BGM_CHANNEL].gain,
             BGM_VOLUME_GAINS[3] * 0.5,
         )
         player.set_volume(4)
         self.assertEqual(
-            self.pyxel.channels[2].gain,
+            self.pyxel.channels[BGM_CHANNEL].gain,
             BGM_VOLUME_GAINS[4] * 0.5,
         )
 

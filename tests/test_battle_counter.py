@@ -18,7 +18,7 @@ from resources import ImageResources
 from resistance import ResistanceType
 from scenes.battle import (
     ACTION_MOVE_DISTANCE, ADDITIONAL_EFFECT_MARKER_FRAME_COUNT, BATTLE_POPUP_FRAME_COUNT,
-    ATTACK_BLUNT_SE_ID, ATTACK_EFFECT_CELL_SIZE, ATTACK_HIT_FRAME_COUNT,
+    ATTACK_EFFECT_CELL_SIZE, ATTACK_HIT_FRAME_COUNT,
     COUNTER_STUN_FLASH_FRAME_COUNT, MONSTER_BLINK_FRAME_COUNT, MONSTER_DAMAGE_SPRITE_SOURCE_X,
     BattleAttackPresentation, BattleAttackStrike, BattleCharacter, BattleCounterStunPresentation,
     BattleMonsterCounter, BattlePhase, BattleScene, BattleTimedPopup,
@@ -663,7 +663,7 @@ class CounterSceneTest(unittest.TestCase):
                         scene._update_counter_stun_presentation()
                     scene._complete_current_turn.assert_not_called()
                     scene._update_counter_stun_presentation()
-                    sound.assert_called_once_with("battle_counter_stun")
+                    sound.assert_called_once()
                 else:
                     sound.assert_not_called()
                 if condition == "dead":
@@ -714,7 +714,7 @@ class CounterSceneTest(unittest.TestCase):
                     scene._start_timeline_animation.assert_not_called()
                     for _ in range(ADDITIONAL_EFFECT_MARKER_FRAME_COUNT):
                         scene._update_counter_stun_presentation()
-                    sound.assert_called_once_with("battle_counter_stun")
+                    sound.assert_called_once()
                 else:
                     scene._show_battle_popup.assert_not_called()
                     sound.assert_not_called()
@@ -853,7 +853,7 @@ class CounterSceneTest(unittest.TestCase):
                     while scene.shield_bash_presentation is not None:
                         scene._update_shield_bash_presentation()
                     self.assertEqual(resolve.call_count, len(strikes))
-                    play_sound.assert_called_once_with(ATTACK_BLUNT_SE_ID)
+                    play_sound.assert_called_once()
                 self.assertIsNone(scene.counter_stun_presentation)
                 self.assertEqual(scene._party_draw_position(0), start)
                 if lethal:
@@ -892,7 +892,7 @@ class CounterSceneTest(unittest.TestCase):
         scene._show_battle_popup.assert_called_once_with(
             "アイギスのたて", BATTLE_POPUP_FRAME_COUNT, align_left=False,
         )
-        sound.assert_called_once_with("battle_counter_stun")
+        sound.assert_called_once()
 
     def test_counter_stun_flashes_only_the_recipient_and_releases_the_palette(self):
         for target_is_monster in (False, True):

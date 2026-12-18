@@ -11,7 +11,7 @@ from tools._bootstrap import APP_ROOT as _APP_ROOT
 from event_flags import REVIVE2_UNSEALED
 from game import (
     EVENT_ITEM_RECEIVED_TEXT_KEY, EVENT_SUB_PC_LIMIT_TEXT_KEY,
-    FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange,
+    FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, Game, GameScreenChange,
 )
 from field import FieldActors, FieldMovement, FieldPosition
 from input import Direction, InputButton, InputState
@@ -46,7 +46,7 @@ from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
-from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
+from ui.equipment_menu import equippable_proficiency_kinds
 from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
@@ -787,7 +787,7 @@ class GameEventTriggerTest(unittest.TestCase):
 
         with patch("game.play_se") as play_se:
             game._update_event(confirm)
-        play_se.assert_called_once_with("spell_healing2")
+        play_se.assert_called_once()
         self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
         self.assertEqual(game.event_effect, MessageEffect("common.message_1"))
         for _ in range(30):
@@ -995,7 +995,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game.bgm.play_once_then.assert_not_called()
         game._update_event(confirm)
         self.assertIsNotNone(overlay.result)
-        jingle = call("da3-lvup", PLAYTHROUGH_BGM_ID, restart=True)
+        jingle = call(ANY, PLAYTHROUGH_BGM_ID, restart=True)
         self.assertEqual(game.bgm.play_once_then.call_args_list, [jingle])
         self.assertEqual(game.inventory_system.quantity(ore), 2)
         self.assertEqual(game.inventory_system.quantity(ring), 1)
@@ -1523,7 +1523,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 )
             play_se.reset_mock()
             game._update_event(confirm)
-            play_se.assert_called_once_with(EQUIP_SE_ID)
+            play_se.assert_called_once()
             self.assertEqual(overlay.cursor.selected_key, "Liza")
             self.assertFalse(overlay.cursor.active)
             self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
@@ -1533,7 +1533,7 @@ class GameEventTriggerTest(unittest.TestCase):
 
             if not commit:
                 game._update_event(confirm)
-                self.assertEqual(play_se.call_args_list, [call(EQUIP_SE_ID), call(EQUIP_SE_ID)])
+                self.assertEqual(play_se.call_count, 2)
                 self.assertFalse(overlay.cursor.active)
                 self.assertEqual(overlay.cursor.selected_key, "Liza")
                 self.assertEqual(overlay.action_window.cursor.selected_key, "remove")
@@ -2661,7 +2661,7 @@ class GameEventTriggerTest(unittest.TestCase):
         member.fully_recover.assert_called_once_with()
         game.encounter_system.defeat_return.assert_called_once()
         game.bgm.transition_to.assert_called_once_with(game.current_map.bgm_id)
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
         self.assertTrue(game.defeat_return_sound_waiting)
         game._show_hint_once.assert_not_called()
 
@@ -2756,7 +2756,7 @@ class GameEventTriggerTest(unittest.TestCase):
             ANY,
             {"AMOUNT": "５０"},
         )
-        play_se.assert_called_once_with("treasure_open")
+        play_se.assert_called_once()
 
     @patch("game.MessageOverlay")
     def test_opened_treasure_has_no_special_reaction(

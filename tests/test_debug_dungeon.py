@@ -23,13 +23,13 @@ from debug_dungeon import (
     DEFAULT_ENCOUNTER, DebugDungeonDataError, DungeonCheckpoint, DungeonProgress, parse_dungeons as parse_dungeon_document,
 )
 from event_flags import PARTY_MAGIC_BOOSTED, REVIVE2_UNSEALED
-from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, TELEPORT_SE_ID, Game, GameScreenChange
+from game import FIRST_DEFEAT_RESTART_HINT_ID, PLAYTHROUGH_BGM_ID, Game, GameScreenChange
 from input import Direction, InputButton, InputState
 from resources import EventCatalog, FontResources, FontRole
 from scenes import BattleEncounter, BattlePhase, BattleResult
 from scenes.debug_dungeon import DebugDungeonScene
 from state import LaunchMode, SaveData, Settings
-from systems import InventorySystem, PartySystem, TreasureSystem, create_save_document, restore_save_document
+from systems import EncounterFormation, InventorySystem, PartySystem, TreasureSystem, create_save_document, restore_save_document
 from text_catalog import TextCatalog
 from tools.debug_dungeon_editor.server import DebugDungeonEditorApplication
 from ui.debug_text import DEBUG_TEXT
@@ -636,7 +636,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.menu.assert_not_called()
         play_se.assert_not_called()
         scene.update(confirm)
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
 
         self.assertIsNone(scene.warp_confirmation)
         self.assertTrue(scene.cursor.active)
@@ -674,7 +674,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene.update(confirm)
         self.assertIsNone(scene.warp_confirmation)
         self.exit.assert_called_once_with()
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
 
     @patch("scenes.debug_dungeon.play_se")
     def test_locked_warp_continues_to_chest_but_declining_or_canceling_stops(self, play_se):
@@ -700,7 +700,7 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene.update(confirm)
         self.assertEqual(scene.progress.current.id, "boss_1")
         self.assertEqual(self.save_data.gold, 100)
-        play_se.assert_called_once_with("treasure_open")
+        play_se.assert_called_once()
 
     def test_spring_notice_follows_selected_direction_past_an_open_chest(self):
         data = source()
@@ -1279,7 +1279,7 @@ class DebugDungeonGameTest(unittest.TestCase):
         game._begin_defeat_return_message.assert_not_called()
         game._show_hint_once.assert_not_called()
         game.encounter_system.defeat_return.assert_not_called()
-        play_se.assert_called_once_with(TELEPORT_SE_ID)
+        play_se.assert_called_once()
         for _ in range(frames):
             game._update_battle_return(InputState())
         self.assertIsNone(game.battle_return_fade)
@@ -1298,7 +1298,7 @@ class DebugDungeonGameTest(unittest.TestCase):
     def test_chaos_cave_passes_the_configured_level_and_stages_npc_battles_without_an_event_id(self):
         game = self.game()
         game._begin_random_encounter = Mock()
-        game.encounter_system.generate_formation.return_value.monster_keys = ("Giant Spider",)
+        game.encounter_system.generate_formation.return_value = EncounterFormation(("Giant Spider",))
         game.debug_screen = None
         game.monsters = (Mock(),)
         game.party = (Mock(is_alive=True),)

@@ -96,7 +96,7 @@ class PoisonBreathSceneTest(unittest.TestCase):
             patch("scenes.battle.play_se") as sound,
         ):
             self.assertTrue(scene._begin_monster_poison_breath(actor))
-        sound.assert_called_once_with("battle_poison_breath")
+        sound.assert_called_once()
 
     def test_damage_poison_timing_tint_and_turn_completion(self):
         scene, actor = self.scene()

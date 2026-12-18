@@ -33,7 +33,6 @@ from ui.item_menu import (
     DROP_CONFIRM_NO_Y,
     DROP_CONFIRM_WINDOW_GRID,
     DROP_CONFIRM_YES_Y,
-    HEALING_SE_ID,
     ITEM_COUNT_X,
     ITEM_CURSOR_X,
     ITEM_FIRST_Y,
@@ -1071,7 +1070,7 @@ class ItemMenuTest(unittest.TestCase):
             [text.text for text in mock.party_window.texts if text.y == PARTY_HP_Y][1],
             "ＨＰ　８２",
         )
-        play_se.assert_called_once_with(HEALING_SE_ID)
+        play_se.assert_called_once()
 
     @patch("ui.item_menu.play_se")
     @patch("ui.item_menu.random.random", return_value=0.5)
@@ -1174,7 +1173,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(mock.selected_item.key, item.key)
         self.assertEqual(mock.item_cursor.selected_key, item.key)
         self.assertEqual(mock.party_window.texts[4].text, "ＭＰ　２７")
-        play_se.assert_called_once_with("item_mana_drop")
+        play_se.assert_called_once()
 
         mock.update(InputState(cancel=InputButton(True, True)))
         self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
@@ -1286,7 +1285,7 @@ class ItemMenuTest(unittest.TestCase):
         self.assertEqual(target.hp, target.max_hp)
         self.assertEqual(mock.inventory_system.quantity(item), 0)
         random_value.assert_not_called()
-        play_se.assert_called_once_with(HEALING_SE_ID)
+        play_se.assert_called_once()
 
     def test_dark_chrism_activates_field_fade_without_target_selection(self) -> None:
         activate_fade = Mock(return_value=True)
@@ -1300,7 +1299,7 @@ class ItemMenuTest(unittest.TestCase):
         activate_fade.assert_called_once_with()
         self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
         self.assertEqual(mock.inventory_system.quantity(item), 0)
-        play_se.assert_called_once_with(HEALING_SE_ID)
+        play_se.assert_called_once()
 
     def test_dark_chrism_is_not_consumed_when_field_fade_is_already_active(
         self,

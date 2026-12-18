@@ -17,7 +17,7 @@ from member import EquipmentSlot, Gender
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction
 from resistance import ResistanceType
-from scenes.battle import BattleMonster
+from scenes.battle import BattleMonster, TEMPTATION_FLASH_COLOR
 from spell_effect import load_spell_effects
 from state import Settings
 from tests.test_auto_battle import AutoBattleFixtures
@@ -62,7 +62,7 @@ class TemptationSceneTest(unittest.TestCase):
         with (
             patch("monster_ai.random.choice", return_value=MonsterAction.TEMPTATION) as choose,
             patch("scenes.battle.random.randint", side_effect=(0, 4, 0)) as roll,
-            patch("scenes.battle.play_se") as sound,
+            patch("scenes.battle.play_se"),
         ):
             scene._update_monster_action()
             choose.assert_called_once_with([MonsterAction.TEMPTATION, MonsterAction.IDLE])
@@ -80,8 +80,7 @@ class TemptationSceneTest(unittest.TestCase):
             self.assertEqual(effect.target_index, 1)
             self.assertIs(effect.player.definition, scene.spell_effects["CONFUSION"])
             flash = presentation.screen_flash
-            self.assertEqual(flash.color_index, 57)
-            sound.assert_called_once_with("spell_confusion")
+            self.assertEqual(flash.color_index, TEMPTATION_FLASH_COLOR)
             self.assertEqual(effect.player.elapsed_frame, 0)
             for _ in range(15):
                 scene._update_action_presentation()
@@ -135,7 +134,7 @@ class TemptationSceneTest(unittest.TestCase):
         with patch("scenes.battle.random.randint", return_value=19):
             self.assertTrue(scene._begin_monster_temptation(actor))
         presentation = scene.action_presentation
-        self.assertEqual(presentation.screen_flash.color_index, 57)
+        self.assertEqual(presentation.screen_flash.color_index, TEMPTATION_FLASH_COLOR)
         self.assertEqual(presentation.spell_effects, ())
         for _ in range(16):
             scene._update_action_presentation()

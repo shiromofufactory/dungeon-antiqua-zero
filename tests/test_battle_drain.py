@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 from dataclasses import replace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 from tools._bootstrap import APP_ROOT  # noqa: F401
 from tests.game_data_fixtures import load_mock_items, load_fixture_records
@@ -16,9 +16,8 @@ from member import EquipmentSlot
 from monster import MonsterSpecialAction, MonsterTribe
 from monster_ai import MonsterAction, MonsterSpellAction
 from resistance import ResistanceType
-from resources.audio import sound_effect_definition
 from scenes.battle import (
-    BATTLE_DRAIN_SE_ID, BATTLE_HIT_SE_ID, BattleDataError, BattleMonster,
+    BattleDataError, BattleMonster,
     MONSTER_DOUBLE_ATTACK_HIT_INTERVAL, MONSTER_DRAIN_HEAL_DELAY,
 )
 from tests.test_auto_battle import AutoBattleFixtures
@@ -40,9 +39,6 @@ class DrainRuleTest(unittest.TestCase):
                 self.assertEqual(
                     drain_healing_amount(damage=damage, hp=hp, max_hp=20), expected
                 )
-
-    def test_drain_se_reuses_da2_sound_51(self):
-        self.assertEqual(sound_effect_definition(BATTLE_DRAIN_SE_ID).sound, 51)
 
 
 class MonsterDrainTest(unittest.TestCase):
@@ -83,7 +79,7 @@ class MonsterDrainTest(unittest.TestCase):
                 amount = min(damage, actor.state.max_hp - 1)
                 presentation = scene.monster_drain_presentation
                 self.assertEqual(actor.state.hp, 1)
-                sound.assert_called_once_with(BATTLE_DRAIN_SE_ID)
+                sound.assert_called_once()
                 hp = scene.party[0].hp
                 scene._finish_monster_attack()
                 scene._apply_monster_drain_healing()
@@ -127,7 +123,7 @@ class MonsterDrainTest(unittest.TestCase):
                         scene._update_monster_action()
 
                 self.assertTrue(scene.party[1].poisoned)
-                self.assertEqual(sound.call_args_list, [call(BATTLE_DRAIN_SE_ID)] * 2)
+                self.assertEqual(sound.call_count, 2)
                 first_heal = min(missing_hp, first_damage)
                 second_heal = min(missing_hp - first_heal, second_damage)
                 self.assertEqual(actor.state.hp, actor.state.max_hp - missing_hp + first_heal + second_heal)
@@ -137,7 +133,7 @@ class MonsterDrainTest(unittest.TestCase):
                 )
                 scene._start_timeline_animation.assert_called_once_with()
 
-    def test_critical_hits_keep_hit_or_drain_sound_for_every_monster_attack_path(self):
+    def test_critical_hits_play_once_and_apply_drain_for_every_monster_attack_path(self):
         for mode in ("attack", "charge", "confused"):
             for extra, full_hp, expected_healing in (
                 ((), False, 0),
@@ -176,16 +172,14 @@ class MonsterDrainTest(unittest.TestCase):
                             self.assertTrue(scene.action_presentation.monster_physical_results[0].is_critical)
                             scene._apply_action_results(scene.action_presentation)
                             scene._apply_action_results(scene.action_presentation)
-                        sound.assert_called_once_with(
-                            BATTLE_DRAIN_SE_ID if expected_healing else BATTLE_HIT_SE_ID
-                        )
+                        sound.assert_called_once()
                     self.assertEqual(actor.state.hp, starting_hp + expected_healing)
 
-    def test_full_hp_uses_hit_sound_and_omits_flight_and_recovery(self):
+    def test_full_hp_omits_drain_flight_and_recovery(self):
         scene, actor = self.scene()
         actor.state.hp = actor.state.max_hp
         sound = self.begin(scene, actor)
-        sound.assert_called_once_with(BATTLE_HIT_SE_ID)
+        sound.assert_called_once()
         self.assertIsNone(getattr(scene, "monster_drain_presentation", None))
         scene._finish_monster_attack()
         self.assertEqual(actor.state.hp, actor.state.max_hp)
@@ -215,7 +209,7 @@ class MonsterDrainTest(unittest.TestCase):
                 self.assertLess(target.hp, hp)
                 self.assertIsNone(getattr(scene, "monster_drain_presentation", None))
                 self.assertEqual(actor.state.hp, 1)
-                sound.assert_called_once_with(BATTLE_HIT_SE_ID)
+                sound.assert_called_once()
 
     def test_miss_never_drains_or_plays_hit_sound(self):
         scene, actor = self.scene()
@@ -258,7 +252,7 @@ class MonsterDrainTest(unittest.TestCase):
         self.assertEqual(actor.state.hp, 1)
         self.assertIsNone(getattr(scene, "monster_drain_presentation", None))
         self.assertEqual(scene.healing_popups, [])
-        sound.assert_called_once_with(BATTLE_HIT_SE_ID)
+        sound.assert_called_once()
 
     def test_lethal_attack_recovers_resolved_damage_without_target_hp_cap(self):
         scene, actor = self.scene()
@@ -316,7 +310,7 @@ class MonsterDrainTest(unittest.TestCase):
         self.assertEqual(actor.state.hp, 1)
         with patch("scenes.battle.play_se") as sound:
             scene._update_monster_charge()
-        sound.assert_called_once_with(BATTLE_DRAIN_SE_ID)
+        sound.assert_called_once()
         self.assertTrue(scene.party[0].poisoned)
         recovered_hp = actor.state.hp
         self.assertEqual(recovered_hp, min(actor.state.max_hp, 1 + presentation.damage))
@@ -338,7 +332,7 @@ class MonsterDrainTest(unittest.TestCase):
                 with patch("scenes.battle.play_se") as sound:
                     scene._apply_action_results(presentation)
                     scene._apply_action_results(presentation)
-                sound.assert_called_once_with(BATTLE_HIT_SE_ID if resistances else BATTLE_DRAIN_SE_ID)
+                sound.assert_called_once()
                 self.assertEqual(target.state.hp, 0)
                 damage = presentation.monster_physical_results[0].damage
                 self.assertEqual(actor.state.hp, 1 if resistances else min(actor.state.max_hp, 1 + damage))

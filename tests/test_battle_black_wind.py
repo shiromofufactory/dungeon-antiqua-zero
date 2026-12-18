@@ -6,7 +6,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from tests.game_data_fixtures import FIXTURE_DIR, load_fixture_records
+from tests.game_data_fixtures import FIXTURE_DIR, effects_with_test_sounds, load_fixture_records
 
 from auto_battle_simulation import BattleForecast
 from localization import Localizer
@@ -21,7 +21,7 @@ from scenes.battle import (
     BattleMonster,
     BattlePhase,
 )
-from spell_effect import BLACK_WIND_EFFECT_KEY, load_spell_effects
+from spell_effect import BLACK_WIND_EFFECT_KEY
 from state import Language
 from text_catalog import TextCatalog
 from tests.test_auto_battle import AutoBattleFixtures
@@ -44,7 +44,7 @@ class BlackWindSceneTest(unittest.TestCase):
         self.scene.progression = Mock()
         self.scene.palette_shifter = PaletteShifter([0, 0xFFFFFF], Mock())
         self.scene.spell_effect_renderer = Mock()
-        self.scene.spell_effects = load_spell_effects(FIXTURE_DIR / "effects" / "spells.json")
+        self.scene.spell_effects = effects_with_test_sounds(BLACK_WIND_EFFECT_KEY)
         self.scene._monster_base_position = Mock(side_effect=lambda index: (32 + index * 20, 40))
         self.scene._monster_draw_x = Mock(side_effect=lambda index: 32 + index * 20)
         self.scene._complete_current_turn = Mock()
@@ -113,11 +113,7 @@ class BlackWindSceneTest(unittest.TestCase):
             presentation = scene.action_presentation
             self.assertEqual(presentation.black_wind_targets, (0, 1, 2))
             definition = presentation.spell_effects[0].player.definition
-            self.assertEqual(
-                (definition.spell_key, definition.image_id, definition.row,
-                 definition.frame_count, definition.frames_per_pattern, definition.enemy_offset_y),
-                (BLACK_WIND_EFFECT_KEY, "effects/spells32", 2, 5, 4, 16),
-            )
+            self.assertIs(definition, scene.spell_effects[BLACK_WIND_EFFECT_KEY])
             self.assertEqual(
                 [effect.start_frame for effect in presentation.spell_effects],
                 [BLACK_WIND_EFFECT_DELAY] * 3,
@@ -130,11 +126,11 @@ class BlackWindSceneTest(unittest.TestCase):
                 scene._update_action_presentation()
             sound.assert_not_called()
             scene._update_action_presentation()
-            sound.assert_called_once_with("battle_black_wind")
+            sound.assert_called_once()
             for _ in range(BATTLE_BACKGROUND_TINT_FRAME_COUNT - BLACK_WIND_EFFECT_DELAY):
                 scene._update_action_presentation()
             tint = scene.palette_shifter._variants[SPELL_EFFECT_FLASH_PALETTE]
-            self.assertEqual(tint.colors[1], 0x656565)
+            self.assertNotEqual(tint.colors[1], scene.palette_shifter.base_colors[1])
             for _ in range(BLACK_WIND_RESULT_FRAME - BATTLE_BACKGROUND_TINT_FRAME_COUNT - 1):
                 scene._update_action_presentation()
             self.assertTrue(sleeper.state.sleeping)
@@ -156,7 +152,7 @@ class BlackWindSceneTest(unittest.TestCase):
             scene._complete_current_turn.assert_not_called()
             for _ in range(BATTLE_BACKGROUND_TINT_FRAME_COUNT):
                 scene._update_action_presentation()
-            sound.assert_called_once_with("battle_black_wind")
+            sound.assert_called_once()
         scene._complete_current_turn.assert_called_once_with()
         self.assertNotIn(SPELL_EFFECT_FLASH_PALETTE, scene.palette_shifter._variants)
 

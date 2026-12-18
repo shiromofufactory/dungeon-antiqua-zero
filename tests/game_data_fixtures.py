@@ -3,6 +3,7 @@
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import replace
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -17,12 +18,21 @@ from monster import MonsterDefinition
 from shop import Shop
 from skill import Skill
 from spell import Spell
+from spell_effect import SpellEffectDefinition, load_spell_effects
 from text_catalog import TextCatalog
 
 
 FIXTURE_DIR = Path(__file__).with_name("fixtures")
 MOCK_PARTY_CHARACTER_KEYS = ("Fiora", "Cerion", "Alvan", "Elika", "Ragna", "Dain")
 MOCK_BACK_ROW_CHARACTER_KEYS = frozenset(("Cerion", "Elika"))
+
+
+def effects_with_test_sounds(*keys: str) -> dict[str, SpellEffectDefinition]:
+    """Give timing tests their own sounds independently of the catalog assignments."""
+    effects = dict(load_spell_effects(FIXTURE_DIR / "effects" / "spells.json"))
+    for index, key in enumerate(keys):
+        effects[key] = replace(effects[key], se_id=f"test_sound_{index}")
+    return effects
 
 
 @lru_cache(maxsize=None)
