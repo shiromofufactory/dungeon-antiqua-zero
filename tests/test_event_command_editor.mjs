@@ -11,9 +11,9 @@ const handlerEnd = source.indexOf('\nfunction clearCommandDrag(', handlerStart +
 assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
 const names = [
-  'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
+  'isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'messageRows', 'saveMessageRows', 'messageSpeaker', 'renderMessageMember', 'renderMessageSequence', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition',
-  'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'renderCommand', 'renderDropZone',
+  'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'commandSummary', 'conditionSummary', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
@@ -29,6 +29,7 @@ const declarations = names.map((name) => {
 
 function editor(isPlaythrough = false) {
   const state = {
+    collapsedCommands: new WeakSet(),
     data: { format_version: 1, events: [{ id: 'sample.run', commands: [] }], ...(isPlaythrough ? {menu: []} : {}) },
     flags: [{ flag_id: 'story.done' }], reservedFlags: [], messages: [], missions: [],
     selectedEvent: 0, selectedFlag: 0, selectedMessage: 0, selectedMission: 0, selectedBattle: 0, selectedMenu: 0,
@@ -215,6 +216,68 @@ test('both event editors render a single command heading and group the branch co
     assert.match(html, /data-drop-list-path="0\/else" data-drop-index="0"/);
     assert.doesNotMatch(html, /<code>|<label>コマンド<\/label>|後続のコマンドを実行しません/);
   }
+});
+
+for (const isPlaythrough of [false, true]) {
+  test(`${isPlaythrough ? 'simple' : 'main'} event groups fold independently without editing the event`, () => {
+    const { state, context, handlers, editorNode } = editor(isPlaythrough);
+    state.messages = [{ message_id: 'hello', text_ja: ['こんにちは'] }];
+    state.flags[0].note = '橋を渡る';
+    const branch = {
+      command: 'branch', condition: {type: 'flag_not_set', flag_id: 'story.done'},
+      then: [{command: 'message', message_ids: ['hello', 'hello']}, {command: 'end_event'}],
+      else: [{command: 'branch', condition: {type: 'any_member_dead'}, then: [], else: []}],
+    };
+    state.data.events[0].commands.push(branch);
+    state.data.events.push({id: 'other', commands: [structuredClone(branch)]});
+    const before = context.requestBody();
+    function click(action, commandPath) {
+      const card = {};
+      const button = {dataset: {action, commandPath}, closest: () => card};
+      handlers.get('click')({target: {closest: () => button}});
+      return card.outerHTML ?? editorNode.innerHTML;
+    }
+    context.renderEventEditor();
+    assert.match(editorNode.innerHTML, /data-action="collapse-all"/);
+    assert.equal(editorNode.innerHTML.match(/aria-expanded="true"/g).length, 3);
+    const message = click('toggle-command', '0/then/0');
+    assert.match(message, /こんにちは.*2件/);
+    assert.doesNotMatch(message, /message-entry/);
+    const folded = click('toggle-command', '0');
+    assert.match(folded, /aria-expanded="false"/);
+    assert.match(folded, /OFF · 橋を渡る.*THEN 2 \/ ELSE 1/);
+    assert.doesNotMatch(folded, /data-cond-field|data-drop-list-path|こんにちは/);
+    const reopened = click('toggle-command', '0');
+    assert.match(reopened, /data-command-path="0\/then\/0" aria-expanded="false"/);
+    assert.match(reopened, /data-command-path="0\/else\/0" aria-expanded="true"/);
+    assert.match(reopened, /data-drop-list-path="0\/else"/);
+
+    assert.doesNotMatch(click('collapse-all'), /aria-expanded="true"/);
+    state.selectedEvent = 1;
+    context.renderEventEditor();
+    assert.doesNotMatch(editorNode.innerHTML, /aria-expanded="false"/);
+    state.selectedEvent = 0;
+    assert.match(click('toggle-command', '0'), /誰かが死亡/);
+    assert.doesNotMatch(click('expand-all'), /aria-expanded="false"/);
+    assert.match(editorNode.innerHTML, /message-entry/);
+    assert.equal(context.requestBody(), before);
+    assert.equal(state.dirty, false);
+    assert.equal(state.history.length, 0);
+  });
+}
+
+test('folded simple events summarize direct messages and facility lists', () => {
+  const { state, context, handlers, editorNode } = editor(true);
+  state.data.events[0].commands.push(
+    {command: 'message', text_ja: ['案内します', '次の行']},
+    {command: 'choose_facility', facilities: [{command: 'recover_party'}, {command: 'open_shop'}]},
+  );
+  handlers.get('click')({target: {closest: () => ({dataset: {action: 'collapse-all'}})}});
+  assert.match(editorNode.innerHTML, /案内します/);
+  assert.match(editorNode.innerHTML, /救護施設、ショップ.*2件/);
+  assert.doesNotMatch(editorNode.innerHTML, /次の行|facility-row|textarea/);
+  context.changeCommandType('0', 'branch');
+  assert.match(context.renderCommandList(state.data.events[0].commands, ''), /data-cond-field/);
 });
 
 test('populated THEN and ELSE sections place one add button after their own last drop zone', () => {

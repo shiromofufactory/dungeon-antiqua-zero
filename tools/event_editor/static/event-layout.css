@@ -206,7 +206,49 @@
   gap: 0;
 }
 
+.command-heading {
+  flex-wrap: wrap;
+}
+
+.command-heading h2 {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+
+.command-toggle {
+  flex: none;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.command-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 14rem;
+  min-width: 0;
+  line-height: 28px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.command-summary > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.command-summary small {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .command {
+  min-width: 0;
   margin: 1px 0;
   padding: 5px 7px;
 }

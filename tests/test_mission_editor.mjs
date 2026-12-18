@@ -8,7 +8,7 @@ const handlerStart = source.indexOf('document.body.addEventListener("click",');
 const handlerEnd = source.indexOf('\nfunction clearCommandDrag(', handlerStart + 1);
 assert.notEqual(handlerStart, -1);
 assert.notEqual(handlerEnd, -1);
-const names = ['snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize', 'currentFlag', 'currentMission', 'currentBattle', 'currentEvent', 'currentMessage', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry', 'commandAt', 'conditionAt', 'defaultCondition', 'uniqueId', 'linesFromTextarea', 'requestBody', 'renderMissionEditor', 'topLevelConditions', 'renderTopLevelConditions', 'renderCondition', 'field', 'options', 'noteSummary', 'flagOptions', 'fullFlags', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition'];
+const names = ['isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize', 'currentFlag', 'currentMission', 'currentBattle', 'currentEvent', 'currentMessage', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry', 'commandAt', 'conditionAt', 'defaultCondition', 'uniqueId', 'linesFromTextarea', 'requestBody', 'renderMissionEditor', 'topLevelConditions', 'renderTopLevelConditions', 'renderCondition', 'field', 'options', 'noteSummary', 'flagOptions', 'fullFlags', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition'];
 const declarations = names.map((name) => {
   const start = source.indexOf(`function ${name}(`);
   assert.notEqual(start, -1);
@@ -19,6 +19,7 @@ const declarations = names.map((name) => {
 
 function editor() {
   const state = {
+    collapsedCommands: new WeakSet(),
     data: { format_version: 1, events: [] }, flags: [{ flag_id: 'quest.started' }],
     reservedFlags: [],
     missions: [

@@ -80,6 +80,7 @@ const state = {
   selectedFlag: 0,
   selectedReservedFlag: null,
   selectedEvent: 0,
+  collapsedCommands: new WeakSet(),
   selectedMessage: 0,
   mode: isPlaythrough ? "menu" : "event",
   dirty: false,
@@ -310,9 +311,28 @@ function toast(message) {
   toast.timer = setTimeout(() => node.classList.remove("visible"), 2400);
 }
 
+function isCommandGroup(command) {
+  return command.command === "branch" || command.command === "message"
+    || (isPlaythrough && command.command === "choose_facility");
+}
+
+function commandGroups(commands = []) {
+  const groups = [];
+  for (const command of commands) {
+    if (isCommandGroup(command)) groups.push(command);
+    if (command.command === "branch") {
+      groups.push(...commandGroups(command.then), ...commandGroups(command.else));
+    }
+  }
+  return groups;
+}
+
 function snapshot() {
+  // Undo/Redo recreates command objects. Keep their view state outside the event data.
+  const groups = state.data.events.flatMap((event) => commandGroups(event.commands));
   return JSON.stringify({
     data: state.data,
+    collapsedGroups: groups.flatMap((command, index) => state.collapsedCommands.has(command) ? [index] : []),
     flags: state.flags,
     flagOrigins: state.flagOrigins,
     messages: state.messages,
@@ -348,6 +368,8 @@ function commit(change) {
 function restore(value) {
   const restored = JSON.parse(value);
   state.data = restored.data;
+  const groups = state.data.events.flatMap((event) => commandGroups(event.commands));
+  state.collapsedCommands = new WeakSet(restored.collapsedGroups.map((index) => groups[index]));
   state.flags = restored.flags;
   state.flagOrigins = restored.flagOrigins || {};
   state.messages = restored.messages;
@@ -937,12 +959,60 @@ function eventSkillCharacterKeys() {
   return Object.keys(EVENT_SKILL_CHARACTERS).filter((key) => state.catalogs.character_keys?.includes(key));
 }
 
+function conditionSummary(condition) {
+  switch (condition.type) {
+    case "flag_set":
+    case "flag_not_set": {
+      const flag = state.flags.find((item) => item.flag_id === condition.flag_id)
+        || state.reservedFlags.find((item) => item.flag_id === condition.flag_id);
+      const name = flag?.note?.trim() || condition.flag_id || "フラグ未選択";
+      return `${condition.type === "flag_set" ? "ON" : "OFF"} · ${name}`;
+    }
+    case "member_in_party": return `${condition.character_key || "メンバー未選択"} がいる`;
+    case "party_size_below": return `${condition.count}人未満`;
+    case "any_member_dead": return "誰かが死亡";
+    case "any_member_spell_level_9": return `${SPELL_TYPE_LABELS[condition.spell_type] || "呪文"}レベル9`;
+    case "item_at_least": return `${condition.item_key || "アイテム未選択"} × ${condition.quantity}以上`;
+    case "launch_mode": return `起動モード · ${condition.mode}`;
+    case "playthrough_location": return `現在地 · ${condition.location_id}`;
+    case "not": return `否定（${conditionSummary(condition.condition)}）`;
+    case "all":
+    case "any": return `${condition.type === "all" ? "すべて" : "いずれか"}（${condition.conditions.map(conditionSummary).join("、")}）`;
+    default: return condition.type;
+  }
+}
+
+function commandSummary(command) {
+  if (command.command === "branch") {
+    return {
+      text: conditionSummary(command.condition),
+      count: `THEN ${command.then.length} / ELSE ${command.else.length}`,
+    };
+  }
+  if (command.command === "choose_facility") {
+    const facilities = command.facilities || [];
+    return {
+      text: facilities.map((entry) => FACILITY_TYPES[entry.command]).join("、"),
+      count: `${facilities.length}件`,
+    };
+  }
+  const rows = messageRows(command);
+  const id = rows[0]?.message_id;
+  const lines = command.text_ja || state.messages.find((item) => item?.message_id === id)?.text_ja;
+  const preview = lines?.find((line) => typeof line === "string" && line.trim()) || id || "未入力";
+  return {text: preview, count: rows.length > 1 ? `${rows.length}件` : ""};
+}
+
 function renderCommand(command, path, listPath, index) {
   const type = command.command;
+  const collapsed = state.collapsedCommands.has(command);
   let fields = "";
   let details = "";
   const attr = (name) => `data-command-path="${path}" data-command-field="${name}"`;
-  if (type === "set_flag" || type === "clear_flag") {
+  if (collapsed) {
+    const {text, count} = commandSummary(command);
+    fields = `<span class="command-summary"><span title="${esc(text)}">${esc(text)}</span>${count ? `<small>${esc(count)}</small>` : ""}</span>`;
+  } else if (type === "set_flag" || type === "clear_flag") {
     fields = field("フラグ", `<select ${attr("flag_id")}>${flagOptions(command.flag_id, {clearableOnly: type === "clear_flag"})}</select>`);
   } else if (["join_party", "leave_party", "set_party_departure_lock", "set_hideout_eligibility", "remove_character_equipment"].includes(type)) {
     fields = field("キャラクター", `<select ${attr("character_key")}>${options(state.catalogs.character_keys || [], command.character_key)}</select>`);
@@ -1039,6 +1109,10 @@ function renderCommand(command, path, listPath, index) {
       + renderBranch(command.then, path, "then") + renderBranch(command.else, path, "else");
   }
   const label = COMMAND_OPTIONS.find(([value]) => value === type)?.[1] || type;
+  const toggleLabel = `${label}を${collapsed ? "展開" : "折りたたむ"}`;
+  const toggle = isCommandGroup(command)
+    ? `<button type="button" class="command-toggle" data-action="toggle-command" data-command-path="${esc(path)}" aria-expanded="${!collapsed}" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}">${collapsed ? "▶" : "▼"}</button>`
+    : "";
   const typeOptions = (COMMAND_OPTIONS.some(([value]) => value === type)
     ? "" : `<option value="${esc(type)}" selected>未対応: ${esc(type)}</option>`)
     + COMMAND_OPTIONS.map(([value, name]) =>
@@ -1051,6 +1125,7 @@ function renderCommand(command, path, listPath, index) {
     <div class="command-row">
       <span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="ドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span>
       <div class="command-controls">
+        ${toggle}
         <div class="command-kind"><span aria-hidden="true">${index + 1}.</span><select aria-label="コマンド ${index + 1}" data-command-type="${esc(path)}">${typeOptions}</select></div>
         ${fields}
       </div>
@@ -1096,6 +1171,9 @@ function renderEventEditor() {
   const eventLabel = isPlaythrough
     ? field("イベント名", `<input data-event-field="name" maxlength="24" value="${esc(event.name || "")}">`)
     : field("制作メモ", `<input data-event-field="note" value="${esc(event.note || "")}">`);
+  const groupActions = event.commands.some(isCommandGroup) ? `
+    <button class="icon" data-action="collapse-all">すべて折りたたむ</button>
+    <button class="icon" data-action="expand-all">すべて展開</button>` : "";
   $("event-editor").innerHTML = `
     <div class="event-meta">${field("イベントID", `<input data-event-field="id" value="${esc(event.id)}">`)}${eventLabel}<button class="danger" data-action="delete-event">イベントを削除</button></div>
     ${isPlaythrough ? "" : `<div class="event-meta">
@@ -1107,7 +1185,7 @@ function renderEventEditor() {
           <option value="immediate" ${event.battle_start_timing === "immediate" ? "selected" : ""}>戦闘開始直後（敵の先手も含む）</option>
         </select>`)}`}
     </div>`}
-    <div class="heading"><h2>${isPlaythrough ? "コマンド" : esc(event.id)}</h2><span class="pill">${event.commands.length} commands</span></div>
+    <div class="heading command-heading"><h2>${isPlaythrough ? "コマンド" : esc(event.id)}</h2>${groupActions}<span class="pill">${event.commands.length} commands</span></div>
     ${renderCommandList(event.commands, "", "コマンドはありません。")}
     ${addCommand()}
   `;
@@ -1738,6 +1816,22 @@ document.body.addEventListener("click", (event) => {
       }
     });
     $("face-picker-dialog").close();
+  } else if (action === "toggle-command") {
+    const path = target.dataset.commandPath;
+    const command = commandAt(path);
+    if (state.collapsedCommands.has(command)) state.collapsedCommands.delete(command);
+    else state.collapsedCommands.add(command);
+    const parts = path.split("/");
+    const index = Number(parts.pop());
+    target.closest(".command").outerHTML = renderCommand(command, path, parts.join("/"), index);
+    document.querySelector(`[data-action="toggle-command"][data-command-path="${CSS.escape(path)}"]`)?.focus({preventScroll: true});
+  } else if (action === "collapse-all" || action === "expand-all") {
+    for (const command of commandGroups(currentEvent().commands)) {
+      if (action === "collapse-all") state.collapsedCommands.add(command);
+      else state.collapsedCommands.delete(command);
+    }
+    renderEventEditor();
+    document.querySelector(`[data-action="${action}"]`)?.focus({preventScroll: true});
   } else if (action === "add-command") {
     addDefaultCommand(target.dataset.listPath);
   } else if (action === "delete-command") {

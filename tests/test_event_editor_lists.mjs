@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
 const names = ['filteredList', 'emptyListMessage', 'setIdFilter', 'listForKind', 'insertListItem', 'moveListItem', 'currentMenuEntry',
   'renderLists', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
-  'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
+  'isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
   'renderMessageEditor', 'updateMessageLineFeedback', 'linesFromTextarea',
   'renderFlagEditor', 'field', 'options', 'changeFlagId', 'fullFlags'];
@@ -21,6 +21,7 @@ const declarations = names.map((name) => {
 function editor() {
   const ids = ['common.first', 'forest.other', 'common.last', 'village.hidden'];
   const state = {
+    collapsedCommands: new WeakSet(),
     battles: [{battle_id:'common_battle_a', monster_keys:['SLIME']}, {battle_id:'forest_battle_b', monster_keys:['SLIME']}, {battle_id:'common_battle_c', monster_keys:['SLIME']}, {battle_id:'forest_battle_d', monster_keys:['SLIME']}], selectedBattle: 2,
     data: { format_version: 1, events: ids.map((id) => ({ id, commands: [], note: 'common note' })) },
     flags: ids.map((id) => ({ flag_id: id, note: 'common note' })),

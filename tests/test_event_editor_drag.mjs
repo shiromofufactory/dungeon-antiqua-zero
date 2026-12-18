@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../tools/event_editor/static/app.js', import.meta.url), 'utf8');
-const names = ['snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
+const names = ['isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'currentFlag', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage', 'listForKind', 'moveListItem', 'currentMenuEntry',
   'commandAt', 'listAt', 'commandPath', 'isDescendantList', 'moveCommand'];
 const declarations = names.map((name) => {
@@ -62,6 +62,7 @@ function editor() {
   const commands = node('', {}, document.body);
   const outside = node('', {}, document.body);
   const state = {
+    collapsedCommands: new WeakSet(),
     data: { format_version: 1, events: ['first', 'second', 'third'].map((id) => ({
       id, commands: [{ command: 'wait', frames: 1 }, { command: 'wait', frames: 2 },
         { command: 'branch', condition: { type: 'any_member_dead' }, then: [], else: [] }],
@@ -113,6 +114,28 @@ test('command drops outside the highlighted frame use it and remain one undo ste
   assert.equal(state.data.events[0].commands[2].frames, 1);
   assert.equal(fire('drop', outside).defaultPrevented, false);
   assert.equal(state.history.length, 1);
+});
+
+test('a folded branch and its folded child follow a drag, undo and redo', () => {
+  const { state, context, fire, outside, commandDrag, commandZone } = editor();
+  const commands = () => state.data.events[0].commands;
+  const message = {command: 'message', message_id: 'greeting'};
+  commands()[2].then.push(message);
+  state.collapsedCommands.add(commands()[2]);
+  state.collapsedCommands.add(message);
+  function check(index) {
+    assert.ok(state.collapsedCommands.has(commands()[index]));
+    assert.ok(state.collapsedCommands.has(commands()[index].then[0]));
+    assert.equal(commands().filter(command => state.collapsedCommands.has(command)).length, 1);
+  }
+  commandDrag(2);
+  fire('dragover', commandZone(0));
+  fire('drop', outside);
+  check(0);
+  context.undo();
+  check(2);
+  context.redo();
+  check(0);
 });
 
 test('moving onto another command frame replaces the highlighted destination', () => {

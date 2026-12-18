@@ -1763,6 +1763,20 @@
           },
           "then": [
             {
+              "command": "message",
+              "text_ja": [
+                "小部屋の前を 前と違うドラゴンが",
+                "守るように塞いでいます"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "sages_shrine.message_3_1",
+                "sages_shrine.message_3_2"
+              ]
+            },
+            {
               "command": "start_battle",
               "battle_id": "battle_18"
             },
@@ -1787,6 +1801,16 @@
           },
           "then": [
             {
+              "command": "message",
+              "message_ids": [
+                "sages_shrine.message_4_1",
+                "sages_shrine.message_4_2",
+                "sages_shrine.message_4_3",
+                "sages_shrine.message_4_4",
+                "sages_shrine.message_4_5"
+              ]
+            },
+            {
               "command": "join_party",
               "character_key": "Cress",
               "optional": false
@@ -1796,15 +1820,8 @@
               "flag_id": "sages_shrine.event_4"
             },
             {
-              "command": "message",
-              "text_ja": [
-                "クレスが加入し、フロストハイムの",
-                "魔力炉を修復してもらいました",
-                "バルトロメの提案により",
-                "悪魔と人間の戦いの前線となっている",
-                "ストーンバラに行って",
-                "敵城視察することにします"
-              ]
+              "command": "play_se",
+              "se_id": "teleport"
             },
             {
               "command": "force_field_move",
@@ -2453,7 +2470,9 @@
                     "frostheim.message_1_7",
                     "frostheim.message_1_8",
                     "frostheim.message_1_9",
-                    "frostheim.message_1_10"
+                    "frostheim.message_1_10",
+                    "frostheim.message_1_11",
+                    "frostheim.message_1_12"
                   ]
                 },
                 {
@@ -2464,9 +2483,9 @@
                 {
                   "command": "message",
                   "message_ids": [
-                    "frostheim.message_1_11",
-                    "frostheim.message_1_12",
-                    "frostheim.message_1_13"
+                    "frostheim.message_1_13",
+                    "frostheim.message_1_14",
+                    "frostheim.message_1_15"
                   ]
                 },
                 {
