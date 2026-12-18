@@ -2425,8 +2425,15 @@
             {
               "command": "message",
               "text_ja": [
-                "魔力炉の出力が低下して救済の寺院の",
-                "アルファードが苦悩しています"
+                "救済の寺院の僧が",
+                "苦悩しているようです"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "frostheim.message_1_1",
+                "frostheim.message_1_2"
               ]
             },
             {
@@ -2437,6 +2444,32 @@
               },
               "then": [
                 {
+                  "command": "message",
+                  "message_ids": [
+                    "frostheim.message_1_3",
+                    "frostheim.message_1_4",
+                    "frostheim.message_1_5",
+                    "frostheim.message_1_6",
+                    "frostheim.message_1_7",
+                    "frostheim.message_1_8",
+                    "frostheim.message_1_9",
+                    "frostheim.message_1_10"
+                  ]
+                },
+                {
+                  "command": "join_party",
+                  "character_key": "Alphard",
+                  "optional": false
+                },
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "frostheim.message_1_11",
+                    "frostheim.message_1_12",
+                    "frostheim.message_1_13"
+                  ]
+                },
+                {
                   "command": "set_sub_pc_limit",
                   "delta": -1
                 },
@@ -2445,24 +2478,8 @@
                   "character_key": "Cerion"
                 },
                 {
-                  "command": "join_party",
-                  "character_key": "Alphard",
-                  "optional": false
-                },
-                {
                   "command": "set_flag",
                   "flag_id": "frostheim.event_1"
-                },
-                {
-                  "command": "message",
-                  "text_ja": [
-                    "リアンノルでフィオラたちが悪魔を",
-                    "撃退した噂が耳に届いているようです",
-                    "クレスの名前を出すと会わせてくれとの",
-                    "こと　アルファードを連れていきます",
-                    "セリオンは　シルヴァリアのエランの",
-                    "もとに一度戻ると告げ去っていきました"
-                  ]
                 }
               ],
               "else": []
@@ -2474,7 +2491,16 @@
           "command": "choose_facility",
           "facilities": [
             {
-              "command": "recover_party"
+              "command": "recover_party",
+              "condition": {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "sages_shrine.event_4"
+                  }
+                ]
+              }
             },
             {
               "command": "open_shop",

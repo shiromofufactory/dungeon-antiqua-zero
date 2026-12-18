@@ -31,6 +31,7 @@ ENCOUNTER_STEP_MAX = 4
 ENCOUNTER_THRESHOLD = 120
 LOW_DANGER_MAX_ENCOUNTER_MONSTERS = 4
 MAX_ENCOUNTER_MONSTERS = 5
+MAX_FORMATION_REROLLS = 10
 UNDEAD_GOBLIN_TRIBES = frozenset(
     (MonsterTribe.UNDEAD, MonsterTribe.GOBLIN)
 )
@@ -163,18 +164,24 @@ class EncounterSystem:
         ):
             raise ValueError("living member count must be from 0 to 5")
 
-        while True:
-            formation = self._generate_candidate_formation(
+        for attempt in range(MAX_FORMATION_REROLLS + 1):
+            placed = self._generate_candidate_formation(
                 monsters, settings, monster_level=monster_level,
             )
-            monster_count = len(formation.monster_keys)
-            if monster_count == 5 and living_member_count in (1, 2):
-                if self._random.randrange(2) < 3 - living_member_count:
-                    continue
-            elif monster_count == 1 and living_member_count in (4, 5):
-                if self._random.randrange(3) < living_member_count - 3:
-                    continue
-            return formation
+            if not living_member_count or attempt == MAX_FORMATION_REROLLS:
+                break
+
+            # Count half-units using the original, unmodified occurrence limits.
+            weight_twice = sum(
+                4 if monster.max_occurrence == 1 else
+                3 if monster.max_occurrence == 2 else 2
+                for monster in placed
+            )
+            difference = abs(weight_twice - 2 * living_member_count)
+            reroll_quarters = min(4, max(0, difference - 4))
+            if not reroll_quarters or self._random.randrange(4) >= reroll_quarters:
+                break
+        return EncounterFormation(tuple(monster.key for monster in placed))
 
     def _generate_candidate_formation(
         self,
@@ -182,7 +189,7 @@ class EncounterSystem:
         settings: MapRandomEncounter,
         *,
         monster_level: int,
-    ) -> EncounterFormation:
+    ) -> tuple[MonsterDefinition, ...]:
         """Build one complete candidate from the original map level."""
 
         selected_monsters: list[MonsterDefinition] = []
@@ -259,9 +266,7 @@ class EncounterSystem:
         placed_indexes = monster_layout(selected_monsters).monster_indexes
         if not placed_indexes:
             raise EncounterGenerationError("no enemy image fits the battle screen")
-        return EncounterFormation(tuple(
-            selected_monsters[index].key for index in placed_indexes
-        ))
+        return tuple(selected_monsters[index] for index in placed_indexes)
 
     def _weighted_pool(
         self,

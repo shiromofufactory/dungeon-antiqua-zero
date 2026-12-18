@@ -32,7 +32,6 @@ from app.resources.maps import (
 from app.systems import (
     ENCOUNTER_THRESHOLD,
     EncounterAdvance,
-    EncounterFormation,
     EncounterGenerationError,
     EncounterSystem,
 )
@@ -179,7 +178,7 @@ class EncounterSystemTest(unittest.TestCase):
                 monster("Gigas", width=64, height=96, max_occ=2),
                 monster("Small", width=64, height=64, max_occ=3),
             ),
-            encounter_settings(), monster_level=3, living_member_count=1,
+            encounter_settings(), monster_level=3, living_member_count=2,
         )
 
         self.assertEqual(formation.monster_keys, ("Gigas", "Gigas", "Small"))
@@ -187,56 +186,66 @@ class EncounterSystemTest(unittest.TestCase):
         self.assertEqual(random_source.randrange_values, [])
 
     def test_party_size_reroll_probabilities_cover_every_random_outcome(self) -> None:
-        for member_count, enemy_count, numerator, denominator in (
-            (1, 5, 2, 2), (2, 5, 1, 2), (4, 1, 1, 3), (5, 1, 2, 3),
+        small = monster("Small", max_occ=5)
+        medium = monster("Medium", max_occ=2)
+        giant = monster("Giant", max_occ=1)
+        replacement = (monster("Other", max_occ=3),) * 3
+        for member_count, candidate, quarters in (
+            (1, (giant, medium), 1),
+            (1, (giant, small, small), 2),
+            (2, (giant, medium, small, small), 3),
+            (3, (giant, medium, medium, small, small), 4),
+            (4, (medium,), 1),
+            (5, (giant,), 2),
+            (5, (medium,), 3),
+            (5, (small,), 4),
         ):
-            for roll in range(denominator):
-                with self.subTest(member_count=member_count, roll=roll):
-                    random_source = ScriptedRandom(
-                        randrange_values=(roll,), randint_values=(),
-                    )
+            for roll in range(4):
+                with self.subTest(members=member_count, quarters=quarters, roll=roll):
+                    random_source = ScriptedRandom(randrange_values=(roll,), randint_values=())
                     system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
-                    candidate = EncounterFormation(("Pack",) * enemy_count)
-                    replacement = EncounterFormation(("Other",) * 3)
                     system._generate_candidate_formation = Mock(
                         side_effect=(candidate, replacement),
                     )
-
                     formation = system.generate_formation(
-                        (monster("Pack"),), encounter_settings(),
+                        (small, medium, giant), encounter_settings(),
                         monster_level=3, living_member_count=member_count,
                     )
+                    expected = replacement if roll < quarters else candidate
+                    self.assertEqual(formation.monster_keys, tuple(m.key for m in expected))
+                    self.assertEqual(random_source.randrange_calls, [4])
 
-                    rerolled = roll < numerator
-                    self.assertEqual(formation, replacement if rerolled else candidate)
-                    self.assertEqual(
-                        system._generate_candidate_formation.call_count,
-                        2 if rerolled else 1,
-                    )
-                    self.assertEqual(random_source.randrange_calls, [denominator])
-
-    def test_other_party_sizes_and_enemy_counts_do_not_draw_reroll_randomness(self) -> None:
+    def test_balanced_formations_and_zero_survivors_skip_reroll_draw(self) -> None:
+        pack = monster("Pack", max_occ=5)
         for member_count in range(6):
             for enemy_count in range(1, 6):
-                if (member_count in (1, 2) and enemy_count == 5) or (
-                    member_count in (4, 5) and enemy_count == 1
-                ):
+                if member_count and abs(member_count - enemy_count) > 2:
                     continue
                 with self.subTest(member_count=member_count, enemy_count=enemy_count):
                     random_source = ScriptedRandom(randrange_values=(), randint_values=())
                     system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
-                    candidate = EncounterFormation(("Pack",) * enemy_count)
-                    system._generate_candidate_formation = Mock(return_value=candidate)
-
-                    self.assertEqual(
-                        system.generate_formation(
-                            (monster("Pack"),), encounter_settings(),
-                            monster_level=3, living_member_count=member_count,
-                        ),
-                        candidate,
+                    system._generate_candidate_formation = Mock(return_value=(pack,) * enemy_count)
+                    formation = system.generate_formation(
+                        (pack,), encounter_settings(),
+                        monster_level=3, living_member_count=member_count,
                     )
+                    self.assertEqual(formation.monster_keys, ("Pack",) * enemy_count)
                     system._generate_candidate_formation.assert_called_once()
                     self.assertEqual(random_source.randrange_calls, [])
+
+    def test_tenth_reroll_keeps_last_candidate_even_if_worse(self) -> None:
+        random_source = ScriptedRandom(randrange_values=(0,) * 10, randint_values=())
+        system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
+        pack = monster("Pack", max_occ=5)
+        system._generate_candidate_formation = Mock(
+            side_effect=[(pack,) * 4] * 10 + [(pack,) * 5],
+        )
+        formation = system.generate_formation(
+            (pack,), encounter_settings(), monster_level=3, living_member_count=1,
+        )
+        self.assertEqual(formation.monster_keys, ("Pack",) * 5)
+        self.assertEqual(system._generate_candidate_formation.call_count, 11)
+        self.assertEqual(random_source.randrange_calls, [4] * 10)
 
     def test_rerolls_repeat_until_a_formation_is_accepted(self) -> None:
         random_source = ScriptedRandom(
@@ -271,11 +280,11 @@ class EncounterSystemTest(unittest.TestCase):
         )
 
         self.assertEqual(formation.monster_keys, ("Goblin",))
-        self.assertEqual(random_source.randrange_calls, [4, 2, 2, 2, 4])
+        self.assertEqual(random_source.randrange_calls, [4, 2, 2, 4, 4])
 
     def test_low_danger_rerolls_single_enemy_with_the_same_occurrence_limit(self) -> None:
         random_source = ScriptedRandom(
-            randrange_values=(0, 0, 0), randint_values=(1, 4, 2, 4),
+            randrange_values=(0, 3, 0, 2), randint_values=(1, 4, 2, 4),
         )
         system = EncounterSystem(random_source=random_source)  # type: ignore[arg-type]
 
@@ -286,7 +295,7 @@ class EncounterSystemTest(unittest.TestCase):
 
         self.assertEqual(formation.monster_keys, ("Pack", "Pack"))
         self.assertEqual(random_source.randint_calls, [(1, 2), (1, 4)] * 2)
-        self.assertEqual(random_source.randrange_calls, [2, 3, 2])
+        self.assertEqual(random_source.randrange_calls, [2, 4, 2, 4])
 
     def test_invalid_living_member_count_is_rejected_before_drawing(self) -> None:
         random_source = ScriptedRandom(randrange_values=(), randint_values=())
@@ -536,7 +545,7 @@ class EncounterSystemTest(unittest.TestCase):
             (monster("Boar", max_occ=3), monster("Other", max_occ=2)),
             encounter_settings(),
             monster_level=3,
-            living_member_count=3,
+            living_member_count=4,
         )
 
         self.assertEqual(
@@ -585,7 +594,7 @@ class EncounterSystemTest(unittest.TestCase):
 
                 formation = system.generate_formation(
                     tuple(monster(tribe, tribe=tribe) for tribe in draw_order),
-                    encounter_settings(), monster_level=3, living_member_count=3,
+                    encounter_settings(), monster_level=3, living_member_count=0,
                 )
 
                 self.assertEqual(formation.monster_keys, expected_order)
@@ -604,7 +613,7 @@ class EncounterSystemTest(unittest.TestCase):
                 monster("Other Goblin", tribe="GOBLIN", lv=5),
                 monster("Goblin Lord", tribe="GOBLIN", lv=6, early_appear=1),
             ),
-            encounter_settings(monster_level=5), monster_level=5, living_member_count=3,
+            encounter_settings(monster_level=5), monster_level=5, living_member_count=0,
         )
 
         self.assertEqual(

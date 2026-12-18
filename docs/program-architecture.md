@@ -529,7 +529,7 @@ GameはSaveDataのフラグ集合をFieldMovementとFieldActorsへ注入し、�
 [最大HP・最大MPの成長](./features/battle.md#最大hp最大mpの成長)を参照する。
 
 敵画像の寸法に応じた配置と収容可否は、Pyxel非依存の `app/battle_layout.py` が所有する。
-`EncounterSystem` は抽選後に配置できた個体の数で再抽選を判定する。`BattleScene` は配置結果を使って
+`EncounterSystem` は抽選後に配置できた個体の重み合計と生存人数で再抽選を判定する。`BattleScene` は配置結果を使って
 戦闘に参加する個体、描画座標、隊列を決める。仲間呼びは既存位置を保ったまま空き領域を検証する。
 配置条件と座標の正本は [戦闘仕様](./features/battle.md#モンスター)を参照する。
 
