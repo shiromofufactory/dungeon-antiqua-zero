@@ -115,6 +115,7 @@ if __package__:
         monster_action_candidates, monster_attack_targets,
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
+        should_use_counter_stance,
         prefer_monster_attack_targets, prefer_monster_support_targets,
         rotate_monster_action,
     )
@@ -232,6 +233,7 @@ else:
         monster_action_candidates, monster_attack_targets,
         monster_intimidation_is_eligible,
         monster_spell_evaluation_order,
+        should_use_counter_stance,
         prefer_monster_attack_targets, prefer_monster_support_targets,
         rotate_monster_action,
     )
@@ -308,6 +310,7 @@ class ForecastActor:
     tested_party_affinities: frozenset[tuple[str, ResistanceType]] = frozenset()
     stun_recovery_protected: bool = False
     inner_steel_recovered: bool = False
+    counter_stance: bool = False
 
     @classmethod
     def create(cls, spec: AutoCombatant) -> ForecastActor:
@@ -335,6 +338,7 @@ class ForecastActor:
             action_rotation_index=spec.action_rotation_index,
             tested_party_affinities=spec.tested_party_affinities,
             stun_recovery_protected=spec.stun_recovery_protected,
+            counter_stance=spec.counter_stance,
         )
 
     @property
@@ -429,6 +433,7 @@ class ForecastActor:
             self.spec.attack, self.spec.hit, self.defense, self.evasion,
             self.spec.spell_defense, self.spec.resistances, self.spec.weaknesses,
             self.spec.tribe, self.spec.shadow, self.agility, self.mp, self.defending,
+            self.counter_stance,
             self.poisoned, self.sleeping, self.confused, self.paralyzed, self.stunned,
             self.stun_recovery_protected,
             self.silenced, self.speed, self.protection, self.slow_turns, self.defense_down_turns,
@@ -450,6 +455,7 @@ class ForecastActor:
         self.stun_recovery_protected = False
         self.inner_steel_recovered = False
         self.defending = False
+        self.counter_stance = False
         self.magic_shield_charges = 0
         self.sleeping = self.confused = self.silenced = 0
         self.protection = self.speed = self.slow_turns = self.defense_down_turns = 0
@@ -1186,6 +1192,7 @@ class BattleForecast:
             target.defense,
             target.evasion,
             target.incapacitated_for_physical_hit,
+            target.is_defending,
             target.spec.tribe,
             target.spec.weaknesses,
             target.spec.resistances,
@@ -1315,14 +1322,13 @@ class BattleForecast:
             if (
                 hand == 0 and not is_counter and target.spec.enemy
                 and not was_sleeping_or_confused
-                and MonsterSpecialAction.COUNTER in target.spec.special_actions
+                and (target.counter_stance or MonsterSpecialAction.COUNTER in target.spec.special_actions)
             ):
                 counter = counter_attack_succeeds(
                     attacker_agility=actor.agility, defender_agility=target.agility,
                     attacker_front=actor.front, defender_front=target.front,
-                    defender_actionable=target.is_alive and not (
-                        target.sleeping or target.confused or target.stunned
-                    ),
+                    defender_actionable=target.actionable,
+                    guaranteed=target.counter_stance,
                     roll=int(self.roll(actor, roll_target, 16) * 20),
                 )
             if not result.hit:
@@ -1468,6 +1474,8 @@ class BattleForecast:
                     self.debuff_turns(actor, target, roll_target=roll_target)
                     if target.protection < 0 else 0
                 )
+        if target.counter_stance and not target.actionable:
+            target.defending = target.counter_stance = False
         target.interrupt_focus()
 
     def _spell_is_boosted(self, action: AutoAction) -> bool:
@@ -1876,7 +1884,8 @@ class BattleForecast:
         action, delay = self._enemy_action(actor, elapse_silence=not double_action)
         if double_action:
             if (
-                action is not None and (action is not MonsterAction.IDLE or actor.spec.intelligence == 5)
+                action not in (None, MonsterAction.COUNTER_STANCE)
+                and (action is not MonsterAction.IDLE or actor.spec.intelligence == 5)
                 and actor.actionable and not self.ended
             ):
                 self._enemy_action_index = 1
@@ -1896,9 +1905,22 @@ class BattleForecast:
         previous_action: MonsterActionChoice | None = None,
     ) -> tuple[MonsterActionChoice | None, int]:
         allies = self.allies()
+        attack_targets = self._enemy_attack_targets(actor, allies)
+        if should_use_counter_stance(
+            actor.spec.special_actions, actionable=actor.actionable,
+            in_stance=actor.counter_stance, poisoned=actor.poisoned, silenced=actor.silenced,
+            defense_modifier=actor.protection, speed_modifier=actor.speed,
+        ):
+            if previous_action is None and attack_targets:
+                self._enemy_physical_action(actor, MonsterAction.ATTACK, allies, attack_targets)
+                self.normalize()
+            if actor.actionable and not self.ended:
+                actor.defending = actor.counter_stance = True
+            if elapse_silence:
+                actor.silenced = max(0, actor.silenced - 1)
+            return MonsterAction.COUNTER_STANCE, 0
         available = tuple(a for a in allies if not a.hidden)
         temptation_targets = tuple(a for a in allies if a.spec.gender is Gender.MALE)
-        attack_targets = self._enemy_attack_targets(actor, allies)
         intelligence = actor.spec.intelligence
         allow_area_attacks = self.monster_area_attack_cooldown.permits(
             intelligence, attacker=actor.spec.number if previous_action is not None else None,
@@ -2057,7 +2079,7 @@ class BattleForecast:
             for target in allies:
                 floating = target.spec.floating and not member_is_collapsed_in_battle(
                     sleeping=target.sleeping, paralyzed=target.paralyzed,
-                    defending=target.defending,
+                    stunned=target.stunned, defending=target.defending,
                     dying=member_is_dying(hp=target.hp, max_hp=target.max_hp, poisoned=target.poisoned),
                 )
                 result = resolve_earthquake_attack(
@@ -2281,37 +2303,45 @@ class BattleForecast:
                 self.apply_shield_bash(actor, *bash)
             delay = IAI_GAUGE_ADJUSTMENT
         elif action in (MonsterAction.ATTACK, MonsterAction.CHARGE, MonsterAction.CONSTRICTION):
-            charged = action is MonsterAction.CHARGE
-            normal_attack = action is MonsterAction.ATTACK
-            double_attack = normal_attack and MonsterSpecialAction.DOUBLE_ATTACK in actor.spec.special_actions
-            pending_bashes = []
-            countering_member = self.enemy_attack(
-                actor, available if charged else attack_targets, charged=charged,
-                constricting=action is MonsterAction.CONSTRICTION,
-                allow_counter=normal_attack and not self.surprise_active,
-                pending_bashes=pending_bashes if double_attack else None,
-            )
-            if actor.is_alive and double_attack:
-                front_line_defeated = any(ally.front for ally in allies) and not any(
-                    ally.front and ally.is_alive for ally in allies
-                )
-                if not front_line_defeated:
-                    self.normalize()
-                    targets = self._enemy_attack_targets(actor, self.allies())
-                    if targets and not self.party_defeated:
-                        self.enemy_attack(actor, targets, roll_offset=5, pending_bashes=pending_bashes)
-            for bash in pending_bashes:
-                if self.apply_shield_bash(actor, *bash):
-                    countering_member = None
-            if actor.is_alive and countering_member is not None and countering_member.actionable:
-                self._physical_target(
-                    countering_member, actor,
-                    AutoAction(BattleCommand.ATTACK, (actor.spec.number,)),
-                    is_counter=True,
-                )
-            delay = -16 if charged else 0
+            targets = available if action is MonsterAction.CHARGE else attack_targets
+            self._enemy_physical_action(actor, action, allies, targets)
+            delay = -16 if action is MonsterAction.CHARGE else 0
         self.normalize()
         return action, delay
+
+    def _enemy_physical_action(
+        self, actor: ForecastActor, action: MonsterAction,
+        allies: tuple[ForecastActor, ...], targets: tuple[ForecastActor, ...],
+    ) -> None:
+        """Resolve all strikes and the party's reactions before any follow-up."""
+        charged = action is MonsterAction.CHARGE
+        normal_attack = action is MonsterAction.ATTACK
+        double_attack = normal_attack and MonsterSpecialAction.DOUBLE_ATTACK in actor.spec.special_actions
+        pending_bashes = []
+        countering_member = self.enemy_attack(
+            actor, targets, charged=charged,
+            constricting=action is MonsterAction.CONSTRICTION,
+            allow_counter=normal_attack and not self.surprise_active,
+            pending_bashes=pending_bashes if double_attack else None,
+        )
+        if actor.is_alive and double_attack:
+            front_line_defeated = any(ally.front for ally in allies) and not any(
+                ally.front and ally.is_alive for ally in allies
+            )
+            if not front_line_defeated:
+                self.normalize()
+                targets = self._enemy_attack_targets(actor, self.allies())
+                if targets and not self.party_defeated:
+                    self.enemy_attack(actor, targets, roll_offset=5, pending_bashes=pending_bashes)
+        for bash in pending_bashes:
+            if self.apply_shield_bash(actor, *bash):
+                countering_member = None
+        if actor.is_alive and countering_member is not None and countering_member.actionable:
+            self._physical_target(
+                countering_member, actor,
+                AutoAction(BattleCommand.ATTACK, (actor.spec.number,)),
+                is_counter=True,
+            )
 
     def record_monster_area_attack(self, actor: ForecastActor) -> None:
         self.monster_area_attack_cooldown = self.monster_area_attack_cooldown.after_attack(
@@ -2357,7 +2387,8 @@ class BattleForecast:
             species_key=species_key, hp=caller.max_hp, mp=caller.spec.max_mp,
             front=monster_occupies_front_row(placement, placement.slot), hp_displayed=False,
             magic_shield_charges=0,
-            poisoned=False, sleeping=0, silenced=0, paralyzed=False, defending=False,
+            poisoned=False, sleeping=0, silenced=0, paralyzed=False,
+            defending=False, counter_stance=False,
             confused=0, stunned=False, protection=0, speed=0,
             stun_recovery_protected=False,
             slow_turns=0, defense_down_turns=0, action_rotation_index=None,
@@ -2644,6 +2675,7 @@ class BattleForecast:
                 actor.spec.number,
             )
         actor.defending = False
+        actor.counter_stance = False
         if not actor.spec.enemy:
             actor.cover = None
             if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):

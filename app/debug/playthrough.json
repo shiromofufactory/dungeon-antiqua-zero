@@ -1520,22 +1520,42 @@
               "flag_id": "lorewick.event_1"
             }
           ],
-          "else": []
-        },
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "stoneborough.event_2"
-          },
-          "then": [
+          "else": [
             {
-              "command": "join_party",
-              "character_key": "Orwen",
-              "optional": true
+              "command": "message",
+              "text_ja": [
+                "大学図書館で",
+                "司書のオルウェンに会いました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                {
+                  "message_id": "lorewick.message_3_1",
+                  "if_member": "Bartholome"
+                },
+                "lorewick.message_3_2",
+                "lorewick.message_3_3",
+                "lorewick.message_3_4"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "stoneborough.event_2"
+              },
+              "then": [
+                {
+                  "command": "join_party",
+                  "character_key": "Orwen",
+                  "optional": true
+                }
+              ],
+              "else": []
             }
-          ],
-          "else": []
+          ]
         },
         {
           "command": "choose_facility",

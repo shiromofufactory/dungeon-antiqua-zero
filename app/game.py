@@ -60,6 +60,7 @@ from ui.hint import HintOverlay
 from ui.knockout_order import KnockoutOrderOverlay
 from ui.control_guide import ControlGuideOverlay, ControlGuideResult
 from ui.equipment_menu import (
+    EQUIP_SE_ID,
     EquipmentMenuDataError,
     EquipmentMenuOverlay,
 )
@@ -2243,14 +2244,15 @@ class Game:
             return
 
         source_index = self.sort_source_index
+        self._clear_sort_source()
         if source_index == target_index:
             member = self.party[target_index]
             if not self._can_change_formation(member):
                 self.alert.start()
-            elif member.is_front_row:
-                member.formation_row = FormationRow.BACK
-            else:
-                member.formation_row = FormationRow.FRONT
+                return
+            member.formation_row = (
+                FormationRow.BACK if member.is_front_row else FormationRow.FRONT
+            )
         else:
             party = list(self.party)
             party[source_index], party[target_index] = (
@@ -2260,11 +2262,11 @@ class Game:
             sorted_party = tuple(party)
             if not self._party_has_recoverable_front(sorted_party):
                 self.alert.start()
-            else:
-                self.party = sorted_party
-                self._force_reserve_front()
-                self._refresh_party_window_texts()
-        self._clear_sort_source()
+                return
+            self.party = sorted_party
+            self._force_reserve_front()
+            self._refresh_party_window_texts()
+        play_se(EQUIP_SE_ID)
 
     def _refresh_party_window_texts(self) -> None:
         self.party_window.clear_texts()

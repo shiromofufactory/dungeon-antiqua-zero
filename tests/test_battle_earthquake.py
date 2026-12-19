@@ -247,7 +247,8 @@ class EarthquakeSceneTest(unittest.TestCase):
 
     def test_grounded_fairy_takes_earthquake_damage(self):
         for condition, value in (
-            ("poisoned", True), ("sleeping", 2), ("paralyzed", True), ("hp", 25),
+            ("poisoned", True), ("sleeping", 2), ("paralyzed", True),
+            ("stunned", True), ("hp", 25),
         ):
             with self.subTest(condition=condition):
                 scene, actor = self.scene()
@@ -359,6 +360,7 @@ class EarthquakeForecastTest(AutoBattleFixtures, unittest.TestCase):
         for condition, value, defending, hits in (
             ("poisoned", True, False, True), ("sleeping", 2, False, True),
             ("paralyzed", True, False, True), ("hp", 25, False, True),
+            ("stunned", True, False, True),
             ("poisoned", True, True, False), ("sleeping", 2, True, True),
         ):
             with self.subTest(condition=condition, defending=defending):

@@ -47,6 +47,50 @@ class MonsterDoubleActionSceneTest(unittest.TestCase):
         scene.timeline = scene._timeline_order.actors
         return scene, actor
 
+    def test_counter_stance_follows_all_normal_strikes_in_one_turn(self):
+        stance = MonsterSpecialAction.COUNTER_STANCE
+        for traits, strikes in (
+            ((stance,), 1), ((stance, MonsterSpecialAction.DOUBLE_ATTACK), 2),
+            ((stance, MonsterSpecialAction.DOUBLE_ACTION), 1),
+        ):
+            with self.subTest(traits=traits), patch("scenes.battle.play_se"):
+                scene, actor = self.battle()
+                actor.special_actions = traits
+                actor.state.apply_slow(3)
+                actor.state.silenced = 2
+                scene._show_monster_action_message = Mock()
+                scene._resolve_monster_attack = Mock(
+                    return_value=(0, PhysicalAttackResult(True, 1, 100, 100)),
+                )
+                hp = scene.party[0].hp
+                original_order = scene._timeline_order
+                scene._activate_timeline_head()
+                for _ in range(MONSTER_BLINK_FRAME_COUNT):
+                    scene._update_monster_action()
+                self.assertIs(scene.monster_action, MonsterAction.ATTACK)
+                for _ in range(2 * MONSTER_DAMAGE_FRAME_COUNT):
+                    scene._update_monster_action()
+                    if scene.monster_blink_frames_remaining:
+                        break
+                self.assertEqual(scene.monster_blink_frames_remaining, MONSTER_BLINK_FRAME_COUNT)
+                self.assertEqual(scene.party[0].hp, hp - strikes)
+                self.assertFalse(actor.state.is_defending)
+                self.assertEqual(actor.state.silenced, 2)
+                scene._show_monster_action_message.assert_not_called()
+                for _ in range(MONSTER_BLINK_FRAME_COUNT):
+                    scene._update_monster_action()
+                self.assertIs(scene._timeline_order, original_order)
+                self.assertIs(scene.monster_action, MonsterAction.COUNTER_STANCE)
+                self.assertTrue(actor.state.counter_stance)
+                self.assertTrue(actor.state.is_defending)
+                scene._show_monster_action_message.assert_called_once_with("battle.monster.counter_stance")
+                self.finish_presentation(scene)
+                self.assertIs(scene.phase, BattlePhase.TIMELINE)
+                self.assertEqual(actor.state.silenced, 1)
+                self.assertEqual(actor.state.slow_turns, 2)
+                scene._apply_turn_start_hp_change.assert_called_once_with(actor)
+                self.assertEqual(scene.progression.record_enemy_action.call_count, 2)
+
     def test_abaddon_reselects_after_first_spell_and_advances_timeline_once(self):
         scene, actor = self.battle()
         actor.spell_keys = ("CURSE", "SLEEP")
@@ -88,9 +132,14 @@ class MonsterDoubleActionSceneTest(unittest.TestCase):
         self.assertIn("CURSE", scene._targetable_monster_spell_keys(actor))
 
     def test_second_action_waits_for_party_counter_and_stops_if_stunned(self):
+        for trait in (MonsterSpecialAction.DOUBLE_ACTION, MonsterSpecialAction.COUNTER_STANCE):
+            with self.subTest(trait=trait):
+                self.check_interrupted_followup(trait)
+
+    def check_interrupted_followup(self, trait):
         scene, actor = self.battle()
         actor.spell_keys = ()
-        actor.special_actions = (MonsterSpecialAction.DOUBLE_ACTION,)
+        actor.special_actions = (trait,)
         scene._resolve_monster_attack = Mock(
             return_value=(0, PhysicalAttackResult(False, 0, 0, 0)),
         )
@@ -107,10 +156,12 @@ class MonsterDoubleActionSceneTest(unittest.TestCase):
 
         self.assertIs(scene.phase, BattlePhase.ATTACK_PRESENTATION)
         self.assertEqual(actor.state.silenced, 1)
+        self.assertFalse(actor.state.is_defending)
         actor.state.apply_stun()
         scene._complete_current_turn()
 
         self.assertIs(scene.phase, BattlePhase.TIMELINE)
+        self.assertFalse(actor.state.counter_stance)
         self.assertEqual(actor.state.silenced, 0)
         self.assertEqual(scene._resolve_monster_attack.call_count, 1)
         scene._begin_pending_party_counter.assert_called_once_with()

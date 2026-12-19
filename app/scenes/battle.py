@@ -104,6 +104,7 @@ from monster_ai import (
     reinforcement_arrives,
     reinforcement_target,
     select_monster_action,
+    should_use_counter_stance,
 )
 from battle_speed import (
     AIM_GAUGE_ADJUSTMENT,
@@ -3828,7 +3829,8 @@ class BattleScene:
                     magic_shield_charges=monster.state.magic_shield_charges,
                     slow_turns=monster.state.slow_turns,
                     defense_down_turns=monster.state.defense_down_turns,
-                    defending=monster.state.is_defending,
+                    defending=state.defending,
+                    counter_stance=state.counter_stance,
                     action_rotation_index=monster.state.action_rotation_index,
                     tested_party_affinities=frozenset(
                         (f"pc:{key}", attribute) for key, attribute in state.tested_party_affinities
@@ -9596,6 +9598,7 @@ class BattleScene:
 
     def _start_timeline_animation(self) -> None:
         self.inner_steel_recovery_index = None
+        stance_interrupted = self._first_monster_action is MonsterAction.ATTACK_THEN_COUNTER_STANCE
         self._first_monster_action = None
         actor = self._timeline_order.entries[0].actor
         if isinstance(actor, BattleCharacter) and isinstance(actor.member, Member):
@@ -9603,7 +9606,7 @@ class BattleScene:
             actor.member.elapse_debuff_turn()
         elif isinstance(actor, BattleMonster):
             actor.state.inner_steel_recovered = False
-            if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
+            if stance_interrupted or MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
                 actor.state.elapse_silence_turn()
             actor.state.elapse_debuff_turn()
         self.timeline_advance = complete_timeline_action(
@@ -10086,7 +10089,7 @@ class BattleScene:
             cooldown = self._monster_area_attack_cooldown
             if cooldown.attacker is not None and self.monsters[cooldown.attacker] is actor:
                 self._monster_area_attack_cooldown = cooldown.release(cooldown.attacker)
-            actor.state.defending = False
+            actor.state.end_defense()
             self.active_party_index = None
             self.command_cursor.active = False
             self.command_window.close_immediately()
@@ -10632,6 +10635,14 @@ class BattleScene:
             if monster.state.can_recover_with_black_wind
         )
 
+    def _monster_should_use_counter_stance(self, actor: BattleMonster) -> bool:
+        state = actor.state
+        return should_use_counter_stance(
+            actor.special_actions, actionable=self._monster_can_counter(actor),
+            in_stance=state.counter_stance, poisoned=state.poisoned, silenced=state.silenced,
+            defense_modifier=state.defense_modifier, speed_modifier=state.speed_modifier,
+        )
+
     def _monster_can_attempt_action(self, actor: BattleMonster) -> bool:
         """Return whether a monster has any action worth evaluating."""
 
@@ -10639,6 +10650,7 @@ class BattleScene:
             actor.intelligence == 5
             or not actor.is_front_row
             or MonsterSpecialAction.MIRROR in actor.special_actions
+            or self._monster_should_use_counter_stance(actor)
         ):
             return True
         if MonsterSpecialAction.EARTHQUAKE in actor.special_actions and self._active_party_indexes():
@@ -11061,18 +11073,21 @@ class BattleScene:
         previous_action = self._first_monster_action
         action = self._select_monster_action(actor)
         self._first_monster_action = None
-        # Black Wind cures the caster's silence at impact, even on its last turn.
-        if MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
-            turn_was_silenced = actor.state.silenced > 0
+        turn_was_silenced = actor.state.silenced > 0
+        if action is MonsterAction.ATTACK_THEN_COUNTER_STANCE:
+            # Keep the follow-up fixed while resolving a normal attack and any reactions.
+            self._first_monster_action = action
+            action = MonsterAction.ATTACK
+        elif MonsterSpecialAction.DOUBLE_ACTION in actor.special_actions:
             if (
-                previous_action is None and action not in (None, MonsterAction.ESCAPE)
+                previous_action is None
+                and action not in (None, MonsterAction.ESCAPE, MonsterAction.COUNTER_STANCE)
                 and (action is not MonsterAction.IDLE or actor.intelligence == 5)
             ):
                 self._first_monster_action = action
-        else:
-            turn_was_silenced = (
-                action is not MonsterAction.BLACK_WIND and actor.state.elapse_silence_turn()
-            )
+        elif action is not MonsterAction.BLACK_WIND:
+            # Black Wind cures the caster's silence at impact, even on its last turn.
+            actor.state.elapse_silence_turn()
         if action is None:
             self._start_timeline_animation()
             return
@@ -11087,9 +11102,13 @@ class BattleScene:
             return
         if hasattr(self, "progression"):
             self.progression.record_enemy_action(self._monster_index(actor))
-        if action is MonsterAction.DEFEND:
+        if action in (MonsterAction.DEFEND, MonsterAction.COUNTER_STANCE):
             actor.state.defending = True
-            self._show_monster_action_message("battle.command.defend")
+            if action is MonsterAction.COUNTER_STANCE:
+                actor.state.counter_stance = True
+                self._show_monster_action_message("battle.monster.counter_stance")
+            else:
+                self._show_monster_action_message("battle.command.defend")
             self.action_presentation = BattleActionPresentation(
                 (), post_effect_wait_frame_count=MONSTER_DEFEND_WAIT_FRAME_COUNT,
             )
@@ -11300,6 +11319,12 @@ class BattleScene:
     ) -> MonsterActionChoice | None:
         """Evaluate spells and specials before choosing one action."""
 
+        if self._first_monster_action is MonsterAction.ATTACK_THEN_COUNTER_STANCE:
+            return MonsterAction.COUNTER_STANCE
+        if self._monster_should_use_counter_stance(actor):
+            if self._first_monster_action is None and self._monster_attack_target_indexes(actor):
+                return MonsterAction.ATTACK_THEN_COUNTER_STANCE
+            return MonsterAction.COUNTER_STANCE
         party_attacks: tuple[int, ...] = ()
         if actor.intelligence not in (3, 5) and MonsterSpecialAction.ESCAPE in actor.special_actions:
             party_attacks = tuple(
@@ -12314,7 +12339,9 @@ class BattleScene:
 
     def _queue_monster_counter(self, monster_index: int) -> None:
         actor = self.monsters[monster_index]
-        if not isinstance(actor, BattleMonster) or MonsterSpecialAction.COUNTER not in actor.special_actions:
+        if not isinstance(actor, BattleMonster) or (
+            not actor.state.counter_stance and MonsterSpecialAction.COUNTER not in actor.special_actions
+        ):
             return
         party_index = getattr(self, "active_party_index", None)
         if party_index is None:
@@ -12326,6 +12353,7 @@ class BattleScene:
             attacker_front=self._party_member_is_front_row(party_index),
             defender_front=actor.is_front_row,
             defender_actionable=self._monster_can_counter(actor),
+            guaranteed=actor.state.counter_stance,
             roll=random.randint(0, 19),
         ):
             pending = getattr(self, "pending_monster_counters", None)
@@ -14326,6 +14354,7 @@ class BattleScene:
         return member_is_collapsed_in_battle(
             sleeping=getattr(member, "sleeping", 0),
             paralyzed=getattr(member, "paralyzed", False),
+            stunned=getattr(member, "stunned", False),
             defending=index in getattr(self, "defending_party_indexes", ()),
             dying=bool(getattr(member, "is_dying", False)),
         )

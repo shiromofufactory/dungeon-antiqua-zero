@@ -35,6 +35,8 @@ class MonsterAction(StrEnum):
     INTIMIDATION = "intimidation"
     TEMPTATION = "temptation"
     DEFEND = "defend"
+    ATTACK_THEN_COUNTER_STANCE = "attack_then_counter_stance"
+    COUNTER_STANCE = "counter_stance"
     BLACK_WIND = "black_wind"
     IDLE = "idle"
 
@@ -318,6 +320,20 @@ def reinforcement_arrives(living_monster_count: int) -> bool:
     )
 
 
+def should_use_counter_stance(
+    special_actions: Sequence[MonsterSpecialAction], *,
+    actionable: bool, in_stance: bool, poisoned: bool, silenced: int,
+    defense_modifier: int, speed_modifier: int,
+) -> bool:
+    """Override normal AI once per turn while the actor is afflicted."""
+
+    return (
+        MonsterSpecialAction.COUNTER_STANCE in special_actions
+        and actionable and not in_stance
+        and (poisoned or silenced > 0 or defense_modifier < 0 or speed_modifier < 0)
+    )
+
+
 def monster_intimidation_is_eligible(
     special_actions: Sequence[MonsterSpecialAction], *,
     has_targets: bool, intelligence: int, roll: Callable[[], float],
@@ -581,4 +597,5 @@ __all__ = [
     "monster_action_candidates",
     "rotate_monster_action",
     "select_monster_action",
+    "should_use_counter_stance",
 ]

@@ -106,6 +106,109 @@ class CounterSceneTest(unittest.TestCase):
         scene.progression = Mock()
         return scene, actor
 
+    def test_counter_stance_precedes_rotation_only_for_own_active_ailments(self):
+        scene, actor = self.scene()
+        actor.special_actions = monster_special_actions_from_record({"special": "構黒"})
+        actor.intelligence = 3
+        actor.state.action_rotation_index = 1
+        for field in ("poisoned", "silenced", "defense_modifier", "speed_modifier"):
+            with self.subTest(field=field):
+                value = -1 if field.endswith("modifier") else 1
+                setattr(actor.state, field, value)
+                self.assertIs(scene._select_monster_action(actor), MonsterAction.ATTACK_THEN_COUNTER_STANCE)
+                self.assertEqual(actor.state.action_rotation_index, 1)
+                setattr(actor.state, field, 0)
+        actor.state.apply_haste()
+        actor.state.apply_protection()
+        scene.party[0].poisoned = True
+        self.assertNotIn(scene._select_monster_action(actor), (
+            MonsterAction.ATTACK_THEN_COUNTER_STANCE, MonsterAction.COUNTER_STANCE,
+        ))
+
+    def test_counter_stance_defends_and_guarantees_only_reachable_counters_until_next_turn(self):
+        scene, actor = self.scene()
+        actor.special_actions = monster_special_actions_from_record({"special": "構"})
+        actor.spell_keys = ()
+        actor.state.silenced = 1
+        scene.timeline = (actor, *scene.party_visuals)
+        scene.command_window = Mock()
+        scene.command_cursor = Mock()
+        scene._apply_turn_start_hp_change = Mock(return_value=False)
+        scene._refresh_party_text_colors = Mock()
+        scene.hidden_party_indexes = {0, 1}
+        scene._activate_timeline_head()
+        for _ in range(MONSTER_BLINK_FRAME_COUNT):
+            scene._update_monster_action()
+        self.assertTrue(actor.state.is_defending)
+        self.assertEqual(actor.state.silenced, 0)
+        scene._show_monster_action_message.assert_called_once_with("battle.monster.counter_stance")
+        scene.hidden_party_indexes.clear()
+        scene.active_party_index = 0
+        with patch("scenes.battle.random.randint", return_value=19):
+            scene.party[0].formation_row = FormationRow.BACK
+            scene._queue_monster_counter(0)
+            scene.party[0].formation_row = FormationRow.FRONT
+            actor.is_front_row = False
+            scene._queue_monster_counter(0)
+            actor.is_front_row = True
+            self.assertEqual(scene.pending_monster_counters, [])
+            scene._queue_monster_counter(0)
+            self.assertEqual(scene.pending_monster_counters, [BattleMonsterCounter(0, 0)])
+        scene._activate_timeline_head()
+        self.assertFalse(actor.state.is_defending)
+        self.assertFalse(actor.state.counter_stance)
+
+    def test_incapacitation_breaks_stance_even_after_immediate_recovery(self):
+        for effect in (AdditionalEffect.SLEEP, AdditionalEffect.CONFUSE, AdditionalEffect.STUN):
+            with self.subTest(effect=effect):
+                scene, actor = self.scene()
+                actor.special_actions = monster_special_actions_from_record({"special": "反構"})
+                state = actor.state
+                state.defending = state.counter_stance = True
+                self.assertEqual(scene._apply_additional_effects_to_monster(0, (effect,)), (effect,))
+                self.assertFalse(state.counter_stance)
+                self.assertFalse(state.defending)
+                if effect is AdditionalEffect.STUN:
+                    state.apply_healing(0, cure_ailments=True)
+                else:
+                    state.take_damage(1)
+                self.assertTrue(scene._monster_can_counter(actor))
+                self.assertFalse(state.is_defending)
+                with patch("scenes.battle.random.randint", return_value=19):
+                    scene._queue_monster_counter(0)
+                self.assertFalse(scene.pending_monster_counters)
+                with patch("scenes.battle.random.randint", return_value=0):
+                    scene._queue_monster_counter(0)
+                self.assertEqual(scene.pending_monster_counters, [BattleMonsterCounter(0, 0)])
+
+    def test_non_disabling_effects_and_blocked_stun_preserve_stance(self):
+        scene, actor = self.scene()
+        state = actor.state
+        state.defending = state.counter_stance = True
+        state.stun_recovery_protected = True
+        state.apply_poison()
+        state.apply_silence(2)
+        state.apply_defense_down()
+        state.apply_slow()
+        self.assertFalse(state.apply_stun())
+        self.assertTrue(state.counter_stance)
+        self.assertTrue(state.is_defending)
+
+    def test_normal_defense_does_not_grant_stance_and_revival_clears_it(self):
+        scene, actor = self.scene()
+        actor.special_actions = monster_special_actions_from_record({"special": "構反鏡"})
+        actor.state.defending = True
+        with patch("scenes.battle.random.randint", return_value=19):
+            scene._queue_monster_counter(0)
+            self.assertFalse(scene.pending_monster_counters)
+            actor.state.counter_stance = True
+            scene._queue_monster_counter(0)
+            self.assertEqual(len(scene.pending_monster_counters), 1)
+        actor.state.take_damage(actor.state.hp)
+        actor.state.revive(50)
+        self.assertFalse(actor.state.counter_stance)
+        self.assertFalse(actor.state.is_defending)
+
     def test_right_hand_only_including_miss_and_not_same_side(self):
         for hit in (False, True):
             scene, actor = self.scene()
@@ -948,6 +1051,65 @@ class CounterSceneTest(unittest.TestCase):
 
 
 class CounterForecastTest(AutoBattleFixtures, unittest.TestCase):
+    def test_forecast_recovery_does_not_restore_broken_stance(self):
+        monster = self.enemy(
+            special_actions=(MonsterSpecialAction.COUNTER_STANCE,),
+            defending=True, counter_stance=True,
+        )
+        for effect in (AdditionalEffect.SLEEP, AdditionalEffect.CONFUSE, AdditionalEffect.STUN):
+            with self.subTest(effect=effect):
+                forecast = BattleForecast(self.snapshot(self.specs[0], monster), 0)
+                actor, enemy = forecast.actors[0], forecast.actors[5]
+                forecast.apply_extra(actor, enemy, effect)
+                self.assertFalse(enemy.counter_stance)
+                self.assertFalse(enemy.defending)
+                forecast.apply_spell_healing(actor, enemy, self.spells["PANACEA"], 0)
+                self.assertTrue(enemy.actionable)
+                self.assertFalse(enemy.is_defending)
+                self.assertFalse(enemy.counter_stance)
+
+    def test_counter_stance_forecast_guards_counters_and_expires(self):
+        ally = replace(self.specs[0], hp=100, max_hp=100)
+        monster = self.enemy(
+            special_actions=(MonsterSpecialAction.COUNTER_STANCE,),
+            hp=1000, max_hp=1000, silenced=1,
+        )
+        forecast = BattleForecast(self.snapshot(monster, ally, active=5), 0)
+        enemy, actor = forecast.actors[5], forecast.actors[0]
+        forecast.roll = lambda source, target, channel, *args: 0.99 if channel == 16 else 0.0
+        action = AutoAction(BattleCommand.ATTACK, (5,))
+        damage = forecast.expected_damage(actor, enemy, action)
+        self.assertGreater(damage, 0)
+        forecast.enemy_turn(enemy)
+        self.assertEqual(enemy.silenced, 0)
+        self.assertTrue(enemy.is_defending)
+        self.assertEqual(forecast.expected_damage(actor, enemy, action), damage // 2)
+        after_attack = actor.hp
+        self.assertLess(after_attack, 100)
+        self.assertEqual(forecast.turns[5], 1)
+        forecast.physical(actor, action)
+        self.assertEqual(enemy.hp, 1000 - damage // 2)
+        self.assertLess(actor.hp, after_attack)
+        forecast.prepare_turn(enemy)
+        self.assertFalse(enemy.is_defending)
+        self.assertFalse(enemy.counter_stance)
+
+    def test_forecast_party_retaliation_can_prevent_the_stance(self):
+        ally = replace(
+            self.specs[0], skills=frozenset(("Retaliate",)), retaliate_rate_multiplier=1,
+            hp=100, max_hp=100,
+        )
+        monster = self.enemy(
+            special_actions=(MonsterSpecialAction.COUNTER_STANCE,),
+            hp=1, attack=1, silenced=2,
+        )
+        forecast = BattleForecast(self.snapshot(monster, ally, active=5), 0)
+        forecast.roll = lambda *_args: 0.0
+        enemy = forecast.actors[5]
+        forecast.enemy_turn(enemy)
+        self.assertFalse(enemy.is_alive)
+        self.assertFalse(enemy.counter_stance)
+
     def test_forecast_double_attack_allows_one_bash_per_defender(self):
         defenders = tuple(
             replace(spec, skills=(), front=True, hp=500, max_hp=500, evasion=0,

@@ -868,10 +868,10 @@ def member_is_dying(*, hp: int, max_hp: int, poisoned: bool) -> bool:
 
 
 def member_is_collapsed_in_battle(
-    *, sleeping: int, paralyzed: bool, defending: bool, dying: bool,
+    *, sleeping: int, paralyzed: bool, stunned: bool, defending: bool, dying: bool,
 ) -> bool:
     """Return whether a living member is on the ground during an enemy action."""
-    return bool(sleeping or paralyzed or (dying and not defending))
+    return bool(sleeping or paralyzed or stunned or (dying and not defending))
 
 
 @dataclass

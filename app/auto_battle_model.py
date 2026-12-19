@@ -153,6 +153,7 @@ class AutoCombatant:
     mastered_spell_school_count: int = 0
     stun_recovery_protected: bool = False
     shield_bash_rate: int = 0
+    counter_stance: bool = False
 
     @classmethod
     def from_member(

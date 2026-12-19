@@ -99,6 +99,7 @@ class MonsterSpecialAction(StrEnum):
     POISON_BREATH = "毒"
     FIRE_BREATH = "炎"
     COUNTER = "反"
+    COUNTER_STANCE = "構"
     COUNTER_STUN = "盾"
     EARTHQUAKE = "地"
     INTIMIDATION = "威"
@@ -378,6 +379,7 @@ class MonsterBattleState:
         default_factory=frozenset, init=False,
     )
     defending: bool = field(default=False, init=False)
+    counter_stance: bool = field(default=False, init=False)
     inner_steel_recovered: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
@@ -468,6 +470,14 @@ class MonsterBattleState:
             self.sleeping or self.confused or self.stunned
         )
 
+    def end_defense(self) -> None:
+        self.defending = False
+        self.counter_stance = False
+
+    def _interrupt_counter_stance(self) -> None:
+        if self.counter_stance:
+            self.end_defense()
+
     @property
     def can_recover_with_black_wind(self) -> bool:
         return self.is_alive and black_wind_has_effect(
@@ -508,7 +518,7 @@ class MonsterBattleState:
             self.sleeping = 0
             self.confused = 0
         if self.hp <= 0:
-            self.defending = False
+            self.end_defense()
             self.inner_steel_recovered = False
             self.confused = 0
             self.silenced = 0
@@ -551,6 +561,7 @@ class MonsterBattleState:
             raise ValueError("turns must be positive")
         self.sleeping = max(self.sleeping, turns)
         self.confused = 0
+        self._interrupt_counter_stance()
 
     def apply_confusion(self, turns: int) -> bool:
         """Apply DA2's non-shortening confusion duration and clear sleep."""
@@ -564,6 +575,7 @@ class MonsterBattleState:
         previous = self.confused
         self.confused = max(self.confused, turns)
         self.sleeping = 0
+        self._interrupt_counter_stance()
         return self.confused != previous
 
     def elapse_confusion_turn(self) -> bool:
@@ -593,7 +605,7 @@ class MonsterBattleState:
         assert previous is not None
         self.hp = max(0, previous - damage)
         if self.hp <= 0:
-            self.defending = False
+            self.end_defense()
             self.inner_steel_recovered = False
             self.confused = 0
             self.silenced = 0
@@ -653,6 +665,7 @@ class MonsterBattleState:
         if self.stunned or self.stun_recovery_protected or not self.is_alive:
             return False
         self.stunned = True
+        self._interrupt_counter_stance()
         return True
 
     def consume_stun(self) -> bool:
@@ -746,7 +759,7 @@ class MonsterBattleState:
         """Set HP to zero for a mock attack that always defeats its target."""
 
         self.hp = 0
-        self.defending = False
+        self.end_defense()
         self.inner_steel_recovered = False
         self.confused = 0
         self.silenced = 0
@@ -791,7 +804,7 @@ class MonsterBattleState:
         self.slow_turns = 0
         self.defense_down_turns = 0
         self.action_rotation_index = None
-        self.defending = False
+        self.end_defense()
 
 
 def promote_rear_monsters_if_front_empty(

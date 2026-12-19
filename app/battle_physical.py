@@ -607,14 +607,15 @@ def counter_roll_succeeds(
 def counter_attack_succeeds(
     *, attacker_agility: int, defender_agility: int,
     attacker_front: bool, defender_front: bool, defender_actionable: bool,
-    roll: int, defender_reach: int = 1, rate_multiplier: int = 1,
+    roll: int, defender_reach: int = 1, rate_multiplier: int = 1, guaranteed: bool = False,
 ) -> bool:
     """DA2's twenty-step speed-ratio check; misses can also provoke a counter."""
 
-    return counter_roll_succeeds(
+    succeeds = guaranteed or counter_roll_succeeds(
         attacker_stat=attacker_agility, defender_stat=defender_agility, roll=roll,
         rate_multiplier=rate_multiplier,
-    ) and defender_actionable and (defender_reach >= 2 or (attacker_front and defender_front))
+    )
+    return succeeds and defender_actionable and (defender_reach >= 2 or (attacker_front and defender_front))
 
 
 __all__ = [

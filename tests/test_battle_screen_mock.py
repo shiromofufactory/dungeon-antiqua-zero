@@ -1375,8 +1375,8 @@ class BattleScreenMockTest(unittest.TestCase):
             ],
         )
 
-    def test_sleeping_or_paralyzed_fairy_is_grounded_until_recovery(self) -> None:
-        for field, value in (("sleeping", 2), ("paralyzed", True)):
+    def test_incapacitated_fairy_is_grounded_until_recovery(self) -> None:
+        for field, value in (("sleeping", 2), ("paralyzed", True), ("stunned", True)):
             with self.subTest(field=field):
                 member = SimpleNamespace(
                     formation_row=FormationRow.FRONT,
@@ -1466,7 +1466,7 @@ class BattleScreenMockTest(unittest.TestCase):
 
     def test_fairy_ailments_do_not_hide_shadow_for_a_floating_pose(self) -> None:
         for field, value in (
-            ("stunned", True),
+            ("silenced", 1),
             ("confused", 1),
         ):
             with self.subTest(field=field):

@@ -115,7 +115,7 @@ from ui import (
     Window,
     WindowText,
 )
-from ui.equipment_menu import AUTO_KEY, EquipmentSelectionPhase
+from ui.equipment_menu import AUTO_KEY, EQUIP_SE_ID, EquipmentSelectionPhase
 from world_sites import WorldSiteCatalog
 
 
@@ -3870,10 +3870,12 @@ class GameTest(unittest.TestCase):
         self.assertFalse(mock.shop_return_to_debug)
         self.assertIsNone(mock.pending_screen_change)
 
+    @patch("game.play_se")
     @patch("game.WindowCursor")
     def test_selecting_fiora_and_reserve_swaps_their_order(
         self,
         window_cursor: Mock,
+        play_se: Mock,
     ) -> None:
         mock = Game.__new__(Game)
         mock.party_window = Mock()
@@ -3894,9 +3896,11 @@ class GameTest(unittest.TestCase):
         mock._refresh_party_window_texts = Mock()
 
         mock._confirm_sort_member()
+        play_se.assert_not_called()
         mock.party_cursor.selected_key = 5
         mock._confirm_sort_member()
 
+        play_se.assert_called_once_with(EQUIP_SE_ID)
         self.assertEqual(
             [member.key for member in mock.party],
             ["reserve", "b", "c", "d", "e", "Fiora"],
@@ -3915,10 +3919,12 @@ class GameTest(unittest.TestCase):
             PARTY_CURSOR_X + SORT_SOURCE_CURSOR_X_OFFSET,
         )
 
+    @patch("game.play_se")
     @patch("game.WindowCursor")
     def test_selecting_same_member_changes_formation_row(
         self,
         _window_cursor: Mock,
+        play_se: Mock,
     ) -> None:
         mock = Game.__new__(Game)
         mock.party_window = Mock()
@@ -3944,12 +3950,15 @@ class GameTest(unittest.TestCase):
         mock._confirm_sort_member()
 
         self.assertIs(front.formation_row, FormationRow.BACK)
+        play_se.assert_called_once_with(EQUIP_SE_ID)
         self.assertIsNone(mock.sort_source_index)
 
+    @patch("game.play_se")
     @patch("game.WindowCursor")
     def test_reserve_is_forced_front_across_two_swaps(
         self,
         _window_cursor: Mock,
+        play_se: Mock,
     ) -> None:
         mock = Game.__new__(Game)
         mock.party_window = Mock()
@@ -4002,6 +4011,7 @@ class GameTest(unittest.TestCase):
         mock._confirm_sort_member()
 
         self.assertEqual(mock.party[-1].key, "front")
+        self.assertEqual(play_se.call_count, 2)
         self.assertIs(mock.party[-1].formation_row, FormationRow.FRONT)
         self.assertTrue(
             any(
@@ -4037,10 +4047,12 @@ class GameTest(unittest.TestCase):
         self.assertIs(reserve.formation_row, FormationRow.FRONT)
         mock.alert.start.assert_called_once_with()
 
+    @patch("game.play_se")
     @patch("game.WindowCursor")
     def test_last_front_member_cannot_move_to_back(
         self,
         _window_cursor: Mock,
+        play_se: Mock,
     ) -> None:
         mock = Game.__new__(Game)
         mock.party_window = Mock()
@@ -4068,6 +4080,7 @@ class GameTest(unittest.TestCase):
         self.assertIs(front.formation_row, FormationRow.FRONT)
         self.assertIsNone(mock.sort_source_index)
         mock.alert.start.assert_called_once_with()
+        play_se.assert_not_called()
 
     @patch("game.WindowCursor")
     def test_dead_or_paralyzed_front_does_not_replace_last_recoverable_front(
@@ -4102,10 +4115,12 @@ class GameTest(unittest.TestCase):
                 self.assertIs(recoverable.formation_row, FormationRow.FRONT)
                 mock.alert.start.assert_called_once_with()
 
+    @patch("game.play_se")
     @patch("game.WindowCursor")
     def test_cannot_swap_last_recoverable_front_with_unavailable_reserve(
         self,
         _window_cursor: Mock,
+        play_se: Mock,
     ) -> None:
         mock = Game.__new__(Game)
         mock.party_window = Mock()
@@ -4148,8 +4163,10 @@ class GameTest(unittest.TestCase):
         self.assertEqual(mock.party, original_party)
         mock.alert.start.assert_called_once_with()
         mock._refresh_party_window_texts.assert_not_called()
+        play_se.assert_not_called()
 
-    def test_cancel_steps_back_from_source_then_from_sort_mode(self) -> None:
+    @patch("game.play_se")
+    def test_cancel_steps_back_from_source_then_from_sort_mode(self, play_se: Mock) -> None:
         mock = Game.__new__(Game)
         mock.input_reader = Mock()
         mock.input_reader.poll.return_value = InputState(
@@ -4175,6 +4192,7 @@ class GameTest(unittest.TestCase):
 
         self.assertIsNone(mock.party_cursor)
         self.assertTrue(mock.command_cursor.active)
+        play_se.assert_not_called()
         mock.party_window.clear_cursor.assert_called_once_with()
 
     def test_right_returns_from_sort_mode_before_selecting_source(self) -> None:
