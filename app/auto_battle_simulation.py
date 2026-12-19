@@ -1021,7 +1021,8 @@ class BattleForecast:
             for s in actor.spec.spells
             if s.action in RECOVERY_ACTIONS and self.spell_allowed(actor, s)
         )
-        return mp_cost(actor.mp, actor.spec.max_mp, m, min(costs, default=0))
+        cost = mp_cost(actor.mp, actor.spec.max_mp, m, min(costs, default=0))
+        return cost * 1.25 if self.snapshot.conserve_mp else cost
 
     def recovery_action(
         self, number: int, actions: tuple[AutoAction, ...]

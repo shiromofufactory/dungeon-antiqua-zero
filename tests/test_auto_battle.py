@@ -1299,6 +1299,24 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         self.assertEqual(mp_cost(0, 0, 0, 0), 0)
         self.assertAlmostEqual(mp_cost(4, 4, 4, 0), 15.2)
 
+    def test_mp_conservation_scales_current_and_following_costs_without_spending_more(self):
+        fire = replace(self.spells["FIRE1"], mp=3)
+        heal = replace(self.spells["HEALING1"], mp=3)
+        caster = replace(self.specs[0], mp=6, max_mp=30, spells=(fire, heal))
+        healer = replace(self.specs[1], hp=1, mp=3, max_mp=30, spells=(heal,))
+        enemy = self.enemy(hp=9999, max_hp=9999)
+        snapshot = self.snapshot(caster, healer, enemy, gauges=((0, 64), (1, 63), (5, 1)))
+        for conserve, multiplier in ((True, 1.25), (False, 1.0)):
+            with self.subTest(conserve=conserve):
+                forecast = BattleForecast(
+                    replace(snapshot, spells=(fire, heal), conserve_mp=conserve), 0
+                )
+                cost, _ = forecast.execute(0, AutoAction(BattleCommand.SPELL, (5,), fire.key))
+                self.assertAlmostEqual(cost, 9.472 * multiplier)
+                self.assertEqual(forecast.actors[0].mp, 3)
+                self.assertAlmostEqual(forecast.step({5: 1}), 26.288 * multiplier)
+                self.assertEqual(forecast.actors[1].mp, 0)
+
     def test_value_examples_and_enemy_damage_are_capped(self):
         forecast = BattleForecast(self.snapshot(), 0)
         ally = forecast.actors[0]
@@ -2921,10 +2939,11 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
             self.assertEqual(scene._ally_healed_since_turn, remaining)
 
     def test_manual_and_auto_battle_share_the_spell_unlocks(self):
-        from scenes.battle import BattleMonster, BattleScene
+        from scenes.battle import BattleEncounter, BattleMonster, BattleScene
         from state import SaveData
 
         scene = BattleScene.__new__(BattleScene)
+        scene.encounter = BattleEncounter(("Giant Spider",))
         scene.party = self.party[:2]
         scene.spells = self.spells
         scene.save_data = SaveData()
@@ -3019,13 +3038,13 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                         if key != visible:
                             cursor.draw.assert_not_called()
 
-    def test_snapshot_reads_live_hp_mp_and_masks_unrevealed_affinities(self):
-        from scenes.battle import BattleMonster, BattleScene
+    def snapshot_scene(self, *, escape_enabled=True, boss_type=1):
+        from scenes.battle import BattleEncounter, BattleMonster, BattleScene
         from state import SaveData
         from systems.battle_progression import BattleProgression, EnemyProgressionData
-        from systems.monster_records import MonsterRecordSystem
 
         scene = BattleScene.__new__(BattleScene)
+        scene.encounter = BattleEncounter(("Giant Spider",), escape_command_enabled=escape_enabled)
         record = next(
             r
             for r in load_fixture_records("monsters.json")
@@ -3037,7 +3056,7 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                     **record,
                     "lv": 9,
                     "healing": 2,
-                    "is_boss": 1,
+                    "is_boss": boss_type,
                     "mmp": 12,
                     "shadow": 1,
                     "tolerance": "死",
@@ -3074,6 +3093,24 @@ class AutoBattleSceneIntegrationTest(AutoBattleFixtures, unittest.TestCase):
                 TimelineEntry(scene.monsters[0], 10, 20),
             )
         )
+        return scene
+
+    def test_snapshot_conserves_mp_only_in_escapable_non_boss_battles(self):
+        for escape_enabled, boss_type, expected in (
+            (True, 0, True),
+            (False, 0, False),
+            (True, 1, False),
+            (True, 2, False),
+            (False, 2, False),
+        ):
+            with self.subTest(escape_enabled=escape_enabled, boss_type=boss_type):
+                scene = self.snapshot_scene(escape_enabled=escape_enabled, boss_type=boss_type)
+                self.assertEqual(scene._auto_battle_snapshot().conserve_mp, expected)
+
+    def test_snapshot_reads_live_hp_mp_and_masks_unrevealed_affinities(self):
+        from systems.monster_records import MonsterRecordSystem
+
+        scene = self.snapshot_scene()
         state = scene.monsters[0].state
         initial = scene._auto_battle_snapshot().combatants[-1]
         self.assertEqual((initial.hp, initial.max_hp, initial.mp, initial.max_mp),

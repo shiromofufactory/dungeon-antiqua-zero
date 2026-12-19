@@ -3872,6 +3872,7 @@ class BattleScene:
             monster_area_attack_attacker=None if attacker is None else 5 + attacker,
             ally_healed_since_turn=getattr(self, "_ally_healed_since_turn", frozenset()),
             party_magic_boosted=PARTY_MAGIC_BOOSTED in self.save_data.event_flags,
+            conserve_mp=self.encounter.escape_command_enabled and not self.monsters[0].is_boss,
         )
 
     def _update_auto_thinking(self) -> None:
