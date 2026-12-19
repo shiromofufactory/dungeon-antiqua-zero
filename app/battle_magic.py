@@ -151,15 +151,11 @@ def _nonnegative_integer(value: int, name: str) -> int:
     return value
 
 
-def _spell_amount(amount: int, boosted: bool) -> int:
-    return amount * 3 // 2 if boosted else amount
-
-
-def revival_hp(*, max_hp: int, hp_percentage: int, boosted: bool = False) -> int:
+def revival_hp(*, max_hp: int, hp_percentage: int) -> int:
     """Return the HP restored by revival, capped at maximum HP."""
 
     amount = max(1, max_hp * hp_percentage // 100)
-    return min(max_hp, _spell_amount(amount, boosted))
+    return min(max_hp, amount)
 
 
 def member_spell_ability(*, magic: int, internal_level: int) -> int:
@@ -230,7 +226,7 @@ def resolve_spell_damage(
     flying_effective: bool = False,
     dark_resistance_causes_miss: bool = False,
     random_factor: float,
-    boosted: bool = False,
+    power_permille: int = 1000,
 ) -> SpellDamageResult:
     """Resolve DAMAGE magic with ZERO's formula and DA2's affinities."""
 
@@ -296,7 +292,7 @@ def resolve_spell_damage(
         * random_rate
         * multiplier
     )
-    return SpellDamageResult(_spell_amount(damage, boosted), affinity)
+    return SpellDamageResult(damage * power_permille // 1000, affinity)
 
 
 @dataclass(frozen=True)
@@ -343,6 +339,7 @@ def resolve_status_spell(
     target_weaknesses: frozenset[ResistanceType],
     target_resistances: frozenset[ResistanceType],
     success_roll: int,
+    power_permille: int = 1000,
 ) -> StatusSpellResult:
     """Resolve DA2's status success check using ZERO's spell modifier.
 
@@ -388,6 +385,7 @@ def resolve_status_spell(
     if attribute is not None and attribute in target_weaknesses:
         affinity = SpellAffinity.WEAK
         success_rate += 10
+    success_rate = success_rate * power_permille / 1000
     return StatusSpellResult(success_rate > success_roll, success_rate, affinity)
 
 
@@ -408,7 +406,7 @@ def resolve_attack_spell(
     roll_status: Callable[[], int], target_is_shadow: bool = False,
     target_tribe: MonsterTribe | None = None, target_is_boss: bool = False,
     dark_resistance_causes_miss: bool = False,
-    boosted: bool = False,
+    power_permille: int = 1000,
 ) -> SpellDamageResult:
     """Resolve fixed HP loss, instant death, or damage for an offensive spell."""
 
@@ -424,6 +422,7 @@ def resolve_attack_spell(
                 target_weaknesses=target_weaknesses,
                 target_resistances=target_resistances,
                 success_roll=roll_status(),
+                power_permille=power_permille,
             )
             if result.success:
                 return SpellDamageResult(target_hp, instant_death=True)
@@ -443,6 +442,7 @@ def resolve_attack_spell(
             target_weaknesses=target_weaknesses,
             target_resistances=target_resistances,
             success_roll=roll_status(),
+            power_permille=power_permille,
         )
         if result.success:
             return SpellDamageResult(target_hp, result.affinity, instant_death=True)
@@ -458,7 +458,7 @@ def resolve_attack_spell(
         flying_effective=spell.effective_race == "FLYING",
         dark_resistance_causes_miss=dark_resistance_causes_miss,
         random_factor=roll_damage(),
-        boosted=boosted,
+        power_permille=power_permille,
     )
 
 
@@ -500,7 +500,6 @@ def resolve_healing(
     current_hp: int,
     max_hp: int,
     random_factor: float,
-    boosted: bool = False,
 ) -> HealingResult:
     """Resolve DA2's HEAL amount, including its full-heal special case.
 
@@ -530,13 +529,12 @@ def resolve_healing(
             intensity=intensity,
             ability=ability,
             random_factor=random_factor,
-            boosted=boosted,
         )
     )
 
 
 def resolve_recovery_amount(
-    *, intensity: int, ability: int, random_factor: float, boosted: bool = False,
+    *, intensity: int, ability: int, random_factor: float,
 ) -> int:
     """Return DA2's shared HP/MP recovery roll before applying a cap."""
 
@@ -551,7 +549,7 @@ def resolve_recovery_amount(
     if intensity == 0:
         return 0
     rate = DA2_MINIMUM_HEAL_RATE + random_factor * DA2_HEAL_RATE_RANGE
-    return _spell_amount(int(intensity * ability / 10 * rate + 1), boosted)
+    return int(intensity * ability / 10 * rate + 1)
 
 
 __all__ = [

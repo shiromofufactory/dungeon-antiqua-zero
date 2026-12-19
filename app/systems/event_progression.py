@@ -16,6 +16,12 @@ else:
     from ..state import SaveData
 
 
+def party_magic_power_permille(internal_level: int, *, trial_cleared: bool) -> int:
+    """Return the caster's offensive spell power in thousandths, without float rounding."""
+
+    return 1000 if trial_cleared else 1000 - 5 * internal_level
+
+
 def set_event_flag(
     flag_id: str, save_data: SaveData, members: Iterable[Member],
 ) -> str | None:

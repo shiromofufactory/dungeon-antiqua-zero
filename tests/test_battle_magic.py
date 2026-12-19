@@ -16,6 +16,36 @@ from app.battle_magic import (
     spell_cast_delay,
 )
 from app.resistance import ResistanceType
+from app.systems.event_progression import party_magic_power_permille
+
+
+class MagicDecayTest(unittest.TestCase):
+    def test_trial_restores_full_power_at_every_level(self) -> None:
+        for level, expected in ((1, 995), (20, 900), (90, 550), (99, 505)):
+            with self.subTest(level=level):
+                self.assertEqual(party_magic_power_permille(level, trial_cleared=False), expected)
+                self.assertEqual(party_magic_power_permille(level, trial_cleared=True), 1000)
+
+    def test_damage_scales_after_affinity_and_rounds_down(self) -> None:
+        for power, expected in ((995, 199), (550, 110), (505, 101), (1000, 200)):
+            with self.subTest(power=power):
+                result = resolve_spell_damage(
+                    intensity=50, spell_modifier=10, target_spell_defense=0, attribute=None,
+                    target_weaknesses=frozenset(), target_resistances=frozenset(),
+                    target_is_shadow=True, flying_effective=True, random_factor=0,
+                    power_permille=power,
+                )
+                self.assertEqual(result.damage, expected)
+
+    def test_status_scales_after_minimum_and_weakness_before_roll(self) -> None:
+        result = resolve_status_spell(
+            spell_modifier=4, rate=1, target_spell_defense=20,
+            attribute=ResistanceType.SLEEP, target_weaknesses=frozenset({ResistanceType.SLEEP}),
+            target_resistances=frozenset(), success_roll=6, power_permille=505,
+        )
+        self.assertAlmostEqual(result.success_rate, 11 * 0.505)
+        self.assertFalse(result.success)
+        self.assertIs(result.affinity, SpellAffinity.WEAK)
 
 
 class MemberSpellAbilityTest(unittest.TestCase):

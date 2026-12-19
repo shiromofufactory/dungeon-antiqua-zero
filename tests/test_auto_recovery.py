@@ -97,7 +97,7 @@ class AutoRecoveryTest(unittest.TestCase):
         self.assertIsNotNone(step)
         self.assertEqual(step.target_index, 5)
 
-    def test_magic_boost_changes_spell_selection_and_result(self) -> None:
+    def test_trial_clear_preserves_spell_selection_and_recovery(self) -> None:
         healer, target = self.party[1], self.party[5]
         healer.proficiency(ProficiencyKind.SACRED).level = 7
         spells = {
@@ -110,8 +110,7 @@ class AutoRecoveryTest(unittest.TestCase):
         config = AutoRecoveryConfig(60, AutoRecoveryMethod.SPELLS)
         target.max_hp, target.hp = 100, 60
         target.mp = 0
-        # Measure the lower-cost spell's roll to put the threshold between
-        # its base amount and the boosted amount.
+        # Make the cheaper spell fall one HP short of the threshold.
         base = resolve_healing(
             intensity=spells["HEALING1"].intensity,
             ability=member_spell_ability(
@@ -140,8 +139,15 @@ class AutoRecoveryTest(unittest.TestCase):
             overlay.update(InputState(confirm=InputButton(triggered=True, held=True)))
 
         self.assertEqual(overlay.result.actions, 1)
-        self.assertEqual(healer.mp, spells["HEALING2"].mp - spells["HEALING1"].mp)
-        self.assertEqual(target.hp, 60 - base - 1 + base * 3 // 2)
+        self.assertEqual(healer.mp, 0)
+        expected = resolve_healing(
+            intensity=spells["HEALING2"].intensity,
+            ability=member_spell_ability(
+                magic=healer.adjusted_abilities.magic, internal_level=healer.internal_level,
+            ),
+            current_hp=60 - base - 1, max_hp=target.max_hp, random_factor=0.5,
+        ).amount
+        self.assertEqual(target.hp, 60 - base - 1 + expected)
 
     def test_item_first_cures_and_heals_reserve_and_reports_consumption(self) -> None:
         reserve = self.party[5]

@@ -3556,7 +3556,6 @@ class GameTest(unittest.TestCase):
             party=mock.party,
             spells=mock.spells,
             event_spell_keys=frozenset({"DISTORTION"}),
-            party_magic_boosted=True,
             settings=mock.settings,
             texts=mock.texts,
             fonts=mock.fonts,

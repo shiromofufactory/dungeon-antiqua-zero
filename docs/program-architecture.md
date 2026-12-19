@@ -1756,8 +1756,8 @@ Gameが編集結果の基準経験値を `SaveData.experience` へ反映する�
 
 SaveDataは「保存可能な現在のゲーム世界」を表す。ウィンドウ、描画用タイマー、選択中カーソル、Pyxelオブジェクトなどを入れない。
 
-魔力減衰率、敵強化段階、設備停止状態などの世界進行結果は、イベントフラグと戦闘回数から
-`WorldProgression` が導出するためSaveDataへ複製しない。オートマッピングの踏破状態と
+魔力減衰率、敵強化段階、設備停止状態などの世界進行結果は、内部LVやイベントフラグ、戦闘回数から
+進行管理用Systemが導出するためSaveDataへ複製しない。オートマッピングの踏破状態と
 重要アイテム専用の所持一覧も保存しない。
 
 所持金 `gold`、フィオラの累計経験値 `experience`、難易度
@@ -1818,7 +1818,7 @@ Systemへ単一の巨大なContextやAppを渡すと、再び暗黙の依存が�
 
 ## ZEROのイベント構造
 
-ZEROはフリーシナリオ、戦闘回数による敵の強化、魔力設備の停止、種族ごとの魔力減衰などを予定している。これらを1本の `start_event()` やイベントIDの巨大な `if` / `elif` へ追加し続けない。
+ZEROはフリーシナリオ、戦闘回数による敵の強化、魔力設備の停止、内部LVに応じた魔力減衰などを予定している。これらを1本の `start_event()` やイベントIDの巨大な `if` / `elif` へ追加し続けない。
 
 通常イベントは型付きのJSONコマンド列として定義する。詳細なsource形式、条件、初期コマンド、
 マップトリガー、イベントエディタ、実行時エラーは
@@ -1863,9 +1863,10 @@ Sceneはトリガー検出、EventRunnerは条件評価とコマンド進行、�
 ```python
 progression.on_battle_finished(save_data)
 facility_state = progression.facility_state(save_data, "lorewick_port")
-spell_rate = progression.magic_power_rate(save_data, member)
 ```
 
+[魔力減衰](./features/battle.md#魔力減衰)の倍率は `systems/event_progression.py` の
+`party_magic_power_permille` で求め、実戦とオートバトルの予測が共通の `battle_magic.py` で適用する。
 Sceneやイベントは、設備停止や魔法倍率の細かい計算を独自に持たない。仕様調整時に1か所を変更すれば済む状態を保つ。
 
 EventRunnerは必要に応じてWorldProgressionの判定結果を条件として利用するが、WorldProgressionがEventRunnerやUIを参照してはならない。

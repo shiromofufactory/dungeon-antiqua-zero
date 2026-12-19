@@ -2645,7 +2645,15 @@
             {
               "command": "message",
               "text_ja": [
-                "門番が問答無用で襲いかかってきました"
+                "門番に呼び止められました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "stoneborough.message_1_1",
+                "stoneborough.message_1_2",
+                "stoneborough.message_1_3"
               ]
             },
             {
@@ -2655,6 +2663,17 @@
             {
               "command": "set_flag",
               "flag_id": "stoneborough.event_1"
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "stoneborough.message_2_1",
+                "stoneborough.message_2_2",
+                "stoneborough.message_2_3",
+                "stoneborough.message_2_4",
+                "stoneborough.message_2_5",
+                "stoneborough.message_2_6"
+              ]
             }
           ],
           "else": []

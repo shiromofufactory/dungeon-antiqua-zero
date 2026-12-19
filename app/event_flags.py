@@ -19,7 +19,7 @@ RESERVED_EVENT_FLAGS = MappingProxyType({
     REVIVE2_UNSEALED: "大雪原で聖術の封印を解き、リヴァイヴ2を解放",
     ABYSS_NOVA_UNSEALED: "漆黒の森で冥術の封印を解き、アビスノヴァを解放",
     HIDEOUT_ENABLED: "アジト有効。加入枠を超えた仲間はシルヴァリアで待機する",
-    PARTY_MAGIC_BOOSTED: "パーティ魔力増強。ドラゴンの試練突破後、味方が唱える呪文と戦闘で使う呪文書のダメージ・回復量が1.5倍になる",
+    PARTY_MAGIC_BOOSTED: "魔力解放。ドラゴンの試練突破後、味方の呪文・装備品・呪文書にかかる魔力減衰を解除する",
     GOLD_ORE_FORGED: "アイゼンタールの鍛冶屋できんのこうせきからアイテムを1つ製造した",
     ITEM_INDEX_SHOW_ALL: "アイテム一覧を全表示する。未入手かつ店頭で見ていない品は「？」で表示し、記録数の分母に総数を表示する",
 })

@@ -1592,7 +1592,7 @@ class Member:
         self.confused = 0
         return cured
 
-    def revive(self, hp_percentage: int, *, boosted: bool = False) -> int:
+    def revive(self, hp_percentage: int) -> int:
         """Revive a dead member at an authored percentage of maximum HP."""
 
         if isinstance(hp_percentage, bool) or not isinstance(hp_percentage, int):
@@ -1602,7 +1602,7 @@ class Member:
         if self.is_alive:
             return 0
         self._clear_conditions_on_death()
-        self.hp = revival_hp(max_hp=self.max_hp, hp_percentage=hp_percentage, boosted=boosted)
+        self.hp = revival_hp(max_hp=self.max_hp, hp_percentage=hp_percentage)
         return self.hp
 
     def take_damage(self, damage: int) -> int:

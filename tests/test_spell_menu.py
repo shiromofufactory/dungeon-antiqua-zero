@@ -663,17 +663,14 @@ class SpellMenuTest(unittest.TestCase):
         play_se: Mock,
     ) -> None:
         cases = (
-            ("REVIVE1", 25, (), 5, 12, False),
-            ("REVIVE1", 25, (), 5, 12, True),
-            ("REVIVE2", 100, {"REVIVE2"}, 9, 0, False),
-            ("REVIVE2", 100, {"REVIVE2"}, 9, 0, True),
+            ("REVIVE1", 25, (), 5, 12),
+            ("REVIVE2", 100, {"REVIVE2"}, 9, 0),
         )
-        for spell_key, percentage, event_spell_keys, level, expected_growth, boosted in cases:
-            with self.subTest(spell_key=spell_key, boosted=boosted):
+        for spell_key, percentage, event_spell_keys, level, expected_growth in cases:
+            with self.subTest(spell_key=spell_key):
                 mock = SpellMenuHarness(
                     member_index=1,
                     event_spell_keys=event_spell_keys,
-                    party_magic_boosted=boosted,
                 )
                 sacred = mock.member.proficiency(ProficiencyKind.SACRED)
                 sacred.level, sacred.progress = level, 0
@@ -697,8 +694,6 @@ class SpellMenuTest(unittest.TestCase):
                 mock.update(InputState(confirm=InputButton(True, True)))
 
                 expected_hp = max(1, target.max_hp * percentage // 100)
-                if boosted:
-                    expected_hp = min(target.max_hp, expected_hp * 3 // 2)
                 self.assertEqual(target.hp, expected_hp)
                 self.assertFalse(target.stunned)
                 self.assertEqual(mock.member.mp, initial_mp - mock.spells[spell_key].mp)

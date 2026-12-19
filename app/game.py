@@ -81,7 +81,7 @@ from ui.spell_menu import (
     SpellMenuOverlay,
 )
 from ui.shop import ShopOverlay, ShopUiDataError
-from event_flags import ITEM_INDEX_SHOW_ALL, PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
+from event_flags import ITEM_INDEX_SHOW_ALL, unlocked_event_spell_keys
 from field import FieldActors, FieldMovement, FieldPosition
 from field_birds import WorldMapBirds
 from input import (
@@ -3333,7 +3333,6 @@ class Game:
             party=self.party,
             spells=self.spells,
             event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
-            party_magic_boosted=PARTY_MAGIC_BOOSTED in self.save_data.event_flags,
             settings=self.settings,
             texts=self.texts,
             fonts=self.fonts,

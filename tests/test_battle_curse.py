@@ -23,21 +23,21 @@ class CurseRuleTest(unittest.TestCase):
     def test_curse_uses_current_hp_and_can_be_blocked_by_dark_resistance(self):
         spell = load_mock_spells()["CURSE"]
         forbidden_roll = Mock(side_effect=AssertionError("CURSE is deterministic"))
-        for hp, resistant, boosted, expected in (
-            (301, False, False, SpellDamageResult(300)),
-            (301, False, True, SpellDamageResult(300)),
-            (2, False, True, SpellDamageResult(1)),
-            (1, False, True, SpellDamageResult(1)),
-            (1, True, True, SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)),
+        for hp, resistant, power_permille, expected in (
+            (301, False, 505, SpellDamageResult(300)),
+            (301, False, 1000, SpellDamageResult(300)),
+            (2, False, 1000, SpellDamageResult(1)),
+            (1, False, 1000, SpellDamageResult(1)),
+            (1, True, 505, SpellDamageResult(0, SpellAffinity.RESIST, is_miss=True)),
         ):
-            with self.subTest(hp=hp, resistant=resistant, boosted=boosted):
+            with self.subTest(hp=hp, resistant=resistant, power_permille=power_permille):
                 dark = frozenset({ResistanceType.DARK})
                 self.assertEqual(resolve_attack_spell(
                     spell, spell_modifier=0, target_hp=hp, target_spell_defense=100,
                     target_weaknesses=dark,
                     target_resistances=dark if resistant else frozenset(),
                     roll_damage=forbidden_roll, roll_status=forbidden_roll,
-                    boosted=boosted,
+                    power_permille=power_permille,
                 ), expected)
 
 
@@ -71,7 +71,7 @@ class CurseSceneTest(unittest.TestCase):
                         effect, = presentation.spell_effects
                         self.assertEqual(effect.player.definition.spell_key, "CURSE")
 
-    def test_member_curse_leaves_one_hp_with_magic_boost_and_dark_weakness(self):
+    def test_member_curse_leaves_one_hp_after_trial_with_dark_weakness(self):
         target = spellcaster(magic=1, spell_key="CURSE")
         target.weaknesses = frozenset({ResistanceType.DARK})
         target.state = MonsterBattleState(max_hp=301, max_mp=12)
@@ -113,14 +113,14 @@ class CurseSceneTest(unittest.TestCase):
 
 
 class CurseForecastTest(AutoBattleFixtures, unittest.TestCase):
-    def test_forecast_member_curse_ignores_magic_boost_and_excludes_known_resistance(self):
+    def test_forecast_member_curse_ignores_decay_and_excludes_known_resistance(self):
         spell = self.spells["CURSE"]
         member = self.specs[0]
         healthy = self.enemy()
         one_hp = self.enemy(6, hp=1)
         resistant = self.enemy(7, resistances=frozenset({ResistanceType.DARK}))
         snapshot = self.snapshot(member, healthy, one_hp, resistant)
-        forecast = BattleForecast(replace(snapshot, party_magic_boosted=True), 0)
+        forecast = BattleForecast(snapshot, 0)
         caster = forecast.actors[0]
         actions = forecast.effect_candidates(caster, BattleCommand.SPELL, spell)
         self.assertEqual([action.targets for action in actions], [(5,), (6,)])

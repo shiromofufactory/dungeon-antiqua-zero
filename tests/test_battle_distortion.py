@@ -17,6 +17,19 @@ from tests.test_battle_monster_spells import spell_scene, spellcaster
 
 
 class DistortionRuleTest(unittest.TestCase):
+    def test_decay_scales_instant_death_chance_and_fallback_damage_separately(self):
+        spell = load_mock_spells()["DISTORTION"]
+        for roll, expected in (
+            (8, SpellDamageResult(800, instant_death=True)),
+            (9, SpellDamageResult(216)),
+        ):
+            with self.subTest(roll=roll):
+                self.assertEqual(resolve_attack_spell(
+                    spell, spell_modifier=12, target_hp=800, target_spell_defense=0,
+                    target_weaknesses=frozenset(), target_resistances=frozenset(),
+                    roll_damage=lambda: 0.0, roll_status=lambda: roll, power_permille=750,
+                ), expected)
+
     def test_instant_death_uses_status_formula_then_falls_back_to_damage(self):
         spell = load_mock_spells()["DISTORTION"]
         death = frozenset({ResistanceType.DEATH})

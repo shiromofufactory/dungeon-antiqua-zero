@@ -2023,21 +2023,48 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             self.assertEqual(damage[0], damage[1])
             self.assertGreater(damage[0], 0)
 
-    def test_forecast_boosts_party_spells_and_excludes_equipment_casts(self):
-        snapshot = self.snapshot(self.specs[0], self.enemy(hp=300, max_hp=300))
-        forecast = BattleForecast(snapshot, 0)
-        boosted = BattleForecast(replace(snapshot, party_magic_boosted=True), 0)
+    def test_forecast_applies_decay_to_spells_equipment_and_books_but_not_other_items(self):
+        consumable = replace(self.items["POTION"], use_spell_key="FIRE1")
+        snapshot = replace(
+            self.snapshot(self.specs[0], self.enemy(hp=300, max_hp=300)),
+            consumables=((self.items["BOOK of FIRE"], 1), (consumable, 1)),
+        )
+        for cleared in (False, True):
+            forecast = BattleForecast(replace(snapshot, party_magic_boosted=cleared), 0)
 
-        for command in (BattleCommand.SPELL, BattleCommand.ITEM):
-            with self.subTest(command=command):
-                action = AutoAction(command, (5,), "FIRE1")
-                for model in (forecast, boosted):
-                    model.actors[5].hp = 300
-                    model.cast(model.actors[0], action)
-                base = 300 - forecast.actors[5].hp
+            def damage(command, **source):
+                forecast.actors[5].hp = 300
+                forecast.cast(forecast.actors[0], AutoAction(command, (5,), "FIRE1", **source))
+                return 300 - forecast.actors[5].hp
+
+            with self.subTest(cleared=cleared):
+                base = damage(BattleCommand.ITEM, item_key=consumable.key)
                 self.assertGreater(base, 0)
-                expected = base * 3 // 2 if command is BattleCommand.SPELL else base
-                self.assertEqual(300 - boosted.actors[5].hp, expected)
+                expected = base if cleared else base * 9 // 10
+                self.assertEqual(damage(BattleCommand.SPELL), expected)
+                self.assertEqual(damage(BattleCommand.ITEM, item_key="BOOK of FIRE"), expected)
+                for slot in (EquipmentSlot.RIGHT, EquipmentSlot.ARM):
+                    self.assertEqual(damage(BattleCommand.ITEM, equipment_slot=slot.value), expected)
+
+    def test_forecast_decay_changes_slow_success_but_not_healing(self):
+        caster = replace(self.specs[0], magic=0, internal_level=80)
+        target = replace(self.specs[1], hp=1, max_hp=300)
+        snapshot = self.snapshot(caster, target, self.enemy(), self.enemy(6))
+        healed = []
+        for cleared in (False, True):
+            forecast = BattleForecast(replace(snapshot, party_magic_boosted=cleared), 0)
+            forecast.roll = Mock(return_value=0.5)
+            forecast.spells["SLOW"] = replace(self.spells["SLOW"], rate=15)
+            forecast.cast(forecast.actors[0], AutoAction(BattleCommand.SPELL, (5,), "SLOW"))
+            forecast.cast(
+                forecast.actors[0], AutoAction(BattleCommand.ITEM, (6,), "SLOW", EquipmentSlot.ARM.value),
+            )
+            for index in (5, 6):
+                self.assertEqual(forecast.actors[index].speed, -1 if cleared else 0)
+            forecast.cast(forecast.actors[1], AutoAction(BattleCommand.SPELL, (1,), "HEALING1"))
+            healed.append(forecast.actors[1].hp)
+        self.assertGreater(healed[0], 1)
+        self.assertEqual(healed[0], healed[1])
 
     def test_snapshot_and_forecast_preserve_independent_debuff_durations(self):
         member = replace(self.party[0])
@@ -2838,7 +2865,8 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
             self.enemy(number, hp=10000, max_hp=10000, shadow=number != 5)
             for number in (5, 6, 7)
         )
-        forecast = BattleForecast(self.snapshot(self.specs[0], *enemies), 0)
+        snapshot = replace(self.snapshot(self.specs[0], *enemies), party_magic_boosted=True)
+        forecast = BattleForecast(snapshot, 0)
         with patch.object(forecast, "roll", return_value=0):
             forecast.cast(
                 forecast.actors[0],

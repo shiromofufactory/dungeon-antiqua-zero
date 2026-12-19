@@ -12,7 +12,7 @@ from localization import LocalizedText, Localizer
 from member import Member, ProficiencyKind
 from rendering import PaletteShifter
 from resources import FontResources, play_se
-from event_flags import PARTY_MAGIC_BOOSTED, unlocked_event_spell_keys
+from event_flags import unlocked_event_spell_keys
 from spell import Spell, SpellType
 from state import AutoRecoveryMethod, Language, SaveData, Settings
 from systems.auto_recovery import (
@@ -388,7 +388,6 @@ class AutoRecoveryOverlay:
                     self.save_data.auto_recovery,
                     proficiency_level_limit=self.proficiency_level_limit,
                     event_spell_keys=unlocked_event_spell_keys(self.save_data.event_flags),
-                    party_magic_boosted=PARTY_MAGIC_BOOSTED in self.save_data.event_flags,
                 )
                 if self.result.actions:
                     play_se("spell_healing1")

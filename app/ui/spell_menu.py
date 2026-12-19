@@ -126,7 +126,6 @@ class SpellMenuOverlay:
         palette_shifter: PaletteShifter | None = None,
         member_index: int | None = 0,
         event_spell_keys: Collection[str] = (),
-        party_magic_boosted: bool = False,
         on_field_fade: Callable[[], bool] | None = None,
         teleport_targets: Iterable[TeleportTarget] = (),
         teleport_world_map: WorldMapPosition | None = None,
@@ -178,7 +177,6 @@ class SpellMenuOverlay:
         self.faces = faces
         self.palette_shifter = palette_shifter
         self.event_spell_keys = frozenset(event_spell_keys)
-        self.party_magic_boosted = party_magic_boosted
         self.on_field_fade = on_field_fade
         self.teleport_targets = registered_teleports
         self.teleport_world_map = teleport_world_map
@@ -779,7 +777,6 @@ class SpellMenuOverlay:
                     current_hp=target.hp,
                     max_hp=target.max_hp,
                     random_factor=random.random(),
-                    boosted=self.party_magic_boosted,
                 )
                 target.apply_healing(
                     result.amount,
@@ -790,7 +787,7 @@ class SpellMenuOverlay:
                 self.party[index].cure_ailments()
         else:
             for index in target_indexes:
-                self.party[index].revive(spell.intensity, boosted=self.party_magic_boosted)
+                self.party[index].revive(spell.intensity)
         self.member.mp -= spell.mp
         play_se(RECOVERY_SPELL_SE_IDS.get(spell.key, HEALING_SE_ID))
         kind = SPELL_PROFICIENCY_BY_TYPE[spell.type]

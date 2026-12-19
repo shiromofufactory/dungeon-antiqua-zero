@@ -52,16 +52,17 @@ class SpellReflectionSceneTest(unittest.TestCase):
             scene.party[index].skills = [skill]
             scene.defending_party_indexes.add(index)
 
-    def test_party_magic_boost_follows_the_caster_through_reflection(self):
+    def test_magic_decay_follows_the_caster_through_reflection(self):
         items = load_mock_items()
         book = BattleItemCandidate(items["BOOK of FIRE"])
         wand = BattleItemCandidate(items["WAND of FIRE"], EquipmentSlot.RIGHT)
-        consumable = BattleItemCandidate(replace(book.item, subtype="ITEM"))
+        consumable = BattleItemCandidate(replace(items["POTION"], use_spell_key=book.item.use_spell_key))
         spell_key = book.item.use_spell_key
         actor = spellcaster(magic=15, spell_key=spell_key)
         scene = self.make_scene(actor)
         scene.save_data = SaveData()
         scene.active_party_index = 0
+        scene.party[0].internal_level = 60
         spell = scene.spells[spell_key]
 
         def damage(caster, *, reflected, item_candidate=None):
@@ -80,24 +81,51 @@ class SpellReflectionSceneTest(unittest.TestCase):
         for reflected in (False, True):
             with self.subTest(reflected=reflected):
                 scene.save_data.event_flags.clear()
-                party_damage = damage(("ally", 0), reflected=reflected)
+                base = damage(("ally", 0), reflected=reflected, item_candidate=consumable)
                 enemy_damage = damage(("enemy", 0), reflected=reflected)
-                self.assertEqual(
-                    damage(("ally", 0), reflected=reflected, item_candidate=book), party_damage,
-                )
-                scene.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
-                self.assertEqual(damage(("enemy", 0), reflected=reflected), enemy_damage)
-                for candidate, expected in (
-                    (None, party_damage * 3 // 2),
-                    (book, party_damage * 3 // 2),
-                    (wand, party_damage),
-                    (consumable, party_damage),
-                ):
-                    with self.subTest(item=candidate.item.subtype if candidate else None):
-                        self.assertEqual(
-                            damage(("ally", 0), reflected=reflected, item_candidate=candidate),
-                            expected,
-                        )
+                for cleared in (False, True):
+                    if cleared:
+                        scene.save_data.event_flags.add(PARTY_MAGIC_BOOSTED)
+                    self.assertEqual(damage(("enemy", 0), reflected=reflected), enemy_damage)
+                    for candidate in (None, book, wand, consumable):
+                        with self.subTest(cleared=cleared, item=candidate.item.key if candidate else None):
+                            expected = base if cleared or candidate is consumable else base * 7 // 10
+                            self.assertEqual(
+                                damage(("ally", 0), reflected=reflected, item_candidate=candidate),
+                                expected,
+                            )
+
+    def test_status_and_debuff_decay_use_original_caster_even_when_reflected(self):
+        actor = spellcaster(magic=10, spell_key="SLOW")
+        scene = self.make_scene(actor)
+        scene.active_party_index = 0
+        scene.party[0].internal_level = 80
+        scene.save_data = SaveData()
+        rod = load_mock_items()["ROD of SILENCE"]
+        for key, field in (
+            ("SLEEP", "sleep_results"), ("SLOW", "slow_results"), ("POISON1", "poison_results"),
+        ):
+            spell = replace(scene.spells[key], rate=15)
+            for reflected in (False, True):
+                stats = scene.party[0].battle_stats if reflected else actor.combat_stats
+                scene._member_cast_modifier = Mock(return_value=stats.spell_resistance)
+                equipped = BattleItemCandidate(replace(rod, use_spell_key=key), EquipmentSlot.RIGHT)
+                for cleared in (False, True):
+                    scene.save_data.event_flags = {PARTY_MAGIC_BOOSTED} if cleared else set()
+                    scene._reflects_spell = Mock(return_value=reflected)
+                    for candidate in (None, equipped):
+                        with self.subTest(
+                            spell=key, reflected=reflected, cleared=cleared, equipped=bool(candidate),
+                        ):
+                            scene.pending_item_candidate = candidate
+                            with patch(
+                                "scenes.battle.random.randint",
+                                side_effect=lambda low, high: 9 if low == 0 else low,
+                            ):
+                                scene._prepare_spell_presentation(spell, (0,), ("ally", 0))
+                            name = "party_" + field if reflected else field
+                            result, = getattr(scene.action_presentation, name)
+                            self.assertEqual(result.success, cleared)
 
     def test_group_spell_reflects_each_target_independently_with_one_caster_result(self):
         actor = spellcaster(magic=15, spell_key="SPARK")
