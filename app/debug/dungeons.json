@@ -199,14 +199,6 @@
           }
         },
         {
-          "id": "treasure_06fd77c937e3499788a89f729d6a1246",
-          "type": "treasure",
-          "contents": {
-            "type": "item",
-            "item_key": "IRON BANGLE"
-          }
-        },
-        {
           "id": "treasure_c2e4b56702bb413aa8cf9d0500bd41c7",
           "type": "treasure",
           "contents": {
@@ -450,7 +442,7 @@
           "event_id": "dry_run.event_9"
         }
       ],
-      "background_id": "background/playthrough_nector"
+      "background_id": "background/playthrough_forest_black"
     },
     {
       "id": "dungeon_611363b45e5940d09f9a94b76c04adb9",
