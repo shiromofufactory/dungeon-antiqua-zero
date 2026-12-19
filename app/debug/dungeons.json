@@ -1069,6 +1069,7 @@
       "id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
       "name": "峠の道",
       "bgm_id": "da3-mountain",
+      "background_id": "background/playthrough_touge",
       "steps": [
         {
           "id": "simple_event_11221aecc37748a4a1bce2d5fb6d8700",
