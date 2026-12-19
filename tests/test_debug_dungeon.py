@@ -408,7 +408,12 @@ class DebugDungeonSceneTest(unittest.TestCase):
                 self.assertEqual(choices.cursor.selected_key, "decline")
                 if buy:
                     scene.update(InputState(navigation=Direction.UP))
-                self.acknowledge_chaos_message(scene)
+                with patch("ui.merchant_offer.play_se") as play_se:
+                    self.acknowledge_chaos_message(scene)
+                if expected > quantity:
+                    play_se.assert_called_once_with("cash")
+                else:
+                    play_se.assert_not_called()
                 self.assertEqual(self.inventory.quantity(MANTLE_KEY), expected)
                 self.assertEqual(self.save_data.gold, 0 if buy and quantity == 0 and expected else gold)
                 if buy:
@@ -426,7 +431,9 @@ class DebugDungeonSceneTest(unittest.TestCase):
         scene.progress.random.sample.assert_called_once_with([eligible], 1)
         scene.progress.random.randint.assert_called_once_with(80, 160)
         self.assertEqual(scene.chaos_npc.choices.texts[-1].text, "なにも　うらない")
-        self.acknowledge_chaos_message(scene)
+        with patch("ui.chaos_cave_npc.play_se") as play_se:
+            self.acknowledge_chaos_message(scene)
+        play_se.assert_called_once_with("cash")
         self.assertEqual(self.inventory.quantity(eligible), 0)
         self.assertEqual(self.inventory.quantity("POTION"), 1)
         self.assertEqual(self.save_data.gold, 130)

@@ -7,6 +7,9 @@
     "equip_complete": {
       "wav": "equip_complete.wav"
     },
+    "cash": {
+      "wav": "cash.wav"
+    },
     "battle_hit": {
       "wav": "battle_hit.wav"
     },

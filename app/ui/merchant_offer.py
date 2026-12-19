@@ -6,7 +6,8 @@ from input import InputState
 from item import Item
 from localization import Localizer, format_number
 from member import Member
-from resources import FontResources
+from resources import FontResources, play_se
+from resources.audio import CASH_SE_ID
 from state import SaveData, Settings
 from systems.inventory import InventorySystem
 from systems.shop import purchase_item
@@ -66,6 +67,7 @@ class MerchantOfferOverlay:
             self.item, 1, cost=self.price, inventory=self.inventory,
             save_data=self.save_data, party=self.party,
         ):
+            play_se(CASH_SE_ID)
             key = "chaos_cave.trade_complete"
         else:
             key = "treasure.capacity_exceeded"

@@ -78,6 +78,7 @@ from text_catalog import TextCatalog
 
 class ShopMenuTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.play_se = self.enterContext(patch("ui.shop.play_se"))
         self.items = load_test_items()
         self.party = load_test_party(self.items, load_test_skills())
         self.shops = load_test_shops(self.items)
@@ -298,9 +299,11 @@ class ShopMenuTest(unittest.TestCase):
         self.screen.update(InputState(navigation=Direction.RIGHT))
         self.screen.update(InputState(navigation=Direction.RIGHT))
         self.assertEqual(self.screen.trade_quantity, 3)
+        self.play_se.assert_not_called()
 
         self.screen.update(InputState(confirm=InputButton(triggered=True)))
 
+        self.play_se.assert_called_once_with("cash")
         self.assertIs(self.screen.phase, ShopPhase.ITEM)
         self.assertEqual(self.inventory.quantity("POTION"), before_count + 3)
         self.assertEqual(self.save_data.gold, before_gold - 300)
@@ -318,6 +321,16 @@ class ShopMenuTest(unittest.TestCase):
 
         self.assertIsNone(self.screen.completion_message_window)
         self.assertIs(self.screen.windows[-1], self.screen.party_window)
+
+    def test_failed_purchase_does_not_play_cash(self) -> None:
+        confirm = InputState(confirm=InputButton(triggered=True))
+        self.screen.update(confirm)
+        self.screen.update(confirm)
+        self.assertIs(self.screen.phase, ShopPhase.QUANTITY)
+        self.save_data.gold = 0
+        self.screen.update(confirm)
+        self.invalid_action.assert_called_once()
+        self.play_se.assert_not_called()
 
     def test_buy_and_sell_quantity_steps_respect_trade_limits(self) -> None:
         potion = self.items["POTION"]
@@ -347,6 +360,7 @@ class ShopMenuTest(unittest.TestCase):
                     self.assertEqual(self.screen.trade_quantity, expected)
                 self.screen.update(cancel)
                 self.screen.update(cancel)
+                self.play_se.assert_not_called()
 
     def test_sell_shows_da2_completion_message(self) -> None:
         self.screen.update(InputState(navigation=Direction.RIGHT))
@@ -355,8 +369,10 @@ class ShopMenuTest(unittest.TestCase):
         before_count = self.inventory.quantity(sold_item)
 
         self.screen.update(InputState(confirm=InputButton(triggered=True)))
+        self.play_se.assert_not_called()
         self.screen.update(InputState(confirm=InputButton(triggered=True)))
 
+        self.play_se.assert_called_once_with("cash")
         self.assertIs(self.screen.phase, ShopPhase.ITEM)
         self.assertEqual(self.inventory.quantity(sold_item), before_count - 1)
         self.assertIsNotNone(self.screen.completion_message_window)

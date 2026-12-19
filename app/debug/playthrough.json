@@ -1383,6 +1383,32 @@
         {
           "command": "branch",
           "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "fairy_village.event_3"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "frostheim.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_ids": [
+                "silvalia.message_5_1",
+                "silvalia.message_5_2"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_set",
             "flag_id": "riannor.event_3"
           },

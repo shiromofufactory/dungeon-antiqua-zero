@@ -258,7 +258,8 @@ class GameEventTriggerTest(unittest.TestCase):
                     self.assertEqual(overlay.choices.cursor.selected_key, "decline")
                     if action == "buy":
                         game._update_event(InputState(navigation=Direction.UP))
-                    game._update_event(cancel if action == "cancel" else confirm)
+                    with patch("ui.merchant_offer.play_se") as play_se:
+                        game._update_event(cancel if action == "cancel" else confirm)
                     if result is not None:
                         self.assertNotIn(done_flag, game.save_data.event_flags)
                         for _ in range(60):
@@ -266,6 +267,7 @@ class GameEventTriggerTest(unittest.TestCase):
                         self.assertEqual(overlay.message.window.texts[0].text, result)
                         game._update_event(confirm)
                     purchased = result == "取引成立"
+                    self.assertEqual(play_se.call_args_list, [call("cash")] if purchased else [])
                     self.assertEqual(game.inventory_system.quantity(ELVEN_ARCANUM_KEY), quantity + purchased)
                     self.assertEqual(game.save_data.gold, gold - price * purchased)
                     self.assertIsNone(game.event_runner)

@@ -13,7 +13,8 @@ from item_detail import ItemDetailContext, build_item_detail
 from localization import Localizer, format_number
 from member import Member
 from rendering import PaletteShifter
-from resources import FontResources, ImageResources
+from resources import FontResources, ImageResources, play_se
+from resources.audio import CASH_SE_ID
 from shop import Shop
 from spell import Spell
 from state import Language, SaveData, Settings
@@ -652,6 +653,7 @@ class ShopOverlay:
             self._invalid_action()
             self.phase = ShopPhase.ITEM
         else:
+            play_se(CASH_SE_ID)
             self.phase = ShopPhase.ITEM
             self.completion_message_window = (
                 self.purchase_complete_window

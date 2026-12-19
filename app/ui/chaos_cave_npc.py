@@ -8,7 +8,8 @@ from input import InputState
 from item import Item
 from localization import Localizer, format_number
 from member import Member
-from resources import FontResources
+from resources import FontResources, play_se
+from resources.audio import CASH_SE_ID
 from state import Language, SaveData, Settings
 from systems.inventory import InventorySystem
 from systems.shop import sell_item
@@ -91,6 +92,7 @@ class ChaosCaveNpcOverlay:
     def _trade(self, index: int) -> None:
         item, price = self.offers[index]
         if sell_item(item, 1, proceeds=price, inventory=self.inventory, save_data=self.save_data):
+            play_se(CASH_SE_ID)
             key = "chaos_cave.trade_complete"
         else:
             key = "chaos_cave.no_equipment"
