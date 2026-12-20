@@ -19,7 +19,7 @@ const dragEnd = source.indexOf('$("undo").addEventListener', dragStart);
 assert.notEqual(dragStart, -1);
 assert.notEqual(dragEnd, -1);
 
-function editor() {
+function editor(isPlaythrough = false) {
   const nodes = [];
   function node(classes = '', dataset = {}, parent = null) {
     const tokens = new Set(classes.split(' ').filter(Boolean));
@@ -74,7 +74,8 @@ function editor() {
     mode: 'event', history: [], future: [], dirty: false,
   };
   const context = vm.createContext({ state, document, $: () => commands,
-    isPlaythrough: false, LIST_TABS: ['flag', 'event', 'mission', 'message'], render() {}, schedule() {} });
+    isPlaythrough, LIST_TABS: ['flag', 'event', 'mission', 'message'], render() {}, schedule() {} });
+  if (isPlaythrough) state.data.menu = [];
   vm.runInContext(`let draggedCommand = null; let draggedListItem = null;\n${declarations}\n${source.slice(dragStart, dragEnd)}`, context);
   function fire(type, target) {
     const event = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; },
@@ -136,6 +137,91 @@ test('a folded branch and its folded child follow a drag, undo and redo', () => 
   check(2);
   context.redo();
   check(0);
+});
+
+test('dropping a folded branch on a simple event moves both arms before its end in one undo step', () => {
+  const {state, context, fire, node, commandDrag, commandZone, listZone, outside} = editor(true);
+  const branch = {
+    command: 'branch', condition: {type: 'member_in_party', character_key: 'Priest'},
+    then: [{command: 'message', text_ja: ['再会']}],
+    else: [{command: 'branch', condition: {type: 'any_member_dead'}, then: [{command: 'recover_party'}], else: []}],
+  };
+  const choose = {command: 'choose_facility', facilities: [
+    {command: 'custom_facility', name: '教会', event_id: 'third'},
+  ]};
+  const end = {command: 'end_event'};
+  state.data.events[0].commands = [branch, choose];
+  state.data.events[2].commands = [end];
+  state.collapsedCommands.add(branch);
+  state.collapsedCommands.add(branch.else[0]);
+  const frame = commandZone(2);
+  const row = listZone('event', 2);
+  const label = node('', {}, row);
+  const before = JSON.stringify(state.data);
+  commandDrag();
+  fire('dragover', frame);
+  assert.equal(fire('dragover', label).dataTransfer.dropEffect, 'move');
+  assert.equal(frame.classList.contains('active'), false);
+  assert.equal(row.classList.contains('drop-target'), true);
+  assert.equal(fire('drop', outside).defaultPrevented, true);
+  assert.equal(row.classList.contains('drop-target'), false);
+  assert.equal(state.history.length, 1);
+  assert.equal(state.selectedEvent, 2);
+  assert.deepEqual(state.data.events[0].commands, [choose]);
+  assert.deepEqual(state.data.events[2].commands, [branch, end]);
+  const after = JSON.stringify(state.data);
+  context.undo();
+  assert.equal(state.selectedEvent, 0);
+  assert.equal(JSON.stringify(state.data), before);
+  assert.ok(state.collapsedCommands.has(context.currentEvent().commands[0]));
+  context.redo();
+  assert.equal(state.selectedEvent, 2);
+  assert.equal(JSON.stringify(state.data), after);
+  assert.ok(state.collapsedCommands.has(context.currentEvent().commands[0].else[0]));
+});
+
+test('nested commands move to empty and populated events without reordering events', () => {
+  for (const initial of [[], [{command: 'message', message_id: 'test.intro'}]]) {
+    const {state, fire, commandDrag, listZone} = editor();
+    const source = state.data.events[0].commands[2].then;
+    const moved = {command: 'recover_party'};
+    source.push(moved, {command: 'end_event'});
+    state.data.events[1].commands = [...initial];
+    const row = listZone('event', 1);
+    commandDrag(0, '2/then');
+    fire('dragover', row);
+    fire('drop', row);
+    assert.deepEqual(source, [{command: 'end_event'}]);
+    assert.deepEqual(state.data.events.map(({id}) => id), ['first', 'second', 'third']);
+    assert.deepEqual(state.data.events[1].commands, [...initial, moved]);
+    assert.equal(state.selectedEvent, 1);
+  }
+});
+
+test('command destination switches between event rows and frames and cancels on the current event or dragend', () => {
+  const {state, fire, commandDrag, commandZone, listZone, outside} = editor();
+  const current = listZone('event', 0);
+  current.classList.add('active');
+  const row = listZone('event', 1);
+  const frame = commandZone(3);
+  const handle = commandDrag();
+  fire('dragover', row);
+  fire('dragover', current);
+  assert.equal(row.classList.contains('drop-target'), false);
+  assert.ok(current.classList.contains('active'));
+  assert.equal(fire('drop', current).defaultPrevented, false);
+  fire('dragover', row);
+  fire('dragend', handle);
+  assert.equal(row.classList.contains('drop-target'), false);
+  assert.equal(fire('drop', outside).defaultPrevented, false);
+  assert.equal(state.history.length, 0);
+  commandDrag();
+  fire('dragover', row);
+  fire('dragover', frame);
+  assert.equal(row.classList.contains('drop-target'), false);
+  fire('drop', outside);
+  assert.equal(state.selectedEvent, 0);
+  assert.equal(state.data.events[0].commands.at(-1).frames, 1);
 });
 
 test('moving onto another command frame replaces the highlighted destination', () => {

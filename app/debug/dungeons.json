@@ -746,7 +746,7 @@
           "type": "treasure",
           "contents": {
             "type": "item",
-            "item_key": "ICING BLADE!"
+            "item_key": "EAN SI MEAT"
           }
         },
         {
@@ -1051,6 +1051,14 @@
           }
         },
         {
+          "id": "treasure_73da141cd2d04d3e89df2ae5b7f6234d",
+          "type": "treasure",
+          "contents": {
+            "type": "item",
+            "item_key": "ROD of DISCORD"
+          }
+        },
+        {
           "id": "simple_event_fa7d594b4cbd49078b11dcb13bd86e88",
           "type": "simple_event",
           "event_id": "dry_run.event_17"
@@ -1169,7 +1177,7 @@
           "type": "treasure",
           "contents": {
             "type": "item",
-            "item_key": "SLEDGEHAMMER"
+            "item_key": "DIVINE TEAR"
           }
         },
         {

@@ -58,6 +58,7 @@ const EVENT_SKILL_CHARACTERS = {Fiora: "フィオラ", Cerion: "セリオン"};
 const SPELL_TYPE_LABELS = {mystic: "理術", sacred: "聖術", nether: "冥術"};
 const FACILITY_TYPES = {
   recover_party: "救護施設", open_blacksmith: "鍛冶屋", open_shop: "ショップ", open_trial_party: "アジト", open_magic_circle: "魔法陣",
+  custom_facility: "任意の施設",
 };
 const PLAYTHROUGH_START_LOCATION = "fairy_village";
 
@@ -888,11 +889,12 @@ function isDescendantList(sourceListPath, sourceIndex, targetListPath) {
   return targetListPath.startsWith(`${commandPath(sourceListPath, sourceIndex)}/`);
 }
 
-function moveCommand(sourceListPath, sourceIndex, targetListPath, targetIndex) {
+function moveCommand(sourceListPath, sourceIndex, targetListPath, targetIndex, eventIndex = state.selectedEvent) {
   const source = listAt(sourceListPath);
-  const target = listAt(targetListPath);
+  const acrossEvents = eventIndex !== state.selectedEvent;
+  const target = acrossEvents ? state.data.events[eventIndex].commands : listAt(targetListPath);
   if (!source[sourceIndex] || targetIndex < 0 || targetIndex > target.length) return false;
-  if (isDescendantList(sourceListPath, sourceIndex, targetListPath)) return false;
+  if (!acrossEvents && isDescendantList(sourceListPath, sourceIndex, targetListPath)) return false;
 
   let insertionIndex = targetIndex;
   if (source === target && sourceIndex < insertionIndex) insertionIndex -= 1;
@@ -901,7 +903,11 @@ function moveCommand(sourceListPath, sourceIndex, targetListPath, targetIndex) {
   commit(() => {
     const [command] = source.splice(sourceIndex, 1);
     target.splice(insertionIndex, 0, command);
+    state.selectedEvent = eventIndex;
   });
+  if (acrossEvents) {
+    document.querySelector(`.command[data-command-path="${insertionIndex}"] > .command-row`)?.scrollIntoView({block: "nearest"});
+  }
   return true;
 }
 
@@ -992,7 +998,7 @@ function commandSummary(command) {
   if (command.command === "choose_facility") {
     const facilities = command.facilities || [];
     return {
-      text: facilities.map((entry) => FACILITY_TYPES[entry.command]).join("、"),
+      text: facilities.map((entry) => entry.name || FACILITY_TYPES[entry.command]).join("、"),
       count: `${facilities.length}件`,
     };
   }
@@ -1080,6 +1086,8 @@ function renderCommand(command, path, listPath, index) {
     fields = field(`${label}（フレーム）`, `<input type="number" min="6" step="6" value="${Number(command.frames) || 6}" ${attr("frames")}>`);
   } else if (type === "open_shop") {
     fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], command.shop_key)}</select>`);
+  } else if (type === "recover_party") {
+    fields = field("救護施設と同じ回復メッセージを表示", `<input type="checkbox" ${attr("show_message")} ${command.show_message === true ? "checked" : ""}>`);
   } else if (type === "choose_facility" && isPlaythrough) {
     details = renderFacilities(command, path);
   } else if (type === "force_field_move" && isPlaythrough && state.data.format_version === 2) {
@@ -1123,7 +1131,7 @@ function renderCommand(command, path, listPath, index) {
   }
   return `<article class="command" data-command-path="${esc(path)}">
     <div class="command-row">
-      <span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="ドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span>
+      <span class="drag-handle" draggable="true" role="button" aria-label="${esc(label)}を移動" title="挿入枠または左のイベント名にドラッグして移動" data-command-drag data-list-path="${esc(listPath)}" data-index="${index}">⠿</span>
       <div class="command-controls">
         ${toggle}
         <div class="command-kind"><span aria-hidden="true">${index + 1}.</span><select aria-label="コマンド ${index + 1}" data-command-type="${esc(path)}">${typeOptions}</select></div>
@@ -1218,13 +1226,20 @@ function renderFacilities(command, path) {
     const attr = (name) => `data-command-path="${owner}" data-facility-field="${name}"`;
     const action = (name) => `data-action="${name}" data-command-path="${path}" data-index="${index}"`;
     const types = Object.keys(FACILITY_TYPES);
-    const shop = facility.command === "open_shop"
-      ? field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], facility.shop_key)}</select>`)
-      : "";
+    let fields = "";
+    if (facility.command === "open_shop") {
+      fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], facility.shop_key)}</select>`);
+    } else if (facility.command === "custom_facility") {
+      const events = state.data.events.filter((event) => event !== currentEvent());
+      const labels = new Map(events.map(({id, name}) => [id, name ? `${name}（${id}）` : id]));
+      const targets = options([...labels.keys()], facility.event_id, "簡易イベントを選択", (id) => labels.get(id) || id);
+      fields = field("施設名", `<input ${attr("name")} maxlength="24" value="${esc(facility.name || "")}">`)
+        + field("起動イベント", `<select ${attr("event_id")}>${targets}</select>`);
+    }
     return `<div class="facility-row">
       <div class="command-controls">
         ${field("施設", `<select ${attr("command")}>${options(types, facility.command, undefined, (type) => FACILITY_TYPES[type])}</select>`)}
-        ${shop}
+        ${fields}
         <button class="icon" ${action("move-facility")} data-offset="-1" aria-label="施設を上へ" ${index === 0 ? "disabled" : ""}>↑</button>
         <button class="icon" ${action("move-facility")} data-offset="1" aria-label="施設を下へ" ${index === facilities.length - 1 ? "disabled" : ""}>↓</button>
         <button class="danger icon" ${action("delete-facility")}>削除</button>
@@ -1972,8 +1987,11 @@ $("event-editor").addEventListener("change", (event) => {
       const facility = commandAt(target.dataset.commandPath);
       facility[target.dataset.facilityField] = target.value;
       if (target.dataset.facilityField === "command") {
+        delete facility.shop_key;
+        delete facility.name;
+        delete facility.event_id;
         if (target.value === "open_shop") facility.shop_key = state.catalogs.shop_keys?.[0] || "";
-        else delete facility.shop_key;
+        if (target.value === "custom_facility") Object.assign(facility, {name: "", event_id: ""});
       }
     });
   } else if (target.dataset.messageField) {
@@ -2059,16 +2077,12 @@ $("event-editor").addEventListener("change", (event) => {
 });
 
 function clearCommandDrag() {
+  draggedCommand?.target?.classList.remove("active", "drop-target");
   draggedCommand = null;
   document.body.classList.remove("command-dragging");
-  document.querySelectorAll(".command.dragging, .command-drop-zone.active, .command-drop-zone.invalid").forEach((node) => {
-    node.classList.remove("dragging", "active", "invalid");
+  document.querySelectorAll(".command.dragging, .command-drop-zone.invalid").forEach((node) => {
+    node.classList.remove("dragging", "invalid");
   });
-}
-
-function findDropZone(target, selector) {
-  // Keep accepting the highlighted destination after the pointer leaves its frame.
-  return target.closest(selector) || document.querySelector(`${selector}.active`);
 }
 
 $("event-editor").addEventListener("dragstart", (event) => {
@@ -2093,27 +2107,32 @@ $("event-editor").addEventListener("dragstart", (event) => {
 
 document.addEventListener("dragover", (event) => {
   if (!draggedCommand) return;
-  const zone = findDropZone(event.target, ".command-drop-zone:not(.invalid)");
-  if (!zone) return;
+  // Keep the last highlighted destination until another frame or event row is reached.
+  const zone = event.target.closest(".command-drop-zone:not(.invalid)");
+  const row = event.target.closest('[data-list-drop-kind="event"]');
+  if (zone || row) {
+    draggedCommand.target?.classList.remove("active", "drop-target");
+    draggedCommand.target = row && Number(row.dataset.listDropIndex) === state.selectedEvent ? null : zone || row;
+    draggedCommand.target?.classList.add(row ? "drop-target" : "active");
+  }
+  if (!draggedCommand.target) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  document.querySelectorAll(".command-drop-zone.active").forEach((node) => node.classList.remove("active"));
-  zone.classList.add("active");
 });
 
 document.addEventListener("drop", (event) => {
-  if (!draggedCommand) return;
-  const zone = document.querySelector(".command-drop-zone.active:not(.invalid)");
-  if (!zone) return;
+  if (!draggedCommand?.target) return;
   event.preventDefault();
-  const source = draggedCommand;
-  moveCommand(
-    source.listPath,
-    source.index,
-    zone.dataset.dropListPath,
-    Number(zone.dataset.dropIndex),
-  );
+  const {listPath, index, target} = draggedCommand;
   clearCommandDrag();
+  if (target.dataset.listDropKind === "event") {
+    const eventIndex = Number(target.dataset.listDropIndex);
+    const commands = state.data.events[eventIndex].commands;
+    const end = commands.findIndex((command) => command.command === "end_event");
+    moveCommand(listPath, index, "", end < 0 ? commands.length : end, eventIndex);
+  } else {
+    moveCommand(listPath, index, target.dataset.dropListPath, Number(target.dataset.dropIndex));
+  }
 });
 
 $("event-editor").addEventListener("dragend", clearCommandDrag);

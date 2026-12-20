@@ -384,6 +384,39 @@ class EditorServerTest(unittest.TestCase):
         result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_shop", "unknown_flag"})
 
+    def test_custom_facility_saves_name_and_checks_nested_event_references(self):
+        facility = {"command": "custom_facility", "name": "教会", "event_id": "test.church"}
+        town = {"id": "test.town", "name": "街", "commands": [
+            {"command": "branch", "condition": {"type": "any_member_dead"}, "then": [], "else": [
+                {"command": "choose_facility", "facilities": [facility]},
+            ]},
+        ]}
+        church = {"id": "test.church", "name": "会話", "commands": [
+            {"command": "message", "text_ja": ["こんにちは"]},
+        ]}
+        data = {"format_version": 1, "menu": [], "events": [town, church]}
+
+        def save():
+            result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
+            self.assertTrue(result["saved"])
+            return [item["message"] for item in result["diagnostics"]]
+
+        self.assertEqual(save(), [])
+        self.assertEqual(self.get_json("/playthrough/api/document?token=shared-token")["data"], data)
+        for name in ("　", "あ" * 25, "教\n会"):
+            with self.subTest(name=name):
+                facility["name"] = name
+                self.assertTrue(any("施設名" in message for message in save()))
+        facility["name"] = "教会"
+        for target in ("", "test.missing"):
+            facility["event_id"] = target
+            self.assertTrue(any("未登録の簡易イベント" in message for message in save()))
+        facility["event_id"] = "test.church"
+        church["commands"] = [{"command": "choose_facility", "facilities": [
+            {"command": "custom_facility", "name": "街", "event_id": "test.town"},
+        ]}]
+        self.assertTrue(any("循環" in message for message in save()))
+
     def test_playthrough_editor_migrates_old_menu_labels_and_omits_event_notes(self):
         source = self.event_application.app_root / "debug" / "playthrough.json"
         source.parent.mkdir(parents=True)

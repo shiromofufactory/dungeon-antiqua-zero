@@ -22,6 +22,7 @@ else:
 
 
 EVENT_FORMAT_VERSION = 1
+RECOVERY_MESSAGE_ID = "common.message_1"
 EVENT_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 FLAG_ID_PATTERN = re.compile(
     r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$"
@@ -34,7 +35,9 @@ MOVEMENT_DIRECTIONS = frozenset(("up", "right", "down", "left"))
 FLASH_COLORS = frozenset(("white",))
 FIELD_MOVEMENT_COMMANDS = ("move_party", "move_actor", "face_party", "face_actor")
 SIMPLE_EVENT_EXCLUDED_COMMANDS = (*FIELD_MOVEMENT_COMMANDS, "flash_screen", "change_brightness", "shake_screen", "wait")
-FACILITY_COMMAND_TYPES = ("recover_party", "open_blacksmith", "open_shop", "open_trial_party", "open_magic_circle")
+FACILITY_COMMAND_TYPES = (
+    "recover_party", "open_blacksmith", "open_shop", "open_trial_party", "open_magic_circle", "custom_facility",
+)
 
 
 class EventResourceError(RuntimeError):
@@ -159,6 +162,10 @@ def _facility_is_valid(facility: object) -> bool:
         fields.add("shop_key")
         if not isinstance(facility.get("shop_key"), str) or not facility["shop_key"]:
             return False
+    elif facility["command"] == "custom_facility":
+        fields.update(("name", "event_id"))
+        if not isinstance(facility.get("name"), str) or not isinstance(facility.get("event_id"), str):
+            return False
     if "condition" in facility:
         fields.add("condition")
         if not _condition_is_valid(facility["condition"], simple=True):
@@ -259,8 +266,11 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 or not _commands_are_valid(command.get("else"), depth=depth + 1, simple=simple)
             ):
                 return False
+        elif command_type == "recover_party":
+            if set(command) - {"command", "show_message"} or not isinstance(command.get("show_message", False), bool):
+                return False
         elif command_type in (
-            "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
+            "end_event", "stop_bgm", "reset_game", "recover_party_without_revive",
             "open_trial_party", "open_elven_arcanum_merchant",
         ):
             if set(command) != {"command"}:

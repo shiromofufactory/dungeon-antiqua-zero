@@ -3913,18 +3913,16 @@ class Game:
                 self.party,
                 character_states=self.character_states,
             )
-            definition = (
-                self.playthrough_catalog.events[event_id].definition
-                if simple else self.event_catalog.event(event_id)
-            )
+            catalog = self.playthrough_catalog if simple else self.event_catalog
             self.event_runner = EventRunner(
-                definition,
+                catalog.event(event_id),
                 context=EventContext.FIELD,
                 save_data=self.save_data,
                 party=self.party_system,
                 inventory=self.inventory_system,
                 launch_mode=self.launch_mode,
                 message_ids=self.event_messages.ids if hasattr(self, "event_messages") else (),
+                resolve_simple_event=catalog.event if simple else None,
             )
             self.event_release_direction = release_direction
             self.event_release_confirm = release_confirm
@@ -4112,6 +4110,8 @@ class Game:
                 return
             if isinstance(effect, FacilityChoiceEffect):
                 self.event_message = self._create_facility_choice(runner, effect)
+                if effect.previous_facility is not None:
+                    self._restore_facility_selection(effect.previous_facility)
                 return
             if isinstance(effect, JoinPartyChoiceEffect):
                 self.event_message = JoinPartyOverlay(
@@ -4263,7 +4263,10 @@ class Game:
         except (KeyError, EventRuntimeError, ValueError) as error:
             self._abort_event(error)
             return
-        # Menu actions can change which facilities are visible or usable.
+        self._restore_facility_selection(selected)
+
+    def _restore_facility_selection(self, selected: Mapping[str, object] | None) -> None:
+        # Conditions can change the order of visible rows, even for identically named facilities.
         if selected is None:
             self.event_message.restore_selection(FacilityChoiceOverlay.EXIT)
         else:
@@ -4286,9 +4289,11 @@ class Game:
                 choice = FacilityChoice(DEBUG_TEXT.facility_hideout)
             elif command == "open_magic_circle":
                 choice = FacilityChoice(DEBUG_TEXT.facility_magic_circle)
+            elif command == "custom_facility":
+                choice = FacilityChoice(facility["name"])
             else:
                 shop = self._event_shop(runner, str(facility["shop_key"]), effect.command_path)
-                choice = FacilityChoice(shop.name_ja or shop.key, self._can_open_shop(shop))
+                choice = FacilityChoice.shop(shop.name_ja or shop.key, self._can_open_shop(shop))
             choices.append(choice)
         dungeon = getattr(self, "debug_dungeon_scene", None)
         return FacilityChoiceOverlay(

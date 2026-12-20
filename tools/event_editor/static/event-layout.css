@@ -159,6 +159,12 @@
   box-shadow: inset 0 0 0 1px var(--pink);
 }
 
+.command-dragging .reorderable-list-item.drop-target .list-item-select small:last-child::before {
+  content: "ここへ移動 · ";
+  color: var(--pink);
+  font-weight: 600;
+}
+
 .namespace-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 0;

@@ -1177,17 +1177,12 @@
                 "silvalia.message_2_3",
                 "silvalia.message_2_4"
               ]
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_not_set",
-            "flag_id": "silvalia.event_1"
-          },
-          "then": [
+            },
+            {
+              "command": "join_party",
+              "character_key": "Sylpha",
+              "optional": false
+            },
             {
               "command": "message",
               "text_ja": [
@@ -1213,6 +1208,62 @@
             }
           ],
           "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "riannor.event_3"
+          },
+          "then": [
+            {
+              "command": "open_elven_arcanum_merchant"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "SILVALIA_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "SILVALIA_ITEMS"
+            },
+            {
+              "command": "open_trial_party",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "progress.hideout_enabled"
+              }
+            },
+            {
+              "command": "open_magic_circle"
+            },
+            {
+              "command": "custom_facility",
+              "name": "エランの家",
+              "event_id": "dry_run.event_40"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_40",
+      "name": "シルヴァリア　エランの家",
+      "commands": [
+        {
+          "command": "message",
+          "text_ja": [
+            "エランの家です"
+          ]
         },
         {
           "command": "branch",
@@ -1409,44 +1460,21 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_set",
-            "flag_id": "riannor.event_3"
+            "type": "member_in_party",
+            "character_key": "Sylpha"
           },
-          "then": [
+          "then": [],
+          "else": [
             {
-              "command": "open_elven_arcanum_merchant"
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "join_party",
-          "character_key": "Sylpha",
-          "optional": true
-        },
-        {
-          "command": "choose_facility",
-          "facilities": [
-            {
-              "command": "recover_party"
+              "command": "message",
+              "text_ja": [
+                "シルファに会いました"
+              ]
             },
             {
-              "command": "open_shop",
-              "shop_key": "SILVALIA_ARMORY"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "SILVALIA_ITEMS"
-            },
-            {
-              "command": "open_trial_party",
-              "condition": {
-                "type": "flag_set",
-                "flag_id": "progress.hideout_enabled"
-              }
-            },
-            {
-              "command": "open_magic_circle"
+              "command": "join_party",
+              "character_key": "Sylpha",
+              "optional": true
             }
           ]
         }
@@ -1457,19 +1485,73 @@
       "name": "ローンウィック",
       "commands": [
         {
-          "command": "branch",
-          "condition": {
-            "type": "all",
-            "conditions": [
-              {
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_WEAPONS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_ITEMS"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_ARMORS",
+              "condition": {
                 "type": "flag_set",
                 "flag_id": "silvalia.event_2"
-              },
-              {
-                "type": "flag_not_set",
-                "flag_id": "lorewick.event_1"
               }
-            ]
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "LOREWICK_MACHINIST",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "silvalia.event_2"
+              }
+            },
+            {
+              "command": "open_magic_circle"
+            },
+            {
+              "command": "custom_facility",
+              "name": "大学図書館",
+              "event_id": "dry_run.event_37"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_37",
+      "name": "ローンウィック大学図書館",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "silvalia.event_2"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_id": "lorewick.message_4_1"
+            },
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "lorewick.event_1"
           },
           "then": [
             {
@@ -1529,68 +1611,45 @@
               ]
             },
             {
-              "command": "message",
-              "message_ids": [
-                {
-                  "message_id": "lorewick.message_3_1",
-                  "if_member": "Bartholome"
-                },
-                "lorewick.message_3_2",
-                "lorewick.message_3_3",
-                "lorewick.message_3_4"
-              ]
-            },
-            {
               "command": "branch",
               "condition": {
-                "type": "flag_set",
-                "flag_id": "stoneborough.event_2"
+                "type": "member_in_party",
+                "character_key": "Bartholome"
               },
               "then": [
                 {
-                  "command": "join_party",
-                  "character_key": "Orwen",
-                  "optional": true
+                  "command": "message",
+                  "message_ids": [
+                    "lorewick.message_3_1",
+                    "lorewick.message_3_2",
+                    "lorewick.message_3_3",
+                    "lorewick.message_3_4"
+                  ]
                 }
               ],
-              "else": []
+              "else": [
+                {
+                  "command": "message",
+                  "message_id": "lorewick.message_4_1"
+                }
+              ]
             }
           ]
         },
         {
-          "command": "choose_facility",
-          "facilities": [
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "stoneborough.event_3"
+          },
+          "then": [
             {
-              "command": "recover_party"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "LOREWICK_WEAPONS"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "LOREWICK_ITEMS"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "LOREWICK_ARMORS",
-              "condition": {
-                "type": "flag_set",
-                "flag_id": "silvalia.event_2"
-              }
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "LOREWICK_MACHINIST",
-              "condition": {
-                "type": "flag_set",
-                "flag_id": "silvalia.event_2"
-              }
-            },
-            {
-              "command": "open_magic_circle"
+              "command": "join_party",
+              "character_key": "Orwen",
+              "optional": true
             }
-          ]
+          ],
+          "else": []
         }
       ]
     },
@@ -1622,18 +1681,55 @@
           "else": []
         },
         {
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "custom_facility",
+              "name": "教会",
+              "event_id": "dry_run.event_36"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "HALWELL_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "HALWELL_MAGICSHOP"
+            },
+            {
+              "command": "open_magic_circle"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_36",
+      "name": "ハルウェル教会",
+      "commands": [
+        {
+          "command": "recover_party",
+          "show_message": true
+        },
+        {
           "command": "branch",
           "condition": {
             "type": "member_in_party",
             "character_key": "Milia"
           },
-          "then": [],
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "教会は静かです"
+              ]
+            }
+          ],
           "else": [
             {
               "command": "message",
               "text_ja": [
-                "教会でミリアという",
-                "シスターに会いました"
+                "シスターのミリアに会いました"
               ]
             },
             {
@@ -1679,25 +1775,6 @@
                   "flag_id": "halwell.event_2"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "command": "choose_facility",
-          "facilities": [
-            {
-              "command": "recover_party"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "HALWELL_ARMORY"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "HALWELL_MAGICSHOP"
-            },
-            {
-              "command": "open_magic_circle"
             }
           ]
         }
@@ -2479,6 +2556,33 @@
       "name": "フロストハイム",
       "commands": [
         {
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "custom_facility",
+              "name": "救済の寺院",
+              "event_id": "dry_run.event_38"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "FROSTHEIM_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "FROSTHEIM_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_38",
+      "name": "フロストハイム救済の寺院",
+      "commands": [
+        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
@@ -2548,6 +2652,9 @@
                 }
               ],
               "else": []
+            },
+            {
+              "command": "end_event"
             }
           ],
           "else": []
@@ -2602,30 +2709,24 @@
           "else": []
         },
         {
-          "command": "choose_facility",
-          "facilities": [
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "frostheim.event_2"
+          },
+          "then": [
             {
               "command": "recover_party",
-              "condition": {
-                "type": "all",
-                "conditions": [
-                  {
-                    "type": "flag_set",
-                    "flag_id": "frostheim.event_2"
-                  }
-                ]
-              }
-            },
+              "show_message": true
+            }
+          ],
+          "else": [
             {
-              "command": "open_shop",
-              "shop_key": "FROSTHEIM_ARMORY"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "FROSTHEIM_ITEMS"
-            },
-            {
-              "command": "open_magic_circle"
+              "command": "message",
+              "text_ja": [
+                "救済の寺院です",
+                "魔力炉が壊れています"
+              ]
             }
           ]
         }
@@ -2679,6 +2780,36 @@
           "else": []
         },
         {
+          "command": "choose_facility",
+          "facilities": [
+            {
+              "command": "recover_party"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "STONEBOROUGH_ARMORY"
+            },
+            {
+              "command": "open_shop",
+              "shop_key": "STONEBOROUGH_ITEMS"
+            },
+            {
+              "command": "open_magic_circle"
+            },
+            {
+              "command": "custom_facility",
+              "name": "孤児院",
+              "event_id": "dry_run.event_39"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_39",
+      "name": "ストーンバラ孤児院",
+      "commands": [
+        {
           "command": "branch",
           "condition": {
             "type": "flag_not_set",
@@ -2727,24 +2858,13 @@
               ]
             }
           ],
-          "else": []
-        },
-        {
-          "command": "choose_facility",
-          "facilities": [
+          "else": [
             {
-              "command": "recover_party"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "STONEBOROUGH_ARMORY"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "STONEBOROUGH_ITEMS"
-            },
-            {
-              "command": "open_magic_circle"
+              "command": "message",
+              "text_ja": [
+                "孤児院です",
+                "子供が走り回っています"
+              ]
             }
           ]
         }

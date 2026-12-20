@@ -1358,6 +1358,64 @@ class LaunchModeGameTest(unittest.TestCase):
         game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
         return game
 
+    def test_custom_facility_returns_to_town_and_reevaluates_conditions(self):
+        from tests.test_playthrough_travel import sample_field
+
+        game = self.playthrough()
+        game.fonts = FontResources()
+        data = sample_field()
+        visited = {"type": "flag_set", "flag_id": "test.visited"}
+        data["events"][0]["commands"] = [
+            {"command": "clear_flag", "flag_id": "test.visited"},
+            {"command": "choose_facility", "facilities": [
+                {"command": "custom_facility", "name": "教会", "event_id": "visit.church"},
+                {"command": "custom_facility", "name": "ぶきや", "event_id": "visit.other", "condition": visited},
+            ]},
+            {"command": "set_flag", "flag_id": "test.left"},
+        ]
+        data["events"].extend([
+            {"id": "visit.church", "name": "シスターとの会話", "commands": [
+                {"command": "message", "text_ja": ["こんにちは"]},
+                {"command": "set_flag", "flag_id": "test.visited"},
+            ]},
+            {"id": "visit.other", "name": "別の会話", "commands": [
+                {"command": "branch", "condition": visited, "then": [
+                    {"command": "clear_flag", "flag_id": "test.visited"},
+                    {"command": "end_event"},
+                ], "else": []},
+                {"command": "set_flag", "flag_id": "test.skipped"},
+            ]},
+        ])
+        game.playthrough_catalog = parse_playthrough(data)
+        game._apply_start_game()
+        game._select_playthrough_entry(game.playthrough_scene.entries[0][0])
+        header = game.playthrough_scene.town_window
+        game.party[0].hp = 1
+        confirm = InputState(confirm=InputButton(triggered=True))
+
+        def labels():
+            return [line.text for line in game.event_message.list_window.texts]
+
+        self.assertEqual(labels(), ["教会", "外に出る"])
+        game._update_event(confirm)
+        for _ in range(30):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "こんにちは")
+        game._update_event(confirm)
+        self.assertEqual(labels(), ["教会", "ぶきや", "外に出る"])
+        game._update_event(InputState(navigation=Direction.RIGHT))
+        game._update_event(confirm)
+        self.assertEqual(labels(), ["教会", "外に出る"])
+        self.assertEqual(game.event_message.cursor.selected_key, 0)
+        self.assertIs(game.playthrough_scene.town_window, header)
+        self.assertEqual(game.party[0].hp, 1)
+        self.assertNotIn("test.skipped", game.save_data.event_flags)
+        self.assertNotIn("test.left", game.save_data.event_flags)
+        game._update_event(InputState(cancel=InputButton(triggered=True)))
+        self.assertIn("test.left", game.save_data.event_flags)
+        self.assertIsNone(game.event_runner)
+        self.assertEqual(game.party[0].hp, game.party[0].max_hp)
+
     def test_town_party_menu_resumes_same_facility_without_replaying_event(self):
         game = self.town_with_facilities()
         runner = game.event_runner
@@ -1394,7 +1452,7 @@ class LaunchModeGameTest(unittest.TestCase):
         update(cancel)
         self.assertEqual(game.event_message.cursor.selected_key, 0)
         self.assertEqual(game.event_message.choices[0].name, "魔法陣")
-        update(InputState(navigation=Direction.DOWN))
+        update(InputState(navigation=Direction.RIGHT))
         update(menu)
         update(cancel)
         self.assertEqual(game.event_message.cursor.selected_key, game.event_message.EXIT)
@@ -1449,7 +1507,7 @@ class LaunchModeGameTest(unittest.TestCase):
         self.assertIs(game.playthrough_scene.town_window, header)
         self.assertEqual(game.event_message.list_window.pixel_y, 168)
         self.assertEqual([line.text for line in game.event_message.list_window.texts], ["救護施設", "外に出る"])
-        game._update_event(InputState(navigation=Direction.DOWN))
+        game._update_event(InputState(navigation=Direction.RIGHT))
         game._update_event(confirm)
         self.assertIn("test.left", game.save_data.event_flags)
         self.assertIsNone(game.event_runner)

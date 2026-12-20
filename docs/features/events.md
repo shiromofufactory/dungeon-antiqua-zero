@@ -387,7 +387,7 @@ npm run events-build
 | `change_brightness` | `percent` | 指定した画面の明るさへ滑らかに変更し、完了まで待機 | field / battle |
 | `shake_screen` | `frames` | 画面全体を指定時間だけ横揺れさせ、完了まで待機 | field / battle |
 | `wait` | `frames` | 指定フレーム数を待ってから後続コマンドへ進む | field / battle |
-| `recover_party` | なし | 死亡者を含む活動パーティ全員のHP・MPを最大値へ戻し、全状態異常を解除 | field / battle |
+| `recover_party` | `show_message`（任意） | 死亡者を含む活動パーティ全員のHP・MPを最大値へ戻し、全状態異常を解除。`true` のとき回復メッセージを表示 | field / battle |
 | `recover_party_without_revive` | なし | 活動パーティの生存者のHP・MPを最大値へ戻し、全状態異常を解除 | field / battle |
 | `open_shop` | `shop_key` | 指定ショップを開き、退出してフィールドへ戻るまで待機 | fieldのみ |
 | `open_elven_arcanum_merchant` | なし | エルフの秘薬の購入を提示し、辞退または取引結果の確認まで待機 | fieldのみ |
@@ -748,12 +748,13 @@ npm run events-build
 #### パーティ全快とショップ
 
 - イベントエディタでは「パーティ全快（復活含む）」と「パーティ全快（復活除く）」を選べる。
-  どちらも `command` のみを保存する。
+  復活を含む場合に限り、本編・簡易イベントの両方で「救護施設と同じ回復メッセージを表示」を選べる。
 - `recover_party`（復活含む）は死亡（HP 0）したメンバーも含めて全快させる。
   `recover_party_without_revive`（復活除く）は生存中のメンバーだけを全快させる。
   対象メンバーはHP・MPが最大値になり、全状態異常が解除される。対象は活動パーティ内に限る。
-- 両コマンドとも実行時に即座に全快させ、そのまま後続コマンドへ進む。
-  [行き先施設](./playthrough.md#行き先施設を選ぶ) では、救護施設を選んだ時点で全快させる。
+- 両コマンドとも実行時に即座に全快させる。`recover_party` の `show_message` が `true` の場合は、
+  [救護施設](./playthrough.md#行き先施設を選ぶ) と同じSE `spell_healing2` を1回再生し、直後に `common.message_1` を表示する。
+  メッセージを閉じてから後続コマンドへ進む。初期値はOFFで、省略時と `false` の場合はSEとメッセージを省いて後続コマンドへ進む。
 - 回復の泉 `common.event_1` は復活除くコマンドを使う。
 
 ```json
@@ -1207,6 +1208,7 @@ EventRunner ──→ 条件評価／SaveData・PartySystem・InventorySystem
 5. メッセージ、移動、ショップはEventEffectを1件返して待機する。SceneManagerまたはSceneがOverlay／演出を
    開き、完了結果をRunnerへ返す。
 6. 全コマンド完了後、または `end_event` の実行後、CoordinatorがRunnerを破棄し、入力リリース待ちを経てScene操作へ戻す。
+   通しテストの[任意の施設](./playthrough.md#行き先施設を選ぶ)から呼び出した簡易イベントの場合は、同じRunnerで呼び出し元の施設一覧に戻る。
 
 Runner自身はPyxel、Window、具体的Scene、ファイルI/Oを参照しない。巨大なGame Contextも
 受け取らず、条件参照と状態変更に必要な `SaveData`、PartySystem、InventorySystemなどを
@@ -1348,6 +1350,10 @@ messageコマンドでは「＋ メッセージを追加」でID選択欄を末�
   変更は1回のUndoで元に戻せる。未使用属性はJSONへ残さない。
 - コマンドはドラッグ＆ドロップした位置へ移動する。ルートとbranchの `then` / `else` の間も
   移動でき、1回のドロップを1回のUndo単位とする。branch自身をその子孫へ移動する操作は許可しない。
+- 本編イベントと簡易イベントのどちらでも、コマンドの行頭のハンドルを左の一覧にある別のイベント名へ
+  ドロップすると、移動先のルートの末尾に追加し、そのイベントを開く。ルートに `end_event` がある場合は
+  最初の `end_event` の直前に入れる。条件分岐は `then` と `else` の中身や折りたたみ状態ごと移す。
+  元のイベント名に重ねると移動先の強調を解除する。Undo／Redoでは両イベントの内容と選択を一緒に戻す。
 - フラグ、イベント、ミッション、メッセージ、イベントバトルは各一覧のドラッグハンドルから並べ替えられる。並べ替えた配列順を
   制作用JSONへ保存し、1回のドロップを1回のUndo単位とする。この順序はイベントの実行順、参照、
   条件判定には影響しない。選択中のイベントまたはメッセージは移動後も選択状態を維持する。

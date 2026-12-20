@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -43,6 +44,9 @@ class PlaythroughCatalog:
     entries: tuple[PlaythroughEntry, ...]
     events: Mapping[str, PlaythroughEvent]
     travel: PlaythroughTravel | None = None
+
+    def event(self, event_id: str) -> EventDefinition:
+        return self.events[event_id].definition
 
     def validate_saved_location(self, location_id: str | None, dungeon_id: str | None) -> None:
         if self.travel is None:
@@ -125,6 +129,33 @@ def normalize_playthrough_source(document: object, *, expand_messages: bool = Fa
     return normalized
 
 
+def _custom_facilities(commands):
+    for command in commands:
+        if command["command"] == "branch":
+            yield from _custom_facilities(command["then"])
+            yield from _custom_facilities(command["else"])
+        elif command["command"] == "choose_facility":
+            for facility in command["facilities"]:
+                if facility["command"] == "custom_facility":
+                    yield facility
+
+
+def _validate_facility_events(events: Mapping[str, PlaythroughEvent]) -> None:
+    references = TopologicalSorter()
+    for event_id, event in events.items():
+        for facility in _custom_facilities(event.definition.commands):
+            if not _valid_name(facility["name"]):
+                raise ValueError(f"{event_id}: 施設名は{PLAYTHROUGH_NAME_MAX_LENGTH}文字以内の1行で指定してください。")
+            target = facility["event_id"]
+            if target not in events:
+                raise ValueError(f"{event_id}「{facility['name']}」: 未登録の簡易イベントです: {target}")
+            references.add(event_id, target)
+    try:
+        references.prepare()
+    except CycleError as error:
+        raise ValueError(f"施設の起動イベントが循環しています: {' → '.join(error.args[1])}") from error
+
+
 def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> PlaythroughCatalog:
     document = normalize_playthrough_source(document, expand_messages=True)
     graph = isinstance(document, dict) and document.get("format_version") == 2
@@ -160,6 +191,7 @@ def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> P
         events[event_id] = PlaythroughEvent(
             event["name"], EventDefinition(event_id, _freeze(event["commands"]), simple=True)
         )
+    _validate_facility_events(events)
 
     entries = []
     entry_ids = set()

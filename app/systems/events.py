@@ -12,7 +12,9 @@ if __package__ == "systems":
     from input import Direction
     from item import EquipmentSlot
     from member import CharacterType, FIORA_CHARACTER_KEY, Member
-    from resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
+    from resources.events import (
+        EventCatalog, EventDefinition, RECOVERY_MESSAGE_ID, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level,
+    )
     from resources.maps import MapDestination
     from skill import Skill
     from state import (
@@ -24,7 +26,9 @@ else:
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import CharacterType, FIORA_CHARACTER_KEY, Member
-    from ..resources.events import EventCatalog, EventDefinition, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level
+    from ..resources.events import (
+        EventCatalog, EventDefinition, RECOVERY_MESSAGE_ID, SIMPLE_EVENT_EXCLUDED_COMMANDS, valid_monster_level,
+    )
     from ..resources.maps import MapDestination
     from ..skill import Skill
     from ..state import (
@@ -117,6 +121,7 @@ class LeavePartyChoiceEffect:
 class FacilityChoiceEffect:
     facilities: tuple[Mapping[str, object], ...]
     command_path: str
+    previous_facility: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -267,6 +272,8 @@ class _Frame:
     commands: tuple[Mapping[str, object], ...]
     path: str
     index: int = 0
+    event_boundary: bool = False
+    selected_facility: Mapping[str, object] | None = None
 
 
 def event_has_action(
@@ -301,6 +308,7 @@ class EventRunner:
         inventory: InventorySystem,
         launch_mode: LaunchMode = LaunchMode.NORMAL,
         message_ids: Collection[str] = (),
+        resolve_simple_event: Callable[[str], EventDefinition] | None = None,
     ) -> None:
         if not isinstance(definition, EventDefinition):
             raise TypeError("definition must be an EventDefinition")
@@ -315,10 +323,11 @@ class EventRunner:
         self.inventory = inventory
         self.launch_mode = launch_mode
         self._message_ids = message_ids
+        self._resolve_simple_event = resolve_simple_event
         self._party_effects: deque[
             MessageEffect | JoinPartyChoiceEffect | PartyJoinedEffect | PartyLeftEffect | NpcEquipmentReturnedEffect
         ] = deque()
-        self._stack = [_Frame(definition.commands, "commands")]
+        self._stack = [_Frame(definition.commands, "commands", event_boundary=True)]
         self._waiting_effect: EventEffect | None = None
         self._complete = False
 
@@ -366,6 +375,12 @@ class EventRunner:
                 return effect
         self._complete = True
         return None
+
+    def _end_current_event(self) -> None:
+        # A facility event can end inside a branch without ending its caller.
+        while self._stack:
+            if self._stack.pop().event_boundary:
+                break
 
     def complete_effect(self, effect: EventEffect, *, succeeded: bool = True) -> None:
         if self._waiting_effect is None or effect is not self._waiting_effect:
@@ -417,7 +432,7 @@ class EventRunner:
             raise ValueError("effect is not the active event effect")
         next_effect = None
         if replace_character_key is None:
-            self._stack.clear()
+            self._end_current_event()
             if effect.optional_candidate is not None:
                 self._decline_join(effect.optional_candidate)
         else:
@@ -520,15 +535,19 @@ class EventRunner:
                 raise ValueError(f"facility is not an offered choice: {selection}")
             facility = effect.facilities[selection]
             parent = self._stack[-1]
-            commands = (facility,)
-            if facility["command"] == "recover_party":
-                commands = (
-                    facility,
-                    {"command": "play_se", "se_id": "spell_healing2"},
-                    {"command": "message", "message_id": "common.message_1"},
-                )
-            self._stack.append(_Frame(commands, f"{effect.command_path}.selection"))
+            path = f"{effect.command_path}.selection"
+            if facility["command"] == "custom_facility":
+                if self._resolve_simple_event is None:
+                    raise EventRuntimeError(self.event_id, path, "simple event catalog is unavailable")
+                event = self._resolve_simple_event(facility["event_id"])
+                frame = _Frame(event.commands, f"{event.id}.commands", event_boundary=True)
+            elif facility["command"] == "recover_party":
+                frame = _Frame(({"command": "recover_party", "show_message": True},), path)
+            else:
+                frame = _Frame((facility,), path)
+            self._stack.append(frame)
             # Reevaluate the facility menu once the selected action completes.
+            parent.selected_facility = facility
             parent.index -= 1
         self.complete_effect(effect)
 
@@ -627,7 +646,7 @@ class EventRunner:
                         character_key, self.save_data.departure_locked_character_keys,
                     )
                     if not can_leave:
-                        self._stack.clear()
+                        self._end_current_event()
                     return LeavePartyChoiceEffect(
                         self.party.character_states[character_key], path, can_leave, hide_leave_message=hidden,
                     )
@@ -729,7 +748,7 @@ class EventRunner:
                 self._stack.append(_Frame(commands, f"{path}.{branch}"))
                 return None
             if command_type == "end_event":
-                self._stack.clear()
+                self._end_current_event()
                 return None
             if command_type == "reset_game":
                 self._stack.clear()
@@ -785,6 +804,9 @@ class EventRunner:
                 return ShakeScreenEffect(int(command["frames"]))
             if command_type in ("recover_party", "recover_party_without_revive"):
                 self.party.recover_all(revive=command_type == "recover_party")
+                if command_type == "recover_party" and command.get("show_message", False):
+                    self._party_effects.append(MessageEffect(RECOVERY_MESSAGE_ID))
+                    return PlaySeEffect("spell_healing2")
                 return None
             if command_type == "open_shop":
                 self._require_field(command_type)
@@ -798,7 +820,10 @@ class EventRunner:
                     facility for facility in command["facilities"]
                     if "condition" not in facility or self._condition(facility["condition"])
                 )
-                return FacilityChoiceEffect(facilities, path)
+                frame = self._stack[-1]
+                previous = frame.selected_facility
+                frame.selected_facility = None
+                return FacilityChoiceEffect(facilities, path, previous)
             if command_type == "open_elven_arcanum_merchant":
                 self._require_field(command_type)
                 level = self.party.character_states[FIORA_CHARACTER_KEY].internal_level

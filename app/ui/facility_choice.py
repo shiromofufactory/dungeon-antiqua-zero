@@ -15,6 +15,10 @@ class FacilityChoice:
     name: str
     enabled: bool = True
 
+    @classmethod
+    def shop(cls, name: str, enabled: bool = True) -> "FacilityChoice":
+        return cls(FACILITY_SHOP_NAMES.get(name, name), enabled)
+
 
 class FacilityChoiceOverlay(DestinationList):
     EXIT = -1
@@ -29,14 +33,13 @@ class FacilityChoiceOverlay(DestinationList):
         )
         self.teleport_menu: TeleportMenuOverlay | None = None
         items = [
-            ListChoice(index, FACILITY_SHOP_NAMES.get(choice.name, choice.name),
+            ListChoice(index, choice.name,
                        DEFAULT_TEXT_COLOR if choice.enabled else DISABLED_COLOR, choice.enabled)
             for index, choice in enumerate(choices)
         ]
-        rows = [items[i:i + 2] for i in range(0, len(items), 2)]
-        rows.append([ListChoice(self.EXIT, DEBUG_TEXT.facility_exit)])
-        self.rows = rows
-        self._set_rows(rows)
+        items.append(ListChoice(self.EXIT, DEBUG_TEXT.facility_exit))
+        self.rows = [items[i:i + 2] for i in range(0, len(items), 2)]
+        self._set_rows(self.rows)
 
     def restore_selection(self, key: int) -> None:
         if key == self.EXIT or self.choices[key].enabled:

@@ -100,6 +100,36 @@ test('simple events edit, reorder and undo facilities with individual conditions
   assert.match(context.renderCommand(command(), '0', '', 0), /value="open_trial_party" selected>アジト/);
 });
 
+test('custom facility edits its own name and simple event and preserves conditions on undo', () => {
+  const {context, handlers, state} = editor(true);
+  state.data.events.push({id: 'sample.church', name: 'シスターとの会話', commands: []});
+  state.catalogs.shop_keys = ['ARMORY'];
+  const condition = {type: 'flag_set', flag_id: 'story.done'};
+  const shop = {command: 'open_shop', shop_key: 'ARMORY', condition};
+  state.data.events[0].commands.push({command: 'choose_facility', facilities: [{...shop}]});
+  const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+  const change = (facilityField, value) => handlers.get('change')({target: {
+    dataset: {commandPath: '0/facilities/0', facilityField}, value,
+  }});
+  change('command', 'custom_facility');
+  change('name', '教会');
+  change('event_id', 'sample.church');
+  const church = {command: 'custom_facility', name: '教会', event_id: 'sample.church', condition};
+  assert.deepEqual(command().facilities, [church]);
+  const html = context.renderCommand(command(), '0', '', 0);
+  assert.match(html, /value="custom_facility" selected>任意の施設/);
+  assert.match(html, /施設名.*data-facility-field="name".*value="教会"/);
+  assert.match(html, /起動イベント.*value="sample.church" selected>シスターとの会話（sample.church）/);
+  assert.doesNotMatch(html, /value="sample.run"/);
+  assert.equal(context.commandSummary(command()).text, '教会');
+  change('command', 'open_shop');
+  assert.deepEqual(command().facilities, [shop]);
+  context.undo();
+  assert.deepEqual(command().facilities, [church]);
+  context.redo();
+  assert.deepEqual(command().facilities, [shop]);
+});
+
 test('reserved flags can be selected for set_flag and conditions', () => {
   const { state, context } = editor();
   const flagId = 'progress.mystic_ultimate_unsealed';
@@ -964,18 +994,33 @@ test('flash command starts with the supported color', () => {
   assert.match(context.renderCommand(state.data.events[0].commands[0], '0', '', 0), /data-command-field="color"/);
 });
 
-test('party recovery offers two commands and saves each without attributes', () => {
-  const { state, context } = editor();
-  context.addDefaultCommand('');
-  for (const [command, label] of [
-    ['recover_party', 'パーティ全快（復活含む）'],
-    ['recover_party_without_revive', 'パーティ全快（復活除く）'],
-  ]) {
-    context.changeCommandType('0', command);
-    assert.deepEqual(JSON.parse(context.requestBody()).data.events[0].commands[0], { command });
-    const html = context.renderCommand(state.data.events[0].commands[0], '0', '', 0);
-    assert.match(html, new RegExp(`value="${command}" selected>${label}</option>`));
-    assert.doesNotMatch(html, /data-command-field=/);
+test('both editors offer the optional recovery message only with revival', () => {
+  for (const simple of [false, true]) {
+    const {context, handlers} = editor(simple);
+    const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    const render = () => context.renderCommand(command(), '0', '', 0);
+    const toggle = (checked) => handlers.get('change')({target: {
+      dataset: {commandField: 'show_message', commandPath: '0'}, checked,
+    }});
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'recover_party');
+    assert.deepEqual(command(), {command: 'recover_party'});
+    assert.match(render(), /value="recover_party" selected>パーティ全快（復活含む）/);
+    assert.match(render(), /救護施設と同じ回復メッセージを表示.*type="checkbox".*data-command-field="show_message"/);
+    assert.doesNotMatch(render(), /data-command-field="show_message"[^>]*checked/);
+    toggle(true);
+    assert.deepEqual(command(), {command: 'recover_party', show_message: true});
+    assert.match(render(), /data-command-field="show_message"[^>]*checked/);
+    context.undo();
+    assert.deepEqual(command(), {command: 'recover_party'});
+    context.redo();
+    assert.equal(command().show_message, true);
+    toggle(false);
+    assert.equal(command().show_message, false);
+    context.changeCommandType('0', 'recover_party_without_revive');
+    assert.deepEqual(command(), {command: 'recover_party_without_revive'});
+    assert.match(render(), /value="recover_party_without_revive" selected>パーティ全快（復活除く）/);
+    assert.doesNotMatch(render(), /data-command-field=/);
   }
 });
 

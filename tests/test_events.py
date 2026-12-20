@@ -36,6 +36,7 @@ from app.systems import (
     MovePartyEffect,
     OpenShopEffect,
     PartySystem,
+    PlaySeEffect,
     StartBattleEffect,
     WaitEffect,
 )
@@ -1844,6 +1845,29 @@ class EventRunnerTest(unittest.TestCase):
             self.assertFalse(member.paralyzed)
             self.assertEqual(member.sleeping, 0)
             self.assertEqual(member.confused, 0)
+
+    def test_recover_party_plays_se_before_shared_message_only_when_enabled(self) -> None:
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                member = self.party.active_party[0]
+                member.hp = 0
+                self.save_data.event_flags.clear()
+                runner = self.runner([
+                    {"command": "recover_party", "show_message": enabled},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ])
+                effect = runner.advance()
+                self.assertEqual(member.hp, member.max_hp)
+                if enabled:
+                    self.assertEqual(effect, PlaySeEffect("spell_healing2"))
+                    runner.complete_effect(effect)
+                    effect = runner.advance()
+                    self.assertEqual(effect, MessageEffect("common.message_1"))
+                    self.assertNotIn("sample.done", self.save_data.event_flags)
+                    runner.complete_effect(effect)
+                    effect = runner.advance()
+                self.assertIsNone(effect)
+                self.assertIn("sample.done", self.save_data.event_flags)
 
     def test_open_shop_waits_for_field_effect_completion(self) -> None:
         runner = self.runner([

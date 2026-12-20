@@ -824,6 +824,30 @@ class EventPipelineTest(unittest.TestCase):
             [item for item in diagnostics if item.severity == "error"], []
         )
 
+    def test_recovery_message_requires_boolean_and_registered_shared_message(self) -> None:
+        source = sample_source()
+        command = {"command": "recover_party", "show_message": True}
+        source["events"][0]["commands"] = [command]
+        simple = {"format_version": 1, "menu": [], "events": [
+            {"id": "sample.test", "name": "回復", "commands": [command]},
+        ]}
+        catalogs = {**CATALOGS, "message_ids": {"common.message_1"}}
+        compiled = compile_event_sources({"sample": source}, **catalogs)
+        self.assertEqual(EventCatalog.from_document(compiled).event("sample.greeting").commands, (command,))
+        self.assertEqual(parse_playthrough(simple).event("sample.test").commands, (command,))
+        self.assertEqual([d.code for d in validate_event_sources({"sample": source}, **CATALOGS)], ["unknown_message"])
+        command["show_message"] = False
+        self.assertEqual(validate_event_sources({"sample": source}, **CATALOGS), [])
+        for invalid in (1, "true", None):
+            command["show_message"] = invalid
+            self.assertEqual([d.code for d in validate_event_sources({"sample": source}, **catalogs)], ["invalid_show_message"])
+            with self.assertRaises(ValueError):
+                parse_playthrough(simple)
+        command.update(command="recover_party_without_revive", show_message=True)
+        self.assertEqual([d.code for d in validate_event_sources({"sample": source}, **catalogs)], ["unknown_field"])
+        with self.assertRaises(ValueError):
+            parse_playthrough(simple)
+
     def test_rejects_unknown_shop(self) -> None:
         source = deepcopy(sample_source())
         source["events"][0]["commands"] = [

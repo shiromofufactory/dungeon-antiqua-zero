@@ -13,7 +13,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import ELVEN_ARCANUM_KEY, EquipmentSlot
 from app.resources.events import (
-    FACILITY_COMMAND_TYPES, SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands,
+    FACILITY_COMMAND_TYPES, RECOVERY_MESSAGE_ID, SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands,
     simple_message_is_valid, valid_monster_level,
 )
 from app.skill import EVENT_SKILL_CHARACTER_KEYS
@@ -258,6 +258,8 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "field_only_battle_command", f"{command_path}.command", f"戦闘開始イベントでは使用できないコマンドです: {command_type}")
         if defeat_context and command_type in ("open_shop", "start_battle", "force_field_move"):
             _diagnostic(diagnostics, "error", "transition_during_defeat", f"{command_path}.command", f"全滅時イベントでは使用できないコマンドです: {command_type}")
+        if command_type in ("give_item", "recover_party") and not isinstance(command.get("show_message", False), bool):
+            _diagnostic(diagnostics, "error", "invalid_show_message", f"{command_path}.show_message", "show_messageはtrueまたはfalseで指定してください。")
         if command_type in ("leave_party", "leave_all_sub_pcs") and not isinstance(command.get("hide_leave_message", False), bool):
             _diagnostic(diagnostics, "error", "invalid_hide_leave_message", f"{command_path}.hide_leave_message",
                         "「離脱メッセージを表示しない」はtrueかfalseで指定してください。")
@@ -329,8 +331,6 @@ def _validate_command_list(
             fields = {"command", "item_key", "quantity"}
             if command_type == "give_item":
                 fields.add("show_message")
-                if "show_message" in command and not isinstance(command["show_message"], bool):
-                    _diagnostic(diagnostics, "error", "invalid_show_message", f"{command_path}.show_message", "show_messageはtrueまたはfalseで指定してください。")
             _known_fields(command, fields, diagnostics, command_path)
             key = command.get("item_key")
             if not isinstance(key, str) or key not in item_keys:
@@ -363,8 +363,13 @@ def _validate_command_list(
                     defeat_context=defeat_context, battle_ids=battle_ids, simple_context=simple_context,
                     map_arrival_ids=map_arrival_ids,
                 )
+        elif command_type == "recover_party":
+            _known_fields(command, {"command", "show_message"}, diagnostics, command_path)
+            if command.get("show_message") is True and RECOVERY_MESSAGE_ID not in message_ids:
+                _diagnostic(diagnostics, "error", "unknown_message", f"{command_path}.show_message",
+                            f"回復メッセージが登録されていません: {RECOVERY_MESSAGE_ID}")
         elif command_type in (
-            "end_event", "stop_bgm", "reset_game", "recover_party", "recover_party_without_revive",
+            "end_event", "stop_bgm", "reset_game", "recover_party_without_revive",
             "open_trial_party",
         ):
             _known_fields(command, {"command"}, diagnostics, command_path)
@@ -462,7 +467,7 @@ def _validate_command_list(
             for index, facility in enumerate(facilities):
                 facility_path = f"{command_path}.facilities[{index}]"
                 if not isinstance(facility, dict) or facility.get("command") not in FACILITY_COMMAND_TYPES:
-                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップ・アジト・魔法陣のいずれかを指定してください。")
+                    _diagnostic(diagnostics, "error", "invalid_facility", facility_path, "救護施設・鍛冶屋・ショップ・アジト・魔法陣・任意の施設のいずれかを指定してください。")
                     continue
                 fields = {"command", "condition"}
                 if facility["command"] == "open_shop":
@@ -470,6 +475,8 @@ def _validate_command_list(
                     shop_key = facility.get("shop_key")
                     if not isinstance(shop_key, str) or shop_key not in shop_keys:
                         _diagnostic(diagnostics, "error", "unknown_shop", f"{facility_path}.shop_key", f"存在しないショップです: {shop_key}")
+                elif facility["command"] == "custom_facility":
+                    fields.update(("name", "event_id"))
                 _known_fields(facility, fields, diagnostics, facility_path)
                 if "condition" in facility:
                     _validate_condition(

@@ -717,9 +717,10 @@ class GameEventTriggerTest(unittest.TestCase):
 
     def test_town_facilities_follow_event_order_and_leave_on_the_last_row(self) -> None:
         fonts = FontResources()
-        choices = tuple(FacilityChoice(name) for name in (
-            "救護施設", "ぶきや", "どうぐや", "ぼうぐや", "マシンショップ", "魔法陣",
-        ))
+        choices = (
+            FacilityChoice("救護施設"), FacilityChoice.shop("ぶきや"), FacilityChoice.shop("どうぐや"),
+            FacilityChoice.shop("ぼうぐや"), FacilityChoice.shop("マシンショップ"), FacilityChoice("魔法陣"),
+        )
         menu = FacilityChoiceOverlay(choices, fonts=fonts)
         self.assertEqual([(row.text, row.x, row.y) for row in menu.list_window.texts], [
             ("救護施設", 5, 0), ("武器屋", 36, 0),
@@ -734,6 +735,17 @@ class GameEventTriggerTest(unittest.TestCase):
             menu.update(InputState(navigation=direction))
             self.assertEqual(menu.update(confirm), key)
         self.assertEqual(FacilityChoiceOverlay((), fonts=fonts).update(confirm), menu.EXIT)
+
+        menu = FacilityChoiceOverlay((*choices, FacilityChoice("大学図書館")), fonts=fonts)
+        self.assertEqual([(row.text, row.x, row.y) for row in menu.list_window.texts[-2:]], [
+            ("大学図書館", 5, 12), ("外に出る", 36, 12),
+        ])
+        menu.update(InputState(navigation=Direction.UP))
+        self.assertEqual(menu.update(confirm), 6)
+        menu.update(InputState(navigation=Direction.RIGHT))
+        self.assertEqual(menu.update(confirm), menu.EXIT)
+        menu.update(InputState(navigation=Direction.LEFT))
+        self.assertEqual(menu.update(confirm), 6)
 
     def test_town_facilities_skip_unavailable_choices_and_scroll_to_exit(self) -> None:
         choices = (FacilityChoice("鍛冶屋", False), FacilityChoice("まほうや")) * 7
@@ -789,7 +801,7 @@ class GameEventTriggerTest(unittest.TestCase):
 
         with patch("game.play_se") as play_se:
             game._update_event(confirm)
-        play_se.assert_called_once()
+        play_se.assert_called_once_with("spell_healing2")
         self.assertEqual((living.hp, living.poisoned, dead.hp, dead.mp), (living.max_hp, False, dead.max_hp, dead.max_mp))
         self.assertEqual(game.event_effect, MessageEffect("common.message_1"))
         for _ in range(30):
@@ -814,10 +826,55 @@ class GameEventTriggerTest(unittest.TestCase):
         game.fade.update()
         game._update_fade()
         self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+        self.assertEqual(game.event_message.cursor.selected_key, 1)
         self.assertNotIn("sample.done", game.save_data.event_flags)
         game._update_event(cancel)
         self.assertIn("sample.done", game.save_data.event_flags)
         self.assertIsNone(game.event_runner)
+
+    def test_custom_facility_restores_same_row_after_recovery_changes_visible_choices(self) -> None:
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.fonts = FontResources()
+        game.settings = Settings()
+        game.faces = object()
+        game.character_face_positions = {}
+        game.event_messages = EventMessageCatalog.from_records([{
+            "message_id": "common.message_1", "text_ja": ["回復完了"], "text_en": [], "text_zhcn": [],
+        }])
+        church = {"command": "custom_facility", "name": "教会", "event_id": "sample.church"}
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "sample.town", "name": "街", "commands": [
+                    {"command": "choose_facility", "facilities": [
+                        {"command": "recover_party", "condition": {"type": "any_member_dead"}},
+                        church, dict(church),
+                    ]},
+                ]},
+                {"id": "sample.church", "name": "治療", "commands": [
+                    {"command": "recover_party", "show_message": True},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                    {"command": "end_event"},
+                ]},
+            ],
+        })
+        game.party[1].hp = 0
+        confirm = InputState(confirm=InputButton(triggered=True))
+        self.assertTrue(game._start_simple_event("sample.town"))
+        game._update_event(InputState(navigation=Direction.DOWN))
+        self.assertEqual(game.event_message.cursor.selected_key, 2)
+        with patch("game.play_se") as play_se:
+            game._update_event(confirm)
+        play_se.assert_called_once_with("spell_healing2")
+        self.assertEqual(game.party[1].hp, game.party[1].max_hp)
+        self.assertEqual(game.event_effect, MessageEffect("common.message_1"))
+        for _ in range(30):
+            game._update_event(InputState())
+        self.assertEqual(game.event_message.window.texts[0].text, "回復完了")
+        self.assertNotIn("sample.done", game.save_data.event_flags)
+        game._update_event(confirm)
+        self.assertIn("sample.done", game.save_data.event_flags)
+        self.assertEqual([choice.name for choice in game.event_message.choices], ["教会", "教会"])
+        self.assertEqual(game.event_message.cursor.selected_key, 1)
 
     def test_hideout_facility_requires_unlock_and_returns_after_cancel_or_confirm(self) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
@@ -849,14 +906,15 @@ class GameEventTriggerTest(unittest.TestCase):
 
         self.assertTrue(game._start_simple_event("sample.unlock"))
         self.assertTrue(game._start_simple_event("sample.town"))
+        game._update_event(InputState(navigation=Direction.RIGHT))
         for action in ("cancel", "confirm"):
             self.assertEqual([row.text for row in game.event_message.list_window.texts], ["救護施設", "アジト", "外に出る"])
-            game._update_event(InputState(navigation=Direction.RIGHT))
             game._update_event(confirm)
             self.assertIsInstance(game.event_message, TrialPartyOverlay)
             game.event_message.cursor.select_key(action)
             game._update_event(confirm)
             self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
+            self.assertEqual(game.event_message.cursor.selected_key, 1)
         game._update_event(cancel)
         self.assertIsNone(game.event_runner)
 
