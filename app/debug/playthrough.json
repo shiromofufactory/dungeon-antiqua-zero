@@ -2817,16 +2817,61 @@
           },
           "then": [
             {
-              "command": "leave_party",
-              "character_key": "Alphard"
+              "command": "message",
+              "message_ids": [
+                "stoneborough.message_3_1",
+                "stoneborough.message_3_2",
+                "stoneborough.message_3_3",
+                "stoneborough.message_3_4",
+                "stoneborough.message_3_5",
+                "stoneborough.message_3_5_2",
+                "stoneborough.message_3_6",
+                "stoneborough.message_3_7",
+                "stoneborough.message_3_8",
+                "stoneborough.message_3_9"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "一行はこれまでのいきさつを",
+                "エリカに説明した"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "stoneborough.message_4_1",
+                "stoneborough.message_4_2",
+                "stoneborough.message_4_3",
+                "stoneborough.message_4_4",
+                "stoneborough.message_4_5",
+                "stoneborough.message_4_6",
+                "stoneborough.message_4_7",
+                "stoneborough.message_4_8",
+                "stoneborough.message_4_9",
+                "stoneborough.message_4_10",
+                "stoneborough.message_4_11",
+                "stoneborough.message_4_12",
+                "stoneborough.message_4_13",
+                "stoneborough.message_4_14",
+                "stoneborough.message_4_15"
+              ]
             },
             {
               "command": "leave_party",
-              "character_key": "Bartholome"
+              "character_key": "Cress",
+              "hide_leave_message": false
             },
             {
               "command": "leave_party",
-              "character_key": "Cress"
+              "character_key": "Bartholome",
+              "hide_leave_message": false
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Alphard",
+              "hide_leave_message": false
             },
             {
               "command": "set_sub_pc_limit",
@@ -2835,27 +2880,22 @@
             {
               "command": "join_party",
               "character_key": "Elika",
-              "optional": false
+              "optional": false,
+              "hide_join_message": false
             },
             {
               "command": "join_party",
               "character_key": "Iris",
-              "optional": false
+              "optional": false,
+              "hide_join_message": false
+            },
+            {
+              "command": "message",
+              "message_id": "stoneborough.message_4_16"
             },
             {
               "command": "set_flag",
               "flag_id": "stoneborough.event_2"
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "孤児院の結果を強化するために",
-                "クレス・バルトロメ・アルファードが離脱",
-                "一方でエリカ・イリスが悪魔と戦うため",
-                "パーティに加入しました",
-                "悪魔に占領されたリンデンで孤軍奮闘する",
-                "ラグナの噂を聞き、向かうことにします"
-              ]
             }
           ],
           "else": [
