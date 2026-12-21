@@ -220,7 +220,7 @@ class MemberTest(unittest.TestCase):
 
     def test_equipment_eligibility_uses_aptitude_and_armor_class(self) -> None:
         fighter = self.build_member("Fighter", eq_sword=2, eq_shield=1)
-        mage = self.build_member("Mage", gender="FEMALE", sp_mystic=1)
+        mage = self.build_member("Mage", gender="FEMALE", eq_rod=1, sp_mystic=1)
         sword = self.item("SWORD", "RIGHT", "SWORD")
         wand = self.item("WAND", "RIGHT", "WAND")
         general = self.item("LEATHER", "BODY", "GENERAL")
@@ -238,6 +238,15 @@ class MemberTest(unittest.TestCase):
         self.assertFalse(fighter.can_equip(magical))
         self.assertTrue(mage.can_equip(magical))
         self.assertFalse(fighter.can_equip(consumable))
+
+    def test_magical_armor_requires_rod_and_any_spell_aptitude(self) -> None:
+        robe = self.item("ROBE", "BODY", "MAGICAL")
+        self.assertFalse(self.build_member("Rod", eq_rod=2).can_equip(robe))
+        for spell in ("sp_mystic", "sp_sacred", "sp_nether"):
+            for rod in (0, 1, 2):
+                with self.subTest(spell=spell, rod=rod):
+                    member = self.build_member("Mage", eq_rod=rod, **{spell: 1})
+                    self.assertEqual(member.can_equip(robe), rod > 0)
 
     def test_equipped_shield_adds_evasion_and_bash_rate_by_proficiency(self) -> None:
         fighter = self.build_member("Fighter", eq_shield=2)

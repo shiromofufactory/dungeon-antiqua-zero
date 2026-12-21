@@ -2007,6 +2007,11 @@ class Member:
             ):
                 return False
         elif item.subtype == "MAGICAL":
+            if (
+                self.proficiency(ProficiencyKind.ROD).aptitude
+                is ProficiencyAptitude.DISABLED
+            ):
+                return False
             if not any(
                 self.proficiency(kind).aptitude
                 is not ProficiencyAptitude.DISABLED

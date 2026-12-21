@@ -701,11 +701,7 @@
       "id": "menu_pass_linden",
       "type": "dungeon",
       "target_id": "dungeon_088ea8c61dc044dfb09c56b7fdcf939e",
-      "location_id": "pass_linden",
-      "condition": {
-        "type": "flag_set",
-        "flag_id": "riannor.event_2"
-      }
+      "location_id": "pass_linden"
     },
     {
       "id": "menu_22",
@@ -1271,6 +1267,34 @@
             "type": "all",
             "conditions": [
               {
+                "type": "flag_set",
+                "flag_id": "valens.event_1"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "riannor.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "家には誰もいないようです"
+              ]
+            },
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
                 "type": "flag_not_set",
                 "flag_id": "silvalia.event_2"
               },
@@ -1650,6 +1674,63 @@
             }
           ],
           "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_18",
+      "name": "ローンウィック海域",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "member_in_party",
+            "character_key": "Iris"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_ids": [
+                "lorewick.message_5_1",
+                "lorewick.message_5_2",
+                "lorewick.message_5_3",
+                "lorewick.message_5_4"
+              ]
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Iris"
+            },
+            {
+              "command": "set_sub_pc_limit",
+              "delta": -1
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "準備できるように一度フィールドへ",
+                "戻ります（テスト用措置）"
+              ]
+            }
+          ],
+          "else": [
+            {
+              "command": "message",
+              "message_id": "lorewick.message_6_1"
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_17"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "lorewick.seaarea_unlocked"
+            },
+            {
+              "command": "message",
+              "message_id": "lorewick.message_7_1"
+            }
+          ]
         }
       ]
     },
@@ -2823,6 +2904,35 @@
           "else": []
         },
         {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "linden.event_1"
+              },
+              {
+                "type": "not",
+                "condition": {
+                  "type": "member_in_party",
+                  "character_key": "Iris"
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_ids": [
+                "stoneborough.message_6_1",
+                "stoneborough.message_6_2"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
           "command": "choose_facility",
           "facilities": [
             {
@@ -2947,6 +3057,47 @@
               "text_ja": [
                 "孤児院です",
                 "子供が走り回っています"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "valens.event_1"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "riannor.event_2"
+                  }
+                ]
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "stoneborough.message_7_1",
+                    "stoneborough.message_7_2"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "branch",
+                  "condition": {
+                    "type": "flag_not_set",
+                    "flag_id": "progress.hideout_enabled"
+                  },
+                  "then": [
+                    {
+                      "command": "message",
+                      "message_id": "stoneborough.message_5_1"
+                    }
+                  ],
+                  "else": []
+                }
               ]
             }
           ]
@@ -3116,61 +3267,53 @@
       ]
     },
     {
-      "id": "dry_run.event_18",
-      "name": "ローンウィック海域",
+      "id": "dry_run.event_19",
+      "name": "ヴァレンス",
       "commands": [
         {
           "command": "branch",
           "condition": {
-            "type": "member_in_party",
-            "character_key": "Iris"
+            "type": "flag_set",
+            "flag_id": "valens.event_2"
           },
           "then": [
             {
-              "command": "leave_party",
-              "character_key": "Iris"
-            },
-            {
-              "command": "set_sub_pc_limit",
-              "delta": -1
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "イリスは海が怖いので",
-                "去っていきました"
-              ]
+              "command": "join_party",
+              "character_key": "Vald",
+              "optional": true
             }
           ],
-          "else": [
+          "else": []
+        },
+        {
+          "command": "choose_facility",
+          "facilities": [
             {
-              "command": "message",
-              "text_ja": [
-                "クラーケンに遭遇しました",
-                "退治しましょう"
-              ]
+              "command": "recover_party"
             },
             {
-              "command": "start_battle",
-              "battle_id": "battle_17"
+              "command": "open_shop",
+              "shop_key": "VALENS_ARMORY"
             },
             {
-              "command": "set_flag",
-              "flag_id": "lorewick.seaarea_unlocked"
+              "command": "open_shop",
+              "shop_key": "VALENS_ITEMS"
             },
             {
-              "command": "message",
-              "text_ja": [
-                "ヴァレンスに行けるようになりました"
-              ]
+              "command": "open_magic_circle"
+            },
+            {
+              "command": "custom_facility",
+              "name": "王城",
+              "event_id": "dry_run.event_41"
             }
           ]
         }
       ]
     },
     {
-      "id": "dry_run.event_19",
-      "name": "ヴァレンス",
+      "id": "dry_run.event_41",
+      "name": "ヴァレンス王城",
       "commands": [
         {
           "command": "branch",
@@ -3234,6 +3377,9 @@
                 "地下水路を通って試練の塔に",
                 "行けるようになりました"
               ]
+            },
+            {
+              "command": "end_event"
             }
           ],
           "else": []
@@ -3245,6 +3391,27 @@
             "flag_id": "valens.event_1"
           },
           "then": [
+            {
+              "command": "message",
+              "message_id": "valens.message_1_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "かくかく　しかじか"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "valens.message_1_2",
+                "valens.message_1_3",
+                "valens.message_1_4",
+                "valens.message_1_5",
+                "valens.message_1_6",
+                "valens.message_1_7"
+              ]
+            },
             {
               "command": "join_party",
               "character_key": "Dain",
@@ -3263,55 +3430,32 @@
               "item_key": "GOLDEN ARMOR"
             },
             {
+              "command": "message",
+              "message_ids": [
+                "valens.message_2_1",
+                "valens.message_2_2",
+                {
+                  "message_id": "valens.message_2_2_liza",
+                  "if_member": "Liza"
+                },
+                "valens.message_2_3",
+                "valens.message_2_4"
+              ]
+            },
+            {
               "command": "set_flag",
               "flag_id": "valens.event_1"
             },
             {
-              "command": "message",
-              "text_ja": [
-                "ダインに再会し、ダインが再加入しました",
-                "",
-                "ドラゴンの試練の存在を聞きましたが、",
-                "塔は封印されて入れないようです",
-                "リアンノンが悪魔に襲撃されて陥落寸前",
-                "とのこと　急いで戻りましょう"
-              ]
+              "command": "end_event"
             }
           ],
           "else": []
         },
         {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "valens.event_2"
-          },
-          "then": [
-            {
-              "command": "join_party",
-              "character_key": "Vald",
-              "optional": true
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "choose_facility",
-          "facilities": [
-            {
-              "command": "recover_party"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "VALENS_ARMORY"
-            },
-            {
-              "command": "open_shop",
-              "shop_key": "VALENS_ITEMS"
-            },
-            {
-              "command": "open_magic_circle"
-            }
+          "command": "message",
+          "text_ja": [
+            "立派なお城です"
           ]
         }
       ]
@@ -3323,44 +3467,92 @@
         {
           "command": "branch",
           "condition": {
-            "type": "flag_not_set",
-            "flag_id": "serenos.event_1"
+            "type": "flag_set",
+            "flag_id": "serenos.event_2"
           },
           "then": [
             {
+              "command": "join_party",
+              "character_key": "Rizel",
+              "optional": true
+            }
+          ],
+          "else": [
+            {
               "command": "branch",
               "condition": {
-                "type": "party_size_below",
-                "count": 5
+                "type": "flag_not_set",
+                "flag_id": "serenos.event_1"
               },
               "then": [
                 {
-                  "command": "join_party",
-                  "character_key": "Rizel",
-                  "optional": false
+                  "command": "message",
+                  "text_ja": [
+                    "街中で突然",
+                    "ドラゴンの女の子にぶつかりました"
+                  ]
+                },
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "serenos.message_1_1",
+                    "serenos.message_1_2",
+                    "serenos.message_1_3",
+                    "serenos.message_2_2",
+                    "serenos.message_1_4"
+                  ]
                 },
                 {
                   "command": "set_flag",
                   "flag_id": "serenos.event_1"
-                },
+                }
+              ],
+              "else": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "リゼルが無理やり仲間に加わりました"
+                  "message_ids": [
+                    "serenos.message_2_1",
+                    "serenos.message_2_2",
+                    "serenos.message_2_3"
                   ]
+                }
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Sylpha"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "serenos.message_3_1",
+                    "serenos.message_3_2",
+                    "serenos.message_3_3"
+                  ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "serenos.event_2"
+                },
+                {
+                  "command": "join_party",
+                  "character_key": "Rizel",
+                  "optional": true
                 }
               ],
               "else": [
                 {
                   "command": "message",
                   "text_ja": [
-                    "リゼルに会いましたが、去っていきました"
+                    "リゼルは去っていきました"
                   ]
                 }
               ]
             }
-          ],
-          "else": []
+          ]
         },
         {
           "command": "choose_facility",
@@ -3420,6 +3612,23 @@
                   "command": "force_field_move"
                 }
               ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "progress.hideout_enabled"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_id": "mountain_pass.message_1_1"
+            },
+            {
+              "command": "force_field_move"
             }
           ],
           "else": []
@@ -3485,6 +3694,70 @@
               "text_ja": [
                 "エリカが抜けました",
                 "シルヴァリアで待っています"
+              ]
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_28",
+      "name": "峠の道 理術の究極魔法",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_not_set",
+                "flag_id": "progress.mystic_ultimate_unsealed"
+              },
+              {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "any_member_spell_level_9",
+                "spell_type": "mystic"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法の封印を",
+                    "守る精霊と戦います"
+                  ]
+                },
+                {
+                  "command": "start_battle",
+                  "battle_id": "battle_22"
+                },
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法を解放した！"
+                  ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "progress.mystic_ultimate_unsealed"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "理術の究極魔法が封印されている",
+                    "しかし、資格を満たしていません"
+                  ]
+                }
               ]
             }
           ],
@@ -3768,70 +4041,6 @@
             {
               "command": "force_field_move",
               "location_id": "stoneborough"
-            }
-          ],
-          "else": []
-        }
-      ]
-    },
-    {
-      "id": "dry_run.event_28",
-      "name": "峠の道 理術の究極魔法",
-      "commands": [
-        {
-          "command": "branch",
-          "condition": {
-            "type": "all",
-            "conditions": [
-              {
-                "type": "flag_not_set",
-                "flag_id": "progress.mystic_ultimate_unsealed"
-              },
-              {
-                "type": "flag_set",
-                "flag_id": "tower_of_trial.event_3"
-              }
-            ]
-          },
-          "then": [
-            {
-              "command": "branch",
-              "condition": {
-                "type": "any_member_spell_level_9",
-                "spell_type": "mystic"
-              },
-              "then": [
-                {
-                  "command": "message",
-                  "text_ja": [
-                    "理術の究極魔法の封印を",
-                    "守る精霊と戦います"
-                  ]
-                },
-                {
-                  "command": "start_battle",
-                  "battle_id": "battle_22"
-                },
-                {
-                  "command": "message",
-                  "text_ja": [
-                    "理術の究極魔法を解放した！"
-                  ]
-                },
-                {
-                  "command": "set_flag",
-                  "flag_id": "progress.mystic_ultimate_unsealed"
-                }
-              ],
-              "else": [
-                {
-                  "command": "message",
-                  "text_ja": [
-                    "理術の究極魔法が封印されている",
-                    "しかし、資格を満たしていません"
-                  ]
-                }
-              ]
             }
           ],
           "else": []
