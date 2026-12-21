@@ -119,8 +119,7 @@ class PartySystem:
         if not valid_party_member_limit(party_member_limit):
             raise PartySystemError("invalid party member limit")
         party_full = len(self._active_party) >= party_member_limit
-        is_sub = self._records[character_key].get("type") == CharacterType.SUB
-        sub_overflow = is_sub and self._sub_pc_count() >= sub_pc_limit
+        sub_overflow = self.is_sub_pc(character_key) and self._sub_pc_count() >= sub_pc_limit
         overflow = party_full or sub_overflow
         wait_at_hideout = overflow and send_overflow_to_hideout
         if replace_character_key is not None:
@@ -150,6 +149,9 @@ class PartySystem:
             self._complete_departures((departing,), (*remaining, member))
         self._character_states[character_key] = member
         return True
+
+    def is_sub_pc(self, character_key: str) -> bool:
+        return self._records[character_key].get("type") == CharacterType.SUB
 
     def _sub_pc_count(self) -> int:
         return sum(
@@ -189,7 +191,7 @@ class PartySystem:
         self, character_key: str, *, party_member_limit: int, sub_pc_limit: int,
         departure_locked_character_keys: Collection[str],
     ) -> tuple[Member, ...]:
-        incoming_sub = self._records[character_key].get("type") == CharacterType.SUB
+        incoming_sub = self.is_sub_pc(character_key)
         remaining_sub_count = self._sub_pc_count() - (0 if incoming_sub else 1)
         if len(self._active_party) > party_member_limit or remaining_sub_count > sub_pc_limit:
             return ()

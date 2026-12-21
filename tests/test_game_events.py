@@ -1088,7 +1088,7 @@ class GameEventTriggerTest(unittest.TestCase):
         game._begin_screen_change.assert_called_once_with(GameScreenChange.OPEN_SHOP)
         self.assertNotIn("sample.done", game.save_data.event_flags)
 
-    def test_playthrough_sub_pc_limit_choices_abandon_or_replace_a_member(self) -> None:
+    def _game_for_playthrough_replacement(self) -> Game:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
         game.save_data.departure_locked_character_keys.add("Cerion")
@@ -1106,10 +1106,9 @@ class GameEventTriggerTest(unittest.TestCase):
         game.inventory_system = InventorySystem(items)
         game.settings = Settings()
         game.fonts = FontResources()
-        message = "これ以上仲間を増やせません"
         game.texts = TextCatalog.from_records([
             {"text_key": "event.join_party.joined", "text_ja": "$MEMBER$がパーティに加わった！"},
-            {"text_key": EVENT_SUB_PC_LIMIT_TEXT_KEY, "text_ja": message},
+            {"text_key": EVENT_SUB_PC_LIMIT_TEXT_KEY, "text_ja": "これ以上仲間を増やせません"},
             {"text_key": "event.leave_party.left", "text_ja": "$MEMBER$と別れた"},
             {"text_key": "event.join_party.abandon", "text_ja": "あきらめる"},
             {"text_key": "event.join_party.dismiss", "text_ja": "$MEMBER$と別れる"},
@@ -1123,12 +1122,51 @@ class GameEventTriggerTest(unittest.TestCase):
             }],
         })
 
+        return game
+
+    def test_liza_refuses_replacement_after_invasion_report_then_another_member_can_leave(self) -> None:
+        game = self._game_for_playthrough_replacement()
+        game.save_data.event_flags.add("valens.event_1")
+        game.faces = object()
+        game.character_face_positions = {"Liza": FacePosition(0, 0)}
+        key = "sub_pc.liza.leave_disabled"
+        game.event_messages = EventMessageCatalog.from_records([
+            {"message_id": key, "portrait_character_key": "Liza",
+             "text_ja": ["テスト"], "text_en": [], "text_zhcn": []},
+        ])
+        original_party = game.party
+        confirm = InputState(confirm=InputButton(triggered=True))
+        down = InputState(navigation=Direction.DOWN)
+        self.assertTrue(game._start_simple_event("sample.join"))
+        for _ in range(60):
+            game._update_event(InputState())
+        game._update_event(down)
+        game._update_event(confirm)
+        self.assertEqual(game.event_message.message_id, key)
+        self.assertEqual(game.event_message.portrait_character_key, "Liza")
+        self.assertEqual(game.save_data.logs[0]["message_id"], key)
+        self.assertEqual(game.party, original_party)
+        self.assertNotIn("Grim", game.character_states)
+        self.assertIsNone(game.character_states["Liza"].departure_level)
+        for _ in range(60):
+            game._update_event(InputState())
+        game._update_event(confirm)
+        for _ in range(60):
+            game._update_event(InputState())
+        self.assertNotIn("sample.done", game.save_data.event_flags)
+        game._update_event(down)
+        game._update_event(down)
+        game._update_event(confirm)
+        self.assertEqual([m.definition.key for m in game.party], ["Fiora", "Cerion", "Liza", "Grim"])
+
+    def test_playthrough_sub_pc_limit_choices_abandon_or_replace_a_member(self) -> None:
+        game = self._game_for_playthrough_replacement()
         self.assertTrue(game._start_simple_event("sample.join"))
         original_party = game.party
         for _ in range(60):
             game._update_event(InputState())
         overlay = game.event_message
-        self.assertEqual(overlay.message.window.texts[0].text, message)
+        self.assertEqual(overlay.message.window.texts[0].text, "これ以上仲間を増やせません")
         self.assertEqual(overlay.choice_window.pixel_height, 64)
         self.assertEqual([text.text for text in overlay.choice_window.texts], [
             "あきらめる", "ライザと別れる", "カスミと別れる",

@@ -38,6 +38,10 @@ def sub_pc_id(character_key: str, suffix: str) -> str:
     return f"sub_pc.{key}.{suffix}"
 
 
+def is_riannor_under_attack(event_flags: Collection[str]) -> bool:
+    return "valens.event_1" in event_flags and "riannor.event_3" not in event_flags
+
+
 def unlocked_event_spell_keys(event_flags: Collection[str]) -> frozenset[str]:
     """Return the party-wide spell unlocks from the current save flags."""
 

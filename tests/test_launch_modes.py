@@ -1004,21 +1004,21 @@ class LaunchModeGameTest(unittest.TestCase):
         facilities = game.event_message
         self.assertEqual(game.playthrough_scene.town_window.texts[0].text, "【出発の街】")
         self.assertEqual(facilities.list_window.texts[0].text, "魔法陣")
-        with patch.object(game.playthrough_scene, "draw_town") as draw_town:
-            game._draw_playthrough_scene()
-            draw_town.assert_called_once_with()
+        self.assert_town_window_visible(game, True)
         self.assertTrue(facilities.choices[0].enabled)
         self.assertEqual(game.save_data.visited_site_ids, {"origin"})
         update(confirm)
         self.assertEqual([t.site_id for t in facilities.teleport_menu.targets], ["origin"])
         self.assertEqual(facilities.teleport_menu.destination_map.list_window.texts[0].color, 17)
         self.assertEqual(facilities.teleport_menu.window.texts[0].text, "どこへ移動しますか？")
+        self.assert_town_window_visible(game, False)
         update(confirm)
         game.alert.start.assert_called_once_with()
         self.assertIsNone(game.pending_screen_change)
         update(cancel)
         self.assertIs(game.event_message, facilities)
         self.assertIsNone(facilities.teleport_menu)
+        self.assert_town_window_visible(game, True)
         update(cancel)
 
         game.playthrough_scene.cursor.select_key(game.playthrough_catalog.entries[1])
@@ -1401,8 +1401,10 @@ class LaunchModeGameTest(unittest.TestCase):
         for _ in range(30):
             game._update_event(InputState())
         self.assertEqual(game.event_message.window.texts[0].text, "こんにちは")
+        self.assert_town_window_visible(game, False)
         game._update_event(confirm)
         self.assertEqual(labels(), ["教会", "ぶきや", "外に出る"])
+        self.assert_town_window_visible(game, True)
         game._update_event(InputState(navigation=Direction.RIGHT))
         game._update_event(confirm)
         self.assertEqual(labels(), ["教会", "外に出る"])
@@ -1478,7 +1480,17 @@ class LaunchModeGameTest(unittest.TestCase):
                 self.assertIn("test.arrived", game.save_data.event_flags)
                 self.assertNotIn("test.left", game.save_data.event_flags)
 
-    def test_town_header_uses_location_through_message_and_facilities_until_exit(self):
+    def assert_town_window_visible(self, game, visible):
+        field = game.playthrough_scene
+        with patch("scenes.playthrough.pyxel") as town, patch.object(field.town_window, "draw") as draw_window:
+            game._draw_playthrough_scene()
+            town.blt.assert_called_once_with(0, 0, field.town_image, 0, 0, 256, 240)
+            if visible:
+                draw_window.assert_called_once_with()
+            else:
+                draw_window.assert_not_called()
+
+    def test_town_window_shows_location_only_during_facility_choice(self):
         from tests.test_playthrough_travel import sample_field
 
         game = self.playthrough()
@@ -1503,7 +1515,9 @@ class LaunchModeGameTest(unittest.TestCase):
         for _ in range(30):
             game._update_event(InputState())
         self.assertEqual(game.event_message.window.texts[0].text, "ようこそ")
+        self.assert_town_window_visible(game, False)
         game._update_event(confirm)
+        self.assert_town_window_visible(game, True)
         self.assertIs(game.playthrough_scene.town_window, header)
         self.assertEqual(game.event_message.list_window.pixel_y, 168)
         self.assertEqual([line.text for line in game.event_message.list_window.texts], ["救護施設", "外に出る"])
@@ -1526,7 +1540,7 @@ class LaunchModeGameTest(unittest.TestCase):
             self.assertIsNotNone(game.suspended_field_event)
             with patch.object(field.town_window, "draw") as draw_window:
                 game._draw_playthrough_scene()
-                draw_window.assert_called_once_with()
+                draw_window.assert_not_called()
             town.blt.assert_called_once_with(0, 0, field.town_image, 0, 0, 256, 240)
             draw_map.assert_called_once_with()
 

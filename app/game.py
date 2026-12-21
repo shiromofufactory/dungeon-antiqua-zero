@@ -5352,7 +5352,10 @@ class Game:
         # An event battle suspends the town event before taking its transition snapshot.
         if (self.event_runner is not None or self.suspended_field_event is not None
                 or self.pending_playthrough_teleport_entry is not None):
-            field.draw_town()
+            overlay = self.event_message
+            field.draw_town(
+                show_facilities=isinstance(overlay, FacilityChoiceOverlay) and overlay.teleport_menu is None,
+            )
         else:
             field.draw()
         return True

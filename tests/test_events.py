@@ -666,6 +666,48 @@ class EventRunnerTest(unittest.TestCase):
         runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
 
+    def test_liza_replacement_restriction_depends_on_invasion_report_and_incoming_type(self) -> None:
+        records = (*self.records, character_record("Liza", "SUB"), character_record("Guest", "NPC"))
+        reported, occupied, liberated = "valens.event_1", "riannor.event_2", "riannor.event_3"
+        refusal = "sub_pc.liza.leave_disabled"
+        self.save_data.party_member_limit = 2
+        for flags, incoming, blocked in (
+            (set(), "Alvan", False),
+            ({occupied}, "Alvan", False),
+            ({reported}, "Alvan", True),
+            ({reported, occupied}, "Alvan", True),
+            ({reported, occupied, liberated}, "Alvan", False),
+            ({reported}, "Guest", False),
+        ):
+            with self.subTest(flags=flags, incoming=incoming):
+                self.save_data.event_flags = flags
+                self.party = PartySystem(
+                    character_records=records, items=self.items, skills={},
+                    active_party=(self.party.active_party[0],),
+                )
+                self.party.join("Liza")
+                runner = self.runner([
+                    {"command": "join_party", "character_key": incoming, "optional": True},
+                    {"command": "set_flag", "flag_id": "sample.done"},
+                ], message_ids=(refusal, "sub_pc.liza.leave"))
+                runner.complete_join_choice(runner.advance(), accepted=True)
+                replacement = runner.advance()
+                runner.complete_join_replacement(replacement, replace_character_key="Liza")
+                line = runner.advance()
+                self.assertEqual(line, MessageEffect(refusal if blocked else "sub_pc.liza.leave"))
+                runner.complete_effect(line)
+                if blocked:
+                    self.assertIs(runner.advance(), replacement)
+                    self.assertNotIn("sub_pc.alvan.declined", self.save_data.event_flags)
+                    runner.complete_join_replacement(replacement, replace_character_key=None)
+                    self.assertIsNone(runner.advance())
+                    self.assertIn("sub_pc.alvan.declined", self.save_data.event_flags)
+                    self.assertNotIn("sample.done", self.save_data.event_flags)
+                    self.assertTrue(self.party.contains("Liza"))
+                else:
+                    self.acknowledge_departure(runner, "Liza")
+                    self.assertTrue(self.party.contains(incoming))
+
     def test_total_party_limit_offers_sub_pc_replacement_for_an_npc_and_can_be_raised(self) -> None:
         records = (*self.records, *(character_record(key, "NPC") for key in ("Guest", "Another")))
         self.party = PartySystem(

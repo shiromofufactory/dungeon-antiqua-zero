@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Callable, Collection, Mapping
 
 if __package__ == "systems":
-    from event_flags import HIDEOUT_ENABLED, sub_pc_id
+    from event_flags import HIDEOUT_ENABLED, is_riannor_under_attack, sub_pc_id
     from input import Direction
     from item import EquipmentSlot
     from member import CharacterType, FIORA_CHARACTER_KEY, Member
@@ -22,7 +22,7 @@ if __package__ == "systems":
         valid_party_member_limit, valid_sub_pc_limit_delta,
     )
 else:
-    from ..event_flags import HIDEOUT_ENABLED, sub_pc_id
+    from ..event_flags import HIDEOUT_ENABLED, is_riannor_under_attack, sub_pc_id
     from ..input import Direction
     from ..item import EquipmentSlot
     from ..member import CharacterType, FIORA_CHARACTER_KEY, Member
@@ -325,7 +325,8 @@ class EventRunner:
         self._message_ids = message_ids
         self._resolve_simple_event = resolve_simple_event
         self._party_effects: deque[
-            MessageEffect | JoinPartyChoiceEffect | PartyJoinedEffect | PartyLeftEffect | NpcEquipmentReturnedEffect
+            MessageEffect | JoinPartyChoiceEffect | JoinPartyReplacementEffect
+            | PartyJoinedEffect | PartyLeftEffect | NpcEquipmentReturnedEffect
         ] = deque()
         self._stack = [_Frame(definition.commands, "commands", event_boundary=True)]
         self._waiting_effect: EventEffect | None = None
@@ -435,6 +436,14 @@ class EventRunner:
             self._end_current_event()
             if effect.optional_candidate is not None:
                 self._decline_join(effect.optional_candidate)
+        elif (
+            replace_character_key == "Liza"
+            and self.party.is_sub_pc(effect.character_key)
+            and is_riannor_under_attack(self.save_data.event_flags)
+            and any(member.definition.key == replace_character_key for member in effect.candidates)
+        ):
+            self._queue_sub_pc_line(self.party.character_states[replace_character_key], "leave_disabled")
+            self._party_effects.append(effect)
         else:
             try:
                 next_effect = self._join_party(

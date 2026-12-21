@@ -65,9 +65,10 @@ class PlaythroughScene(DestinationMap):
         name = location.name if location else event_name
         self.town_window = self._heading_window(DEBUG_TEXT.location_heading.format(name=name))
 
-    def draw_town(self) -> None:
+    def draw_town(self, *, show_facilities: bool) -> None:
         pyxel.blt(0, 0, self.town_image, 0, 0, 256, 240)
-        self.town_window.draw()
+        if show_facilities:
+            self.town_window.draw()
 
     def _point(self, location_id):
         place = self.locations.get(location_id)
