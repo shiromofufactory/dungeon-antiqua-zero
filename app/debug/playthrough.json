@@ -1740,9 +1740,52 @@
               },
               "then": [
                 {
-                  "command": "join_party",
-                  "character_key": "Milia",
-                  "optional": true
+                  "command": "branch",
+                  "condition": {
+                    "type": "flag_set",
+                    "flag_id": "halwell.event_3"
+                  },
+                  "then": [
+                    {
+                      "command": "join_party",
+                      "character_key": "Milia",
+                      "optional": false
+                    }
+                  ],
+                  "else": [
+                    {
+                      "command": "branch",
+                      "condition": {
+                        "type": "member_in_party",
+                        "character_key": "Iris"
+                      },
+                      "then": [
+                        {
+                          "command": "message",
+                          "message_ids": [
+                            "halwell.message_3_1",
+                            "halwell.message_3_2",
+                            "halwell.message_3_3"
+                          ]
+                        },
+                        {
+                          "command": "join_party",
+                          "character_key": "Milia",
+                          "optional": true
+                        },
+                        {
+                          "command": "set_flag",
+                          "flag_id": "halwell.event_3"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "command": "message",
+                          "message_id": "halwell.message_2_1"
+                        }
+                      ]
+                    }
+                  ]
                 }
               ],
               "else": [
@@ -2923,11 +2966,9 @@
           "then": [
             {
               "command": "message",
-              "text_ja": [
-                "一人で悪魔と戦っているラグナを",
-                "見つけました",
-                "悪魔の軍勢はこちらを見つけて",
-                "襲いかかってきました"
+              "message_ids": [
+                "linden.message_2_1",
+                "linden.message_2_2"
               ]
             },
             {
@@ -2947,6 +2988,43 @@
               "battle_id": "battle_16"
             },
             {
+              "command": "message",
+              "message_ids": [
+                "linden.message_3_1",
+                "linden.message_3_2",
+                "linden.message_3_2_1",
+                "linden.message_3_3",
+                "linden.message_3_4",
+                "linden.message_3_5",
+                "linden.message_3_6",
+                "linden.message_3_7",
+                "linden.message_3_8"
+              ]
+            },
+            {
+              "command": "take_item",
+              "item_key": "NECTOR",
+              "quantity": 1
+            },
+            {
+              "command": "message",
+              "message_id": "linden.message_5_1"
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "linden.message_4_1",
+                "linden.message_4_2",
+                "linden.message_4_3",
+                "linden.message_4_4",
+                "linden.message_4_5",
+                "linden.message_4_6",
+                "linden.message_4_7",
+                "linden.message_4_8",
+                "linden.message_4_9"
+              ]
+            },
+            {
               "command": "join_party",
               "character_key": "Ragna",
               "optional": false
@@ -2958,21 +3036,82 @@
             {
               "command": "set_monster_level",
               "level": 5
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_33",
+      "name": "リンデン入り口",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "pandemonium.event_2"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "linden.event_2"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "エリカら武具の暴走を止めるため、",
+                "やむを得ずフィオラは戦います。"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_33"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "linden.event_2"
             },
             {
               "command": "message",
               "text_ja": [
-                "ラグナと現状を共有し、",
-                "ラグナが加入することになりました",
-                "ヴァレンスに渡るため、海域を荒らす魔物",
-                "クラーケンを倒しましょう"
+                "エリカら武具は鎮まりました。",
+                "物語はひとまずおしまい。",
+                "試練の塔に行くと、エルディアスの",
+                "特訓を受けることができます。"
               ]
+            },
+            {
+              "command": "force_field_move"
             }
           ],
           "else": []
         },
         {
-          "command": "force_field_move"
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "linden.event_3"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_ids": [
+                "linden.message_1_1",
+                "linden.message_1_2"
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "linden.event_3"
+            }
+          ],
+          "else": []
         }
       ]
     },
@@ -3903,58 +4042,6 @@
         {
           "command": "force_field_move",
           "location_id": "lorewick"
-        }
-      ]
-    },
-    {
-      "id": "dry_run.event_33",
-      "name": "リンデン決戦",
-      "commands": [
-        {
-          "command": "branch",
-          "condition": {
-            "type": "all",
-            "conditions": [
-              {
-                "type": "flag_set",
-                "flag_id": "pandemonium.event_2"
-              },
-              {
-                "type": "flag_not_set",
-                "flag_id": "linden.event_2"
-              }
-            ]
-          },
-          "then": [
-            {
-              "command": "message",
-              "text_ja": [
-                "エリカら武具の暴走を止めるため、",
-                "やむを得ずフィオラは戦います。"
-              ]
-            },
-            {
-              "command": "start_battle",
-              "battle_id": "battle_33"
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "linden.event_2"
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "エリカら武具は鎮まりました。",
-                "物語はひとまずおしまい。",
-                "試練の塔に行くと、エルディアスの",
-                "特訓を受けることができます。"
-              ]
-            },
-            {
-              "command": "force_field_move"
-            }
-          ],
-          "else": []
         }
       ]
     },
