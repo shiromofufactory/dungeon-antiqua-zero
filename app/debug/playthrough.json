@@ -2186,19 +2186,36 @@
           "then": [
             {
               "command": "message",
-              "text_ja": [
-                "リアンノルが悪魔に占拠されました",
-                "今のままでは勝てそうにありません",
-                "一行はシルヴァリアに退いた後、",
-                "クレス・バルトロメとともに",
-                "ローンウィックの大学図書館で",
-                "ドラゴンの試練についての情報を入手し、",
-                "ヴァレンスから地下水路を通って",
-                "試練の塔へ行けることを知ります",
-                "ドラゴンの試練に挑めるのは5名まで",
-                "以降、シルヴァリアで編成できます",
-                "ラグナは試練に興味ないので、",
-                "パーティから離脱しました"
+              "message_ids": [
+                "riannor.message_4_1",
+                "riannor.message_4_2",
+                "riannor.message_4_3"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Liza"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "riannor.message_4_3_liza"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_id": "riannor.message_4_3_no_liza"
+                }
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "riannor.message_4_4",
+                "riannor.message_4_5"
               ]
             },
             {
