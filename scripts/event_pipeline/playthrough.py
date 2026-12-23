@@ -20,11 +20,15 @@ def validate_playthrough_sources(data, dungeons, *, catalogs, battle_ids):
             )},
         }
         if isinstance(data.get("events"), list):
+            event_ids = {
+                event["id"] for event in data["events"]
+                if isinstance(event, dict) and isinstance(event.get("id"), str)
+            }
             for index, event in enumerate(data["events"]):
                 if isinstance(event, dict):
                     _validate_command_list(
                         event.get("commands"), diagnostics, f"events[{index}].commands",
-                        **command_refs, battle_ids=battle_ids, simple_context=True,
+                        **command_refs, battle_ids=battle_ids, event_ids=event_ids, simple_context=True,
                     )
         if isinstance(data.get("menu"), list):
             for index, entry in enumerate(data["menu"]):

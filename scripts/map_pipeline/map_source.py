@@ -14,6 +14,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from PIL import Image
 
 from app.actor_placement import actor_overlaps_map
+from app.resources.events import iter_event_commands
 
 from .tileset import (
     Diagnostic,
@@ -1503,8 +1504,7 @@ def validate_map_event_links(
                 continue
             if not isinstance(event_id, str) or event_id not in events:
                 continue
-            commands = events[event_id].get("commands")
-            for actor_id in _controlled_actor_ids(commands):
+            for actor_id in _controlled_actor_ids(event_id, events):
                 link = (map_id, event_id, actor_id)
                 if actor_id in actor_kinds:
                     if actor_kinds[actor_id] in ("prop", "treasure") and link not in checked_actor_links:
@@ -1530,20 +1530,20 @@ def validate_map_event_links(
     return diagnostics
 
 
-def _controlled_actor_ids(commands: object) -> set[str]:
+def _controlled_actor_ids(event_id: str, events: Mapping[str, Mapping]) -> set[str]:
     actor_ids: set[str] = set()
-    if not isinstance(commands, (list, tuple)):
-        return actor_ids
-    for command in commands:
-        if not isinstance(command, Mapping):
+    pending = [event_id]
+    visited = set()
+    while pending:
+        current = pending.pop()
+        if current in visited or current not in events:
             continue
-        if command.get("command") in ("move_actor", "face_actor") and isinstance(
-            command.get("actor_id"), str
-        ):
-            actor_ids.add(command["actor_id"])
-        if command.get("command") == "branch":
-            actor_ids.update(_controlled_actor_ids(command.get("then")))
-            actor_ids.update(_controlled_actor_ids(command.get("else")))
+        visited.add(current)
+        for command in iter_event_commands(events[current].get("commands")):
+            if command.get("command") in ("move_actor", "face_actor") and isinstance(command.get("actor_id"), str):
+                actor_ids.add(command["actor_id"])
+            if command.get("command") == "switch_event" and isinstance(command.get("event_id"), str):
+                pending.append(command["event_id"])
     return actor_ids
 
 

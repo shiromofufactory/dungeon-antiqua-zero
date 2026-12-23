@@ -582,6 +582,41 @@ class GameEventTriggerTest(unittest.TestCase):
         game._save_to_slot.assert_not_called()
         simulation.complete_event.assert_not_called()
 
+    def test_switch_event_uses_the_current_catalog_and_previews_only_the_target(self):
+        game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
+        game.settings = Settings()
+        game.fonts = FontResources()
+        game._refresh_playthrough_menu = Mock()
+        switch = {"command": "switch_event", "event_id": "sample.target"}
+        skipped = {"command": "set_flag", "flag_id": "sample.skipped"}
+        game.event_catalog = EventCatalog({
+            "sample.run": EventDefinition("sample.run", (switch, skipped)),
+            "sample.target": EventDefinition("sample.target", ({"command": "wait", "frames": 6},)),
+        })
+        self.assertTrue(game._start_field_event("sample.run", release_confirm=True))
+        self.assertEqual(game.event_runner.event_id, "sample.target")
+        self.assertTrue(game.event_release_confirm)
+        for _ in range(6):
+            game._update_event(InputState())
+        self.assertIsNone(game.event_runner)
+        self.assertNotIn("sample.skipped", game.save_data.event_flags)
+
+        game.playthrough_catalog = parse_playthrough({
+            "format_version": 1, "menu": [], "events": [
+                {"id": "sample.run", "name": "入口", "commands": [switch, skipped]},
+                {"id": "sample.target", "name": "会話", "commands": [
+                    {"command": "branch", "condition": {"type": "flag_set", "flag_id": "sample.ready"},
+                     "then": [{"command": "message", "text_ja": ["案内"]}], "else": [{"command": "end_event"}]},
+                ]},
+            ],
+        })
+        self.assertFalse(game._simple_event_has_action("sample.run"))
+        game.save_data.event_flags.add("sample.ready")
+        self.assertTrue(game._simple_event_has_action("sample.run"))
+        self.assertTrue(game._start_simple_event("sample.run"))
+        self.assertEqual(game.event_effect.lines, ("案内",))
+        self.assertEqual(game.event_runner.event_id, "sample.target")
+
     def test_absent_member_skips_shared_and_direct_messages_without_wait_or_log(self):
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game.settings = Settings()
@@ -1885,6 +1920,8 @@ class GameEventTriggerTest(unittest.TestCase):
             *load_fixture_records("texts.json"),
             {"text_key": "event.join_party.question", "text_ja": "$MEMBER$をパーティに加えますか？"},
             {"text_key": "event.join_party.joined", "text_ja": "$MEMBER$がパーティに加わった！"},
+            {"text_key": "event.join_party.sent_to_hideout",
+             "text_ja": ["$MEMBER$は　シルヴァリアの", "アジトへ向かった！"]},
             {"text_key": "event.join_party.accept", "text_ja": "仲間に加える"},
             {"text_key": "event.join_party.inspect", "text_ja": "ステータスを確認"},
             {"text_key": "event.join_party.decline", "text_ja": "仲間に加えない"},
@@ -1971,6 +2008,25 @@ class GameEventTriggerTest(unittest.TestCase):
                 for _ in range(60):
                     game._update_event(InputState())
                 self.assertEqual(game.event_message.window.texts[0].text, "シルファがパーティに加わった！")
+                self.assertNotIn("sample.done", game.save_data.event_flags)
+                game._update_event(confirm)
+                self.assertIn("sample.done", game.save_data.event_flags)
+                self.assertIsNone(game.event_runner)
+
+    def test_sub_pc_hideout_notice_waits_for_confirmation_in_both_event_types(self) -> None:
+        for simple in (False, True):
+            with self.subTest(simple=simple):
+                game = self._start_recruitment_event(simple, "Sylpha")
+                game.save_data.event_flags.add("progress.hideout_enabled")
+                game.save_data.party_member_limit = 1
+                confirm = InputState(confirm=InputButton(triggered=True, held=True))
+                game._update_event(confirm)
+                self.assertFalse(game.party_system.contains("Sylpha"))
+                for _ in range(60):
+                    game._update_event(InputState())
+                self.assertEqual([row.text for row in game.event_message.window.texts], [
+                    "シルファは　シルヴァリアの", "アジトへ向かった！",
+                ])
                 self.assertNotIn("sample.done", game.save_data.event_flags)
                 game._update_event(confirm)
                 self.assertIn("sample.done", game.save_data.event_flags)

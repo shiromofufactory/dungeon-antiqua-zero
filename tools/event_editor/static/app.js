@@ -13,6 +13,7 @@ const FIELD_COMMAND_OPTIONS = [
   ["clear_flag", "フラグを消す"],
   ["branch", "条件分岐"],
   ["end_event", "イベント終了"],
+  ["switch_event", "別イベントに切り替え"],
   ["join_party", "パーティに加入"],
   ["set_party_member_limit", "パーティの最大人数を変更"],
   ["set_sub_pc_limit", "サブPC加入可能数を変更"],
@@ -660,6 +661,17 @@ function flagOptions(selected, {clearableOnly = false} = {}) {
   });
 }
 
+function eventTargetOptions(selected) {
+  const labels = new Map();
+  for (const event of state.data.events) {
+    if (event === currentEvent() || !event.id) continue;
+    const title = isPlaythrough ? event.name : noteSummary(event.note);
+    labels.set(event.id, title ? `${title}（${event.id}）` : event.id);
+  }
+  return options([...labels.keys()], selected, isPlaythrough ? "簡易イベントを選択" : "イベントを選択",
+    (id) => labels.get(id) || id);
+}
+
 function options(values, selected, empty = "選択してください", label = (value) => value) {
   const all = [...values];
   if (selected && !all.includes(selected)) all.push(selected);
@@ -1098,6 +1110,8 @@ function renderCommand(command, path, listPath, index) {
     const arrivals = Object.hasOwn(maps, command.map_id) ? maps[command.map_id] : [];
     fields = field("マップ", `<select ${attr("map_id")}>${options(mapIds, command.map_id)}</select>`)
       + field("到着地点", `<select ${attr("arrival_id")}>${options(arrivals, command.arrival_id)}</select>`);
+  } else if (type === "switch_event") {
+    fields = field("切り替え先", `<select ${attr("event_id")}>${eventTargetOptions(command.event_id)}</select>`);
   } else if (type === "start_battle") {
     const notes = new Map(state.battles.map(({battle_id, note}) => [
       battle_id, typeof note === "string" ? note.trim() : "",
@@ -1230,9 +1244,7 @@ function renderFacilities(command, path) {
     if (facility.command === "open_shop") {
       fields = field("ショップID", `<select ${attr("shop_key")}>${options(state.catalogs.shop_keys || [], facility.shop_key)}</select>`);
     } else if (facility.command === "custom_facility") {
-      const events = state.data.events.filter((event) => event !== currentEvent());
-      const labels = new Map(events.map(({id, name}) => [id, name ? `${name}（${id}）` : id]));
-      const targets = options([...labels.keys()], facility.event_id, "簡易イベントを選択", (id) => labels.get(id) || id);
+      const targets = eventTargetOptions(facility.event_id);
       fields = field("施設名", `<input ${attr("name")} maxlength="24" value="${esc(facility.name || "")}">`)
         + field("起動イベント", `<select ${attr("event_id")}>${targets}</select>`);
     }
@@ -1445,12 +1457,19 @@ function renderEditor() {
   }
 }
 
+function issuePath(path) {
+  return path.replace(/^messages\[(\d+)\]/, (prefix, index) => {
+    const id = state.messages?.[index]?.message_id;
+    return typeof id === "string" && id.trim() ? `messages[${JSON.stringify(id)}]` : prefix;
+  });
+}
+
 function renderIssues() {
   const errors = state.diagnostics.filter((item) => item.severity === "error").length;
   const warnings = state.diagnostics.filter((item) => item.severity === "warning").length;
   $("issue-count").textContent = errors ? `${errors} error / ${warnings} warning` : `${warnings} warning`;
   $("issues").innerHTML = state.diagnostics.map((item) => `
-    <div class="issue ${item.severity}"><strong>${esc(item.path)} · ${esc(item.code)}</strong><p>${esc(item.message)}</p></div>
+    <div class="issue ${item.severity}"><strong>${esc(issuePath(item.path))} · ${esc(item.code)}</strong><p>${esc(item.message)}</p></div>
   `).join("") || '<div class="empty">問題はありません。</div>';
   updateStatus();
 }
@@ -1514,6 +1533,7 @@ function defaultCommand(type) {
   if (type === "recover_party" || type === "recover_party_without_revive") return {command: type};
   if (type === "open_shop") return one("shop_key", state.catalogs.shop_keys);
   if (type === "choose_facility") return {command: type, facilities: [{command: "recover_party"}]};
+  if (type === "switch_event") return {command: type, event_id: ""};
   if (type === "force_field_move") {
     if (isPlaythrough) return {command: type};
     const maps = state.catalogs.map_arrival_ids || {};
@@ -2128,7 +2148,7 @@ document.addEventListener("drop", (event) => {
   if (target.dataset.listDropKind === "event") {
     const eventIndex = Number(target.dataset.listDropIndex);
     const commands = state.data.events[eventIndex].commands;
-    const end = commands.findIndex((command) => command.command === "end_event");
+    const end = commands.findIndex(({command}) => command === "end_event" || command === "switch_event");
     moveCommand(listPath, index, "", end < 0 ? commands.length : end, eventIndex);
   } else {
     moveCommand(listPath, index, target.dataset.dropListPath, Number(target.dataset.dropIndex));

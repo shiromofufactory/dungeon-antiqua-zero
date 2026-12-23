@@ -17,6 +17,22 @@ from tools.event_editor.server import EventEditorApplication, create_server
 
 
 class EventEditorServerTest(unittest.TestCase):
+    def test_switch_event_saves_forward_reference_and_preserves_generation_if_target_is_deleted(self):
+        switch = {"command": "switch_event", "event_id": "other.next"}
+        data = {"format_version": 1, "events": [
+            {"id": "sample.start", "commands": [switch]},
+            {"id": "other.next", "commands": [{"command": "end_event"}]},
+        ]}
+        self.assertTrue(self.post_json("/api/save", data)["generated"])
+        runtime = self.application.runtime_path.read_bytes()
+        self.assertEqual(json.loads(runtime)["events"]["sample.start"]["commands"], [switch])
+        data["events"].pop()
+        result = self.post_json("/api/save", data)
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["generated"])
+        self.assertEqual([item["code"] for item in result["diagnostics"]], ["unknown_event_id"])
+        self.assertEqual(self.application.runtime_path.read_bytes(), runtime)
+
     def test_forced_field_move_lists_map_arrivals_and_rejects_cross_map_arrival(self) -> None:
         maps_root = self.content_root / "maps" / "sources"
         maps_root.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 import json
 from pathlib import Path
 import re
@@ -50,6 +51,27 @@ def _freeze(value: object) -> object:
     if isinstance(value, list):
         return tuple(_freeze(item) for item in value)
     return value
+
+
+def iter_event_commands(commands):
+    """Visit both sides of branches, including in incomplete editor documents."""
+    if not isinstance(commands, (list, tuple)):
+        return
+    for command in commands:
+        if not isinstance(command, Mapping):
+            continue
+        yield command
+        if command.get("command") == "branch":
+            yield from iter_event_commands(command.get("then"))
+            yield from iter_event_commands(command.get("else"))
+
+
+def validate_event_cycles(references: Mapping[str, list[str]]) -> None:
+    try:
+        TopologicalSorter(references).prepare()
+    except CycleError as error:
+        cycle = " → ".join(reversed(error.args[1]))
+        raise ValueError(f"イベントの参照が循環しています: {cycle}") from error
 
 
 def normalize_event_commands(commands: object, *, depth: int = 0, expand_messages: bool = False) -> object:
@@ -264,6 +286,13 @@ def _commands_are_valid(value: object, *, depth: int = 0, simple: bool = False) 
                 or not _condition_is_valid(command.get("condition"), simple=simple)
                 or not _commands_are_valid(command.get("then"), depth=depth + 1, simple=simple)
                 or not _commands_are_valid(command.get("else"), depth=depth + 1, simple=simple)
+            ):
+                return False
+        elif command_type == "switch_event":
+            if (
+                set(command) != {"command", "event_id"}
+                or not isinstance(command.get("event_id"), str)
+                or EVENT_ID_PATTERN.fullmatch(command["event_id"]) is None
             ):
                 return False
         elif command_type == "recover_party":
@@ -637,15 +666,20 @@ class EventCatalog:
                       battles={key: tuple(lineup) for key, lineup in battles.items()},
                       battle_defeat_events=battle_defeat_events,
                       knockout_battles=tuple(knockout_battles))
-        def check_references(commands):
-            for command in commands:
+        references = {event_id: [] for event_id in loaded}
+        for event in loaded.values():
+            for command in iter_event_commands(event.commands):
                 if command["command"] == "start_battle":
                     catalog.battle_monster_keys(command["battle_id"])
-                elif command["command"] == "branch":
-                    check_references(command["then"])
-                    check_references(command["else"])
-        for event in loaded.values():
-            check_references(event.commands)
+                elif command["command"] == "switch_event":
+                    target = command["event_id"]
+                    if target not in loaded:
+                        raise EventResourceError(f"{event.id}: 未登録のイベントです: {target}")
+                    references[event.id].append(target)
+        try:
+            validate_event_cycles(references)
+        except ValueError as error:
+            raise EventResourceError(str(error)) from error
         for battle_id in battle_start_events:
             catalog.battle_monster_keys(battle_id)
         return catalog

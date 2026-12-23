@@ -180,6 +180,18 @@ test('dropping a folded branch on a simple event moves both arms before its end 
   assert.ok(state.collapsedCommands.has(context.currentEvent().commands[0].else[0]));
 });
 
+test('commands dropped on an event run before its switch', () => {
+  const {state, fire, commandDrag, listZone} = editor();
+  const moved = state.data.events[0].commands[0];
+  const target = state.data.events[1];
+  const transfer = {command: 'switch_event', event_id: 'third'};
+  target.commands = [transfer];
+  commandDrag();
+  fire('dragover', listZone('event', 1));
+  fire('drop', listZone('event', 1));
+  assert.deepEqual(target.commands, [moved, transfer]);
+});
+
 test('nested commands move to empty and populated events without reordering events', () => {
   for (const initial of [[], [{command: 'message', message_id: 'test.intro'}]]) {
     const {state, fire, commandDrag, listZone} = editor();

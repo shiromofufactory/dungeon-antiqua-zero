@@ -1375,6 +1375,10 @@ class LaunchModeGameTest(unittest.TestCase):
         ]
         data["events"].extend([
             {"id": "visit.church", "name": "シスターとの会話", "commands": [
+                {"command": "switch_event", "event_id": "visit.greeting"},
+                {"command": "set_flag", "flag_id": "test.skipped"},
+            ]},
+            {"id": "visit.greeting", "name": "挨拶", "commands": [
                 {"command": "message", "text_ja": ["こんにちは"]},
                 {"command": "set_flag", "flag_id": "test.visited"},
             ]},
@@ -1398,12 +1402,14 @@ class LaunchModeGameTest(unittest.TestCase):
 
         self.assertEqual(labels(), ["教会", "外に出る"])
         game._update_event(confirm)
+        self.assertEqual(game.event_runner.event_id, "visit.greeting")
         for _ in range(30):
             game._update_event(InputState())
         self.assertEqual(game.event_message.window.texts[0].text, "こんにちは")
         self.assert_town_window_visible(game, False)
         game._update_event(confirm)
         self.assertEqual(labels(), ["教会", "ぶきや", "外に出る"])
+        self.assertEqual(game.event_runner.event_id, data["events"][0]["id"])
         self.assert_town_window_visible(game, True)
         game._update_event(InputState(navigation=Direction.RIGHT))
         game._update_event(confirm)

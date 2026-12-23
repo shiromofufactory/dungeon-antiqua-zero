@@ -13,7 +13,7 @@ assert.notEqual(handlerEnd, -1);
 const names = [
   'isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'undo', 'redo', 'normalize',
   'battleIds', 'currentBattle', 'currentEvent', 'commandAt', 'conditionAt', 'listAt', 'commandPath', 'fullFlags', 'messageIds', 'messageRows', 'saveMessageRows', 'messageSpeaker', 'renderMessageMember', 'renderMessageSequence', 'renderMessagePreview', 'renderFacePreview', 'messagePortraitPosition',
-  'field', 'options', 'noteSummary', 'flagOptions', 'eventSkillCharacterKeys', 'commandSummary', 'conditionSummary', 'renderCommand', 'renderDropZone',
+  'field', 'options', 'noteSummary', 'flagOptions', 'eventTargetOptions', 'eventSkillCharacterKeys', 'commandSummary', 'conditionSummary', 'renderCommand', 'renderDropZone',
   'renderCommandList', 'renderBranch', 'addCommand', 'defaultCondition', 'defaultCommand',
   'addDefaultCommand', 'renderCondition',
   'changeCommandType', 'requestBody', 'renderBattleEditor', 'linesFromTextarea',
@@ -50,6 +50,29 @@ function editor(isPlaythrough = false) {
   vm.runInContext(source.slice(handlerStart, handlerEnd), context);
   return { state, context, handlers, editorNode, focused: () => focused };
 }
+
+test('switch_event selects another event from the same editor and supports undo and redo', () => {
+  for (const simple of [false, true]) {
+    const {context, handlers, state} = editor(simple);
+    state.data.events.push({id: 'other.visit', [simple ? 'name' : 'note']: '教会', commands: []});
+    const command = () => JSON.parse(context.requestBody()).data.events[0].commands[0];
+    context.addDefaultCommand('');
+    context.changeCommandType('0', 'switch_event');
+    assert.deepEqual(command(), {command: 'switch_event', event_id: ''});
+    const html = context.renderCommand(command(), '0', '', 0);
+    assert.match(html, /value="switch_event" selected>別イベントに切り替え/);
+    assert.match(html, /切り替え先.*data-command-field="event_id".*教会（other.visit）/);
+    assert.doesNotMatch(html, /value="sample.run"/);
+    handlers.get('change')({target: {dataset: {commandPath: '0', commandField: 'event_id'}, value: 'other.visit'}});
+    assert.deepEqual(command(), {command: 'switch_event', event_id: 'other.visit'});
+    context.undo();
+    assert.equal(command().event_id, '');
+    context.redo();
+    assert.match(context.renderCommand(command(), '0', '', 0), /value="other.visit" selected/);
+    state.data.events.pop();
+    assert.match(context.renderCommand(command(), '0', '', 0), /other.visit（不明）/);
+  }
+});
 
 test('simple events edit, reorder and undo facilities with individual conditions', () => {
   const {context, handlers, state} = editor(true);

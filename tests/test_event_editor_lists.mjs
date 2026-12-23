@@ -8,7 +8,7 @@ const names = ['filteredList', 'emptyListMessage', 'setIdFilter', 'listForKind',
   'renderLists', 'currentFlag', 'battleIds', 'currentBattle', 'currentEvent', 'currentMission', 'currentMessage',
   'isCommandGroup', 'commandGroups', 'snapshot', 'begin', 'commit', 'restore', 'normalize', 'undo', 'redo', 'uniqueId', 'addEvent',
   'eventIdPrefix', 'requestBody', 'savePendingActorEventLink', 'renderBattleEditor',
-  'renderMessageEditor', 'updateMessageLineFeedback', 'linesFromTextarea',
+  'renderMessageEditor', 'updateMessageLineFeedback', 'linesFromTextarea', 'issuePath', 'renderIssues',
   'renderFlagEditor', 'field', 'options', 'changeFlagId', 'fullFlags'];
 const declarations = names.map((name) => {
   const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
@@ -39,7 +39,7 @@ function editor() {
     return nodes.get(id);
   };
   const context = vm.createContext({ state, isPlaythrough: false, LIST_TABS: ['flag', 'event', 'mission', 'message', 'battle'],
-    document: { querySelectorAll: () => [] }, $: node, render() {}, schedule() {}, clearListItemDrag() {},
+    document: { querySelectorAll: () => [] }, $: node, render() {}, schedule() {}, clearListItemDrag() {}, updateStatus() {},
     esc: (value) => String(value ?? ''), noteSummary: (value) => value,
     pendingActorEventDraft: null, pendingActorEventDraftId: null, actorEventReturnMapId: null,
     sessionStorage: { removeItem() {} }, toast() {},
@@ -47,6 +47,28 @@ function editor() {
   vm.runInContext(declarations, context);
   return { state, context, node };
 }
+
+test('message issues show the current ID even when invalid or filtered out, preserving field and line indices', () => {
+  const { state, context, node } = editor();
+  state.filterText = 'forest';
+  state.messages[2].message_id = 'town.Greeting';
+  state.diagnostics = [
+    { severity: 'error', path: 'messages[2].message_id', code: 'invalid_message_id' },
+    { severity: 'warning', path: 'messages[2].text_ja[1]', code: 'message_line_too_long' },
+  ];
+  context.renderIssues();
+  const html = node('issues').innerHTML;
+  assert.ok(html.includes('messages["town.Greeting"].message_id · invalid_message_id'));
+  assert.ok(html.includes('messages["town.Greeting"].text_ja[1] · message_line_too_long'));
+  assert.equal(state.diagnostics[0].path, 'messages[2].message_id');
+
+  state.messages[2].message_id = 'town.greeting';
+  assert.equal(context.issuePath('messages[2]'), 'messages["town.greeting"]');
+  state.messages[2].message_id = '';
+  assert.equal(context.issuePath('messages[2].message_id'), 'messages[2].message_id');
+  assert.equal(context.issuePath('messages[999]'), 'messages[999]');
+  assert.equal(context.issuePath('events[2].commands[1].message_id'), 'events[2].commands[1].message_id');
+});
 
 test('reserved flag can be searched and inspected without appearing in editable data', () => {
   const { state, context, node } = editor();

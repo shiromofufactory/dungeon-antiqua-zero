@@ -587,7 +587,7 @@ class EventRunnerTest(unittest.TestCase):
             self.assertIsNone(runner.advance())
             self.assertEqual(self.party.contains("Alvan"), not accepted)
 
-    def test_hideout_overflow_plays_join_without_party_notice(self):
+    def test_hideout_overflow_plays_join_before_hideout_notice(self):
         self.save_data.party_member_limit = 1
         self.save_data.event_flags.add(HIDEOUT_ENABLED)
         runner = self.runner([
@@ -597,7 +597,20 @@ class EventRunnerTest(unittest.TestCase):
         line = runner.advance()
         self.assertEqual(line, MessageEffect("sub_pc.alvan.join"))
         runner.complete_effect(line)
+        notice = runner.advance()
+        self.assertEqual(notice, PartyJoinedEffect(self.party.character_states["Alvan"], sent_to_hideout=True))
+        runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
+        self.assertFalse(self.party.contains("Alvan"))
+
+    def test_immediate_hideout_join_can_suppress_notice(self):
+        self.save_data.party_member_limit = 1
+        self.save_data.event_flags.add(HIDEOUT_ENABLED)
+        runner = self.runner([
+            {"command": "join_party", "character_key": "Alvan", "hide_join_message": True},
+        ])
+        self.assertIsNone(runner.advance())
+        self.assertIn("Alvan", self.save_data.hideout_eligible_character_keys)
         self.assertFalse(self.party.contains("Alvan"))
 
     def test_sub_pc_limit_counts_active_subs_and_can_be_changed_by_events(self) -> None:
@@ -1117,6 +1130,10 @@ class EventRunnerTest(unittest.TestCase):
         self.assertIsInstance(choice, JoinPartyChoiceEffect)
         self.assertNotIn("C", self.party.character_states)
         runner.complete_join_choice(choice, accepted=True)
+        notice = runner.advance()
+        self.assertEqual(notice, PartyJoinedEffect(self.party.character_states["C"], sent_to_hideout=True))
+        self.assertNotIn("sample.done", self.save_data.event_flags)
+        runner.complete_effect(notice)
         self.assertIsNone(runner.advance())
         self.assertTrue(runner.is_complete)
         self.assertEqual([m.definition.key for m in self.party.active_party], ["Fiora", "Alvan", "B"])
@@ -1454,6 +1471,40 @@ class EventRunnerTest(unittest.TestCase):
 
         self.assertEqual(runner.advance(), MessageEffect("sample.recovered"))
         self.assertTrue(all(member.is_alive for member in self.party.active_party))
+
+    def test_switch_event_replaces_the_whole_branch_and_keeps_context_through_a_wait(self):
+        skipped = {"command": "clear_flag", "flag_id": "sample.done"}
+        document = runtime_document([
+            {"command": "set_flag", "flag_id": "sample.done"},
+            {"command": "branch", "condition": {"type": "flag_set", "flag_id": "sample.done"},
+             "then": [{"command": "switch_event", "event_id": "other.next"}, skipped], "else": []},
+            skipped,
+        ])
+        document["events"]["other.next"] = {"commands": [
+            {"command": "switch_event", "event_id": "sample.last"}, skipped,
+        ]}
+        document["events"]["sample.last"] = {"commands": [
+            {"command": "message", "message_id": "sample.hello"},
+            {"command": "give_item", "item_key": "POTION", "quantity": 1},
+        ]}
+        catalog = EventCatalog.from_document(document)
+        for context in (EventContext.FIELD, EventContext.BATTLE):
+            with self.subTest(context=context):
+                inventory = InventorySystem(self.items)
+                runner = EventRunner.from_catalog(
+                    catalog, "sample.run", context=context, save_data=self.save_data,
+                    party=self.party, inventory=inventory,
+                )
+                effect = runner.advance()
+                self.assertEqual(effect, MessageEffect("sample.hello"))
+                self.assertEqual(runner.event_id, "sample.last")
+                self.assertIs(runner.context, context)
+                self.assertIs(runner.advance(), effect)
+                runner.complete_effect(effect)
+                self.assertIsNone(runner.advance())
+                self.assertTrue(runner.is_complete)
+                self.assertEqual(inventory.quantity("POTION"), 1)
+                self.assertIn("sample.done", self.save_data.event_flags)
 
     def test_end_event_inside_branch_skips_all_remaining_commands(self) -> None:
         runner = self.runner(

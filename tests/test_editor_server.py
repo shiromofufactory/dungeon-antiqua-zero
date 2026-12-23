@@ -384,6 +384,21 @@ class EditorServerTest(unittest.TestCase):
         result = self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")
         self.assertEqual({item["code"] for item in result["diagnostics"]}, {"unknown_shop", "unknown_flag"})
 
+    def test_simple_event_switch_saves_and_reports_missing_or_cyclic_targets(self):
+        switch = {"command": "switch_event", "event_id": "test.next"}
+        data = {"format_version": 1, "menu": [], "events": [
+            {"id": "test.start", "name": "入口", "commands": [switch]},
+            {"id": "test.next", "name": "会話", "commands": [{"command": "end_event"}]},
+        ]}
+        def save():
+            return self.post_json("/playthrough/api/save", {"data": data}, "X-Event-Editor-Token")["diagnostics"]
+        self.assertEqual(save(), [])
+        self.assertEqual(self.get_json("/playthrough/api/document?token=shared-token")["data"], data)
+        data["events"][1]["commands"] = [{"command": "switch_event", "event_id": "test.start"}]
+        self.assertTrue(any("循環" in issue["message"] for issue in save()))
+        data["events"].pop()
+        self.assertTrue(any("未登録の簡易イベント" in issue["message"] for issue in save()))
+
     def test_custom_facility_saves_name_and_checks_nested_event_references(self):
         facility = {"command": "custom_facility", "name": "教会", "event_id": "test.church"}
         town = {"id": "test.town", "name": "街", "commands": [
@@ -412,6 +427,8 @@ class EditorServerTest(unittest.TestCase):
             facility["event_id"] = target
             self.assertTrue(any("未登録の簡易イベント" in message for message in save()))
         facility["event_id"] = "test.church"
+        church["commands"] = [{"command": "switch_event", "event_id": "test.town"}]
+        self.assertTrue(any("循環" in message for message in save()))
         church["commands"] = [{"command": "choose_facility", "facilities": [
             {"command": "custom_facility", "name": "街", "event_id": "test.town"},
         ]}]

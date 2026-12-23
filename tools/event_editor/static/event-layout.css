@@ -7,6 +7,10 @@
   min-height: 0;
 }
 
+.issue {
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 721px) {
   .mission-meta {
     grid-template-columns: minmax(0, 1fr) auto;

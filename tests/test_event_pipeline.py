@@ -54,6 +54,46 @@ def sample_source() -> dict[str, object]:
 
 
 class EventPipelineTest(unittest.TestCase):
+    def test_switch_event_checks_nested_references_and_cycles_on_compile_and_load(self):
+        source = sample_source()
+        switch = {"command": "switch_event", "event_id": "other.next"}
+        source["events"][0]["commands"][0]["then"] = [switch]
+        source["events"].append({"id": "other.next", "commands": [{"command": "end_event"}]})
+        compiled = compile_event_sources({"sample": source}, **CATALOGS)
+        catalog = EventCatalog.from_document(compiled)
+        self.assertEqual(catalog.event("sample.greeting").commands[0]["then"][0], switch)
+        for value, code in (
+            ({}, "invalid_event_id"),
+            ({"event_id": "next"}, "invalid_event_id"),
+            ({"event_id": "other.missing"}, "unknown_event_id"),
+            ({"event_id": "other.next", "extra": True}, "unknown_field"),
+            ({"event_id": "sample.greeting"}, "event_cycle"),
+        ):
+            with self.subTest(value=value):
+                command = {"command": "switch_event", **value}
+                source["events"][0]["commands"][0]["then"] = [command]
+                self.assertIn(code, {item.code for item in validate_event_sources({"sample": source}, **CATALOGS)})
+                compiled["events"]["sample.greeting"]["commands"][0]["then"] = [command]
+                with self.assertRaises(EventResourceError):
+                    EventCatalog.from_document(compiled)
+
+    def test_switch_chain_inherits_battle_start_and_defeat_restrictions(self):
+        source = sample_source()
+        source["events"][0]["commands"][0]["then"] = [{"command": "switch_event", "event_id": "sample.mid"}]
+        source["events"].extend([
+            {"id": "sample.mid", "commands": [{"command": "switch_event", "event_id": "sample.last"}]},
+            {"id": "sample.last", "commands": [{"command": "start_battle", "battle_id": "guard"}]},
+        ])
+        catalogs = deepcopy(CATALOGS)
+        def codes():
+            return {item.code for item in validate_event_sources({"sample": source}, **catalogs)}
+        self.assertFalse(codes())
+        source["events"][0]["battle_start_id"] = "guard"
+        self.assertEqual(codes(), {"field_only_battle_command"})
+        del source["events"][0]["battle_start_id"]
+        catalogs["battles"][0]["defeat_event_id"] = "sample.greeting"
+        self.assertEqual(codes(), {"transition_during_defeat"})
+
     def test_member_conditions_survive_message_expansion_and_validate_each_entry(self):
         source = sample_source()
         entry = {"message_id": "sample.greeting", "if_member": "Alvan"}

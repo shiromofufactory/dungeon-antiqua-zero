@@ -84,6 +84,7 @@ class NpcEquipmentReturnedEffect:
 @dataclass(frozen=True)
 class PartyJoinedEffect:
     member: Member
+    sent_to_hideout: bool = False
 
 
 @dataclass(frozen=True)
@@ -272,12 +273,13 @@ class _Frame:
     commands: tuple[Mapping[str, object], ...]
     path: str
     index: int = 0
-    event_boundary: bool = False
+    event: EventDefinition | None = None
     selected_facility: Mapping[str, object] | None = None
 
 
 def event_has_action(
     definition: EventDefinition, matches: Callable[[Mapping[str, object]], bool],
+    resolve_event: Callable[[str], EventDefinition],
 ) -> bool:
     """Follow only control flow, stopping before the first command with an effect."""
     pending = list(reversed(definition.commands))
@@ -285,6 +287,9 @@ def event_has_action(
         command = pending.pop()
         if command["command"] == "end_event":
             return False
+        if command["command"] == "switch_event":
+            pending = list(reversed(resolve_event(command["event_id"]).commands))
+            continue
         if command["command"] == "message" and "if_member" in command:
             if not matches({"type": "member_in_party", "character_key": command["if_member"]}):
                 continue
@@ -308,7 +313,7 @@ class EventRunner:
         inventory: InventorySystem,
         launch_mode: LaunchMode = LaunchMode.NORMAL,
         message_ids: Collection[str] = (),
-        resolve_simple_event: Callable[[str], EventDefinition] | None = None,
+        resolve_event: Callable[[str], EventDefinition] | None = None,
     ) -> None:
         if not isinstance(definition, EventDefinition):
             raise TypeError("definition must be an EventDefinition")
@@ -316,19 +321,20 @@ class EventRunner:
             raise TypeError("context must be an EventContext")
         if not isinstance(launch_mode, LaunchMode):
             raise TypeError("launch_mode must be a LaunchMode")
-        self.definition = definition
+        self.origin_event_id = definition.id
+        self._root_definition = definition
         self.context = context
         self.save_data = save_data
         self.party = party
         self.inventory = inventory
         self.launch_mode = launch_mode
         self._message_ids = message_ids
-        self._resolve_simple_event = resolve_simple_event
+        self._resolve_event = resolve_event
         self._party_effects: deque[
             MessageEffect | JoinPartyChoiceEffect | JoinPartyReplacementEffect
             | PartyJoinedEffect | PartyLeftEffect | NpcEquipmentReturnedEffect
         ] = deque()
-        self._stack = [_Frame(definition.commands, "commands", event_boundary=True)]
+        self._stack = [_Frame(definition.commands, "commands", event=definition)]
         self._waiting_effect: EventEffect | None = None
         self._complete = False
 
@@ -339,7 +345,14 @@ class EventRunner:
         event_id: str,
         **dependencies: object,
     ) -> EventRunner:
-        return cls(catalog.event(event_id), **dependencies)
+        return cls(catalog.event(event_id), resolve_event=catalog.event, **dependencies)
+
+    @property
+    def definition(self) -> EventDefinition:
+        for frame in reversed(self._stack):
+            if frame.event is not None:
+                return frame.event
+        return self._root_definition
 
     @property
     def event_id(self) -> str:
@@ -380,7 +393,7 @@ class EventRunner:
     def _end_current_event(self) -> None:
         # A facility event can end inside a branch without ending its caller.
         while self._stack:
-            if self._stack.pop().event_boundary:
+            if self._stack.pop().event is not None:
                 break
 
     def complete_effect(self, effect: EventEffect, *, succeeded: bool = True) -> None:
@@ -500,8 +513,11 @@ class EventRunner:
                 self._party_effects.append(PartyLeftEffect(departing))
             if optional_candidate is not None and member.definition.character_type is CharacterType.SUB:
                 self._queue_sub_pc_line(member, "join")
-            if not hide_join_message and self.party.contains(character_key):
-                self._party_effects.append(PartyJoinedEffect(member))
+            if not hide_join_message:
+                if self.party.contains(character_key):
+                    self._party_effects.append(PartyJoinedEffect(member))
+                elif member.definition.character_type is CharacterType.SUB:
+                    self._party_effects.append(PartyJoinedEffect(member, sent_to_hideout=True))
         return None
 
     def _has_returnable_gear(self, member: Member) -> bool:
@@ -546,10 +562,10 @@ class EventRunner:
             parent = self._stack[-1]
             path = f"{effect.command_path}.selection"
             if facility["command"] == "custom_facility":
-                if self._resolve_simple_event is None:
+                if self._resolve_event is None:
                     raise EventRuntimeError(self.event_id, path, "simple event catalog is unavailable")
-                event = self._resolve_simple_event(facility["event_id"])
-                frame = _Frame(event.commands, f"{event.id}.commands", event_boundary=True)
+                event = self._resolve_event(facility["event_id"])
+                frame = _Frame(event.commands, "commands", event=event)
             elif facility["command"] == "recover_party":
                 frame = _Frame(({"command": "recover_party", "show_message": True},), path)
             else:
@@ -758,6 +774,15 @@ class EventRunner:
                 return None
             if command_type == "end_event":
                 self._end_current_event()
+                return None
+            if command_type == "switch_event":
+                if self._resolve_event is None:
+                    raise ValueError("event catalog is unavailable")
+                target = self._resolve_event(command["event_id"])
+                self._end_current_event()
+                if not self._stack:
+                    self._root_definition = target
+                self._stack.append(_Frame(target.commands, "commands", event=target))
                 return None
             if command_type == "reset_game":
                 self._stack.clear()

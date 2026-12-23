@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from graphlib import CycleError, TopologicalSorter
 import json
 from pathlib import Path
 from types import MappingProxyType
@@ -12,7 +11,7 @@ from typing import Mapping
 from .playthrough_travel import PlaythroughTravel, parse_travel, read_map_point, validate_location_references
 from .events import (
     EVENT_ID_PATTERN, LOCAL_ID_PATTERN, EventDefinition, _commands_are_valid,
-    _condition_is_valid, _freeze, normalize_event_commands,
+    _condition_is_valid, _freeze, iter_event_commands, normalize_event_commands, validate_event_cycles,
 )
 
 
@@ -129,31 +128,28 @@ def normalize_playthrough_source(document: object, *, expand_messages: bool = Fa
     return normalized
 
 
-def _custom_facilities(commands):
-    for command in commands:
-        if command["command"] == "branch":
-            yield from _custom_facilities(command["then"])
-            yield from _custom_facilities(command["else"])
+def _event_references(commands):
+    for command in iter_event_commands(commands):
+        if command["command"] == "switch_event":
+            yield command
         elif command["command"] == "choose_facility":
             for facility in command["facilities"]:
                 if facility["command"] == "custom_facility":
                     yield facility
 
 
-def _validate_facility_events(events: Mapping[str, PlaythroughEvent]) -> None:
-    references = TopologicalSorter()
+def _validate_event_references(events: Mapping[str, PlaythroughEvent]) -> None:
+    references = {event_id: [] for event_id in events}
     for event_id, event in events.items():
-        for facility in _custom_facilities(event.definition.commands):
-            if not _valid_name(facility["name"]):
+        for reference in _event_references(event.definition.commands):
+            if "name" in reference and not _valid_name(reference["name"]):
                 raise ValueError(f"{event_id}: 施設名は{PLAYTHROUGH_NAME_MAX_LENGTH}文字以内の1行で指定してください。")
-            target = facility["event_id"]
+            target = reference["event_id"]
             if target not in events:
-                raise ValueError(f"{event_id}「{facility['name']}」: 未登録の簡易イベントです: {target}")
-            references.add(event_id, target)
-    try:
-        references.prepare()
-    except CycleError as error:
-        raise ValueError(f"施設の起動イベントが循環しています: {' → '.join(error.args[1])}") from error
+                label = reference.get("name", "別イベントに切り替え")
+                raise ValueError(f"{event_id}「{label}」: 未登録の簡易イベントです: {target}")
+            references[event_id].append(target)
+    validate_event_cycles(references)
 
 
 def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> PlaythroughCatalog:
@@ -191,7 +187,7 @@ def parse_playthrough(document: object, *, bgm_ids: set[str] | None = None) -> P
         events[event_id] = PlaythroughEvent(
             event["name"], EventDefinition(event_id, _freeze(event["commands"]), simple=True)
         )
-    _validate_facility_events(events)
+    _validate_event_references(events)
 
     entries = []
     entry_ids = set()

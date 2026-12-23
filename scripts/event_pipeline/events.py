@@ -14,7 +14,7 @@ from app.event_flags import PERMANENT_EVENT_FLAGS
 from app.item import ELVEN_ARCANUM_KEY, EquipmentSlot
 from app.resources.events import (
     FACILITY_COMMAND_TYPES, RECOVERY_MESSAGE_ID, SIMPLE_EVENT_EXCLUDED_COMMANDS, normalize_event_commands,
-    simple_message_is_valid, valid_monster_level,
+    iter_event_commands, simple_message_is_valid, valid_monster_level, validate_event_cycles,
 )
 from app.skill import EVENT_SKILL_CHARACTER_KEYS
 from app.spell import SPELL_PROFICIENCY_BY_TYPE
@@ -230,6 +230,7 @@ def _validate_command_list(
     bgm_ids: set[str],
     se_ids: set[str],
     battle_ids: set[str],
+    event_ids: set[str],
     map_arrival_ids: Mapping[str, Iterable[str]] | None = None,
     depth: int = 0,
     battle_context: bool = False,
@@ -361,8 +362,17 @@ def _validate_command_list(
                     shop_keys=shop_keys, message_ids=message_ids, bgm_ids=bgm_ids, se_ids=se_ids,
                     depth=depth + 1, battle_context=battle_context,
                     defeat_context=defeat_context, battle_ids=battle_ids, simple_context=simple_context,
-                    map_arrival_ids=map_arrival_ids,
+                    map_arrival_ids=map_arrival_ids, event_ids=event_ids,
                 )
+        elif command_type == "switch_event":
+            _known_fields(command, {"command", "event_id"}, diagnostics, command_path)
+            target = command.get("event_id")
+            if not isinstance(target, str) or FULL_ID_PATTERN.fullmatch(target) is None:
+                _diagnostic(diagnostics, "error", "invalid_event_id", f"{command_path}.event_id",
+                            "切り替え先のイベントを選択してください。")
+            elif target not in event_ids:
+                _diagnostic(diagnostics, "error", "unknown_event_id", f"{command_path}.event_id",
+                            f"未登録の{'簡易' if simple_context else ''}イベントです: {target}")
         elif command_type == "recover_party":
             _known_fields(command, {"command", "show_message"}, diagnostics, command_path)
             if command.get("show_message") is True and RECOVERY_MESSAGE_ID not in message_ids:
@@ -520,6 +530,17 @@ def _validate_command_list(
             _diagnostic(diagnostics, "error", "unknown_command", f"{command_path}.command", f"未対応のcommandです: {command_type}")
 
 
+def _reachable_events(roots: set[str], switches: Mapping[str, list[str]]) -> set[str]:
+    reached = set(roots)
+    pending = list(roots)
+    while pending:
+        for target in switches.get(pending.pop(), ()):
+            if target not in reached:
+                reached.add(target)
+                pending.append(target)
+    return reached
+
+
 def validate_event_sources(
     sources: Mapping[str, Mapping[str, object]],
     *,
@@ -560,6 +581,7 @@ def validate_event_sources(
     diagnostics: list[EventDiagnostic] = []
     flags = set(flag_ids)
     event_ids: set[str] = set()
+    switches: dict[str, list[str]] = {}
     field_event_ids: set[str] = set()
     battle_start_ids: set[str] = set()
 
@@ -587,12 +609,22 @@ def validate_event_sources(
                 if full_id in event_ids:
                     _diagnostic(diagnostics, "error", "duplicate_event_id", f"{path}.id", f"イベントIDが重複しています: {full_id}")
                 event_ids.add(full_id)
+                switches[full_id] = [
+                    command["event_id"] for command in iter_event_commands(event.get("commands"))
+                    if command.get("command") == "switch_event" and isinstance(command.get("event_id"), str)
+                ]
                 if "battle_start_id" not in event:
                     field_event_ids.add(full_id)
 
     diagnostics.extend(validate_event_battles(
         battle_values, monster_keys=monsters, field_event_ids=field_event_ids,
     ))
+    try:
+        validate_event_cycles(switches)
+    except ValueError as error:
+        _diagnostic(diagnostics, "error", "event_cycle", "events", str(error))
+    battle_event_ids = _reachable_events(event_ids - field_event_ids, switches)
+    defeat_event_ids = _reachable_events(defeat_event_ids, switches)
 
     for filename, source in sources.items():
         if not isinstance(source, Mapping):
@@ -629,7 +661,8 @@ def validate_event_sources(
                 npc_keys=npcs, equipment_item_keys_by_slot=equipment_items,
                 shop_keys=shops,
                 message_ids=messages, bgm_ids=bgms, se_ids=sounds,
-                battle_context="battle_start_id" in event, battle_ids=registered_battles,
+                battle_context=isinstance(event.get("id"), str) and event["id"] in battle_event_ids,
+                battle_ids=registered_battles, event_ids=event_ids,
                 defeat_context=isinstance(event.get("id"), str) and event["id"] in defeat_event_ids,
                 map_arrival_ids=map_arrival_ids,
             )

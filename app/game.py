@@ -2585,7 +2585,9 @@ class Game:
     def _simple_event_has_action(self, event_id: str) -> bool:
         event = self.playthrough_catalog.events.get(event_id)
         # A missing reference must still reach the normal event start error handler.
-        return event is None or event_has_action(event.definition, self._playthrough_condition_matches)
+        return event is None or event_has_action(
+            event.definition, self._playthrough_condition_matches, self.playthrough_catalog.event,
+        )
 
     def _refresh_playthrough_menu(self, *, select_current: bool = False, animate_current: bool = False) -> None:
         scene = getattr(self, "playthrough_scene", None)
@@ -2872,7 +2874,7 @@ class Game:
             if source == "magic_circle":
                 if self.event_runner is None or not isinstance(self.event_effect, FacilityChoiceEffect):
                     return False
-                origin_event_id = self.event_runner.event_id
+                origin_event_id = self.event_runner.origin_event_id
             entries = self._visited_playthrough_teleport_entries(origin_event_id=origin_event_id)
             entry = next(
                 (entry for entry in entries if entry.id == site_id),
@@ -3922,7 +3924,7 @@ class Game:
                 inventory=self.inventory_system,
                 launch_mode=self.launch_mode,
                 message_ids=self.event_messages.ids if hasattr(self, "event_messages") else (),
-                resolve_simple_event=catalog.event if simple else None,
+                resolve_event=catalog.event,
             )
             self.event_release_direction = release_direction
             self.event_release_confirm = release_confirm
@@ -4155,12 +4157,17 @@ class Game:
                 return
             if isinstance(effect, (PartyJoinedEffect, PartyLeftEffect)):
                 localizer = Localizer(self.settings.language)
+                if isinstance(effect, PartyLeftEffect):
+                    text_key = "event.leave_party.left"
+                elif effect.sent_to_hideout:
+                    text_key = "event.join_party.sent_to_hideout"
+                else:
+                    text_key = "event.join_party.joined"
                 self.event_message = MessageOverlay(
-                    lines=(self.texts.formatted_text(
-                        "event.join_party.joined" if isinstance(effect, PartyJoinedEffect) else "event.leave_party.left",
-                        localizer,
+                    lines=self.texts.formatted_lines(
+                        text_key, localizer,
                         {"MEMBER": effect.member.definition.localized_name(localizer)},
-                    ),),
+                    ),
                     settings=self.settings, fonts=self.fonts,
                 )
                 return
@@ -4420,7 +4427,7 @@ class Game:
                         return
                     if selection != overlay.EXIT and effect.facilities[selection]["command"] == "open_magic_circle":
                         overlay.teleport_menu = TeleportMenuOverlay(
-                            targets=self._playthrough_teleport_targets(origin_event_id=runner.event_id),
+                            targets=self._playthrough_teleport_targets(origin_event_id=runner.origin_event_id),
                             world_map=self._teleport_world_map(),
                             settings=self.settings,
                             fonts=self.fonts,

@@ -1199,6 +1199,11 @@ class MapSourceTest(unittest.TestCase):
         self.assertIn("unknown_event_actor_id", {
             item.code for item in validate_map_event_links({"test_world": source}, events)
         })
+        events["sample.next"] = events["sample.meeting"]
+        events["sample.meeting"] = {"commands": [{"command": "switch_event", "event_id": "sample.next"}]}
+        self.assertIn("unknown_event_actor_id", {
+            item.code for item in validate_map_event_links({"test_world": source}, events)
+        })
 
     def test_rejects_duplicate_object_placement_with_a_non_sea_world_edge(self) -> None:
         source = initial_map_source("test_world", self.tileset, "world", 16, 15)
