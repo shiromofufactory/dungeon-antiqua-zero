@@ -283,6 +283,7 @@ class TrialPartyOverlay:
                     self._selected.append(key)
                     if len(self._draft_keys) == self._member_limit:
                         key = "confirm"
+                play_se(EQUIP_SE_ID)
                 self._back_to_roster()
                 self._refresh_roster(keep_key=key)
             elif action == "remove":

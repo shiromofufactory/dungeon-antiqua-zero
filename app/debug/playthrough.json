@@ -3613,15 +3613,52 @@
               "then": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "エリカを連れてきましょう"
-                  ]
+                  "message_id": "valens.message_3_1_no_erika"
                 },
                 {
                   "command": "end_event"
                 }
               ],
               "else": []
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Dain"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "valens.message_3_1_dain",
+                    "valens.message_3_2_dain"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "valens.message_3_1_no_dain",
+                    "valens.message_3_2_no_dain"
+                  ]
+                }
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "valens.message_3_3",
+                "valens.message_3_4",
+                "valens.message_3_5",
+                "valens.message_3_6",
+                "valens.message_3_7",
+                "valens.message_3_8",
+                "valens.message_3_9",
+                "valens.message_3_10",
+                "valens.message_3_11"
+              ]
             },
             {
               "command": "replace_npc_equipment",
@@ -3636,17 +3673,14 @@
               "show_message": false
             },
             {
-              "command": "set_flag",
-              "flag_id": "valens.event_2"
+              "command": "give_item",
+              "item_key": "SEWER KEY",
+              "quantity": 1,
+              "show_message": true
             },
             {
-              "command": "message",
-              "text_ja": [
-                "ドラゴンの秘宝であるムラサメを",
-                "エリカが譲り受けました",
-                "地下水路を通って試練の塔に",
-                "行けるようになりました"
-              ]
+              "command": "set_flag",
+              "flag_id": "valens.event_2"
             },
             {
               "command": "end_event"

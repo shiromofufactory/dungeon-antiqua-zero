@@ -46,7 +46,7 @@ from shop import BLACKSMITH_SHOP_KEY, Shop
 from state import Language, LaunchMode, SaveData, Settings
 from text_catalog import TextCatalog
 from ui import BLUE_TEXT_COLOR, DEFAULT_TEXT_COLOR, DISABLED_COLOR, POSITIVE_COLOR, TEXT_ICONS, pad
-from ui.equipment_menu import equippable_proficiency_kinds
+from ui.equipment_menu import EQUIP_SE_ID, equippable_proficiency_kinds
 from ui.facility_choice import FacilityChoice, FacilityChoiceOverlay
 from ui.learn_skill import LearnSkillOverlay
 from ui.spell_learned import SpellLearnedPopup
@@ -1297,7 +1297,8 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsInstance(game.event_message, FacilityChoiceOverlay)
         self.assertEqual(game.party[0].equipment, original_equipment)
 
-    def test_trial_party_overlay_keeps_fixed_slots_and_commits_only_on_confirmation(self) -> None:
+    @patch("ui.trial_party.play_se")
+    def test_trial_party_overlay_keeps_fixed_slots_and_commits_only_on_confirmation(self, play_se: Mock) -> None:
         game = game_for(None)
         game.launch_mode = LaunchMode.PLAYTHROUGH
         game.selected_member_index = 0
@@ -1341,6 +1342,7 @@ class GameEventTriggerTest(unittest.TestCase):
         confirm = InputState(confirm=InputButton(triggered=True, held=True))
         original_party = game.party
         for action in ("cancel", "confirm"):
+            play_se.reset_mock()
             game.save_data.event_flags.discard("sample.done")
             self.assertTrue(game._start_simple_event("sample.trial"))
             overlay = game.event_message
@@ -1383,11 +1385,15 @@ class GameEventTriggerTest(unittest.TestCase):
             game.alert.start.assert_called_once_with()
             overlay.cursor.select_key("Sylpha")
             game._update_event(confirm)
+            play_se.assert_not_called()
             game._update_event(confirm)
+            play_se.assert_called_once_with(EQUIP_SE_ID)
             self.assertEqual(overlay.cursor.selected_key, "Sylpha")
             overlay.cursor.select_key("Iris")
             game._update_event(confirm)
+            play_se.assert_called_once_with(EQUIP_SE_ID)
             game._update_event(confirm)
+            self.assertEqual(play_se.call_args_list, [call(EQUIP_SE_ID), call(EQUIP_SE_ID)])
             self.assertEqual(overlay.cursor.selected_key, "confirm")
             preview_hp = (iris.hp, iris.max_hp)
             self.assertGreater(preview_hp[1], previous_max_hp)
@@ -1402,6 +1408,7 @@ class GameEventTriggerTest(unittest.TestCase):
                 self.assertEqual(game.party, original_party)
             else:
                 self.assertEqual((game.party[-1].hp, game.party[-1].max_hp), preview_hp)
+            self.assertEqual(play_se.call_count, 2)
             self.assertEqual(game.save_data.event_flags, {"sample.done"})
             self.assertIsNone(game.event_message)
 
@@ -1410,7 +1417,8 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIsNone(iris.departure_level)
         self.assertEqual(game.save_data.departure_locked_character_keys, {"Elika", "Cerion", "Iris"})
 
-    def test_trial_party_back_button_keeps_a_selected_locked_companion(self) -> None:
+    @patch("ui.trial_party.play_se")
+    def test_trial_party_back_button_keeps_a_selected_locked_companion(self, _play_se: Mock) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
         game.save_data.party_member_limit = 5
@@ -1470,7 +1478,8 @@ class GameEventTriggerTest(unittest.TestCase):
         self.assertIn("Elika", game.save_data.departure_locked_character_keys)
         self.assertIn("sample.done", game.save_data.event_flags)
 
-    def test_hideout_displays_locked_ragna_and_allows_the_sixth_member(self) -> None:
+    @patch("ui.trial_party.play_se")
+    def test_hideout_displays_locked_ragna_and_allows_the_sixth_member(self, _play_se: Mock) -> None:
         game = self._game_for_exploration_event(LaunchMode.PLAYTHROUGH)
         game._refresh_playthrough_menu = Mock()
         game.save_data.party_member_limit = 5
