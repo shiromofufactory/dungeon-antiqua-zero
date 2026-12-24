@@ -17,6 +17,7 @@ from scenes.battle import (
     AFFINITY_ICON_SOURCE_X,
     AFFINITY_ICON_WIDTH,
     MONSTER_POSITIONS,
+    PARTY_SPRITE_Y,
     RESIST_ICON_SOURCE_Y,
     TARGET_AFFINITY_BLINK_FRAME_COUNT,
     TARGET_AFFINITY_VISIBLE_FRAME_COUNT,
@@ -105,6 +106,47 @@ class BattleMonsterRecordTest(unittest.TestCase):
                           patch("scenes.battle.pyxel.blt") as blt):
                         scene._draw_target_affinity_indicators()
                     blt.assert_not_called()
+
+    def test_void_marks_only_visible_allies_at_the_selected_buff_limit(self) -> None:
+        scene = self._target_scene()
+        scene.action_targets_enemy = False
+        scene.selectable_target_indexes = ()
+        scene.active_party_index = scene.action_party_index = 0
+        scene.action_offset_x = 16
+        scene.action_returning = False
+        scene.party = (
+            SimpleNamespace(speed_modifier=2, protection_level=1),
+            SimpleNamespace(speed_modifier=1, protection_level=2),
+            SimpleNamespace(speed_modifier=2, protection_level=2, hp=0),
+            SimpleNamespace(speed_modifier=2, protection_level=2),
+            SimpleNamespace(speed_modifier=2, protection_level=2),
+        )
+        scene.hidden_party_indexes = {3}
+        scene.escaped_party_indexes = {4}
+        for action, capped in ((SpellAction.HASTE, 0), (SpellAction.PROTECTION, 1)):
+            with self.subTest(action=action):
+                spell = SimpleNamespace(action=action, to_all=False)
+                scene.pending_spell = spell
+                scene.selectable_party_target_indexes = scene._selectable_party_indexes_for_spell(spell)
+                self.assertEqual(scene.selectable_party_target_indexes, (1 - capped,))
+                x = scene._party_sprite_x(capped) - (16 if capped == 0 else 0)
+                with (patch("scenes.battle.pyxel.frame_count", 0),
+                      patch("scenes.battle.pyxel.blt") as blt):
+                    scene._draw_target_affinity_indicators()
+                blt.assert_called_once_with(
+                    x, PARTY_SPRITE_Y[capped] - 8,
+                    0, VOID_ICON_SOURCE_X, VOID_ICON_SOURCE_Y, 16, 8, TRANSPARENT_INDEX,
+                )
+
+        with (patch("scenes.battle.pyxel.frame_count", TARGET_AFFINITY_VISIBLE_FRAME_COUNT),
+              patch("scenes.battle.pyxel.blt") as blt):
+            scene._draw_target_affinity_indicators()
+        blt.assert_not_called()
+        scene.auto_battle_active = True
+        with (patch("scenes.battle.pyxel.frame_count", 0),
+              patch("scenes.battle.pyxel.blt") as blt):
+            scene._draw_target_affinity_indicators()
+        blt.assert_not_called()
 
     def test_confirmed_enemy_spell_records_only_its_actual_single_target(self) -> None:
         scene = self._target_scene()

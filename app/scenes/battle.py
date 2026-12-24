@@ -5614,6 +5614,15 @@ class BattleScene:
             return self.monsters[index].state.defense_modifier < 0
         return False
 
+    def _party_spell_is_void(self, spell: Spell, index: int) -> bool:
+        """Identify allies already at the selected buff's stage limit."""
+
+        if spell.action is SpellAction.PROTECTION:
+            return self.party[index].protection_level >= MAX_PROTECTION_LEVEL
+        if spell.action is SpellAction.HASTE:
+            return self.party[index].speed_modifier >= MAX_SPEED_MODIFIER
+        return False
+
     def _selectable_party_indexes_for_spell(self, spell: Spell) -> tuple[int, ...]:
         """Return allies the target cursor can visit for this spell."""
 
@@ -5636,21 +5645,9 @@ class BattleScene:
         indexes = tuple(
             index
             for index in self._active_party_indexes()
-            if index not in hidden
-            or (not spell.to_all and index == self.active_party_index)
+            if (index not in hidden or (not spell.to_all and index == self.active_party_index))
+            and not self._party_spell_is_void(spell, index)
         )
-        if spell.action is SpellAction.PROTECTION:
-            return tuple(
-                index
-                for index in indexes
-                if self.party[index].protection_level < MAX_PROTECTION_LEVEL
-            )
-        if spell.action is SpellAction.HASTE:
-            return tuple(
-                index
-                for index in indexes
-                if self.party[index].speed_modifier < MAX_SPEED_MODIFIER
-            )
         if spell.action is SpellAction.MAGIC_SHIELD:
             return tuple(index for index in indexes if not self.party[index].magic_shield_charges)
         return indexes
@@ -15546,17 +15543,13 @@ class BattleScene:
             )
 
     def _draw_target_affinity_indicators(self) -> None:
-        """Blink VOID or learned WEAK/RESIST markers during enemy selection."""
+        """Blink VOID or learned WEAK/RESIST markers during target selection."""
 
         if getattr(self, "auto_battle_active", False):
             return
         phase = getattr(self, "phase", None)
         if (
             phase not in (BattlePhase.TARGET, BattlePhase.ACTION_TARGET)
-            or (
-                phase is BattlePhase.ACTION_TARGET
-                and not getattr(self, "action_targets_enemy", False)
-            )
             or pyxel.frame_count % TARGET_AFFINITY_BLINK_FRAME_COUNT
             >= TARGET_AFFINITY_VISIBLE_FRAME_COUNT
         ):
@@ -15566,6 +15559,10 @@ class BattleScene:
             spell = self.pending_spell
             if spell is None and self.pending_item_candidate is not None:
                 spell = self.spells.get(self.pending_item_candidate.item.use_spell_key)
+            if not self.action_targets_enemy:
+                if spell is not None:
+                    self._draw_party_void_indicators(spell)
+                return
         for index in self.selectable_target_indexes:
             if spell is not None and self._enemy_spell_is_void(spell, index):
                 source_x, source_y = VOID_ICON_SOURCE_X, VOID_ICON_SOURCE_Y
@@ -15600,6 +15597,27 @@ class BattleScene:
                 source_x,
                 source_y,
                 width,
+                AFFINITY_ICON_HEIGHT,
+                TRANSPARENT_INDEX,
+            )
+
+    def _draw_party_void_indicators(self, spell: Spell) -> None:
+        """Include capped allies skipped by the target cursor."""
+
+        for index in self._active_party_indexes():
+            if not self._party_spell_is_void(spell, index):
+                continue
+            position = self._party_draw_position(index)
+            if position is None:
+                continue
+            x, y = position
+            pyxel.blt(
+                x + (PARTY_SPRITE_WIDTH - VOID_ICON_WIDTH) // 2,
+                y - AFFINITY_ICON_HEIGHT,
+                0,
+                VOID_ICON_SOURCE_X,
+                VOID_ICON_SOURCE_Y,
+                VOID_ICON_WIDTH,
                 AFFINITY_ICON_HEIGHT,
                 TRANSPARENT_INDEX,
             )

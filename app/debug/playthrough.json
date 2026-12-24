@@ -728,7 +728,8 @@
             "flag_id": "hydra_cave.event_3"
           }
         ]
-      }
+      },
+      "bgm_id": "da3-town_ruined"
     },
     {
       "id": "menu_26",
@@ -1060,10 +1061,19 @@
           "then": [
             {
               "command": "message",
+              "message_id": "hydra_cave.message_4_1"
+            },
+            {
+              "command": "message",
               "text_ja": [
-                "ヒュドラに突き刺さるアルヴァンの剣を",
-                "見つけました"
+                "ヒュドラの遺骸と",
+                "そこに深々と突き刺さる",
+                "アルヴァンの剣を見つけました"
               ]
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_4_2"
             },
             {
               "command": "give_item",
@@ -1072,19 +1082,30 @@
               "show_message": true
             },
             {
+              "command": "message",
+              "message_ids": [
+                "hydra_cave.message_4_3",
+                "hydra_cave.message_4_4"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "突然動き出すヒュドラの遺骸",
+                "ヒュドラが蘇り　頭をもたげました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_4_5"
+            },
+            {
               "command": "set_flag",
               "flag_id": "hydra_cave.event_4"
             }
           ],
           "else": []
-        }
-      ],
-      "name": "ヒュドラの洞窟 アルヴァンとヒュドラ"
-    },
-    {
-      "id": "dry_run.event_24",
-      "name": "ヒュドラの洞窟 アンデッドヒュドラ",
-      "commands": [
+        },
         {
           "command": "branch",
           "condition": {
@@ -1102,18 +1123,71 @@
           },
           "then": [
             {
-              "command": "message",
-              "text_ja": [
-                "ヒュドラが復活して襲ってきた！"
-              ]
-            },
-            {
               "command": "start_battle",
               "battle_id": "battle_20"
             },
             {
               "command": "set_flag",
               "flag_id": "hydra_cave.event_5"
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "hydra_cave.message_4_6",
+                "hydra_cave.message_4_7"
+              ]
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "（ネクターを剣とヒュドラの遺骸があった近くの岩にかけるフィオラ。",
+                "本編ではアニメーションだけで、何をしたかはっきりわからない。）"
+              ]
+            },
+            {
+              "command": "take_item",
+              "item_key": "NECTOR",
+              "quantity": 1
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "hydra_cave.message_4_8",
+                "hydra_cave.message_4_9"
+              ]
+            }
+          ],
+          "else": []
+        }
+      ],
+      "name": "ヒュドラの洞窟 アルヴァンとヒュドラ"
+    },
+    {
+      "id": "dry_run.event_42",
+      "name": "ヒュドラの洞窟 入り口で止める",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "hydra_cave.event_3"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "fairy_village.event_3"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_id": "hydra_cave.message_3_1"
+            },
+            {
+              "command": "force_field_move"
             }
           ],
           "else": []
@@ -1899,9 +1973,16 @@
               "message_ids": [
                 "riannor.message_1_5",
                 "riannor.message_1_6",
-                "riannor.message_1_7",
-                "riannor.message_1_8"
+                "riannor.message_1_7"
               ]
+            },
+            {
+              "command": "change_bgm",
+              "bgm_id": "da3-town_ruined"
+            },
+            {
+              "command": "message",
+              "message_id": "riannor.message_1_8"
             },
             {
               "command": "message",
@@ -1924,6 +2005,10 @@
                 "突然、物々しい気配",
                 "エルフの戦士たちが集まってきます"
               ]
+            },
+            {
+              "command": "change_bgm",
+              "bgm_id": "da3-battle1"
             },
             {
               "command": "message",
@@ -2828,6 +2913,10 @@
           },
           "then": [
             {
+              "command": "change_bgm",
+              "bgm_id": "da3-town_ruined"
+            },
+            {
               "command": "message",
               "message_ids": [
                 "steingard.message_1_1",
@@ -2837,6 +2926,10 @@
                 "steingard.message_1_5",
                 "steingard.message_1_6"
               ]
+            },
+            {
+              "command": "change_bgm",
+              "bgm_id": "da3-village"
             },
             {
               "command": "set_flag",
@@ -3863,15 +3956,17 @@
           },
           "then": [
             {
-              "command": "leave_party",
-              "character_key": "Elika"
+              "command": "message",
+              "message_ids": [
+                "mountain_pass.message_2_1",
+                "mountain_pass.message_2_2",
+                "mountain_pass.message_2_3"
+              ]
             },
             {
-              "command": "message",
-              "text_ja": [
-                "エリカが抜けました",
-                "シルヴァリアで待っています"
-              ]
+              "command": "leave_party",
+              "character_key": "Elika",
+              "hide_leave_message": false
             }
           ],
           "else": []
@@ -4037,8 +4132,36 @@
           },
           "then": [
             {
-              "command": "set_party_member_limit",
-              "limit": 6
+              "command": "message",
+              "text_ja": [
+                "妖精の里は　焼けて",
+                "ぼろぼろになっていました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "fairy_village.message_9_1",
+                "fairy_village.message_9_2",
+                "fairy_village.message_9_3",
+                "fairy_village.message_9_4",
+                "fairy_village.message_9_5",
+                "fairy_village.message_9_6"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              },
+              "then": [
+                {
+                  "command": "set_party_member_limit",
+                  "limit": 6
+                }
+              ],
+              "else": []
             },
             {
               "command": "join_party",
@@ -4052,11 +4175,21 @@
             },
             {
               "command": "message",
+              "message_id": "fairy_village.message_9_7"
+            },
+            {
+              "command": "message",
               "text_ja": [
-                "セリオンに再開し、",
-                "妖精の長老に会いました",
-                "長老はフィオラとセリオンに最後の",
-                "プレゼントを贈って、消えてゆきました"
+                "長老の家には　以前より",
+                "光を弱めた　長老の姿がありました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "fairy_village.message_10_1",
+                "fairy_village.message_10_2",
+                "fairy_village.message_10_3"
               ]
             },
             {
@@ -4066,6 +4199,13 @@
             {
               "command": "add_skill",
               "character_key": "Cerion"
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "fairy_village.message_10_4",
+                "fairy_village.message_10_5"
+              ]
             },
             {
               "command": "set_flag",
