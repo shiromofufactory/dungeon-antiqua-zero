@@ -128,7 +128,8 @@ class BattleMonsterRecordTest(unittest.TestCase):
                 spell = SimpleNamespace(action=action, to_all=False)
                 scene.pending_spell = spell
                 scene.selectable_party_target_indexes = scene._selectable_party_indexes_for_spell(spell)
-                self.assertEqual(scene.selectable_party_target_indexes, (1 - capped,))
+                self.assertEqual(scene.selectable_party_target_indexes, (0, 1))
+                scene.selected_party_target_index = capped
                 x = scene._party_sprite_x(capped) - (16 if capped == 0 else 0)
                 with (patch("scenes.battle.pyxel.frame_count", 0),
                       patch("scenes.battle.pyxel.blt") as blt):

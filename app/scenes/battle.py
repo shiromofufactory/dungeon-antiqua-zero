@@ -5655,15 +5655,15 @@ class BattleScene:
         indexes = tuple(
             index
             for index in self._active_party_indexes()
-            if (index not in hidden or (not spell.to_all and index == self.active_party_index))
-            and not self._party_spell_is_void(spell, index)
+            if index not in hidden
+            or (not spell.to_all and index == self.active_party_index)
         )
         if spell.action is SpellAction.MAGIC_SHIELD:
             return tuple(index for index in indexes if not self.party[index].magic_shield_charges)
         return indexes
 
     def _selected_party_target_can_receive_spell(self, spell: Spell) -> bool:
-        """Check single-target recovery before paying an item or spell cost."""
+        """Check single-target recovery and buffs before paying the cost."""
 
         if (
             spell.to_enemy
@@ -5674,6 +5674,8 @@ class BattleScene:
                 SpellAction.MANA,
                 SpellAction.CURE,
                 SpellAction.REVIVE,
+                SpellAction.HASTE,
+                SpellAction.PROTECTION,
             )
         ):
             return True
@@ -5689,7 +5691,9 @@ class BattleScene:
             return target.can_receive_mana
         if spell.action is SpellAction.CURE:
             return target.is_alive and target.has_curable_ailment
-        return target.is_dead
+        if spell.action is SpellAction.REVIVE:
+            return target.is_dead
+        return not self._party_spell_is_void(spell, index)
 
     @staticmethod
     def _make_all_target_cursors(
@@ -15615,9 +15619,9 @@ class BattleScene:
             )
 
     def _draw_party_void_indicators(self, spell: Spell) -> None:
-        """Include capped allies skipped by the target cursor."""
+        """Mark capped allies regardless of the current cursor position."""
 
-        for index in self._active_party_indexes():
+        for index in self.selectable_party_target_indexes:
             if not self._party_spell_is_void(spell, index):
                 continue
             position = self._party_draw_position(index)

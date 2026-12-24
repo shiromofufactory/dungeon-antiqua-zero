@@ -2779,7 +2779,7 @@
               },
               {
                 "type": "flag_not_set",
-                "flag_id": "izayoi.event_1"
+                "flag_id": "izayoi.event_3"
               }
             ]
           },
@@ -2787,29 +2787,91 @@
             {
               "command": "message",
               "text_ja": [
-                "いけにえにさせられたカゲトラの母を",
-                "救うため、怪物を退治します"
+                "暗い表情をしている少年に会いました"
               ]
-            },
-            {
-              "command": "start_battle",
-              "battle_id": "battle_31"
-            },
-            {
-              "command": "set_flag",
-              "flag_id": "izayoi.event_1"
-            },
-            {
-              "command": "join_party",
-              "character_key": "Kagetora",
-              "optional": false
             },
             {
               "command": "message",
-              "text_ja": [
-                "カゲトラが加わりました",
-                "村に行商人が現れました"
+              "message_ids": [
+                "izayoi.message_1_1",
+                "izayoi.message_1_2",
+                "izayoi.message_1_3"
               ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Milia"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_4_milia"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_4_no_milia"
+                }
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "izayoi.message_1_5",
+                {
+                  "message_id": "izayoi.message_1_5_kasumi",
+                  "if_member": "Kasumi"
+                }
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Kasumi"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_6_kasumi"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_6_no_kasumi"
+                }
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Milia"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_7_milia"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_id": "izayoi.message_1_7_no_milia"
+                }
+              ]
+            },
+            {
+              "command": "message",
+              "message_id": "izayoi.message_1_8"
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "izayoi.event_3"
             }
           ],
           "else": []
@@ -2847,15 +2909,131 @@
             },
             {
               "command": "open_shop",
-              "shop_key": "IZAYOI_PEDDLER",
+              "shop_key": "IZAYOI_ITEMS"
+            },
+            {
+              "command": "custom_facility",
+              "name": "広場",
+              "event_id": "dry_run.event_35",
               "condition": {
-                "type": "flag_set",
-                "flag_id": "izayoi.event_1"
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "izayoi.event_3"
+                  }
+                ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dry_run.event_35",
+      "name": "イザヨイの村　広場",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "izayoi.event_1"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "行商人に会いました"
+              ]
             },
             {
               "command": "open_shop",
-              "shop_key": "IZAYOI_ITEMS"
+              "shop_key": "IZAYOI_PEDDLER"
+            }
+          ],
+          "else": [
+            {
+              "command": "message",
+              "message_id": "izayoi.message_2_1"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "カゲトラに連れられ村の奥の廃屋に行くと",
+                "巨人が酒を飲んでいました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "izayoi.message_2_2",
+                "izayoi.message_2_3"
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "member_in_party",
+                "character_key": "Milia"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "izayoi.message_2_4_milia",
+                    "izayoi.message_2_5_milia",
+                    "izayoi.message_2_6_milia",
+                    "izayoi.message_2_7_milia"
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "izayoi.message_2_4_no_milia",
+                    "izayoi.message_2_5_no_milia",
+                    "izayoi.message_2_6_no_milia",
+                    "izayoi.message_2_7_no_milia"
+                  ]
+                }
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_31"
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "酒呑童子を倒した一行は",
+                "カゲトラの家に戻ってきました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "izayoi.message_2_8",
+                "izayoi.message_2_9",
+                "izayoi.message_2_10",
+                "izayoi.message_2_11",
+                {
+                  "message_id": "izayoi.message_2_11_kasumi",
+                  "if_member": "Kasumi"
+                }
+              ]
+            },
+            {
+              "command": "join_party",
+              "character_key": "Kagetora",
+              "optional": false
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "izayoi.event_1"
+            },
+            {
+              "command": "recover_party_without_revive"
             }
           ]
         }

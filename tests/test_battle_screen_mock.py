@@ -7041,7 +7041,7 @@ class BattleScreenMockTest(unittest.TestCase):
                 self.assertEqual(monster.state.silenced, bounds[1])
                 self.assertEqual(randint.call_args_list, [call(0, 19), call(*bounds)])
 
-    def test_cure_cursor_visits_healthy_members_but_haste_skips_maximum(self) -> None:
+    def test_cure_and_haste_cursors_include_members_without_effect(self) -> None:
         spells = load_mock_spells()
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = load_mock_party(
@@ -7059,7 +7059,7 @@ class BattleScreenMockTest(unittest.TestCase):
         mock.monsters = (silent, caster, _damage_test_monster(2))
 
         self.assertEqual(
-            mock._selectable_party_indexes_for_spell(spells["HASTE"]), (1,)
+            mock._selectable_party_indexes_for_spell(spells["HASTE"]), (0, 1)
         )
         self.assertEqual(
             mock._selectable_party_indexes_for_spell(spells["CURE"]), (0, 1)
@@ -7426,25 +7426,34 @@ class BattleScreenMockTest(unittest.TestCase):
         self.assertEqual(target.protection_level, 1)
         self.assertTrue(presentation.results_applied)
 
-    def test_protection_targeting_excludes_members_at_second_stage(self) -> None:
-        spell = load_mock_spells()["PROTECTION"]
+    def test_buff_cursor_starts_on_and_returns_to_a_capped_member(self) -> None:
+        spells = load_mock_spells()
         party = load_mock_party(
             load_mock_items(),
             load_mock_skills(),
             character_keys=BATTLE_MOCK_PARTY_CHARACTER_KEYS,
         )
-        party[0].protection_level = 2
+        party[0].protection_level = party[0].speed_modifier = 2
+        party[1].protection_level = party[1].speed_modifier = 1
         mock = BattleScreenMock.__new__(BattleScreenMock)
         mock.party = party
-        mock.party_visuals = tuple(
-            SimpleNamespace(member=member) for member in party
-        )
-        mock.escaped_party_indexes = set()
+        mock.target_cursor = Mock()
+        mock.party_target_window = Window(0, 0, 64, 60, transparent=True)
+        mock.item_window = Mock()
+        mock.item_guide_window = Mock()
+        mock._close_spell_windows = Mock()
+        mock._refresh_monster_name_colors = Mock()
 
-        self.assertEqual(
-            mock._selectable_party_indexes_for_spell(spell),
-            (1,),
-        )
+        for key in ("HASTE", "PROTECTION"):
+            with self.subTest(spell=key):
+                spell = spells[key]
+                self.assertTrue(mock._begin_action_target_selection(spell))
+                self.assertEqual(mock.selected_party_target_index, 0)
+                self.assertTrue(mock._move_party_target(Direction.DOWN))
+                self.assertEqual(mock.selected_party_target_index, 1)
+                self.assertTrue(mock._selected_party_target_can_receive_spell(spell))
+                self.assertTrue(mock._move_party_target(Direction.UP))
+                self.assertEqual(mock.selected_party_target_index, 0)
 
     def test_failed_sleep_popup_uses_da2_miss_sprite_and_timing(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
@@ -8819,10 +8828,10 @@ class BattleScreenMockTest(unittest.TestCase):
             (0, 1),
         )
 
-    def test_unneeded_single_target_recovery_alerts_without_spending_cost(self) -> None:
+    def test_unneeded_recovery_and_buffs_alert_without_spending_cost(self) -> None:
         items = load_mock_items()
         spells = load_mock_spells()
-        for spell_key in ("HEALING1", "MANA DROP", "CURE", "REVIVE1"):
+        for spell_key in ("HEALING1", "MANA DROP", "CURE", "REVIVE1", "HASTE", "PROTECTION"):
             for use_item in (False, True):
                 with self.subTest(spell=spell_key, item=use_item):
                     mock = BattleScreenMock.__new__(BattleScreenMock)
@@ -8833,6 +8842,7 @@ class BattleScreenMockTest(unittest.TestCase):
                         internal_level=MAX_INTERNAL_LEVEL,
                     )
                     mock.party[0].mp = mock.party[0].max_mp
+                    mock.party[0].protection_level = mock.party[0].speed_modifier = 2
                     mock.active_party_index = 0
                     mock.selected_party_target_index = 0
                     mock.selectable_party_target_indexes = (0, 1)
