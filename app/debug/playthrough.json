@@ -1439,6 +1439,20 @@
           },
           "then": [
             {
+              "command": "message",
+              "message_ids": [
+                "silvalia.message_9_1",
+                "silvalia.message_9_2",
+                "silvalia.message_9_3",
+                "silvalia.message_9_4",
+                "silvalia.message_9_5",
+                "silvalia.message_9_6",
+                "silvalia.message_9_7",
+                "silvalia.message_9_8",
+                "silvalia.message_9_9"
+              ]
+            },
+            {
               "command": "set_flag",
               "flag_id": "silvalia.event_4"
             },
@@ -1449,33 +1463,48 @@
             {
               "command": "leave_party",
               "character_key": "Alphard",
-              "hide_leave_message": true
+              "hide_leave_message": false
             },
             {
               "command": "leave_party",
               "character_key": "Bartholome",
-              "hide_leave_message": true
+              "hide_leave_message": false
             },
             {
               "command": "leave_party",
               "character_key": "Cress",
-              "hide_leave_message": true
+              "hide_leave_message": false
             },
             {
               "command": "leave_party",
               "character_key": "Dain",
-              "hide_leave_message": true
+              "hide_leave_message": false
             },
             {
               "command": "leave_party",
               "character_key": "Elika",
-              "hide_leave_message": true
+              "hide_leave_message": false
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "silvalia.message_10_1",
+                "silvalia.message_10_2",
+                "silvalia.message_10_3",
+                "silvalia.message_10_4",
+                "silvalia.message_10_5",
+                "silvalia.message_10_6",
+                "silvalia.message_10_7"
+              ]
             },
             {
               "command": "join_party",
               "character_key": "Ragna",
               "optional": false,
-              "hide_join_message": true
+              "hide_join_message": false
+            },
+            {
+              "command": "recover_party"
             },
             {
               "command": "set_hideout_eligibility",
@@ -1506,19 +1535,6 @@
               "command": "set_hideout_eligibility",
               "character_key": "Elika",
               "eligible": false
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "クレスの要望により、",
-                "クレス・アルファード・バルトロメ・",
-                "エリカ・ダインが残ることになりました",
-                "ラグナが再加入しました",
-                "",
-                "リンデンに乗り込むことにします",
-                "イザヨイの村でいけにえを求める",
-                "怪物の噂を耳にしました"
-              ]
             }
           ],
           "else": []
