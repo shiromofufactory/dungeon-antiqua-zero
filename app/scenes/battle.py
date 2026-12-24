@@ -419,7 +419,10 @@ MONSTER_ENTRANCE_FRAME_COUNTS = tuple(
 )
 REINFORCEMENT_POST_ENTRANCE_WAIT_FRAME_COUNT = 12
 PARTY_ENTRANCE_FRAME_COUNT = 10
-KNOCKOUT_HANDOFF_HALF_FRAMES = 12
+KNOCKOUT_FADE_FRAMES = 12
+KNOCKOUT_ENTRANCE_START_FRAME = KNOCKOUT_FADE_FRAMES + FPS // 2
+KNOCKOUT_ENTRANCE_FRAMES = 12
+KNOCKOUT_HANDOFF_FRAMES = KNOCKOUT_ENTRANCE_START_FRAME + KNOCKOUT_ENTRANCE_FRAMES
 PARTY_ENTRANCE_STAGGER_FRAME_COUNT = 2
 PARTY_ENTRANCE_START_X = SCREEN_WIDTH
 PARTY_ENTRANCE_OFFSET_Y = -24
@@ -4233,9 +4236,9 @@ class BattleScene:
 
     def _update_knockout_handoff(self) -> None:
         self.knockout_handoff_frame += 1
-        if self.knockout_handoff_frame == KNOCKOUT_HANDOFF_HALF_FRAMES:
+        if self.knockout_handoff_frame == KNOCKOUT_ENTRANCE_START_FRAME:
             self._replace_knockout_fighter()
-        if self.knockout_handoff_frame == 2 * KNOCKOUT_HANDOFF_HALF_FRAMES:
+        if self.knockout_handoff_frame == KNOCKOUT_HANDOFF_FRAMES:
             self._timeline_order = initialize_timeline_order(
                 tuple(
                     (actor, self._actor_agility(actor))
@@ -14194,12 +14197,14 @@ class BattleScene:
     def _draw_knockout_fighter(self) -> None:
         frame = self.knockout_handoff_frame
         x = self._party_sprite_x(0)
-        if frame < KNOCKOUT_HANDOFF_HALF_FRAMES:
+        if frame < KNOCKOUT_FADE_FRAMES:
             source_x = self._party_sprite_source_x(0)
-            opacity = 1.0 - frame / KNOCKOUT_HANDOFF_HALF_FRAMES
+            opacity = 1.0 - frame / KNOCKOUT_FADE_FRAMES
+        elif frame < KNOCKOUT_ENTRANCE_START_FRAME:
+            return
         else:
-            elapsed = frame - KNOCKOUT_HANDOFF_HALF_FRAMES
-            x = SCREEN_WIDTH - (SCREEN_WIDTH - x) * elapsed // KNOCKOUT_HANDOFF_HALF_FRAMES
+            elapsed = frame - KNOCKOUT_ENTRANCE_START_FRAME
+            x = SCREEN_WIDTH - (SCREEN_WIDTH - x) * elapsed // KNOCKOUT_ENTRANCE_FRAMES
             source_x = (elapsed // FORMATION_WALK_PATTERN_FRAME_COUNT % 2) * FORMATION_SPRITE_STEP_X
             opacity = 1.0
         y = PARTY_SPRITE_Y[0]

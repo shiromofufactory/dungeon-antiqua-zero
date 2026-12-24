@@ -162,6 +162,28 @@ for (const [kind, idField, listNode] of [
     assert.equal(context.requestBody(), before);
   });
 
+  test(`${kind}: adding a nonmatching ID keeps the filter and selects the new item`, () => {
+    const { state, context } = editor();
+    state.mode = kind;
+    const selectionKey = `selected${kind[0].toUpperCase()}${kind.slice(1)}`;
+    const query = '  CoMmOn  ';
+    const visibleIndices = () => Array.from(context.filteredList(kind), (row) => row.index);
+    context.setIdFilter(query);
+    context.commit(() => context.insertListItem(kind, { [idField]: 'new_item' }));
+    assert.equal(state.filterText, query);
+    assert.deepEqual(visibleIndices(), [0, 2]);
+    assert.equal(state[selectionKey], 3);
+    assert.equal(context.listForKind(kind)[3][idField], 'new_item');
+    context.undo();
+    assert.equal(state.filterText, query);
+    assert.equal(state[selectionKey], 2);
+    context.redo();
+    assert.equal(state.filterText, query);
+    assert.equal(state[selectionKey], 3);
+    context.commit(() => { context.listForKind(kind)[state[selectionKey]][idField] = 'common_new'; });
+    assert.deepEqual(visibleIndices(), [0, 2, 3]);
+  });
+
   test(`${kind}: reordering filtered rows uses source indices and supports undo/redo`, () => {
     const { state, context } = editor();
     context.setIdFilter('common');
@@ -176,14 +198,6 @@ for (const [kind, idField, listNode] of [
     assert.equal(context.listForKind(kind)[0][idField], original[2]);
   });
 }
-
-test('adding a hidden item clears the filter and selects its original index', () => {
-  const { state, context } = editor();
-  context.setIdFilter('common');
-  context.insertListItem('flag', { flag_id: 'new_flag' });
-  assert.equal(state.filterText, '');
-  assert.equal(context.currentFlag().flag_id, 'new_flag');
-});
 
 test('knockout battles display the ordered five slots and save the mode with the lineup', () => {
   const { context, node } = editor();

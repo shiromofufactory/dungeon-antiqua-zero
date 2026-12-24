@@ -33,7 +33,7 @@ from scenes.battle import (
     BATTLE_WIN_BGM_ID,
     BattleItemCandidate,
     BattlePhase,
-    KNOCKOUT_HANDOFF_HALF_FRAMES,
+    KNOCKOUT_HANDOFF_FRAMES,
 )
 from scripts.event_pipeline import compile_event_flags, compile_event_sources, validate_event_battles
 from state import LaunchMode, SaveData, Settings
@@ -273,6 +273,31 @@ class KnockoutBattleTest(unittest.TestCase):
                 self.assertEqual(after.proficiencies, before.proficiencies)
             self.assertEqual(scene.result_overlay.celebrating_members[index], member is fighter)
 
+    def test_handoff_waits_half_a_second_after_fade_before_entrance(self):
+        scene = self._start_challenge()
+        outgoing, = scene.party
+        entrant = scene.knockout_queue[0].member
+        outgoing.hp = 0
+        scene._begin_defeat_message()
+        for _ in range(12):
+            scene.update(IDLE)
+
+        with (
+            patch("scenes.battle.pyxel.dither"),
+            patch.object(scene, "_draw_party_body") as body,
+            patch.object(scene, "_draw_party_shadow") as shadow,
+        ):
+            for _ in range(30):
+                self.assertIs(scene.phase, BattlePhase.KNOCKOUT_HANDOFF)
+                self.assertEqual(scene.party, (outgoing,))
+                scene._draw_party()
+                scene.update(IDLE)
+            body.assert_not_called()
+            shadow.assert_not_called()
+            self.assertEqual(scene.party, (entrant,))
+            scene._draw_party()
+            body.assert_called_once()
+
     def test_growth_uses_the_fighters_for_each_opponent_after_an_ally_handoff(self):
         game = self.game
         scene = self._start_challenge()
@@ -284,7 +309,7 @@ class KnockoutBattleTest(unittest.TestCase):
         first_fighter.paralyzed = True
         scene._activate_timeline_head()
         self.assertIs(scene.phase, BattlePhase.KNOCKOUT_HANDOFF)
-        for _ in range(2 * KNOCKOUT_HANDOFF_HALF_FRAMES):
+        for _ in range(KNOCKOUT_HANDOFF_FRAMES):
             scene.update(IDLE)
         self.assertEqual(scene.party, (game.party[0],))
 
@@ -382,7 +407,7 @@ class KnockoutBattleTest(unittest.TestCase):
             self.assertIs(scene.phase, BattlePhase.KNOCKOUT_HANDOFF)
             self.assertEqual(scene.party, (defeated,))
             with patch("scenes.battle.initialize_timeline_order", side_effect=party_first):
-                for _ in range(2 * KNOCKOUT_HANDOFF_HALF_FRAMES):
+                for _ in range(KNOCKOUT_HANDOFF_FRAMES):
                     scene.update(IDLE)
             self.assertIs(game.battle_scene, scene)
             self.assertEqual(scene.party, (entrant,))

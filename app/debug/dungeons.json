@@ -1369,11 +1369,6 @@
           "event_id": "dry_run.dragon_trial_complete"
         },
         {
-          "id": "simple_event_877081aa643a4c85b820286a96a9f31c",
-          "type": "simple_event",
-          "event_id": "dry_run.event_35"
-        },
-        {
           "id": "warp_4dfe6ade3ba346fbb7ea0979e29545d0",
           "type": "warp",
           "flag_id": "tower_of_trial.event_3",

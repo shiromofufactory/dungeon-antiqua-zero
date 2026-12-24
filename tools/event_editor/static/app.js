@@ -737,10 +737,6 @@ function insertListItem(kind, item) {
   const insertionIndex = Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < items.length
     ? selectedIndex + 1 : items.length;
   items.splice(insertionIndex, 0, item);
-  const fieldName = kind === "battle" ? "battle_id" : kind === "flag" ? "flag_id" : kind === "message" ? "message_id" : "id";
-  if (!String(item[fieldName] || "").toLowerCase().includes((state.filterText || "").trim().toLowerCase())) {
-    state.filterText = "";
-  }
   state[selectionKey] = insertionIndex;
 }
 

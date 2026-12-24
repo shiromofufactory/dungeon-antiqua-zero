@@ -44,6 +44,7 @@ class DungeonCheckpoint:
     step_id: str | None
     completed_in_step: int
     fade_active: bool
+    # Kept for save compatibility. Both directions now finish just after the visited step.
     last_forward_step_id: str | None = None
 
     def __post_init__(self) -> None:
@@ -292,13 +293,13 @@ class DungeonProgress:
         self.index = 0
         self.completed_in_step = 0
         self._backtrack_from: tuple[int, int] | None = None
-        self._last_forward_step_id: str | None = None
+        self._last_completed_step_id: str | None = None
         self.fade_active = False
         self.random = random_source or random.Random()
 
     def checkpoint(self) -> DungeonCheckpoint:
         return DungeonCheckpoint(self.dungeon.id, self.current.id if self.current else None,
-                                 self.completed_in_step, self.fade_active, self._last_forward_step_id)
+                                 self.completed_in_step, self.fade_active, self._last_completed_step_id)
 
     @classmethod
     def from_checkpoint(cls, dungeon: DebugDungeon, checkpoint: DungeonCheckpoint) -> DungeonProgress:
@@ -314,7 +315,7 @@ class DungeonProgress:
                      "debug_dungeon", "保存した消化回数がステップの範囲外です")
         progress.completed_in_step = checkpoint.completed_in_step
         progress.fade_active = checkpoint.fade_active
-        progress._last_forward_step_id = checkpoint.last_forward_step_id
+        progress._last_completed_step_id = checkpoint.last_forward_step_id
         return progress
 
     @property
@@ -351,7 +352,7 @@ class DungeonProgress:
         while self.current is not None and not self.at_dead_end:
             if not skip(self.current):
                 return self.current
-            self.complete(skipped=True)
+            self.complete()
         return None
 
     def _select_previous(self, skip: Callable[[DungeonStep], bool]) -> DungeonStep | None:
@@ -360,7 +361,7 @@ class DungeonProgress:
         origin = self.index, self.completed_in_step
         steps = self.dungeon.steps
         leaving_end = self.current is None
-        last_id = self._last_forward_step_id
+        last_id = self._last_completed_step_id
         while not self.at_entrance:
             if self.completed_in_step == 0:
                 if steps[self.index - 1].type == "dead_end":
@@ -380,7 +381,7 @@ class DungeonProgress:
                 return step
             leaving_end = False
             last_id = None
-        self._last_forward_step_id = None
+        self._last_completed_step_id = None
         return None
 
     def cancel_step(self) -> None:
@@ -396,12 +397,9 @@ class DungeonProgress:
             battles -= self.completed_in_step
         return battles
 
-    def complete(self, *, skipped: bool = False) -> None:
-        if self._backtrack_from is not None:
-            # The next forward step is the one we just crossed in reverse.
-            self._backtrack_from = None
-            self._last_forward_step_id = None
-            return
+    def complete(self) -> None:
+        """Leave the cursor at the next forward step, regardless of travel direction."""
+        self._backtrack_from = None
         step = self.current
         if step is None:
             raise RuntimeError("dungeon is already finished")
@@ -409,7 +407,7 @@ class DungeonProgress:
         if self.completed_in_step == step.count:
             self.index += 1
             self.completed_in_step = 0
-        self._last_forward_step_id = None if skipped or self.current is None else step.id
+        self._last_completed_step_id = None if self.current is None else step.id
 
     def warp(self) -> None:
         step = self.current
@@ -419,7 +417,7 @@ class DungeonProgress:
                           if target.id == step.target_step_id)
         self.completed_in_step = step.target_battle - 1
         self._backtrack_from = None
-        self._last_forward_step_id = None
+        self._last_completed_step_id = None
 
     def activate_fade(self) -> bool:
         if self.fade_active:

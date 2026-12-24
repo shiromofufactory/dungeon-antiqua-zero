@@ -1425,6 +1425,107 @@
         {
           "command": "branch",
           "condition": {
+            "type": "all",
+            "conditions": [
+              {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_3"
+              },
+              {
+                "type": "flag_not_set",
+                "flag_id": "silvalia.event_4"
+              }
+            ]
+          },
+          "then": [
+            {
+              "command": "set_flag",
+              "flag_id": "silvalia.event_4"
+            },
+            {
+              "command": "set_sub_pc_limit",
+              "delta": 1
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Alphard",
+              "hide_leave_message": true
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Bartholome",
+              "hide_leave_message": true
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Cress",
+              "hide_leave_message": true
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Dain",
+              "hide_leave_message": true
+            },
+            {
+              "command": "leave_party",
+              "character_key": "Elika",
+              "hide_leave_message": true
+            },
+            {
+              "command": "join_party",
+              "character_key": "Ragna",
+              "optional": false,
+              "hide_join_message": true
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Ragna",
+              "eligible": true
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Alphard",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Bartholome",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Cress",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Dain",
+              "eligible": false
+            },
+            {
+              "command": "set_hideout_eligibility",
+              "character_key": "Elika",
+              "eligible": false
+            },
+            {
+              "command": "message",
+              "text_ja": [
+                "クレスの要望により、",
+                "クレス・アルファード・バルトロメ・",
+                "エリカ・ダインが残ることになりました",
+                "ラグナが再加入しました",
+                "",
+                "リンデンに乗り込むことにします",
+                "イザヨイの村でいけにえを求める",
+                "怪物の噂を耳にしました"
+              ]
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_set",
             "flag_id": "riannor.event_3"
           },
@@ -1570,103 +1671,6 @@
                 "silvalia.message_4_2",
                 "silvalia.message_4_3",
                 "silvalia.message_4_4"
-              ]
-            }
-          ],
-          "else": []
-        },
-        {
-          "command": "branch",
-          "condition": {
-            "type": "all",
-            "conditions": [
-              {
-                "type": "flag_set",
-                "flag_id": "tower_of_trial.event_3"
-              },
-              {
-                "type": "flag_not_set",
-                "flag_id": "silvalia.event_4"
-              }
-            ]
-          },
-          "then": [
-            {
-              "command": "set_flag",
-              "flag_id": "silvalia.event_4"
-            },
-            {
-              "command": "set_sub_pc_limit",
-              "delta": 1
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Alphard"
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Bartholome"
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Cress"
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Dain"
-            },
-            {
-              "command": "leave_party",
-              "character_key": "Elika"
-            },
-            {
-              "command": "join_party",
-              "character_key": "Ragna",
-              "optional": false
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Ragna",
-              "eligible": true
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Alphard",
-              "eligible": false
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Bartholome",
-              "eligible": false
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Cress",
-              "eligible": false
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Dain",
-              "eligible": false
-            },
-            {
-              "command": "set_hideout_eligibility",
-              "character_key": "Elika",
-              "eligible": false
-            },
-            {
-              "command": "message",
-              "text_ja": [
-                "クレスの要望により、",
-                "クレス・アルファード・バルトロメ・",
-                "エリカ・ダインが残ることになりました",
-                "訓練装置が作られました",
-                "ラグナが再加入しました",
-                "リンデンに乗り込むことにします",
-                "イザヨイの村でいけにえを求める",
-                "怪物の噂を耳にしました",
-                "究極の呪文を解放できるように",
-                "なりました"
               ]
             }
           ],
@@ -4102,10 +4106,63 @@
         {
           "command": "branch",
           "condition": {
+            "type": "flag_set",
+            "flag_id": "linden.event_2"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "ドラゴンの長エルディアスと",
+                "特訓します"
+              ]
+            },
+            {
+              "command": "start_battle",
+              "battle_id": "battle_34"
+            },
+            {
+              "command": "end_event"
+            }
+          ],
+          "else": []
+        },
+        {
+          "command": "branch",
+          "condition": {
             "type": "flag_not_set",
             "flag_id": "tower_of_trial.event_3"
           },
           "then": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "flag_set",
+                "flag_id": "tower_of_trial.event_2"
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_id": "tower_of_trial.message_2_1"
+                }
+              ],
+              "else": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "tower_of_trial.message_1_1",
+                    "tower_of_trial.message_1_2",
+                    "tower_of_trial.message_1_3",
+                    "tower_of_trial.message_1_4",
+                    "tower_of_trial.message_1_5"
+                  ]
+                }
+              ]
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "tower_of_trial.event_2"
+            },
             {
               "command": "start_battle",
               "battle_id": "battle_21"
@@ -4137,14 +4194,20 @@
             },
             {
               "command": "message",
-              "text_ja": [
-                "ドラゴンの試練に合格！",
-                "パーティの魔力が解放されました",
-                "シルヴァリアに戻りましょう"
+              "message_ids": [
+                "tower_of_trial.message_3_1",
+                "tower_of_trial.message_3_2",
+                "tower_of_trial.message_3_3",
+                "tower_of_trial.message_3_4"
               ]
             }
           ],
-          "else": []
+          "else": [
+            {
+              "command": "message",
+              "message_id": "tower_of_trial.message_4_1"
+            }
+          ]
         }
       ]
     },
@@ -4644,33 +4707,6 @@
             },
             {
               "command": "force_field_move"
-            }
-          ],
-          "else": []
-        }
-      ]
-    },
-    {
-      "id": "dry_run.event_35",
-      "name": "エルディアスの特訓",
-      "commands": [
-        {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "linden.event_2"
-          },
-          "then": [
-            {
-              "command": "message",
-              "text_ja": [
-                "ドラゴンの長エルディアスと",
-                "特訓します"
-              ]
-            },
-            {
-              "command": "start_battle",
-              "battle_id": "battle_34"
             }
           ],
           "else": []
