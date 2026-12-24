@@ -707,7 +707,6 @@
       "id": "menu_22",
       "type": "simple_event",
       "target_id": "dry_run.event_20",
-      "teleport_enabled": true,
       "location_id": "serenos",
       "bgm_id": "da3-village"
     },
@@ -720,16 +719,13 @@
         "type": "all",
         "conditions": [
           {
-            "type": "flag_not_set",
-            "flag_id": "fairy_village.event_3"
-          },
-          {
             "type": "flag_set",
             "flag_id": "hydra_cave.event_3"
           }
         ]
       },
-      "bgm_id": "da3-town_ruined"
+      "bgm_id": "da3-town_ruined",
+      "teleport_enabled": true
     },
     {
       "id": "menu_26",
@@ -3774,21 +3770,6 @@
       "name": "ヴァレンス",
       "commands": [
         {
-          "command": "branch",
-          "condition": {
-            "type": "flag_set",
-            "flag_id": "valens.event_2"
-          },
-          "then": [
-            {
-              "command": "join_party",
-              "character_key": "Vald",
-              "optional": true
-            }
-          ],
-          "else": []
-        },
-        {
           "command": "choose_facility",
           "facilities": [
             {
@@ -3990,9 +3971,77 @@
           "else": []
         },
         {
-          "command": "message",
-          "text_ja": [
-            "立派なお城です"
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "valens.event_3"
+          },
+          "then": [
+            {
+              "command": "message",
+              "text_ja": [
+                "城内の警備をしている",
+                "ヴァルドに会いました"
+              ]
+            },
+            {
+              "command": "message",
+              "message_ids": [
+                "valens.message_4_1",
+                {
+                  "message_id": "valens.message_4_1_dain",
+                  "if_member": "Dain"
+                }
+              ]
+            },
+            {
+              "command": "branch",
+              "condition": {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_set",
+                    "flag_id": "linden.event_2"
+                  },
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "pandemonium.event_2"
+                  }
+                ]
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "message_ids": [
+                    "valens.message_4_2",
+                    "valens.message_4_3",
+                    "valens.message_4_4",
+                    "valens.message_4_5",
+                    "valens.message_4_6",
+                    "valens.message_4_7",
+                    "valens.message_4_8"
+                  ]
+                },
+                {
+                  "command": "join_party",
+                  "character_key": "Vald",
+                  "optional": false
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "valens.event_3"
+                }
+              ],
+              "else": []
+            }
+          ],
+          "else": [
+            {
+              "command": "message",
+              "text_ja": [
+                "立派なお城です"
+              ]
+            }
           ]
         }
       ]
@@ -4001,6 +4050,34 @@
       "id": "dry_run.event_20",
       "name": "セレノス",
       "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_set",
+            "flag_id": "valens.event_2"
+          },
+          "then": [
+            {
+              "command": "message",
+              "message_id": "serenos.message_4_2"
+            }
+          ],
+          "else": [
+            {
+              "command": "message",
+              "message_ids": [
+                "serenos.message_4_1",
+                {
+                  "message_id": "serenos.message_4_1_dain",
+                  "if_member": "Dain"
+                }
+              ]
+            },
+            {
+              "command": "end_event"
+            }
+          ]
+        },
         {
           "command": "branch",
           "condition": {
@@ -4100,9 +4177,6 @@
             {
               "command": "open_shop",
               "shop_key": "SERENOS_ITEMS"
-            },
-            {
-              "command": "open_magic_circle"
             }
           ]
         }
@@ -4269,10 +4343,7 @@
               "then": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "理術の究極魔法の封印を",
-                    "守る精霊と戦います"
-                  ]
+                  "message_id": "sealed_spell.message_mystic_2"
                 },
                 {
                   "command": "start_battle",
@@ -4292,10 +4363,7 @@
               "else": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "理術の究極魔法が封印されている",
-                    "しかし、資格を満たしていません"
-                  ]
+                  "message_id": "sealed_spell.message_mystic_1"
                 }
               ]
             }
@@ -4554,11 +4622,27 @@
               ]
             },
             {
+              "command": "message",
+              "text_ja": [
+                "（長老が消え、後に魔法陣が作られる",
+                "　本編では特に説明なし）"
+              ]
+            },
+            {
               "command": "set_flag",
               "flag_id": "fairy_village.event_3"
             }
           ],
-          "else": []
+          "else": [
+            {
+              "command": "choose_facility",
+              "facilities": [
+                {
+                  "command": "open_magic_circle"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -4739,10 +4823,7 @@
               "then": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "聖術の究極魔法の封印を",
-                    "守る精霊と戦います"
-                  ]
+                  "message_id": "sealed_spell.message_sacred_2"
                 },
                 {
                   "command": "start_battle",
@@ -4762,10 +4843,7 @@
               "else": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "聖術の究極魔法が封印されている",
-                    "しかし、資格を満たしていません"
-                  ]
+                  "message_id": "sealed_spell.message_sacred_1"
                 }
               ]
             }
@@ -4803,10 +4881,7 @@
               "then": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "冥術の究極魔法の封印を",
-                    "守る精霊と戦います"
-                  ]
+                  "message_id": "sealed_spell.message_nether_2"
                 },
                 {
                   "command": "start_battle",
@@ -4826,10 +4901,7 @@
               "else": [
                 {
                   "command": "message",
-                  "text_ja": [
-                    "冥術の究極魔法が封印されている",
-                    "しかし、資格を満たしていません"
-                  ]
+                  "message_id": "sealed_spell.message_nether_1"
                 }
               ]
             }
