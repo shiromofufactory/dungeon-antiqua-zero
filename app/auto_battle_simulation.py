@@ -2687,7 +2687,7 @@ class BattleForecast:
             if actor.is_alive and actor.has_skill(INNER_STEEL_SKILL_KEY):
                 recover_inner_steel_conditions(actor)
             if not self.surprise_active:
-                self.restore_surprise_rows((actor,), after_confusion_tick=True)
+                self.restore_surprise_rows((actor,))
         delta = self._turn_start_hp_delta(actor)
         if delta < 0:
             actor.damage(-delta, poison=True)
@@ -2706,7 +2706,7 @@ class BattleForecast:
             skipped = True
         if not actor.spec.enemy and self.surprise_active:
             # While anyone still owes a surprise skip, repeated fast turns skip too.
-            if skipped or actor.confused:
+            if skipped:
                 self.surprise_deferred.add(actor.spec.number)
             self.surprise_pending.discard(actor.spec.number)
             skipped = True
@@ -2718,14 +2718,13 @@ class BattleForecast:
             self.normalize()
         return skipped or not actor.is_alive
 
-    def restore_surprise_rows(self, actors, *, after_confusion_tick=False):
+    def restore_surprise_rows(self, actors):
         restored = []
         for actor in actors:
             if (
                 actor.spec.number in self.original_rows
                 and actor.is_alive
                 and not (actor.sleeping or actor.paralyzed or actor.stunned)
-                and actor.confused <= int(after_confusion_tick)
             ):
                 actor.front = self.original_rows.pop(actor.spec.number)
                 self.surprise_deferred.discard(actor.spec.number)

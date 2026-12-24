@@ -4072,6 +4072,30 @@
       ]
     },
     {
+      "id": "dry_run.event_24",
+      "name": "地下水路突破",
+      "commands": [
+        {
+          "command": "branch",
+          "condition": {
+            "type": "flag_not_set",
+            "flag_id": "sewer.event_1"
+          },
+          "then": [
+            {
+              "command": "set_monster_level",
+              "level": 6
+            },
+            {
+              "command": "set_flag",
+              "flag_id": "sewer.event_1"
+            }
+          ],
+          "else": []
+        }
+      ]
+    },
+    {
       "id": "dry_run.dragon_trial_complete",
       "name": "ドラゴンの試練",
       "commands": [
@@ -4110,10 +4134,6 @@
             {
               "command": "set_flag",
               "flag_id": "progress.party_magic_boosted"
-            },
-            {
-              "command": "set_monster_level",
-              "level": 6
             },
             {
               "command": "message",

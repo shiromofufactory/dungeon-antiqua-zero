@@ -220,7 +220,7 @@ class SaveSystemTest(unittest.TestCase):
         for changes in ({"dungeon_id":"../trial"}, {"step_id":False},
                         {"completed_in_step":True}, {"completed_in_step":-1},
                         {"fade_active":1}, {"step_id":None,"completed_in_step":1},
-                        {"extra":0}):
+                        {"last_forward_step_id":"../step"}, {"extra":0}):
             with self.subTest(changes=changes):
                 document = self.save_document()
                 document["debug_dungeon"] = {**DungeonCheckpoint("trial", "random_1", 0, False).to_document(), **changes}

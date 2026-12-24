@@ -709,6 +709,68 @@ class DebugDungeonSceneTest(unittest.TestCase):
         self.assertEqual(self.save_data.gold, 100)
         play_se.assert_called_once()
 
+    def scene_after_spring(self):
+        data = source()
+        steps = data["dungeons"][0]["steps"]
+        first = {**steps[0], "count": 1}
+        steps[:1] = [first, {"id": "spring", "type": "healing_spring"}, {**first, "id": "random_2"}]
+        scene = self.scene(data)
+        confirm = InputState(confirm=InputButton(triggered=True))
+        scene.update(confirm)
+        scene.complete_battle(victory=True)
+        scene.update(confirm)
+        scene.complete_event(succeeded=True)
+        self.assertEqual(scene.progress.current.id, "random_2")
+        return scene
+
+    def test_back_after_spring_starts_previous_encounter_without_repeating_spring(self):
+        scene = self.scene_after_spring()
+        confirm = InputState(confirm=InputButton(triggered=True))
+        after_spring = scene.progress.checkpoint()
+
+        scene.update(InputState(navigation=Direction.DOWN))
+        self.assertNotIn(DEBUG_TEXT.dungeon_spring_notice, [line.text for line in scene.window.texts])
+        scene.update(confirm)
+        self.event.assert_called_once_with("common.event_1")
+        self.assertTrue(scene.waiting_for_battle)
+        self.assertEqual(scene.progress.current.id, "random_1")
+        scene.cancel_battle()
+        self.assertEqual(scene.progress.checkpoint(), after_spring)
+
+        scene.resume(DungeonCheckpoint.from_document(after_spring.to_document()))
+        scene.update(InputState(navigation=Direction.DOWN))
+        scene.update(confirm)
+        self.event.assert_called_once()
+        self.assertEqual(scene.progress.current.id, "random_1")
+        scene.complete_battle(victory=True)
+        self.assertTrue(scene.progress.at_entrance)
+
+    def test_back_after_repeated_encounter_skips_only_the_last_battle(self):
+        scene = self.scene()
+        for _ in range(2):
+            scene.advance()
+            scene.complete_battle(victory=True)
+        scene.advance(backward=True)
+        self.assertTrue(scene.waiting_for_battle)
+        self.assertEqual(scene.progress.completed_in_step, 0)
+        scene.complete_battle(victory=True)
+        self.assertTrue(scene.progress.at_entrance)
+
+    def test_back_after_passing_spring_revisits_it_then_continues_to_earlier_battle(self):
+        scene = self.scene_after_spring()
+        scene.advance()
+        scene.complete_battle(victory=True)
+
+        scene.update(InputState(navigation=Direction.DOWN))
+        self.assertIn(DEBUG_TEXT.dungeon_spring_notice, [line.text for line in scene.window.texts])
+        confirm = InputState(confirm=InputButton(triggered=True))
+        scene.update(confirm)
+        self.assertEqual(self.event.call_count, 2)
+        scene.complete_event(succeeded=True)
+        scene.update(confirm)
+        self.assertTrue(scene.waiting_for_battle)
+        self.assertEqual(scene.progress.current.id, "random_1")
+
     def test_spring_notice_follows_selected_direction_past_an_open_chest(self):
         data = source()
         steps = data["dungeons"][0]["steps"]

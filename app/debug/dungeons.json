@@ -394,7 +394,7 @@
           "encounter": {
             "monster_level": "dynamic",
             "danger": "low",
-            "polarity": "yin",
+            "polarity": "neutral",
             "allow_demons": false,
             "allow_humans": true,
             "allow_giants": false,
@@ -429,7 +429,7 @@
           "encounter": {
             "monster_level": "dynamic",
             "danger": "high",
-            "polarity": "yin",
+            "polarity": "neutral",
             "allow_demons": false,
             "allow_humans": true,
             "allow_giants": false,
@@ -1041,7 +1041,7 @@
           "type": "random_encounter",
           "count": 5,
           "encounter": {
-            "monster_level": 4,
+            "monster_level": 5,
             "danger": "high",
             "polarity": "neutral",
             "allow_demons": true,
@@ -1155,9 +1155,9 @@
           "type": "random_encounter",
           "count": 5,
           "encounter": {
-            "monster_level": 5,
+            "monster_level": 6,
             "danger": "low",
-            "polarity": "neutral",
+            "polarity": "yin",
             "allow_demons": false,
             "allow_humans": false,
             "allow_giants": false,
@@ -1185,9 +1185,9 @@
           "type": "random_encounter",
           "count": 5,
           "encounter": {
-            "monster_level": 5,
+            "monster_level": 6,
             "danger": "high",
-            "polarity": "neutral",
+            "polarity": "yin",
             "allow_demons": false,
             "allow_humans": false,
             "allow_giants": false,
@@ -1215,9 +1215,9 @@
           "type": "random_encounter",
           "count": 5,
           "encounter": {
-            "monster_level": 5,
+            "monster_level": 6,
             "danger": "high",
-            "polarity": "neutral",
+            "polarity": "yin",
             "allow_demons": false,
             "allow_humans": false,
             "allow_giants": false,
@@ -1231,6 +1231,11 @@
             "type": "item",
             "item_key": "TELEPORT RING"
           }
+        },
+        {
+          "id": "simple_event_3368065559384ca5bf5551284dd93765",
+          "type": "simple_event",
+          "event_id": "dry_run.event_24"
         }
       ]
     },

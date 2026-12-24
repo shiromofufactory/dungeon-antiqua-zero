@@ -170,7 +170,7 @@ class DebugDungeonScene:
                     return
             if not self.progress.skip_random_battle():
                 break
-            self.progress.complete()
+            self.progress.complete(skipped=True)
             skipped_battle = True
 
         if step.type in ("healing_spring", "simple_event"):

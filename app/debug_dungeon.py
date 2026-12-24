@@ -44,23 +44,30 @@ class DungeonCheckpoint:
     step_id: str | None
     completed_in_step: int
     fade_active: bool
+    last_forward_step_id: str | None = None
 
     def __post_init__(self) -> None:
         _id(self.dungeon_id, "debug_dungeon.dungeon_id")
         if self.step_id is not None:
             _id(self.step_id, "debug_dungeon.step_id")
+        if self.last_forward_step_id is not None:
+            _id(self.last_forward_step_id, "debug_dungeon.last_forward_step_id")
         _integer(self.completed_in_step, 0, 9998, "debug_dungeon.completed_in_step")
         _require(type(self.fade_active) is bool, "debug_dungeon.fade_active", "booleanが必要です")
         _require(self.step_id is not None or self.completed_in_step == 0,
                  "debug_dungeon", "最奥部到達後の回数は0です")
 
     def to_document(self) -> dict[str, object]:
-        return {"dungeon_id": self.dungeon_id, "step_id": self.step_id,
-                "completed_in_step": self.completed_in_step, "fade_active": self.fade_active}
+        document = {"dungeon_id": self.dungeon_id, "step_id": self.step_id,
+                    "completed_in_step": self.completed_in_step, "fade_active": self.fade_active}
+        if self.last_forward_step_id is not None:
+            document["last_forward_step_id"] = self.last_forward_step_id
+        return document
 
     @classmethod
     def from_document(cls, document: object) -> DungeonCheckpoint:
-        values = _fields(document, {"dungeon_id", "step_id", "completed_in_step", "fade_active"}, "debug_dungeon")
+        values = _fields(document, {"dungeon_id", "step_id", "completed_in_step", "fade_active"},
+                         "debug_dungeon", optional=frozenset({"last_forward_step_id"}))
         return cls(**values)
 
 
@@ -285,12 +292,13 @@ class DungeonProgress:
         self.index = 0
         self.completed_in_step = 0
         self._backtrack_from: tuple[int, int] | None = None
+        self._last_forward_step_id: str | None = None
         self.fade_active = False
         self.random = random_source or random.Random()
 
     def checkpoint(self) -> DungeonCheckpoint:
         return DungeonCheckpoint(self.dungeon.id, self.current.id if self.current else None,
-                                 self.completed_in_step, self.fade_active)
+                                 self.completed_in_step, self.fade_active, self._last_forward_step_id)
 
     @classmethod
     def from_checkpoint(cls, dungeon: DebugDungeon, checkpoint: DungeonCheckpoint) -> DungeonProgress:
@@ -306,6 +314,7 @@ class DungeonProgress:
                      "debug_dungeon", "保存した消化回数がステップの範囲外です")
         progress.completed_in_step = checkpoint.completed_in_step
         progress.fade_active = checkpoint.fade_active
+        progress._last_forward_step_id = checkpoint.last_forward_step_id
         return progress
 
     @property
@@ -337,37 +346,42 @@ class DungeonProgress:
 
     def select_step(self, *, backward: bool, skip: Callable[[DungeonStep], bool]) -> DungeonStep | None:
         """Pass silent steps and stop at the next action or the dungeon boundary."""
-        leaving_end = backward and self.current is None
-        while True:
-            if backward:
-                if self.at_entrance:
-                    return None
-                if self.completed_in_step == 0 and self.dungeon.steps[self.index - 1].type == "dead_end":
+        if backward:
+            return self._select_previous(skip)
+        while self.current is not None and not self.at_dead_end:
+            if not skip(self.current):
+                return self.current
+            self.complete(skipped=True)
+        return None
+
+    def _select_previous(self, skip: Callable[[DungeonStep], bool]) -> DungeonStep | None:
+        if self._backtrack_from is not None:
+            raise RuntimeError("cannot backtrack here")
+        origin = self.index, self.completed_in_step
+        steps = self.dungeon.steps
+        leaving_end = self.current is None
+        last_id = self._last_forward_step_id
+        while not self.at_entrance:
+            if self.completed_in_step == 0:
+                if steps[self.index - 1].type == "dead_end":
                     # Return to the device before the branch, even after a reload.
-                    steps = self.dungeon.steps
                     destination = self.current.id if self.current else None
                     self.index = next((i for i in range(self.index - 2, -1, -1)
                                        if steps[i].type == "warp"
                                        and steps[i].target_step_id == destination), 0)
-                    return None
-                self.begin_backtrack()
-            elif self.at_dead_end:
-                return None
+                    break
+                self.index -= 1
+                self.completed_in_step = self.current.count
+            self.completed_in_step -= 1
             step = self.current
-            if step is None or not (leaving_end or skip(step)):
+            # Only the first candidate can be the action we just finished, even in a repeated row.
+            if not (leaving_end or step.id == last_id or skip(step)):
+                self._backtrack_from = origin
                 return step
-            self.complete()
             leaving_end = False
-
-    def begin_backtrack(self) -> None:
-        """Select the preceding encounter for the same processing as a forward step."""
-        if self.at_entrance or self._backtrack_from is not None:
-            raise RuntimeError("cannot backtrack here")
-        self._backtrack_from = self.index, self.completed_in_step
-        if self.completed_in_step == 0:
-            self.index -= 1
-            self.completed_in_step = self.current.count
-        self.completed_in_step -= 1
+            last_id = None
+        self._last_forward_step_id = None
+        return None
 
     def cancel_step(self) -> None:
         if self._backtrack_from is not None:
@@ -382,10 +396,11 @@ class DungeonProgress:
             battles -= self.completed_in_step
         return battles
 
-    def complete(self) -> None:
+    def complete(self, *, skipped: bool = False) -> None:
         if self._backtrack_from is not None:
             # The next forward step is the one we just crossed in reverse.
             self._backtrack_from = None
+            self._last_forward_step_id = None
             return
         step = self.current
         if step is None:
@@ -394,6 +409,7 @@ class DungeonProgress:
         if self.completed_in_step == step.count:
             self.index += 1
             self.completed_in_step = 0
+        self._last_forward_step_id = None if skipped or self.current is None else step.id
 
     def warp(self) -> None:
         step = self.current
@@ -403,6 +419,7 @@ class DungeonProgress:
                           if target.id == step.target_step_id)
         self.completed_in_step = step.target_battle - 1
         self._backtrack_from = None
+        self._last_forward_step_id = None
 
     def activate_fade(self) -> bool:
         if self.fade_active:

@@ -916,10 +916,41 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
         self.assertIs(living_rear.formation_row, FormationRow.BACK)
         scene._start_timeline_animation.assert_called_once_with()
 
+    def test_member_confused_during_surprise_walks_back_with_party(self) -> None:
+        front = self._member(10, FormationRow.FRONT)
+        rear = self._member(10, FormationRow.BACK)
+        scene = self._scene(front, rear)
+        scene.party_visuals = tuple(
+            BattleCharacter(member, 0, 0, index)
+            for index, member in enumerate(scene.party)
+        )
+        scene.defending_party_indexes = set()
+        scene.command_cursor = Mock()
+        scene.command_window = Mock()
+        scene._refresh_party_text_colors = Mock()
+        scene._start_timeline_animation = Mock()
+        with patch("scenes.battle.pyxel.rndi", return_value=0):
+            scene._prepare_surprise()
+
+        rear.confused = 3
+        scene.timeline = tuple(reversed(scene.party_visuals))
+        scene._activate_timeline_head()
+        self.assertTrue(scene._party_member_is_front_row(1))
+        scene.timeline = scene.party_visuals
+        scene._activate_timeline_head()
+
+        self.assertEqual(scene.formation_actor_indexes, (0, 1))
+        for _ in range(FORMATION_MOVE_FRAME_COUNT):
+            scene._update_formation_animation()
+        self.assertTrue(scene._party_member_is_front_row(0))
+        self.assertFalse(scene._party_member_is_front_row(1))
+        self.assertEqual(scene.surprise_original_front_rows, {})
+        self.assertEqual(rear.confused, 3)
+
     def test_incapacitated_member_restores_on_first_actionable_turn(self) -> None:
         for status, value in (
             ("sleeping", 2), ("sleeping", 1), ("paralyzed", True),
-            ("confused", 2), ("confused", 1), ("stunned", True),
+            ("stunned", True),
         ):
             with self.subTest(status=status, value=value):
                 front = self._member(10, FormationRow.FRONT)
@@ -963,8 +994,7 @@ class BattleSurpriseIntegrationTest(unittest.TestCase):
                 self.assertEqual(scene.surprise_original_front_rows, {1: False})
                 scene.command_window.open.assert_not_called()
 
-                # An expiring confusion still has one tick left when the handoff starts.
-                setattr(rear, status, int(status == "confused" and value == 1))
+                setattr(rear, status, 0)
                 self.assertTrue(scene._party_member_is_front_row(1))
                 scene.timeline = (scene.party_visuals[1], scene.party_visuals[0])
                 scene._activate_timeline_head()

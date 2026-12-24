@@ -4397,7 +4397,7 @@ class BattleScene:
 
         if not getattr(self, "surprise_active", False):
             return False
-        if status_skips_turn or self._member_focus_is_interrupted(self.party[party_index]):
+        if status_skips_turn:
             self.surprise_deferred_party_indexes.add(party_index)
         self.surprise_pending_party_indexes.discard(party_index)
         if self.surprise_pending_party_indexes:
@@ -4407,6 +4407,17 @@ class BattleScene:
                 FormationAnimationCompletion.START_TIMELINE,
             )
         return True
+
+    @staticmethod
+    def _member_can_restore_surprise_row(member: object) -> bool:
+        """Confusion prevents choosing commands but still allows movement."""
+
+        return not (
+            BattleScene._member_is_dead(member)
+            or getattr(member, "paralyzed", False)
+            or getattr(member, "sleeping", 0)
+            or getattr(member, "stunned", False)
+        )
 
     def _restore_surprise_formation(
         self,
@@ -4425,9 +4436,7 @@ class BattleScene:
                 party_indexes is not None
                 or index not in getattr(self, "surprise_deferred_party_indexes", set())
             )
-            and not self._member_focus_is_interrupted(
-                self.party[index], after_confusion_tick=party_indexes is not None,
-            )
+            and self._member_can_restore_surprise_row(self.party[index])
         )
         start_x_by_index = {
             index: self._party_sprite_x(index) for index in active_indexes
@@ -4829,16 +4838,14 @@ class BattleScene:
             self.focus_wait_animation_frame = 0
 
     @staticmethod
-    def _member_focus_is_interrupted(
-        member: object, *, after_confusion_tick: bool = False,
-    ) -> bool:
+    def _member_focus_is_interrupted(member: object) -> bool:
         """Return whether death or an incapacitating ailment cancels focus."""
 
         return (
             BattleScene._member_is_dead(member)
             or bool(getattr(member, "paralyzed", False))
             or bool(getattr(member, "sleeping", 0))
-            or getattr(member, "confused", 0) > int(after_confusion_tick)
+            or getattr(member, "confused", 0) > 0
             or bool(getattr(member, "stunned", False))
         )
 
@@ -8624,6 +8631,9 @@ class BattleScene:
         self.action_gauge_adjustment = IAI_GAUGE_ADJUSTMENT
         if weapon.special is ItemSpecial.ATK_REDUCE_WT:
             self.action_gauge_adjustment += ATK_REDUCE_WT_GAUGE_ADJUSTMENT
+        self._show_battle_popup(
+            self._command_label(BattleCommand.IAI), BATTLE_POPUP_FRAME_COUNT,
+        )
         self.target_cursor.active = False
         self.all_target_cursors = ()
         self.command_window.close_immediately()
@@ -9992,9 +10002,7 @@ class BattleScene:
                 self.surprise_turned_party_indexes.add(self.active_party_index)
             elif (
                 self.active_party_index in getattr(self, "surprise_original_front_rows", {})
-                and not self._member_focus_is_interrupted(
-                    actor.member, after_confusion_tick=True,
-                )
+                and self._member_can_restore_surprise_row(actor.member)
             ):
                 # Restore before turn-start effects so resuming the same head
                 # cannot apply poison, recovery, or status timers twice.

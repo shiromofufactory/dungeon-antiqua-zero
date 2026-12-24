@@ -2269,10 +2269,29 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
                 self.assertIs(forecast.order, order)
                 forecast.advance(actor, 0)
 
+    def test_surprise_forecast_restores_confused_member_with_party(self):
+        snapshot = replace(
+            self.snapshot(
+                replace(self.specs[0], front=False),
+                replace(self.specs[1], front=True, confused=3),
+                self.enemy(),
+            ),
+            surprise_pending=frozenset((0, 1)),
+            surprise_original_rows=((0, True), (1, False)),
+        )
+        forecast = BattleForecast(snapshot, 0)
+        front, rear = forecast.actors[0], forecast.actors[1]
+        self.assertTrue(forecast.prepare_turn(rear))
+        self.assertTrue(forecast.prepare_turn(front))
+        self.assertTrue(front.front)
+        self.assertFalse(rear.front)
+        self.assertEqual(rear.confused, 3)
+        self.assertEqual(forecast.original_rows, {})
+
     def test_surprise_forecast_defers_rows_until_first_actionable_turn(self):
         for status, value in (
             ("sleeping", 2), ("sleeping", 1), ("paralyzed", True),
-            ("confused", 2), ("stunned", True),
+            ("stunned", True),
         ):
             with self.subTest(status=status, value=value):
                 snapshot = replace(
@@ -2308,6 +2327,7 @@ class AutoBattleRulesTest(AutoBattleFixtures, unittest.TestCase):
         forecast = BattleForecast(snapshot, 0)
         forecast.normalize()
         self.assertTrue(forecast.actors[1].front)
+        forecast.actors[1].confused = 3
         self.assertFalse(forecast.prepare_turn(forecast.actors[1]))
         self.assertFalse(forecast.actors[1].front)
 

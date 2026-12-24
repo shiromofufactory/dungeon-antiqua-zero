@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from tests.game_data_fixtures import (
     FIXTURE_DIR,
     load_fixture_records,
+    load_fixture_texts,
     load_mock_items,
     load_mock_party,
     load_mock_skills,
@@ -19,6 +20,7 @@ from auto_battle_simulation import BattleForecast
 from battle_commands import BattleCommand
 from battle_physical import PhysicalAttackResult, member_physical_attack, resolve_physical_attack
 from input import InputButton, InputState
+from localization import Localizer
 from member import EquipmentSlot, FormationRow
 from monster import MonsterSpecialAction
 from monster_ai import MonsterAction, MonsterAreaAttackCooldown, monster_action_candidates
@@ -26,14 +28,18 @@ from scenes.battle import (
     ATTACK_DAMAGE_POPUP_DELAY_FRAME_COUNT,
     ATTACK_HIT_FRAME_COUNT,
     ATTACK_POSE_RAISE_FRAME_COUNT,
+    BATTLE_POPUP_FRAME_COUNT,
     BattleMonster,
     BattlePhase,
     BattleScene,
+    BattleTimedPopup,
     IAI_GAUGE_ADJUSTMENT,
     MISSED_ACTION_RETURN_WAIT_FRAME_COUNT,
 )
+from state import Language
 from tests.test_auto_battle import AutoBattleFixtures
 from tests.test_battle_monster_spells import spell_scene
+from ui import Window
 
 
 class IaiBattleTest(unittest.TestCase):
@@ -73,6 +79,7 @@ class IaiBattleTest(unittest.TestCase):
         scene.command_cursor = Mock()
         scene._begin_action_motion = Mock()
         scene._begin_action_return = Mock()
+        scene._show_battle_popup = Mock()
         scene._refresh_monster_name_colors = Mock()
         cursors = (Mock(), Mock())
         scene._make_all_target_cursors = Mock(return_value=cursors)
@@ -92,6 +99,7 @@ class IaiBattleTest(unittest.TestCase):
         self.assertIs(scene.phase, BattlePhase.COMMAND)
         self.assertEqual(scene.all_target_cursors, ())
         scene._begin_action_return.assert_called_once()
+        scene._show_battle_popup.assert_not_called()
 
     def test_back_row_short_range_iai_cannot_select_targets_or_execute(self) -> None:
         items = load_mock_items()
@@ -164,6 +172,12 @@ class IaiBattleTest(unittest.TestCase):
         )
         scene.target_cursor = Mock()
         scene.command_window = Mock()
+        scene.texts = load_fixture_texts()
+        scene.localizer = Localizer(Language.JAPANESE)
+        font = Mock()
+        font.text_width.side_effect = lambda text: len(text) * 8
+        scene.action_popup_window = Window(0, 0, 4, 7, font=font)
+        scene.battle_popup = BattleTimedPopup()
         scene._refresh_monster_name_colors = Mock()
         scene._resolve_member_attack_additional_effects = Mock(return_value=((), None))
 
@@ -174,6 +188,10 @@ class IaiBattleTest(unittest.TestCase):
         ):
             self.assertTrue(scene._begin_attack_presentation())
 
+        popup = scene.action_popup_window
+        self.assertEqual([entry.text for entry in popup.texts], ["いあい"])
+        self.assertEqual((popup.x + popup.width, popup.y), (64, 0))
+        self.assertEqual(scene.battle_popup.frames_remaining, BATTLE_POPUP_FRAME_COUNT)
         scene.progression.record_hp_growth_participation.assert_called_once_with(member)
         expected_attack = member_physical_attack(
             member.battle_stats.attack_right * 60 // 100,
