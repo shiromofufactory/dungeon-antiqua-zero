@@ -2352,7 +2352,42 @@
               "flag_id": "halwell.event_1"
             }
           ],
-          "else": []
+          "else": [
+            {
+              "command": "branch",
+              "condition": {
+                "type": "all",
+                "conditions": [
+                  {
+                    "type": "flag_not_set",
+                    "flag_id": "halwell.event_4"
+                  },
+                  {
+                    "type": "flag_set",
+                    "flag_id": "silvalia.event_4"
+                  },
+                  {
+                    "type": "flag_set",
+                    "flag_id": "izayoi.event_2"
+                  }
+                ]
+              },
+              "then": [
+                {
+                  "command": "message",
+                  "text_ja": [
+                    "イザヨイの村に巨人が現れ村民が",
+                    "怯えているという噂を聞きました"
+                  ]
+                },
+                {
+                  "command": "set_flag",
+                  "flag_id": "halwell.event_4"
+                }
+              ],
+              "else": []
+            }
+          ]
         },
         {
           "command": "choose_facility",

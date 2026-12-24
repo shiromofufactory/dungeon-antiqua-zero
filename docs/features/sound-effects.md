@@ -25,7 +25,8 @@
 `battle_hit`、`battle_monster_death`、`battle_focus`、`battle_identify`、
 `battle_weapon_slash`、`battle_weapon_blunt`、`battle_weapon_light`、`equip_complete`、
 `teleport`、`treasure_open`、`spell_protection`、`status_up`、`save_complete`、
-`spell_sleep`、`spell_cure`、`spell_healing2`、`item_mana_drop` は、それぞれ同名のWAVへ割り当てる。
+`spell_sleep`、`spell_cure`、`spell_healing2`、`item_mana_drop`、`drop` は、それぞれ同名のWAVへ割り当てる。
+アイテム画面で破棄を確定し、所持数が1個減ったときだけ `drop` を1回再生する。
 戦闘とフィールドメニューでキュアーは `spell_cure`、ヒーリング2は `spell_healing2`、
 まほうのくすりは `item_mana_drop` を使う。回復の泉、通しテストの救護施設、[パーティ全快（復活含む）](./events.md#パーティ全快とショップ)で回復メッセージを表示するときは `spell_healing2` を再生する。
 WAVはゲーム用素材として直接読み込み、BGMのOGG変換処理へ含めない。

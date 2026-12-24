@@ -926,8 +926,8 @@ class ItemMenuOverlay:
 
     def _finish_drop_confirmation(self, *, discard: bool) -> None:
         item = self.pending_drop_item
-        if discard and item is not None:
-            self.inventory_system.discard(item)
+        if discard and item is not None and self.inventory_system.discard(item):
+            play_se("drop")
 
         self.pending_drop_item = None
         self.drop_confirmation_window = None

@@ -720,7 +720,8 @@ class ItemMenuTest(unittest.TestCase):
         self.assertIs(mock.category, ItemCategory.USE)
         self.assertTrue(mock.update(InputState(cancel=InputButton(True, True))))
 
-    def test_drop_confirmation_uses_da2_text_and_discards_one_item(self) -> None:
+    @patch("ui.item_menu.play_se")
+    def test_drop_confirmation_uses_da2_text_and_discards_one_item(self, play_se: Mock) -> None:
         mock = ItemMenuHarness()
         discarded = mock.inventory[0]
 
@@ -771,8 +772,10 @@ class ItemMenuTest(unittest.TestCase):
             [DROP_CONFIRM_YES_Y, DROP_CONFIRM_NO_Y],
         )
 
+        play_se.assert_not_called()
         mock.update(InputState(confirm=InputButton(True, True)))
 
+        play_se.assert_called_once()
         self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
         self.assertTrue(mock.item_list_window.active)
         self.assertNotIn(discarded, mock.inventory)
@@ -784,7 +787,8 @@ class ItemMenuTest(unittest.TestCase):
         self.assertIs(mock.category, ItemCategory.INDEX)
         self.assertIn(discarded, mock.category_items)
 
-    def test_category_summary_shows_only_recorded_count_after_item_drop(self) -> None:
+    @patch("ui.item_menu.play_se")
+    def test_category_summary_shows_only_recorded_count_after_item_drop(self, _play_se: Mock) -> None:
         mock = ItemMenuHarness()
         total = pad(len(mock.items), 3)
         mock.update(InputState(navigation=Direction.RIGHT))
@@ -972,7 +976,8 @@ class ItemMenuTest(unittest.TestCase):
             ],
         )
 
-    def test_drop_confirmation_no_and_cancel_keep_the_item(self) -> None:
+    @patch("ui.item_menu.play_se")
+    def test_drop_confirmation_no_and_cancel_keep_the_item(self, play_se: Mock) -> None:
         mock = ItemMenuHarness()
         item = mock.inventory[0]
         mock.update(InputState(navigation=Direction.RIGHT))
@@ -990,6 +995,7 @@ class ItemMenuTest(unittest.TestCase):
         mock.update(InputState(cancel=InputButton(True, True)))
         self.assertEqual(mock.inventory_system.quantity(item), 1)
         self.assertIs(mock.phase, ItemSelectionPhase.ITEM)
+        play_se.assert_not_called()
 
     def test_price_zero_item_triggers_invalid_action_without_confirmation(self) -> None:
         invalid_action = Mock()
@@ -1006,7 +1012,8 @@ class ItemMenuTest(unittest.TestCase):
         self.assertIsNone(mock.drop_confirmation_window)
         invalid_action.assert_called_once_with()
 
-    def test_drop_decrements_quantity_before_removing_item_type(self) -> None:
+    @patch("ui.item_menu.play_se")
+    def test_drop_decrements_quantity_before_removing_item_type(self, play_se: Mock) -> None:
         items = ItemMenuHarness().items
         first_key = next(iter(items))
         inventory = InventorySystem(items, {first_key: 2})
@@ -1017,6 +1024,7 @@ class ItemMenuTest(unittest.TestCase):
         mock.update(InputState(confirm=InputButton(True, True)))
 
         self.assertEqual(inventory.quantity(first_key), 1)
+        play_se.assert_called_once()
         self.assertEqual(mock.inventory, (items[first_key],))
         self.assertEqual(mock.item_counts[first_key], 1)
 
