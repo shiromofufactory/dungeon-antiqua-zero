@@ -390,8 +390,6 @@ class PartySystem:
         front_candidates = tuple(member for member in recoverable if member is not reserve) or battle_party
         if not any(member.is_front_row for member in front_candidates):
             front_candidates[0].formation_row = FormationRow.FRONT
-        if reserve is not None:
-            reserve.formation_row = FormationRow.FRONT
         self._active_party = remaining
 
     def recover_all(self, *, revive: bool = True) -> None:

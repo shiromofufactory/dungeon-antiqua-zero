@@ -1542,6 +1542,7 @@ class EventRunnerTest(unittest.TestCase):
     def test_party_leave_preserves_state_for_rejoin(self) -> None:
         self.party.join("Alvan")
         alvan = self.party.active_party[-1]
+        alvan.formation_row = FormationRow.BACK
         alvan.hp = 1
         alvan.mp = 0
         max_hp, max_mp = alvan.max_hp, alvan.max_mp
@@ -1555,6 +1556,7 @@ class EventRunnerTest(unittest.TestCase):
         self.assertEqual((alvan.hp, alvan.max_hp, alvan.mp, alvan.max_mp), (1, max_hp, 0, max_mp))
         sword = alvan.proficiency(ProficiencyKind.SWORD)
         self.assertEqual((sword.level, sword.progress), (1, 0))
+        self.assertIs(alvan.formation_row, FormationRow.BACK)
         self.assertIsNone(alvan.departure_level)
 
     def test_leaving_while_dead_revives_member_and_enables_off_party_growth(self) -> None:

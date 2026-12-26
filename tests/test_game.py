@@ -1937,7 +1937,6 @@ class GameTest(unittest.TestCase):
             editor=Mock(character_states={"Fiora": member}, shared_experience=0),
         )
         mock.party = ()
-        mock._force_reserve_front = Mock()
         mock.selected_member_index = 5
         mock._build_main_windows = Mock()
         mock.command_cursor = Mock(active=False)
@@ -3824,6 +3823,23 @@ class GameTest(unittest.TestCase):
         mock._finish_debug_menu.assert_not_called()
         mock._begin_random_encounter.assert_not_called()
 
+    def test_debug_party_keeps_rear_reserve_and_repairs_an_all_back_lineup(self) -> None:
+        game = Game.__new__(Game)
+        party = load_mock_party(load_mock_items(), load_mock_skills())
+        for member in party:
+            member.formation_row = FormationRow.BACK
+        party[0].paralyzed = True
+        game.selected_member_index = 0
+        game.debug_screen = Mock(
+            party=party,
+            editor=Mock(character_states={member.definition.key: member for member in party}),
+        )
+
+        game._apply_debug_party_changes()
+
+        self.assertEqual([member for member in party if member.is_front_row], [party[1]])
+        self.assertIs(party[-1].formation_row, FormationRow.BACK)
+
     def test_debug_shop_stages_selected_shop_for_fade_transition(self) -> None:
         mock = Game.__new__(Game)
         selected_shop = Mock(key="TEST_SHOP")
@@ -3836,7 +3852,6 @@ class GameTest(unittest.TestCase):
         mock.save_data = SaveData()
         mock.party = ()
         mock.character_states = {}
-        mock._force_reserve_front = Mock()
         mock.selected_member_index = 5
         mock.fade = FadeThroughBlack()
         mock.pending_screen_change = None
@@ -3954,97 +3969,66 @@ class GameTest(unittest.TestCase):
 
     @patch("game.play_se")
     @patch("game.WindowCursor")
-    def test_reserve_is_forced_front_across_two_swaps(
+    def test_reserve_keeps_row_across_swaps_without_leaving_an_all_back_party(
         self,
         _window_cursor: Mock,
         play_se: Mock,
     ) -> None:
-        mock = Game.__new__(Game)
-        mock.party_window = Mock()
-        mock.party_cursor = Mock()
-        front = Mock(
-            key="front",
-            hp=10,
-            paralyzed=False,
-            is_front_row=True,
-            formation_row=FormationRow.FRONT,
-        )
-        back_members = tuple(
-            Mock(
-                key=f"back-{index}",
-                hp=10,
-                paralyzed=False,
-                is_front_row=False,
-                formation_row=FormationRow.BACK,
-            )
-            for index in range(4)
-        )
-        reserve = Mock(
-            key="reserve",
-            hp=10,
-            paralyzed=False,
-            is_front_row=True,
-            formation_row=FormationRow.FRONT,
-        )
-        mock.party = (front, *back_members, reserve)
-        mock.sort_source_index = None
-        mock.sort_source_cursor = None
-        mock.alert = Mock()
-        mock._refresh_party_window_texts = Mock()
+        game = Game.__new__(Game)
+        game.party_window = Mock()
+        game.party_cursor = Mock()
+        game.party = load_mock_party(load_mock_items(), load_mock_skills())
+        for member in game.party:
+            member.formation_row = FormationRow.BACK
+        game.party[0].formation_row = FormationRow.FRONT
+        original = game.party
+        game.sort_source_index = None
+        game.sort_source_cursor = None
+        game.alert = Mock()
+        game._refresh_party_window_texts = Mock()
 
-        mock.party_cursor.selected_key = 1
-        mock._confirm_sort_member()
-        mock.party_cursor.selected_key = 5
-        mock._confirm_sort_member()
+        def swap_with_reserve(index: int) -> None:
+            game.party_cursor.selected_key = index
+            game._confirm_sort_member()
+            game.party_cursor.selected_key = 5
+            game._confirm_sort_member()
 
-        self.assertEqual(mock.party[-1].key, "back-0")
-        self.assertIs(mock.party[-1].formation_row, FormationRow.FRONT)
+        swap_with_reserve(0)
+        self.assertEqual(game.party, original)
+        game.alert.start.assert_called_once_with()
+        play_se.assert_not_called()
 
-        for index, member in enumerate(mock.party[:5]):
-            member.formation_row = (
-                FormationRow.FRONT if index == 0 else FormationRow.BACK
-            )
-        mock.party_cursor.selected_key = 0
-        mock._confirm_sort_member()
-        mock.party_cursor.selected_key = 5
-        mock._confirm_sort_member()
+        swap_with_reserve(1)
+        self.assertIs(game.party[-1], original[1])
+        self.assertIs(game.party[-1].formation_row, FormationRow.BACK)
+        self.assertIs(game.party[1].formation_row, FormationRow.BACK)
 
-        self.assertEqual(mock.party[-1].key, "front")
+        swap_with_reserve(1)
+        self.assertEqual(game.party, original)
+        self.assertIs(game.party[1].formation_row, FormationRow.BACK)
         self.assertEqual(play_se.call_count, 2)
-        self.assertIs(mock.party[-1].formation_row, FormationRow.FRONT)
-        self.assertTrue(
-            any(
-                member.formation_row is FormationRow.FRONT
-                for member in mock.party[:5]
-            )
-        )
 
     @patch("game.WindowCursor")
-    def test_reserve_cannot_be_changed_to_back(
+    def test_reserve_cannot_change_formation_row(
         self,
         _window_cursor: Mock,
     ) -> None:
-        mock = Game.__new__(Game)
-        mock.party_window = Mock()
-        mock.party_cursor = Mock(selected_key=5)
-        active = tuple(
-            Mock(is_front_row=index == 0)
-            for index in range(BATTLE_PARTY_MEMBER_COUNT)
-        )
-        reserve = Mock(
-            is_front_row=True,
-            formation_row=FormationRow.FRONT,
-        )
-        mock.party = (*active, reserve)
-        mock.sort_source_index = None
-        mock.sort_source_cursor = None
-        mock.alert = Mock()
+        game = Game.__new__(Game)
+        game.party_window = Mock()
+        game.party_cursor = Mock(selected_key=5)
+        game.party = load_mock_party(load_mock_items(), load_mock_skills())
+        game.sort_source_index = None
+        game.sort_source_cursor = None
+        reserve = game.party[-1]
+        for row in FormationRow:
+            with self.subTest(row=row):
+                game.alert = Mock()
+                reserve.formation_row = row
+                game._confirm_sort_member()
+                game._confirm_sort_member()
 
-        mock._confirm_sort_member()
-        mock._confirm_sort_member()
-
-        self.assertIs(reserve.formation_row, FormationRow.FRONT)
-        mock.alert.start.assert_called_once_with()
+                self.assertIs(reserve.formation_row, row)
+                game.alert.start.assert_called_once_with()
 
     @patch("game.play_se")
     @patch("game.WindowCursor")

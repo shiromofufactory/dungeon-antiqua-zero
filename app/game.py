@@ -588,7 +588,6 @@ class Game:
             party=self.party,
             save_data=self.save_data,
         )
-        self._force_reserve_front()
         self.character_states = {member.definition.key: member for member in self.party}
         self.party_system = PartySystem(
             character_records=self.character_records,
@@ -2162,12 +2161,6 @@ class Game:
             else PARTY_MEMBER_ROW_HEIGHT_WITHOUT_RESERVE
         )
 
-    def _force_reserve_front(self) -> None:
-        """Keep the reserve ready to enter an all-back active party safely."""
-
-        if len(self.party) > BATTLE_PARTY_MEMBER_COUNT:
-            self.party[-1].formation_row = FormationRow.FRONT
-
     @staticmethod
     def _point_text(label: str, current: int, maximum: int) -> str:
         return f"{label}　{pad(current, 3)}／{pad(maximum, 3)}"
@@ -2210,7 +2203,7 @@ class Game:
 
     def _can_change_formation(self, member: Member) -> bool:
         if self._is_reserve_index(len(self.party) - 1) and self.party[-1] is member:
-            return not member.is_front_row
+            return False
         if not member.is_front_row:
             return True
         return any(
@@ -2264,7 +2257,6 @@ class Game:
                 self.alert.start()
                 return
             self.party = sorted_party
-            self._force_reserve_front()
             self._refresh_party_window_texts()
         play_se(EQUIP_SE_ID)
 
@@ -2790,6 +2782,9 @@ class Game:
         if self.debug_screen is None:
             return
         self.party = self.debug_screen.party
+        if not any(member.is_front_row for member in self.party[:BATTLE_PARTY_MEMBER_COUNT]):
+            if self._promote_first_recoverable_member() is None:
+                self.party[0].formation_row = FormationRow.FRONT
         editor = self.debug_screen.editor
         self.character_states = dict(editor.character_states)
         save_data = getattr(self, "save_data", None)
@@ -2804,7 +2799,6 @@ class Game:
                 self.party,
                 character_states=self.character_states,
             )
-        self._force_reserve_front()
         self.selected_member_index = min(
             self.selected_member_index,
             len(self.party) - 1,

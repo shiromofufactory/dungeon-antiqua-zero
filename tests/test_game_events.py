@@ -1500,10 +1500,10 @@ class GameEventTriggerTest(unittest.TestCase):
                 ]},
             ],
         })
-        self.assertTrue(game._start_simple_event("sample.setup"))
-        original_party = game.party
         dain = game.character_states["Dain"]
         dain.formation_row = FormationRow.BACK
+        self.assertTrue(game._start_simple_event("sample.setup"))
+        original_party = game.party
 
         self.assertTrue(game._start_simple_event("sample.trial"))
         overlay = game.event_message
@@ -1536,7 +1536,7 @@ class GameEventTriggerTest(unittest.TestCase):
             *(member for member in original_party[1:] if member.definition.key != "Ragna"), dain,
         ))
         self.assertTrue(game.party_system.contains("Ragna"))
-        self.assertTrue(dain.is_front_row)
+        self.assertIs(dain.formation_row, FormationRow.BACK)
         self.assertIsNone(game.event_runner)
 
     @patch("ui.trial_party.play_se")

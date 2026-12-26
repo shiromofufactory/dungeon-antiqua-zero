@@ -21,7 +21,7 @@ from event_flags import FIORA_AWAKENED, HIDEOUT_ENABLED, ITEM_INDEX_SHOW_ALL, RE
 from field import FieldPosition
 from input import Direction
 from state import AutoBattleConfig, Difficulty, SaveData
-from member import Ability, AbilityBonuses, AbilityPoints, EquipmentSlot, ProficiencyAptitude, ProficiencyKind, internal_level_for_experience, required_experience_for_level
+from member import Ability, AbilityBonuses, AbilityPoints, EquipmentSlot, FormationRow, ProficiencyAptitude, ProficiencyKind, internal_level_for_experience, required_experience_for_level
 from systems.event_progression import set_event_flag
 from systems.monster_records import MONSTER_IDENTIFIED_DEFEAT_FIELD_KEY
 from systems import (
@@ -71,6 +71,26 @@ class SaveSystemTest(unittest.TestCase):
             ):
                 updated["inventory"]["shop_seen_item_keys"] = invalid
                 restore_save_document(updated, **catalog)
+
+    def test_back_row_reserve_survives_save_load_and_return_to_battle_party(self) -> None:
+        party = load_mock_party(self.items, self.skills)
+        party[-1].formation_row = FormationRow.BACK
+        document = create_save_document(
+            save_data=SaveData(), active_party=party,
+            character_states={member.definition.key: member for member in party},
+            inventory=InventorySystem(self.items), map_id="worldmap",
+            position=FieldPosition(17, 39), facing=Direction.LEFT,
+        )
+        catalog = dict(character_records=load_mock_character_records(), items=self.items, skills=self.skills)
+        loaded = restore_save_document(document, **catalog)
+        system = PartySystem(
+            **catalog, active_party=loaded.active_party, character_states=loaded.character_states,
+        )
+        reserve = system.active_party[-1]
+        self.assertIs(reserve.formation_row, FormationRow.BACK)
+        system.leave(party[1].definition.key)
+        self.assertIs(system.active_party[4], reserve)
+        self.assertIs(reserve.formation_row, FormationRow.BACK)
 
     def test_ability_points_round_trip_for_active_and_departed_members(self):
         catalog = {

@@ -969,11 +969,6 @@ def create_save_document(
     battle_party = active_party[:BATTLE_PARTY_MEMBER_COUNT]
     if not any(member.is_front_row for member in battle_party):
         raise SaveSystemError("battle party must contain a front-row member")
-    if (
-        len(active_party) > BATTLE_PARTY_MEMBER_COUNT
-        and not active_party[-1].is_front_row
-    ):
-        raise SaveSystemError("reserve party member must be in the front row")
     if save_data.gold > MAX_SAVE_GOLD:
         raise SaveSystemError(f"gold must not exceed {MAX_SAVE_GOLD}")
     if not all(
