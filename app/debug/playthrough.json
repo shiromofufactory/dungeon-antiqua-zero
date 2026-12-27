@@ -529,7 +529,7 @@
         "type": "flag_set",
         "flag_id": "silvalia.event_2"
       },
-      "bgm_id": "da3-city"
+      "bgm_id": "da3-sacred"
     },
     {
       "id": "menu_8",
@@ -680,7 +680,7 @@
         "type": "flag_set",
         "flag_id": "lorewick.seaarea_unlocked"
       },
-      "bgm_id": "da3-city"
+      "bgm_id": "da3-sacred"
     },
     {
       "id": "menu_25",
