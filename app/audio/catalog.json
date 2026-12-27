@@ -168,6 +168,12 @@
     },
     "spell_abyss_nova": {
       "sound": 13
+    },
+    "spell_revive1": {
+      "wav": "spell_revive1.wav"
+    },
+    "spell_revive2": {
+      "wav": "spell_revive2.wav"
     }
   }
 }

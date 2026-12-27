@@ -2606,6 +2606,27 @@ class BattleScreenMockTest(unittest.TestCase):
                 (156 + index * 4, (64, 92, 120)[index]),
             )
 
+    def test_dead_and_paralyzed_members_start_in_place_during_entrance(self) -> None:
+        mock = BattleScreenMock.__new__(BattleScreenMock)
+        mock.phase = BattleMockPhase.ENTRANCE
+        members = (
+            SimpleNamespace(hp=0, formation_row=FormationRow.FRONT),
+            SimpleNamespace(hp=10, paralyzed=True, formation_row=FormationRow.BACK),
+            SimpleNamespace(hp=1, is_dying=True, formation_row=FormationRow.FRONT),
+        )
+        mock.party_visuals = tuple(SimpleNamespace(member=m) for m in members)
+
+        for frame in range(BATTLE_ENTRANCE_FRAME_COUNT):
+            mock.entrance_animation_frame = frame
+            self.assertEqual(mock._party_draw_position(0), (156, 64))
+            self.assertEqual(mock._party_draw_position(1), (176, 92))
+
+        mock.entrance_animation_frame = 2 * PARTY_ENTRANCE_STAGGER_FRAME_COUNT
+        self.assertEqual(
+            mock._party_draw_position(2),
+            (PARTY_ENTRANCE_START_X, 120 + PARTY_ENTRANCE_OFFSET_Y),
+        )
+
     def test_monster_images_and_timeline_icons_use_display_data(self) -> None:
         mock = BattleScreenMock.__new__(BattleScreenMock)
         image = object()

@@ -14287,6 +14287,10 @@ class BattleScene:
                     target_y -= ATTACK_JUMP_HEIGHTS[frame]
             return target_x, target_y
 
+        member = self.party_visuals[index].member
+        if self._member_is_dead(member) or getattr(member, "paralyzed", False):
+            return target_x, target_y
+
         delay = index * PARTY_ENTRANCE_STAGGER_FRAME_COUNT
         elapsed = self.entrance_animation_frame - delay
         if elapsed < 0:
